@@ -31,3 +31,6 @@ packages/verify/vectors/close-v1.json
 # A pinned copy of Umami's tracker, kept byte for byte as fetched
 # (apps/web/tests/unit/umami-tracker-pin.test.ts).
 apps/web/public/a
+
+# Written by the wasmlock CLI as canonical JSON (bun run wasmlock:sync --write); Prettier would reformat it.
+apps/api/src/config/wasmlock.json
