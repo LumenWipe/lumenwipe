@@ -1,0 +1,2 @@
+# The wasmlock lockfile is written by the wasmlock CLI (bun run wasmlock:sync --write); collapse its diffs in review.
+apps/api/src/config/wasmlock.json linguist-generated=true

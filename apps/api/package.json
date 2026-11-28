@@ -18,6 +18,7 @@
     "phoenix:testnet-pool": "bun scripts/phoenix-testnet-pool.ts",
     "web-auth:testnet-ttl": "bun scripts/web-auth-testnet-ttl.ts",
     "registry:staleness": "bun scripts/registry-staleness.ts",
+    "wasmlock:sync": "bun scripts/sync-wasmlock.ts",
     "backfill:expire-at": "bun scripts/backfill-expire-at.ts",
     "setup:mediator": "bun scripts/setup-mediator.ts",
     "test:mediator": "bun scripts/test-mediator-flow.ts",
@@ -60,6 +61,7 @@
     "fast-check": "^4.10.2",
     "supertest": "^7.3.1",
     "tsc-alias": "^1.9.7",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wasmlock": "0.2.0"
   }
 }
