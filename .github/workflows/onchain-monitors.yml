@@ -109,7 +109,9 @@ jobs:
     runs-on: ubuntu-latest
     # About 2 minutes of setup, then at most 2 minutes of a first run that is retried, the
     # minute's pause and 4 minutes of second run. A first run that took longer is not retried.
-    timeout-minutes: 10
+    # The wasmlock step after it has its own 3 minutes; the extra 4 keep a slow second opinion
+    # from timing the job out, which the report would read as a failed comparison.
+    timeout-minutes: 14
     permissions:
       contents: read
     # What a failed comparison reported: `finding` for a mismatch, `incomplete` for a read the
@@ -153,6 +155,24 @@ jobs:
           fi
           if [ "$code" -ne 0 ]; then echo "status=$(reported)" >> "$GITHUB_OUTPUT"; fi
           exit "$code"
+
+      # A second opinion, read-only and never alerting: wasmlock reads the same ledger another way
+      # and adds the announced-but-not-applied upgrades and what an upgrade changes in the
+      # interface. It runs after the comparison, whatever the comparison did, so it cannot change
+      # the comparison's result or its output. `fail-on` makes the step itself red on drift, a
+      # pending upgrade or a contract it could not read, so a blind or dead second opinion shows
+      # in the run page. `continue-on-error` keeps that red step out of the job's result, and
+      # nothing reads its outputs, so it never reaches the issue or the channel. It gets no secret
+      # and no token, and the public RPC default. The job summary carries the counts.
+      - name: Check the pins with wasmlock
+        id: wasmlock
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: LumenWipe/wasmlock@19fe5ba3205c2644e556bb53a8dfb32157c7f2c4 # v0.2.0
+        with:
+          lockfile: apps/api/src/config/wasmlock.json
+          fail-on: drift,pending,incomplete
 
   service-accounts:
     name: service accounts

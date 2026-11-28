@@ -203,6 +203,37 @@ more, and the second run is the result, so one refused request does not open an 
 retried. A comparison that is still incomplete, or that crashed or timed out, opens or updates the issue and
 alerts without the mention, labelled as an incomplete read rather than a mismatch; it is never clean.
 
+#### A second opinion: wasmlock
+
+After the comparison, the same job runs [wasmlock](https://github.com/LumenWipe/wasmlock) in `check` mode
+against `apps/api/src/config/wasmlock.json`, on every run (hourly, daily and manual). It reads the ledger
+another way and adds two things the comparison does not have: a warning while an upgrade is announced but not
+yet applied (the Aquarius two-step upgrade shows its new hash days before it applies), and a note of what an
+upgrade would change in the contract's interface. The step does not alert yet. It is `continue-on-error`,
+it has no secret and no token beyond the job's own `contents: read`, nothing downstream reads its result, and it
+runs after the comparison whatever the comparison did, so it cannot change the comparison's result, the job's
+result, the issue or the channel message. Its `fail-on` is `drift,pending,incomplete`, so the step shows as
+failed (red) in the run page when it finds drift, a pending upgrade or a contract it could not read; that does
+not fail the job. A red step on every run means: open the job summary. The summary has the number of contracts
+that are clean, drifted, pending and incomplete, and lists the archived ones.
+
+- **drift**: the live code hash is not the pinned one. The comparison reports the same event for the contracts
+  both cover.
+- **pending**: the contract announced an upgrade that has not been applied. Nothing has changed on the ledger
+  yet, so the comparison says nothing; this is the early warning.
+- **incomplete**: the entry could not be read or verified. It is never counted as clean.
+- **archived**: the contract's ledger entry has expired and is read from the archive. Its status does not
+  change (an archived contract that matches its pin is also counted clean): it cannot run or be upgraded until
+  restored, and a change of hash after a restore shows as drift on the next check.
+
+A failure of the action itself (the RPC does not answer, the install fails, the step times out after 3
+minutes) shows as a failed step in the run, with the reason in its summary and annotations, and leaves the job
+as the comparison decided. `archived` never fails the step.
+
+Promotion rule: the second opinion starts alerting only after one week of runs in which it agrees with the
+comparison, or in which every disagreement was understood and filed. Until then, a disagreement is read from
+the run summary and recorded in an issue, and a bug in the tool is filed upstream.
+
 `S4a.Information.1.M.1` and `S4b.Information.1.M.1` read every transaction touching each service account
 inside the history window and report each one it sourced. They also read the account's operations, with each
 operation's transaction joined and failed transactions included, and report each transaction in which the
