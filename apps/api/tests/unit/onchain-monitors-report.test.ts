@@ -15,6 +15,7 @@ interface Step {
 }
 interface Job {
   if?: string;
+  permissions?: Record<string, string>;
   needs?: string | string[];
   outputs?: Record<string, string>;
   steps: (Step & { env?: Record<string, string> })[];
@@ -562,5 +563,57 @@ describe("the on-chain monitors alert", () => {
     const payload = await alert("no");
     expect(payload.content).not.toContain("@everyone");
     expect(payload.allowed_mentions.parse).toEqual([]);
+  });
+});
+
+describe("the wasmlock second opinion", () => {
+  const steps = workflow.jobs.registry.steps as (Step & {
+    uses?: string;
+    if?: string;
+    "continue-on-error"?: boolean;
+    "timeout-minutes"?: number;
+    with?: Record<string, unknown>;
+    env?: Record<string, unknown>;
+  })[];
+  const index = steps.findIndex((s) => s.uses?.startsWith("LumenWipe/wasmlock@"));
+  const step = steps[index];
+  const compareIndex = steps.findIndex((s) => s.id === "compare");
+
+  test("the registry job runs wasmlock after the comparison, whatever the comparison did", () => {
+    expect(step).toBeDefined();
+    expect(index).toBeGreaterThan(compareIndex);
+    expect(step?.if).toBe("${{ !cancelled() }}");
+  });
+
+  test("it is pinned by the commit of its v0.2.0 tag and reads the pinned lockfile", () => {
+    expect(step?.uses).toBe("LumenWipe/wasmlock@19fe5ba3205c2644e556bb53a8dfb32157c7f2c4");
+    expect(source).toMatch(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v0\.2\.0\n/);
+    expect(step?.with?.lockfile).toBe("apps/api/src/config/wasmlock.json");
+  });
+
+  test("it cannot change the job: continue-on-error, a visible fail-on, bounded, and nothing reads it", () => {
+    expect(step?.["continue-on-error"]).toBe(true);
+    expect(step?.with?.["fail-on"]).toBe("drift,pending,incomplete");
+    expect(step?.["timeout-minutes"]).toBeLessThanOrEqual(3);
+    expect(step?.with?.mode).toBeUndefined();
+    expect(workflow.jobs.registry.outputs).toEqual({
+      status: "${{ steps.compare.outputs.status }}",
+    });
+    expect(source).not.toContain("steps.wasmlock");
+    expect(source).not.toContain("needs.registry.outputs.wasmlock");
+  });
+
+  test("it has no secret, no token and no key: the job keeps contents read only", () => {
+    const body = JSON.stringify(step);
+    expect(body).not.toContain("secrets.");
+    expect(body).not.toContain("github.token");
+    expect(Object.keys(step?.with ?? {}).sort()).toEqual(["fail-on", "lockfile"]);
+    expect(step?.env).toBeUndefined();
+    expect(workflow.jobs.registry.permissions).toEqual({ contents: "read" });
+  });
+
+  test("the job timeout leaves room for the step, so a slow second opinion is not a failed comparison", () => {
+    const job = workflow.jobs.registry as Job & { "timeout-minutes"?: number };
+    expect(job["timeout-minutes"]).toBeGreaterThanOrEqual(10 + (step?.["timeout-minutes"] ?? 0));
   });
 });
