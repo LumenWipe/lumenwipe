@@ -169,7 +169,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: LumenWipe/wasmlock@19fe5ba3205c2644e556bb53a8dfb32157c7f2c4 # v0.2.0
+        uses: LumenWipe/wasmlock@a8ccbeb74a7db88fb17097b5026707c32782e4e1 # v0.3.0
         with:
           lockfile: apps/api/src/config/wasmlock.json
           fail-on: drift,pending,incomplete

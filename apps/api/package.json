@@ -62,6 +62,6 @@
     "supertest": "^7.3.1",
     "tsc-alias": "^1.9.7",
     "typescript": "^6.0.3",
-    "wasmlock": "0.2.0"
+    "wasmlock": "0.3.0"
   }
 }

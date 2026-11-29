@@ -8,7 +8,9 @@
  *   bun run wasmlock:sync --write --rpc <url>
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { entriesForNetwork, type ContractRegistryEntry } from "@/lib/contract-registry";
 
@@ -114,13 +116,58 @@ export function describeDifferences(differences: readonly Difference[]): string 
   return differences.map((d) => `  ${d.kind.padEnd(7)} ${d.address}  ${d.detail}`).join("\n");
 }
 
+export interface WritePlan {
+  /** `add` pins several contracts in one run, `update` re-pins one whose hash moved. */
+  command: "add" | "update";
+  force: boolean;
+  pending: string[];
+  /** The contracts of the run, with the label to write for each. */
+  contracts: { address: string; label: string }[];
+}
+
+/**
+ * Turns the differences into the fewest wasmlock runs. `--pending` and `--force` apply to every
+ * contract of an `add` run, so contracts are grouped by the pending rules they need and by whether
+ * they replace an existing entry. A hash that moved on a contract with no rule is re-pinned by
+ * `update`, which keeps the entry's label and rules.
+ */
+export function planWrites(
+  differences: readonly Difference[],
+  entries: readonly ContractRegistryEntry[]
+): WritePlan[] {
+  const byAddress = new Map(entries.map((entry) => [entry.address, entry]));
+  const handled = new Set<string>();
+  const plans = new Map<string, WritePlan>();
+  const updates: WritePlan[] = [];
+  for (const difference of differences) {
+    const entry = byAddress.get(difference.address);
+    if (!entry || handled.has(difference.address)) continue;
+    handled.add(difference.address);
+    const pending = expectedPending(entry);
+    const contract = { address: entry.address, label: expectedLabel(entry) };
+    if (difference.kind === "hash" && pending.length === 0) {
+      updates.push({ command: "update", force: false, pending, contracts: [contract] });
+      continue;
+    }
+    const force = difference.kind !== "missing";
+    const key = `${force}|${pending.join(",")}`;
+    const plan = plans.get(key) ?? { command: "add", force, pending, contracts: [] };
+    plan.contracts.push(contract);
+    plans.set(key, plan);
+  }
+  return [...plans.values(), ...updates];
+}
+
+export function addFileContents(contracts: readonly { address: string; label: string }[]): string {
+  return `${contracts.map((c) => `${c.address} ${c.label}`).join("\n")}\n`;
+}
+
 function runWasmlock(args: string[]): boolean {
   const result = spawnSync(WASMLOCK_BIN, args, { stdio: "inherit" });
   return result.status === 0;
 }
 
 function writeFixes(differences: readonly Difference[], rpc: string | undefined): void {
-  const entries = new Map(entriesForNetwork("mainnet").map((entry) => [entry.address, entry]));
   const common = [
     "--network",
     "mainnet",
@@ -128,27 +175,26 @@ function writeFixes(differences: readonly Difference[], rpc: string | undefined)
     LOCKFILE_PATH,
     ...(rpc ? ["--rpc", rpc] : []),
   ];
-  const handled = new Set<string>();
-  for (const difference of differences) {
-    const entry = entries.get(difference.address);
-    if (!entry || handled.has(difference.address)) continue;
-    handled.add(difference.address);
-    const pending = expectedPending(entry);
-    const addArgs = [
-      "add",
-      entry.address,
-      ...common,
-      "--label",
-      expectedLabel(entry),
-      ...(pending.length ? ["--pending", pending.join(",")] : []),
-    ];
-    if (difference.kind === "missing") {
-      runWasmlock(addArgs);
-    } else if (difference.kind === "hash" && pending.length === 0) {
-      runWasmlock(["update", entry.address, ...common]);
-    } else {
-      runWasmlock([...addArgs, "--force"]);
+  const dir = mkdtempSync(join(tmpdir(), "wasmlock-sync-"));
+  try {
+    for (const [index, plan] of planWrites(differences, entriesForNetwork("mainnet")).entries()) {
+      if (plan.command === "update") {
+        runWasmlock(["update", plan.contracts[0].address, ...common]);
+        continue;
+      }
+      const file = join(dir, `add-${index}.txt`);
+      writeFileSync(file, addFileContents(plan.contracts));
+      runWasmlock([
+        "add",
+        "--from",
+        file,
+        ...common,
+        ...(plan.pending.length ? ["--pending", plan.pending.join(",")] : []),
+        ...(plan.force ? ["--force"] : []),
+      ]);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
