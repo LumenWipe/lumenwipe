@@ -586,8 +586,8 @@ describe("the wasmlock second opinion", () => {
   });
 
   test("it is pinned by the commit of its v0.2.0 tag and reads the pinned lockfile", () => {
-    expect(step?.uses).toBe("LumenWipe/wasmlock@19fe5ba3205c2644e556bb53a8dfb32157c7f2c4");
-    expect(source).toMatch(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v0\.2\.0\n/);
+    expect(step?.uses).toBe("LumenWipe/wasmlock@a8ccbeb74a7db88fb17097b5026707c32782e4e1");
+    expect(source).toMatch(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v0\.3\.0\n/);
     expect(step?.with?.lockfile).toBe("apps/api/src/config/wasmlock.json");
   });
 

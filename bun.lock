@@ -51,7 +51,7 @@
         "supertest": "^7.3.1",
         "tsc-alias": "^1.9.7",
         "typescript": "^6.0.3",
-        "wasmlock": "0.2.0",
+        "wasmlock": "0.3.0",
       },
     },
     "apps/playground": {
@@ -2901,7 +2901,7 @@
 
     "viem": ["viem@2.57.20", "", { "dependencies": { "@noble/curves": "1.9.1", "@noble/hashes": "1.8.0", "@scure/bip32": "1.7.0", "@scure/bip39": "1.6.0", "abitype": "1.2.3", "isows": "1.0.7", "ox": "0.14.67", "ws": "8.21.0" }, "peerDependencies": { "mppx": ">=0.17.0", "typescript": ">=5.0.4" }, "optionalPeers": ["mppx", "typescript"] }, "sha512-LSvREzKT7xFXpmxW2YFJ/OtcZRkSGLp5zywSgadBf0qQCeqh2+FxHHWyrS2zEG7ZfBWQQvk8HI1i4HPzSMD14g=="],
 
-    "wasmlock": ["wasmlock@0.2.0", "", { "bin": { "wasmlock": "dist/cli.js" } }, "sha512-ru5nQJ4BEc36bn57/plekbiWvbmZwdH304tTbqG7blG5tO0NM9OhQONiIa0LQLbnhU2aeki28GdzWcoNpK47PA=="],
+    "wasmlock": ["wasmlock@0.3.0", "", { "bin": { "wasmlock": "dist/cli.js" } }, "sha512-+Hhojf2Ge1VHdInT27Q6DCXXkAGFT9bNUxu7T/Va9gvbwmy8Z8zjXoYB+5qfxhpoBaVfROFLZDqSnE/o9yS41Q=="],
 
     "weapon-regex": ["weapon-regex@2.0.6", "", {}, "sha512-iJC2vqYp+bh3r4X6zjuP0h65XqXjgUX3nJgmhj0PQMrdhAbUwCfN76CSTEEQqV3G7468kjOJ69PmytTG8l/8Gg=="],
 
