@@ -8,6 +8,7 @@
 
 import { HttpException, Logger } from "@nestjs/common";
 import { currentUpstreamCalls, runInOwnContext } from "@/common/request-context";
+import { REQUEST_DEADLINE_MS } from "@/config/constants";
 import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
 
 /** Mainnet is where accounts are closed, and the only network with every upstream in play. */
@@ -19,7 +20,9 @@ export const USER_PATH_FIXTURE = {
   destination: "GBZVDYLAYVGQW6GVBUXROVXZO3AQXC6ZQRJYCNHVXU7NG26BJTHKFSIK",
 } as const;
 
-export const USER_PATH_STEP_BUDGET_MS = 20_000;
+/** A keyed request's own deadline: a shorter budget fails runs a user would still get an answer
+ *  from, such as one whose DeFi direct read uses its whole 20 s allowance. */
+export const USER_PATH_STEP_BUDGET_MS = REQUEST_DEADLINE_MS;
 export const USER_PATH_OK_TTL_MS = 300_000;
 /** Shorter, so a recovery or a one-off failure shows within a minute. */
 export const USER_PATH_FAILED_TTL_MS = 60_000;
