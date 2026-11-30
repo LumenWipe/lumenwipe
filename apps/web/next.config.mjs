@@ -35,6 +35,7 @@ const nextConfig = {
       APEX_REDIRECT,
       { source: "/public", destination: "/mainnet", permanent: true },
       { source: "/public/:path*", destination: "/mainnet/:path*", permanent: true },
+      { source: "/allowances", destination: "/mainnet/allowances", permanent: false },
     ];
   },
 };
