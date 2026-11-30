@@ -401,8 +401,9 @@ the latency lab's mainnet baseline account. Its body holds fixed values only: `s
 `fixture_missing`), `network`, `checkedAt`, and for each of `analyze` and `plan` a `result`, an `errorClass`
 and `latencyMs`. It answers `503` when a step failed. `errorClass` is `upstream` or `timeout` when a provider
 is at fault, which the rows of `/health/dependencies` then confirm, and `internal` when the API itself is. The
-two steps run at the same time, each as a request of its own with a 20 second budget, so the route answers
-within 24 seconds. A verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive
+two steps run at the same time, each as a request of its own with the 40 second deadline a keyed request
+has, so the check fails only when a request would, and the route answers within 44 seconds. The status page
+waits up to 60 seconds for that answer and opens an incident only after a failure holds for two minutes. A verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive
 during a run share it: polling starts at most one run per period, whoever polls. A run makes about 27 Stellar RPC,
 8 Horizon, 2 OctoPos and 4 StellarIndex requests, which the [provider budgets](/runbooks/provider-quotas) allow
 for, and writes its upstream counts to the store before it answers. The route is not rate limited, not metered

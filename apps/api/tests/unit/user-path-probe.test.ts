@@ -18,6 +18,8 @@ import {
 import { drainUpstreamCounts, recordUpstream } from "@/lib/stellar/upstream-metrics";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AccountNotFoundError } from "@/lib/utils/errors";
+import { REQUEST_DEADLINE_MS } from "@/config/constants";
+import { DIRECT_READ_FALLBACK_TIMEOUT_MS } from "@/lib/defi-positions/resolve-defi-positions";
 import { RECORD_TIMEOUT_MS } from "@/metering/metering.service";
 import { inRequestContext } from "../support/request-context";
 
@@ -235,7 +237,11 @@ test("the fixture is the latency lab's mainnet baseline and its destination", ()
   expect(lab).toContain("destination: f.token");
 });
 
-test("the steps and the flush that follows fit the 24 seconds the route is documented to answer in", () => {
-  expect(USER_PATH_STEP_BUDGET_MS).toBe(20_000);
-  expect(USER_PATH_STEP_BUDGET_MS + 2 * RECORD_TIMEOUT_MS).toBeLessThan(24_000);
+test("each step gets a keyed request's deadline, so the check fails only when a request would", () => {
+  expect(USER_PATH_STEP_BUDGET_MS).toBe(REQUEST_DEADLINE_MS);
+  expect(USER_PATH_STEP_BUDGET_MS).toBeGreaterThan(DIRECT_READ_FALLBACK_TIMEOUT_MS);
+});
+
+test("the steps and the flush that follows fit the 44 seconds the route is documented to answer in", () => {
+  expect(USER_PATH_STEP_BUDGET_MS + 2 * RECORD_TIMEOUT_MS).toBeLessThan(44_000);
 });
