@@ -91,6 +91,19 @@ export function hardBlockersOf<T extends Pick<PlanBlocker, "code">>(blockers: T[
   return blockers.filter((b) => !isNonBlocking(b));
 }
 
+const ANSWERED_ON_PLAN_PAGE = new Set([
+  DEFI_POSITIONS_UNAVAILABLE_CODE,
+  ISSUER_SUPPLY_BLOCKER_CODE,
+]);
+
+/** Hard blockers that hold the asset cards back. A confirmation the user gives on the plan page
+ *  does not: it still stops the close, but the assets belong on screen beside it. */
+export function blockersWithholdingAssets<T extends Pick<PlanBlocker, "code">>(blockers: T[]): T[] {
+  return hardBlockersOf(blockers).filter(
+    (b) => b.code === undefined || !ANSWERED_ON_PLAN_PAGE.has(b.code)
+  );
+}
+
 /** Blockers worth rendering in the generic panel: everything except codes with their own
  *  dedicated UI elsewhere (a claimable-balance card already shows its own up-to-date state,
  *  so repeating it here would only confuse). Unlike `hardBlockersOf`, this keeps

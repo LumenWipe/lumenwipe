@@ -57,7 +57,7 @@ import {
   isStateChanged,
   toUserMessage,
 } from "@/lib/utils/user-error";
-import { hardBlockersOf } from "@/lib/plan/resolvable-blockers";
+import { blockersWithholdingAssets } from "@/lib/plan/resolvable-blockers";
 import { convertFloorOf } from "@/lib/plan/asset-resolution";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -210,7 +210,9 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     // all resolved. That combination let a real account reach the review and be refused
     // for decisions it had never been shown.
     const conversions =
-      hardBlockersOf(plan.blockers).length === 0 ? decisionPointsToConversions(plan) : [];
+      blockersWithholdingAssets(plan.blockers).length === 0
+        ? decisionPointsToConversions(plan)
+        : [];
     // A stored or restored "convert" for an asset this plan gives no floor for would be refused
     // at review: it goes, and the asset is asked again. Only assets the plan lists are touched.
     useDemolishStore
