@@ -166,6 +166,8 @@ A Horizon-compatible provider that answers `429` is held, whatever the length of
 
 `close/plan` also runs one plan at a time per network and source account (`PlanLanes` in `apps/api/src/lib/close-api/plan-lanes.ts`), since each plan prices every asset the account holds and a page re-plans on every answer the user changes. A request that arrives while one is running waits for it, only the newest waiting request runs next, and one replaced before it starts answers `429 plan_superseded` having read nothing. The lane is per process, which covers every caller while the service runs as one instance.
 
+A plan prices its assets through `cachedConversionPath` (`apps/api/src/lib/stellar/path-quote-cache.ts`): a route answer for the same network, asset and amount is reused for 15 seconds (`PATH_QUOTE_TTL_MS`), lookups of one key already in flight share one request, and an unavailable answer is never kept. A re-plan whose answers leave an asset's amount unchanged makes no lookup for it. Building the transactions does not use it: it quotes live right before it builds and refuses a route that fell below the plan's floor.
+
 In production the API refuses to start while `STELLAR_RPC_MAINNET` or `PATH_ROUTING_API_MAINNET` is unset, so a mainnet service never runs on a compiled-in default. A list with a non-https entry, a duplicate or a header name without its value refuses to start. The boot log prints effective hostnames only: a provider URL can carry a key in its path. Each move to another provider increments a process counter and writes a structured log line.
 
 ### Horizon-compatible exit plan

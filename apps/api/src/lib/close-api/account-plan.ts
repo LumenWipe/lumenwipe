@@ -3,6 +3,7 @@ import type { Network } from "@/config/networks";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { readAccountState } from "@/lib/close-api/read-account";
 import { fetchConversionPath } from "@/lib/stellar/path-finding";
+import { cachedConversionPath } from "@/lib/stellar/path-quote-cache";
 import { buildPlan, heldSorobanTokens, normalizesSignersFirst } from "@/lib/stellar/tx-builder";
 import {
   assessSponsorshipAffordability,
@@ -245,7 +246,7 @@ export async function buildAccountPlan(
   // The quote shown for a held or claimed balance becomes the floor the convert answer carries.
   // An asset priced at the exit probe amount gets none: its real amount is unknown until it lands.
   const classicQuotes: Record<string, ClassicConversionQuote> = {};
-  const findPath = deps.fetchConversionPath ?? fetchConversionPath;
+  const findPath = deps.fetchConversionPath ?? cachedConversionPath;
   const convertibilityPromise = mapConcurrent(
     pricedAssets,
     PATH_FINDING_CONCURRENCY,

@@ -3,6 +3,8 @@ await import("@nestjs/core");
 
 const { afterEach } = await import("bun:test");
 const { resetUpstreamHolds } = await import("../src/lib/stellar/upstream-client");
-// A 429 in one test would otherwise refuse that origin to every test after it.
+const { resetPathQuoteCache } = await import("../src/lib/stellar/path-quote-cache");
+// A 429 or a kept route answer in one test would otherwise reach every test after it.
 afterEach(resetUpstreamHolds);
+afterEach(resetPathQuoteCache);
 export {};
