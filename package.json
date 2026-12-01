@@ -62,6 +62,9 @@
     "source-map-js": "^1.2.2",
     "@nestjs/swagger": {
       "js-yaml": "5.5.0"
+    },
+    "viem": {
+      "ws": "8.23.0"
     }
   },
   "dependencies": {
