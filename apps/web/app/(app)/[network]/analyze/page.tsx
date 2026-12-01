@@ -59,6 +59,7 @@ import {
 } from "@/lib/utils/user-error";
 import { blockersWithholdingAssets } from "@/lib/plan/resolvable-blockers";
 import { convertFloorOf } from "@/lib/plan/asset-resolution";
+import { REPLAN_DELAY_MS } from "@/lib/plan/replan-delay";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 
@@ -149,6 +150,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // Null until an account is on screen: a failed first read has nothing to re-plan.
   const knownTokens = useRef<string[] | null>(null);
   const plannedAnswers = useRef<string | null>(null);
+  const replanInFlight = useRef(false);
   const readTarget = useRef<string | null>(null);
   const { seconds: busySeconds, reporter, stopSignal, stop: stopWaiting } = useBusyWait();
   // A newer request of the same kind ends the older one's wait for a busy service. A re-plan
@@ -191,7 +193,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           ],
         },
         routeNetwork,
-        undefined,
+        busy?.signal,
         busy
       );
     },
@@ -345,6 +347,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     } finally {
       if (!isStale()) {
         setLoading(false);
+        replanInFlight.current = false;
         setReplanning(false);
         loadedSource.current = effectiveSource;
       }
@@ -361,6 +364,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       replanWait.current?.abort();
       const waits = new AbortController();
       replanWait.current = waits;
+      replanInFlight.current = true;
       try {
         const plan = await requestPlan(
           useDemolishStore.getState().claimableBalanceSelections,
@@ -376,7 +380,10 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         setError(planFailureText(err));
         setStaleFrom("replan");
       } finally {
-        if (!isStale()) setReplanning(false);
+        if (!isStale()) {
+          replanInFlight.current = false;
+          setReplanning(false);
+        }
       }
     },
     [requestPlan, showPlan, waitFor]
@@ -413,11 +420,18 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
 
   useKeepDecisions(routeNetwork, effectiveSource, keeping);
 
+  // Every plan prices every asset the account holds, so a user working down a long list asks
+  // for one plan when they pause, not one per click. The plan reads as updating from the first
+  // click, so nothing is reviewed against answers it does not hold yet.
   useEffect(() => {
-    const tokens = knownTokens.current;
-    if (tokens === null || loadedSource.current !== effectiveSource) return;
-    if (plannedAnswers.current === answersKey) return;
-    void replan(tokens);
+    if (knownTokens.current === null || loadedSource.current !== effectiveSource) return;
+    if (plannedAnswers.current === answersKey) {
+      if (!replanInFlight.current) setReplanning(false);
+      return;
+    }
+    setReplanning(true);
+    const timer = setTimeout(() => void replan(knownTokens.current ?? []), REPLAN_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [answersKey, effectiveSource, replan]);
 
   if (loading) {

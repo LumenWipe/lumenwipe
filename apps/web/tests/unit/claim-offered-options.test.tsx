@@ -12,6 +12,7 @@ import type { AccountState } from "@/types/account";
 import type { PlanResponse } from "@/types/close-api";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { PAST_REPLAN_DELAY } from "./fixtures/replan";
 
 /** The radios of the claim cards: the destination's memo type choice is on the page too. */
 function claimRadios(): HTMLElement[] {
@@ -219,7 +220,7 @@ test("a restored answer the latest plan does not offer is asked again", async ()
   await act(async () => {
     render(<AnalyzePage params={params} />);
   });
-  await waitFor(() => expect(plans.length).toBe(2));
+  await waitFor(() => expect(plans.length).toBe(2), PAST_REPLAN_DELAY);
 
   expect(useDemolishStore.getState().claimableBalanceSelections).toEqual({});
   expect(plans[0]).toContain("add_trustline_then_claim");

@@ -18,6 +18,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { expectFocusedNow, expectSameElement } from "./fixtures/focus";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
 import { sessionRecord } from "./fixtures/session";
+import { PAST_REPLAN_DELAY } from "./fixtures/replan";
 
 const SOURCE = Keypair.random().publicKey();
 const BALANCE = "00000000b1";
@@ -167,14 +168,14 @@ test("answering a claim card asks for one plan and no account read", async () =>
   await act(async () => {
     fireEvent.click(box);
   });
-  await waitFor(() => expect(seen.plan.length).toBe(2));
+  await waitFor(() => expect(seen.plan.length).toBe(2), PAST_REPLAN_DELAY);
   expect(seen.account).toBe(1);
   expect(seen.plan[1]).toContain("forfeit");
 
   await act(async () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Claim it/ }));
   });
-  await waitFor(() => expect(seen.plan.length).toBe(3));
+  await waitFor(() => expect(seen.plan.length).toBe(3), PAST_REPLAN_DELAY);
   expect(seen.account).toBe(1);
 });
 
@@ -189,7 +190,7 @@ test("the chosen claim option keeps its node and focus through the re-plan it st
   await act(async () => {
     fireEvent.click(forfeit);
   });
-  await waitFor(() => expect(seen.plan.length).toBe(2));
+  await waitFor(() => expect(seen.plan.length).toBe(2), PAST_REPLAN_DELAY);
   await screen.findByText("Plan updated");
 
   expectSameElement(forfeitOption(), forfeit);
@@ -205,7 +206,7 @@ test("a DeFi acknowledgement re-plans with no account read", async () => {
   await act(async () => {
     useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
   });
-  await waitFor(() => expect(seen.plan.length).toBe(2));
+  await waitFor(() => expect(seen.plan.length).toBe(2), PAST_REPLAN_DELAY);
   expect(seen.account).toBe(1);
 });
 
@@ -243,7 +244,7 @@ test("a re-plan carries the tokens the account read found, in one request", asyn
   await act(async () => {
     fireEvent.click(box);
   });
-  await waitFor(() => expect(seen.plan.length).toBe(2));
+  await waitFor(() => expect(seen.plan.length).toBe(2), PAST_REPLAN_DELAY);
   expect(seen.plan[1]).toContain(contract);
 });
 
