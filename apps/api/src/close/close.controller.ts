@@ -45,6 +45,11 @@ export class CloseController {
     "state_changed",
   ])
   @ApiErrorResponse(422, "The account is too large to plan in one request.", ["account_too_large"])
+  @ApiErrorResponse(
+    429,
+    "Rate limit exceeded for this key, or a newer plan request for this account replaced this one.",
+    ["rate_limited", "plan_superseded"]
+  )
   @ApiErrorResponse(500, "The plan could not be built.", ["plan_failed"])
   @ApiErrorResponse(502, "The data provider returned an unusable response.", [
     "provider_response_unusable",

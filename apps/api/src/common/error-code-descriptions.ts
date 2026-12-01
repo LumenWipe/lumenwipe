@@ -101,6 +101,7 @@ export const ERROR_CODE_DESCRIPTIONS: Record<ErrorCode, string> = {
   payload_too_large: "The request body is larger than 100 KB.",
   phoenix_trustline_missing: "A Phoenix exit needs a trustline the account does not have.",
   plan_failed: "The plan could not be built. Retry.",
+  plan_superseded: "A newer plan request for this account replaced this one. Use the newer plan.",
   provider_response_unusable:
     "The data provider returned a response that could not be used. Retry.",
   quote_drifted: "A conversion route changed between planning and building. Plan again.",

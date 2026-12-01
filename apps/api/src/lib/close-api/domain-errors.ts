@@ -1,5 +1,6 @@
 import type { ErrorCode } from "@lumenwipe/types";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
+import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
   AccountNotFoundError,
@@ -93,6 +94,12 @@ const LIVE_READ_FAILED = entry(LiveReadError, (e) => ({
 
 /** A provider that could not be reached is an outage to retry; one that refused the request is a
  *  provider we cannot use. Neither message carries a status code or an address. */
+const PLAN_SUPERSEDED = entry(PlanSupersededError, (e) => ({
+  code: "plan_superseded",
+  status: 429,
+  message: e.message,
+}));
+
 const UPSTREAM_FAILED = entry(UpstreamError, (e) =>
   e.kind === "bad_response"
     ? { code: "provider_response_unusable", status: 502, message: e.message }
@@ -121,6 +128,7 @@ export const PLAN_ERRORS: readonly DomainErrorEntry[] = [
   LEDGER_READ_FAILED,
   UPSTREAM_FAILED,
   UNSUPPORTED_TRANSFER_DESTINATION,
+  PLAN_SUPERSEDED,
 ];
 
 /** What `close/transactions` recognises; anything else is a `transactions_failed`. */

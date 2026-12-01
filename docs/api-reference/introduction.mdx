@@ -187,6 +187,7 @@ Each endpoint page lists the codes that endpoint can return. Every error respons
 | `payload_too_large`                           | 413    | The request body is larger than 100 KB.                                                                                        |
 | `phoenix_trustline_missing`                   | 422    | A Phoenix exit needs a trustline the account does not have.                                                                    |
 | `plan_failed`                                 | 500    | The plan could not be built. Retry.                                                                                            |
+| `plan_superseded`                             | 429    | A newer plan request for this account replaced this one. Use the newer plan.                                                   |
 | `provider_response_unusable`                  | 502    | The data provider returned a response that could not be used. Retry.                                                           |
 | `quote_drifted`                               | 409    | A conversion route changed between planning and building. Plan again.                                                          |
 | `rate_limited`                                | 429    | Too many requests. Wait and retry.                                                                                             |

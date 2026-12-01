@@ -27,6 +27,7 @@ import { poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
 import { preflightErrorCode } from "@/lib/close-api/merge-preflight";
 import type { AccountReader } from "@/lib/close-api/transfer-destinations";
 import { parseDecisions } from "@/lib/close-api/parse-decisions";
+import { planLanes } from "@/lib/close-api/plan-lanes";
 import { computePlanHash } from "@/lib/close-api/plan-response";
 import {
   memoRuleFor,
@@ -113,12 +114,14 @@ export class CloseService {
     const decisions = parseDecisions(body.decisions);
 
     try {
-      return await this.reader.buildAccountPlan(
-        source,
-        destination,
-        decisions,
-        network,
-        readKillSwitches(network)
+      return await planLanes.run(`${network}\n${source}`, () =>
+        this.reader.buildAccountPlan(
+          source,
+          destination,
+          decisions,
+          network,
+          readKillSwitches(network)
+        )
       );
     } catch (e) {
       if (e instanceof HttpException || mapDomainError(PLAN_ERRORS, e)) throw e;
