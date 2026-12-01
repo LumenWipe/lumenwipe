@@ -71,13 +71,13 @@ A data provider that is rate limiting the API, failing or too slow is `503 servi
 
 `close/plan` runs one plan at a time per source account. A request that arrives while one is running waits for it, and only the newest waiting request runs next. One that a newer request replaces before it starts is `429 plan_superseded`, the one code here not to retry: the newer request already answers for it.
 
-| Code                       | Status | Retry | Meaning                                                                                                |
-| -------------------------- | ------ | ----- | ------------------------------------------------------------------------------------------------------ |
-| `rate_limited`             | 429    | Yes   | Too many requests. Wait and retry.                                                                     |
-| `plan_superseded`          | 429    | No    | A newer `close/plan` request for the same account replaced this one before it ran. Use the newer plan. |
-| `service_unavailable`      | 503    | Yes   | The service or an upstream dependency is unavailable. Retry.                                           |
-| `route_lookup_unavailable` | any    | Yes   | The swap route for an asset could not be looked up, so the asset was not classified. Retry.            |
-| `internal_error`           | 500    | Yes   | Something went wrong on the server. Retry.                                                             |
+| Code                       | Status | Retry | Meaning                                                                                     |
+| -------------------------- | ------ | ----- | ------------------------------------------------------------------------------------------- |
+| `rate_limited`             | 429    | Yes   | Too many requests. Wait and retry.                                                          |
+| `plan_superseded`          | 429    | No    | A newer plan request for this account replaced this one. Use the newer plan.                |
+| `service_unavailable`      | 503    | Yes   | The service or an upstream dependency is unavailable. Retry.                                |
+| `route_lookup_unavailable` | any    | Yes   | The swap route for an asset could not be looked up, so the asset was not classified. Retry. |
+| `internal_error`           | 500    | Yes   | Something went wrong on the server. Retry.                                                  |
 
 ## Reading accounts and routes
 
