@@ -20,6 +20,7 @@ import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import { planBatch } from "@/lib/close-api/batch-plan";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
 import {
   AccountNotFoundError,
   AccountStateChangedError,
@@ -119,6 +120,7 @@ const PLAN_CASES: Case[] = [
     "unsupported_address_type",
     { addressType: "muxed_contract", decisionId: decisionIdFor(`USDC:${ADDRESS}`) },
   ],
+  ["replaced by a newer plan", new PlanSupersededError(), 429, "plan_superseded", undefined],
 ];
 
 const TRANSACTION_CASES: Case[] = [

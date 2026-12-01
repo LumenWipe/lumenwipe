@@ -786,7 +786,7 @@
             }
           },
           "429": {
-            "description": "Rate limit exceeded for this key.",
+            "description": "Rate limit exceeded for this key, or a newer plan request for this account replaced this one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -803,7 +803,8 @@
                             "code": {
                               "type": "string",
                               "enum": [
-                                "rate_limited"
+                                "rate_limited",
+                                "plan_superseded"
                               ]
                             }
                           }
@@ -9005,6 +9006,7 @@
               "payload_too_large",
               "phoenix_trustline_missing",
               "plan_failed",
+              "plan_superseded",
               "provider_response_unusable",
               "quote_drifted",
               "rate_limited",

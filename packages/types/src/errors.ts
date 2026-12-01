@@ -89,6 +89,7 @@ export type ErrorCode =
   | "payload_too_large"
   | "phoenix_trustline_missing"
   | "plan_failed"
+  | "plan_superseded"
   | "provider_response_unusable"
   | "quote_drifted"
   | "rate_limited"
