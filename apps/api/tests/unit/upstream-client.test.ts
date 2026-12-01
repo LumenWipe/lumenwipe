@@ -2,11 +2,14 @@ import { beforeEach, expect, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { createDeadline } from "@/common/deadline";
 import {
+  MAX_RATE_LIMIT_HOLD_MS,
   parseRetryAfter,
   pathOnBase,
   resolveUpstreamUrl,
+  RATE_LIMIT_HOLD_MS,
   rateLimitHits,
   resetUpstreamCounters,
+  resetUpstreamHolds,
   upstreamErrorCount,
   upstreamGetJson,
   UpstreamError,
@@ -85,9 +88,8 @@ test("an attempt never outlives what is left of the deadline", async () => {
   expect(seen[0]!).toBeLessThan(500);
 });
 
-test("retries 429, 5xx and network faults, then returns the body", async () => {
+test("retries 5xx and network faults, then returns the body", async () => {
   const { fetch, calls } = script(
-    new Response("", { status: 429 }),
     new Response("", { status: 503 }),
     new TypeError("fetch failed"),
     json({ ok: true })
@@ -98,8 +100,36 @@ test("retries 429, 5xx and network faults, then returns the body", async () => {
   ).toEqual({
     ok: true,
   });
-  expect(calls).toHaveLength(4);
+  expect(calls).toHaveLength(3);
+  expect(rateLimitHits()).toBe(0);
+});
+
+test("a 429 is not retried and holds its origin for every read until Retry-After passes", async () => {
+  let clock = Date.parse("2026-12-01T15:10:00Z");
+  const now = () => clock;
+  const { fetch, calls } = script(
+    new Response("", { status: 429, headers: { "Retry-After": "2" } }),
+    json({ ok: true })
+  );
+  const { waits, sleep } = sleeps();
+  const read = (base = BASE) =>
+    upstreamGetJson(base, PATH, { target: "paths", fetch, sleep, now }).catch((e: unknown) => e);
+
+  expect(await read()).toMatchObject({ kind: "rate_limited" });
+  expect(calls).toHaveLength(1);
+  expect(waits).toEqual([]);
   expect(rateLimitHits()).toBe(1);
+
+  clock += 1999;
+  expect(await read()).toMatchObject({ kind: "rate_limited" });
+  expect(calls).toHaveLength(1);
+
+  expect(await read("https://fallback.example")).toEqual({ ok: true });
+  expect(calls).toHaveLength(2);
+
+  clock += 1;
+  expect(await read()).toEqual({ ok: true });
+  expect(calls).toHaveLength(3);
 });
 
 test("backoff is jittered inside an exponential ceiling", async () => {
@@ -123,28 +153,45 @@ test("backoff is jittered inside an exponential ceiling", async () => {
   expect(low.waits).toEqual([0, 0, 0]);
 });
 
-test("a Retry-After in seconds is honored", async () => {
-  const { fetch } = script(
-    new Response("", { status: 429, headers: { "Retry-After": "2" } }),
-    json({})
-  );
-  const { waits, sleep } = sleeps();
-  await upstreamGetJson(BASE, PATH, { target: "horizon", fetch, sleep });
-  expect(waits).toEqual([2000]);
-});
-
-test("a Retry-After HTTP-date is honored, relative to the clock", async () => {
-  const now = Date.parse("2026-10-10T12:00:00Z");
-  const { fetch } = script(
+/** How long a 429 carrying `retryAfter` holds the origin, found by probing the clock. */
+async function holdOf(retryAfter: string | null, start: number): Promise<number> {
+  const { fetch, calls } = script(
     new Response("", {
       status: 429,
-      headers: { "Retry-After": new Date(now + 3000).toUTCString() },
+      headers: retryAfter === null ? {} : { "Retry-After": retryAfter },
     }),
     json({})
   );
-  const { waits, sleep } = sleeps();
-  await upstreamGetJson(BASE, PATH, { target: "horizon", fetch, sleep, now: () => now });
-  expect(waits).toEqual([3000]);
+  let clock = start;
+  const read = () =>
+    upstreamGetJson(BASE, PATH, { target: "paths", fetch, now: () => clock }).catch(() => null);
+  await read();
+  for (const step of [1000, 2000, 3000, RATE_LIMIT_HOLD_MS, MAX_RATE_LIMIT_HOLD_MS]) {
+    clock = start + step - 1;
+    await read();
+    if (calls.length > 1) return -1;
+    clock = start + step;
+    await read();
+    if (calls.length > 1) return step;
+  }
+  return Infinity;
+}
+
+test("the hold lasts what Retry-After asks, in seconds or as an HTTP-date", async () => {
+  const now = Date.parse("2026-10-10T12:00:00Z");
+  expect(await holdOf("2", now)).toBe(2000);
+  resetUpstreamHolds();
+  expect(await holdOf(new Date(now + 3000).toUTCString(), now)).toBe(3000);
+});
+
+test("without a usable Retry-After the hold is the default, and a long one is capped", async () => {
+  const now = Date.parse("2026-10-10T12:00:00Z");
+  for (const header of [null, "-1", "soon"]) {
+    resetUpstreamHolds();
+    expect(await holdOf(header, now)).toBe(RATE_LIMIT_HOLD_MS);
+  }
+  resetUpstreamHolds();
+  expect(await holdOf("86400", now)).toBe(MAX_RATE_LIMIT_HOLD_MS);
 });
 
 test("hostile Retry-After values are capped or ignored", () => {
@@ -161,25 +208,15 @@ test("hostile Retry-After values are capped or ignored", () => {
   expect(parseRetryAfter(null, now, cap)).toBeNull();
 });
 
-test("a hostile Retry-After falls back to the jittered backoff", async () => {
-  const { fetch } = script(
-    new Response("", { status: 429, headers: { "Retry-After": "-1" } }),
-    json({})
-  );
-  const { waits, sleep } = sleeps();
-  await upstreamGetJson(BASE, PATH, { target: "horizon", fetch, sleep, random: () => 0.5 });
-  expect(waits).toEqual([200]);
-});
-
 test("does not sleep past the deadline", async () => {
-  const { fetch, calls } = script(
-    new Response("", { status: 429, headers: { "Retry-After": "5" } })
-  );
+  const { fetch, calls } = script(new Response("", { status: 503 }));
   const { waits, sleep } = sleeps();
   const failure = await upstreamGetJson(BASE, PATH, {
     target: "horizon",
     fetch,
     sleep,
+    random: () => 1,
+    policy: { baseBackoffMs: 5000 },
     deadline: createDeadline(1000),
   }).catch((e: unknown) => e);
   expect(failure).toMatchObject({ kind: "timeout" });
@@ -202,12 +239,13 @@ test.each([400, 401, 403, 410, 422])(
 );
 
 test("sustained failures end in the matching kind with a plain message", async () => {
-  const cases: Array<[Response | Error, string]> = [
-    [new Response("", { status: 429 }), "rate_limited"],
-    [new Response("", { status: 502 }), "unavailable"],
-    [new TypeError("fetch failed: https://horizon.example"), "unavailable"],
+  const cases: Array<[Response | Error, string, number]> = [
+    [new Response("", { status: 429 }), "rate_limited", 1],
+    [new Response("", { status: 502 }), "unavailable", 4],
+    [new TypeError("fetch failed: https://horizon.example"), "unavailable", 4],
   ];
-  for (const [response, kind] of cases) {
+  for (const [response, kind, attempts] of cases) {
+    resetUpstreamHolds();
     const { fetch, calls } = script(response);
     const failure = (await upstreamGetJson(BASE, PATH, {
       target: "horizon",
@@ -215,7 +253,7 @@ test("sustained failures end in the matching kind with a plain message", async (
       sleep: async () => {},
     }).catch((e: unknown) => e)) as UpstreamError;
     expect(failure.kind).toBe(kind as UpstreamError["kind"]);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(attempts);
     expect(failure.message).not.toMatch(/\d{3}|horizon\.example|https?:/);
   }
   expect(upstreamErrorCount()).toBe(3);

@@ -59,18 +59,18 @@ test("throws on a server error instead of degrading to an empty result", async (
   expect((failure as Error).message).not.toMatch(/500|horizon\.example/);
 });
 
-test("retries a 429 and succeeds once the provider relents", async () => {
+test("a 429 is not retried, and the next read waits out the hold without a request", async () => {
   let n = 0;
   const { fetch, calls } = recordingFetch(() => {
     n++;
     return n === 1
-      ? new Response("", { status: 429, headers: { "Retry-After": "0" } })
+      ? new Response("", { status: 429, headers: { "Retry-After": "30" } })
       : jsonResponse({ ok: true });
   });
-  expect(await horizonGet<{ ok: boolean }>("/accounts/G1", { baseUrl: BASE, fetch })).toEqual({
-    ok: true,
-  });
-  expect(calls).toHaveLength(2);
+  const read = () => horizonGet("/accounts/G1", { baseUrl: BASE, fetch }).catch((e: unknown) => e);
+  expect(await read()).toMatchObject({ kind: "rate_limited" });
+  expect(await read()).toMatchObject({ kind: "rate_limited" });
+  expect(calls).toHaveLength(1);
 });
 
 test("gives up on sustained 429 with a plain rate_limited error", async () => {
@@ -84,15 +84,16 @@ test("gives up on sustained 429 with a plain rate_limited error", async () => {
   expect((failure as Error).message).not.toMatch(/429|horizon\.example/);
 });
 
-// The counter is the early warning: the public Horizon allows 3600 req/hour per IP and Cloud
-// Run egresses from one address, so a rising count means move providers before users notice.
+// The counter is the early warning: the public Horizon limits each IP address and Cloud Run
+// egresses from one address, so a rising count means move providers before users notice.
 test("counts every rate-limited request", async () => {
   const { fetch } = recordingFetch(
     () => new Response("", { status: 429, headers: { "Retry-After": "0" } })
   );
   expect(rateLimitHits()).toBe(0);
   await horizonGet("/accounts/G1", { baseUrl: BASE, fetch, client: NO_WAIT }).catch(() => {});
-  expect(rateLimitHits()).toBe(4); // initial attempt + 3 retries
+  await horizonGet("/accounts/G1", { baseUrl: BASE, fetch, client: NO_WAIT }).catch(() => {});
+  expect(rateLimitHits()).toBe(1);
 });
 
 // ─── swapping providers ──────────────────────────────────────────────────────
@@ -279,22 +280,18 @@ test("retries a network failure rather than failing the whole read on one bad pa
   expect(calls).toHaveLength(2);
 });
 
-test("honors Retry-After and caps it so a hostile value cannot park a close", async () => {
+test("a long Retry-After never parks a close: the read refuses at once", async () => {
   const started = Date.now();
-  let n = 0;
-  const { fetch } = recordingFetch(() => {
-    n++;
-    return n === 1
-      ? new Response("", { status: 429, headers: { "Retry-After": "600" } })
-      : jsonResponse({ ok: true });
-  });
-  await horizonGet("/accounts/G1", { baseUrl: BASE, fetch });
-  // 600s honored literally would be ten minutes; the cap is 5s. Asserting both ends so a
-  // regression that ignored the header entirely (falling back to a 400ms backoff) also fails.
-  const elapsed = Date.now() - started;
-  expect(elapsed).toBeGreaterThan(4_000);
-  expect(elapsed).toBeLessThan(7_000);
-}, 15_000);
+  const { fetch, calls } = recordingFetch(
+    () => new Response("", { status: 429, headers: { "Retry-After": "600" } })
+  );
+  const failure = await horizonGet("/accounts/G1", { baseUrl: BASE, fetch }).catch(
+    (e: unknown) => e
+  );
+  expect(failure).toMatchObject({ kind: "rate_limited" });
+  expect(calls).toHaveLength(1);
+  expect(Date.now() - started).toBeLessThan(1_000);
+});
 
 // Horizon advertises `next` on every full page, including the last one. Checking the cap
 // before knowing whether another page exists rejected a *complete* collection of exactly

@@ -109,6 +109,12 @@ test.each([
   ["a 409 from the analysis", "analyze", httpError(409), "upstream"],
   ["a 500 from the analysis", "analyze", httpError(500), "internal"],
   ["a provider outage in the plan", "plan", new UpstreamError("unavailable", "rpc"), "upstream"],
+  [
+    "a provider refusing the plan's lookups",
+    "plan",
+    new UpstreamError("rate_limited", "paths"),
+    "rate_limited",
+  ],
   ["a bug in the plan", "plan", new TypeError("x is not a function"), "internal"],
   ["a 500 from the plan", "plan", httpError(500), "internal"],
 ] as const)("%s fails the verdict as %s", async (_, step, error, errorClass) => {

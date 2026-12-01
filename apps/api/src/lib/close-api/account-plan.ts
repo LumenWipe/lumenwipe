@@ -251,6 +251,9 @@ export async function buildAccountPlan(
     PATH_FINDING_CONCURRENCY,
     async ({ asset, amount, probe }) => {
       const result = await findPath(asset, amount, network);
+      // A refusal holds the provider for everyone: the plan answers 503 with Retry-After
+      // instead of a blocker the user would answer by planning again straight away.
+      if (result.kind === "unavailable" && result.error.kind === "rate_limited") throw result.error;
       if (result.kind === "unavailable") priceSourceUnavailable.add(asset);
       else {
         convertibility[asset] = result.kind === "route";

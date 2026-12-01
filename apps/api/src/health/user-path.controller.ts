@@ -16,8 +16,8 @@ import {
 
 const VERDICT_BODY =
   "`status`, `network`, `checkedAt` and one entry per step in `steps`: `step` (`analyze`, " +
-  "`plan`), `result` (`ok`, `failed`), `errorClass` (`upstream`, `timeout`, `internal`, " +
-  "`fixture_missing`, or null) and `latencyMs`. The body holds these fixed values only.";
+  "`plan`), `result` (`ok`, `failed`), `errorClass` (`upstream`, `rate_limited`, `timeout`, " +
+  "`internal`, `fixture_missing`, or null) and `latencyMs`. The body holds these fixed values only.";
 
 export function liveUserPathSteps(close: CloseService): UserPathStepRuns {
   const logger = new Logger("user-path");
@@ -66,7 +66,7 @@ export class UserPathController {
     status: 503,
     description:
       "At least one step failed (`status` is `failed`). `errorClass` tells a provider fault " +
-      "(`upstream`, `timeout`) from one of the service itself (`internal`). " +
+      "(`upstream`, `rate_limited`, `timeout`) from one of the service itself (`internal`). " +
       VERDICT_BODY,
   })
   async userPath(@Res({ passthrough: true }) res: Response): Promise<UserPathVerdict> {

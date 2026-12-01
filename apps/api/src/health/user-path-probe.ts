@@ -10,6 +10,7 @@ import { HttpException, Logger } from "@nestjs/common";
 import { currentUpstreamCalls, runInOwnContext } from "@/common/request-context";
 import { REQUEST_DEADLINE_MS } from "@/config/constants";
 import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 
 /** Mainnet is where accounts are closed, and the only network with every upstream in play. */
 export const USER_PATH_NETWORK = "mainnet";
@@ -32,7 +33,8 @@ export const USER_PATH_FIXTURE_MISSING_MESSAGE = "user-path probe fixture accoun
 
 export const USER_PATH_STEPS = ["analyze", "plan"] as const;
 export type UserPathStepName = (typeof USER_PATH_STEPS)[number];
-export type UserPathErrorClass = "upstream" | "timeout" | "internal" | "fixture_missing";
+export type UserPathErrorClass =
+  "upstream" | "rate_limited" | "timeout" | "internal" | "fixture_missing";
 
 export interface UserPathStep {
   step: UserPathStepName;
@@ -64,6 +66,7 @@ const TIMED_OUT = Symbol("timed out");
 
 /** Classed by the status the keyed route would have answered, never by the error's text. */
 function errorClassOf(error: unknown): UserPathErrorClass {
+  if (error instanceof UpstreamError && error.kind === "rate_limited") return "rate_limited";
   const status =
     error instanceof HttpException
       ? error.getStatus()

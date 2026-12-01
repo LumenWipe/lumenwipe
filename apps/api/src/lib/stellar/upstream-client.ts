@@ -7,7 +7,11 @@
  */
 
 import { Logger } from "@nestjs/common";
-import { HORIZON_TIMEOUT_MS, REQUEST_DEADLINE_MS } from "@/config/constants";
+import {
+  HORIZON_TIMEOUT_MS,
+  REQUEST_DEADLINE_MS,
+  SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+} from "@/config/constants";
 import { createDeadline, type Deadline } from "@/common/deadline";
 import { currentDeadline } from "@/common/request-context";
 import type { Network } from "@/config/networks";
@@ -74,8 +78,9 @@ let errorCount = 0;
 /**
  * How many upstream requests have been rate-limited since this process started.
  *
- * The public Horizon allows 3600 requests/hour per IP, and Cloud Run egresses every request
- * from one address, so the whole service shares that budget. A non-zero and rising count is
+ * The public Horizon limits each IP address (3000 requests, per its `X-Ratelimit-Limit` header on
+ * 2026-12-01), and Cloud Run egresses every request from one address, so the whole service shares
+ * that budget. A non-zero and rising count is
  * the signal to move `PATH_ROUTING_API_*` to a provider with headroom - weeks before it turns
  * into a user-visible outage.
  */
@@ -92,6 +97,21 @@ export function upstreamErrorCount(): number {
 export function resetUpstreamCounters(): void {
   rateLimitHitCount = 0;
   errorCount = 0;
+}
+
+/** How long a provider that answered 429 without a usable `Retry-After` is left alone. */
+export const RATE_LIMIT_HOLD_MS = SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS * 1000;
+/** The longest `Retry-After` a provider can impose on the whole service. */
+export const MAX_RATE_LIMIT_HOLD_MS = 300_000;
+
+// Process-local, per origin: until when a provider that answered 429 gets no request at all.
+// Retrying a refusal, or letting the rest of a fan-out keep going, only spends more of the
+// shared budget and keeps the provider refusing for longer.
+const heldUntil = new Map<string, number>();
+
+/** Test-only: lifts every hold so one test's 429 doesn't refuse another test's reads. */
+export function resetUpstreamHolds(): void {
+  heldUntil.clear();
 }
 
 const SAFE_PATH = /^\/(?!\/)[^\\\s]*$/;
@@ -191,8 +211,10 @@ function failWith(error: UpstreamError, upstream: Upstream, network?: Network): 
 /**
  * GETs `path` on the configured `baseUrl` and returns its parsed JSON body, or null for a 404 when `notFoundIsNull`.
  *
- * Retries 429, 5xx, timeouts and network faults; any other status is `bad_response` at once.
- * Each attempt is bounded by the smaller of the per-attempt limit and what is left of the
+ * Retries 5xx, timeouts and network faults; any other status is `bad_response` at once. A 429
+ * is not retried: it holds every read to that origin, from any caller, until its `Retry-After`
+ * passes, or `RATE_LIMIT_HOLD_MS` without one, and reads during the hold fail as `rate_limited`
+ * without a request. Each attempt is bounded by the smaller of the per-attempt limit and what is left of the
  * deadline, and no backoff sleeps past the deadline.
  */
 export async function upstreamGetJson<T>(
@@ -210,12 +232,14 @@ export async function upstreamGetJson<T>(
   const now = options.now ?? Date.now;
   const fail: (kind: UpstreamErrorKind) => never = (kind) =>
     failWith(new UpstreamError(kind, target), upstream, network);
-  const url = resolveUpstreamUrl(baseUrl, path, target).href;
+  const resolved = resolveUpstreamUrl(baseUrl, path, target);
+  const url = resolved.href;
   let lastKind: UpstreamErrorKind = "unavailable";
 
   for (let attempt = 0; attempt <= policy.maxRetries; attempt++) {
     const remaining = deadline.remainingMs();
     if (deadline.signal.aborted || remaining <= 0) fail("timeout");
+    if ((heldUntil.get(resolved.origin) ?? 0) > now()) fail("rate_limited");
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(policy.perAttemptMs, remaining));
@@ -241,16 +265,12 @@ export async function upstreamGetJson<T>(
         }
         if (res.status === 429) {
           rateLimitHitCount++;
-          return {
-            ok: false,
-            retryable: true,
-            kind: "rate_limited",
-            retryAfterMs: parseRetryAfter(
-              res.headers.get("Retry-After"),
-              now(),
-              policy.maxRetryAfterMs
-            ),
-          };
+          const hold =
+            parseRetryAfter(res.headers.get("Retry-After"), now(), MAX_RATE_LIMIT_HOLD_MS) ??
+            RATE_LIMIT_HOLD_MS;
+          const until = now() + hold;
+          if (until > (heldUntil.get(resolved.origin) ?? 0)) heldUntil.set(resolved.origin, until);
+          return { ok: false, retryable: false, kind: "rate_limited" };
         }
         if (res.status >= 500) {
           return { ok: false, retryable: true, kind: "unavailable", retryAfterMs: null };
