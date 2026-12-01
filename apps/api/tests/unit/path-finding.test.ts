@@ -33,14 +33,15 @@ function sequence(...responses: Array<Response | Error>) {
   return { fetch, count: () => n };
 }
 
-test("a provider answering 429 then 200 yields a route", async () => {
+test("a provider answering 429 is rate limited after one request, and so is the next lookup", async () => {
   const { fetch, count } = sequence(new Response("", { status: 429 }), route("9.0000000"));
-  const result = await fetchConversionPath(USDC, "10", "testnet", "native", {
-    fetch,
-    client: NO_WAIT,
-  });
-  expect(result.kind).toBe("route");
-  expect(count()).toBe(2);
+  const lookup = () =>
+    fetchConversionPath(USDC, "10", "testnet", "native", { fetch, client: NO_WAIT });
+  for (const result of [await lookup(), await lookup()]) {
+    expect(result.kind).toBe("unavailable");
+    if (result.kind === "unavailable") expect(result.error.kind).toBe("rate_limited");
+  }
+  expect(count()).toBe(1);
 });
 
 test("a provider answering 503 on every attempt is unavailable, not no route", async () => {

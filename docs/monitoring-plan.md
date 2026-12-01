@@ -400,7 +400,8 @@ There is no indexer row.
 the latency lab's mainnet baseline account. Its body holds fixed values only: `status` (`ok`, `failed`,
 `fixture_missing`), `network`, `checkedAt`, and for each of `analyze` and `plan` a `result`, an `errorClass`
 and `latencyMs`. It answers `503` when a step failed. `errorClass` is `upstream` or `timeout` when a provider
-is at fault, which the rows of `/health/dependencies` then confirm, and `internal` when the API itself is. The
+is at fault, which the rows of `/health/dependencies` then confirm, `rate_limited` when a provider refused us
+and every read to it is held until its `Retry-After` passes, and `internal` when the API itself is. The
 two steps run at the same time, each as a request of its own with the 40 second deadline a keyed request
 has, so the check fails only when a request would, and the route answers within 44 seconds. The status page
 waits up to 60 seconds for that answer and opens an incident only after a failure holds for two minutes. A verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive

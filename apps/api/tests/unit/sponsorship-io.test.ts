@@ -395,22 +395,19 @@ test("enumerateSponsoredEntries › a provider that keeps failing still degrades
   expect(fetchMock.mock.calls.length).toBeGreaterThan(2);
 });
 
-test("fetchOwnerLiveStatesBounded › owner fan-out narrows once a 429 has been seen", async () => {
+test("fetchOwnerLiveStatesBounded › after a 429 no owner is requested while the provider is held", async () => {
   const owners = Array.from({ length: 14 }, (_, i) => `GOWNER${String(i).padStart(2, "0")}`);
-  let rateLimited = false;
-  let inflight = 0;
-  const laterMax: number[] = [];
+  const requested = new Set<string>();
+  let refused = false;
   globalThis.fetch = fakeFetch(
     mock(async (url: string) => {
-      const index = owners.findIndex((o) => url.includes(`/accounts/${o}`));
-      if (index === 0 && !rateLimited) {
-        rateLimited = true;
-        return new Response(null, { status: 429, headers: { "Retry-After": "0" } });
+      const owner = owners.find((o) => url.includes(`/accounts/${o}`));
+      if (owner) requested.add(owner);
+      if (owner === owners[0] && !refused) {
+        refused = true;
+        return new Response(null, { status: 429 });
       }
-      inflight++;
-      if (index >= 10) laterMax.push(inflight);
       await new Promise((r) => setTimeout(r, 15));
-      inflight--;
       return url.endsWith("/offers?limit=200")
         ? jsonResponse({ _embedded: { records: [] } })
         : jsonResponse({
@@ -424,8 +421,10 @@ test("fetchOwnerLiveStatesBounded › owner fan-out narrows once a 429 has been 
   const result = await fetchOwnerLiveStatesBounded(owners, "testnet");
 
   expect(result.size).toBe(14);
-  expect([...result.values()].every((s) => !s.fetchFailed)).toBe(true);
-  expect(Math.max(...laterMax)).toBeLessThanOrEqual(2);
+  expect(result.get(owners[0]!)?.fetchFailed).toBe(true);
+  const later = owners.slice(10);
+  expect(later.some((o) => requested.has(o))).toBe(false);
+  expect(later.every((o) => result.get(o)?.fetchFailed === true)).toBe(true);
 });
 
 // ─── pool share trustlines ──────────────────────────────────────────────────────
