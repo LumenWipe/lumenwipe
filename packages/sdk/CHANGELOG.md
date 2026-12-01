@@ -11,6 +11,13 @@ version number before 0.4.0. Neither has a git tag.
 
 ## [Unreleased]
 
+### Added
+
+- `ErrorCode` gains `plan_superseded`. `POST /v1/{network}/close/plan` runs one plan at a time per
+  source account and answers `429 plan_superseded` to a request that a newer one for the same
+  account replaced before it ran. The client never repeats it, whatever `retry` allows: the newer
+  request answers for it, and repeating it would replace that one.
+
 ## [0.13.0] - 2026-11-27
 
 ### Added

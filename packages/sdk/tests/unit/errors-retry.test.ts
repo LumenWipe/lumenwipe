@@ -173,6 +173,16 @@ test("retry does not repeat a stateless POST on a 500 or a network error", async
   expect(b.calls).toHaveLength(1);
 });
 
+test("a plan a newer request replaced is not repeated", async () => {
+  const superseded = { error: { code: "plan_superseded", message: "Use the newer plan." } };
+  const { fetch, calls } = sequence(json(429, superseded), json(200, {}));
+  const error = await caught(
+    make(fetch, { retry: { attempts: 3, baseDelayMs: 1 } }).closePlan({ source: "G1" })
+  );
+  expect(error).toMatchObject({ status: 429, code: "plan_superseded" });
+  expect(calls).toHaveLength(1);
+});
+
 test("retry stops after the configured attempts and throws the last error", async () => {
   const { fetch, calls } = sequence(json(503, envelope), json(503, envelope));
   const error = await caught(

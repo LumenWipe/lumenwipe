@@ -4,7 +4,9 @@ import { SDK_VERSION } from "./version";
 
 /**
  * `transient`: a GET, safe to repeat after a network error, 429, 502, 503 or 504.
- * `throttle`: a stateless POST, repeated only after a 429 or 503 (the API refused before acting).
+ * `throttle`: a stateless POST, repeated only after a 429 or 503 (the API refused before acting),
+ * except a 429 `plan_superseded`: a newer request already answers for it, and repeating it would
+ * replace that one.
  * `never`: a request with a side effect; a failure is surfaced, never repeated.
  */
 export type RetryPolicy = "transient" | "throttle" | "never";
@@ -60,6 +62,7 @@ export class HttpTransport {
 
   private shouldRetry(policy: RetryPolicy, e: unknown): boolean {
     if (e instanceof LumenWipeApiError) {
+      if (e.code === "plan_superseded") return false;
       const statuses = policy === "transient" ? TRANSIENT_STATUSES : THROTTLE_STATUSES;
       return statuses.has(e.status);
     }
