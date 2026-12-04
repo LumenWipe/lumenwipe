@@ -8,6 +8,8 @@ repository.
 - `load` ramps read-only testnet requests against a separate load-test service, to find the concurrency
   one instance can take.
 - `e2e` closes a disposable account for real, and only behind the guards listed below.
+- `submitter` prototypes a testnet account that pays the fees of contract-account cleanup calls, and
+  measures what that costs and how it fails.
 
 Results are written to the lab folder on the machine that ran the tool. They are not committed to this
 repository.
@@ -23,6 +25,7 @@ a key file or `config.json` that anyone other than its owner can read (`chmod 60
   config.json        optional for measure, required for e2e
   keys/api-key       production API key (or set LUMENWIPE_LAB_API_KEY)
   keys/source.secret e2e only: the disposable account's secret
+  keys/submitter.secret submitter only: the disposable testnet submitter's secret
   results/<time>/    table.md and results.json for each run
 ```
 
@@ -194,3 +197,110 @@ rm -f ~/.lumenwipe/lab/keys/load-api-key
 `--concurrency=1000` lets the ramp, not the platform, decide how many requests are in flight. The key can
 also come from `LUMENWIPE_LAB_LOAD_KEY`. Against a local API (`http://127.0.0.1:<port>`) no identity token
 is needed.
+
+## submitter
+
+```bash
+bun run lab submitter init                                              # writes keys/submitter.secret
+bun run lab submitter --network testnet --destination G...              # 3 samples, 3 channel accounts
+bun run lab submitter --network testnet --destination G... --samples 5 --channels 4
+```
+
+`submitter` prototypes a testnet account that pays the fees of contract-account (`C...`) cleanup calls. A
+call arrives in the `{ func, auth }` shape: the subject account signs its authorization entry, and the
+submitter rebuilds the transaction with itself as source, simulates it, applies the gates below, signs and
+submits. It is a measuring tool for testnet only: no API route, no web page and no mainnet code path uses it.
+
+`init` writes a new key to `submitter.secretFile` (`keys/submitter.secret` by default), readable by its owner
+only, and prints its address. Send that address testnet XLM, no more than the float cap, before a run. The
+key is disposable and lives in the lab folder only.
+
+`config.json` takes a `submitter` section, with every field optional except `destinations`:
+
+```json
+{
+  "submitter": {
+    "secretFile": "keys/submitter.secret",
+    "destinations": ["G..."],
+    "rpc": [
+      "https://soroban-testnet.stellar.org",
+      "https://soroban-rpc.testnet.stellar.gateway.fm"
+    ],
+    "floatCapXlm": 100,
+    "perSubjectCalls": 40,
+    "perSubjectFeeXlm": 10,
+    "runFeeXlm": 25,
+    "feeCapsXlm": { "plain": 0.05, "persistent": 0.3 }
+  }
+}
+```
+
+### What a run does
+
+1. Checks that every RPC provider reports the testnet passphrase, that the code it deploys is live on
+   testnet, that the submitter holds no more than the float cap, and that the destination exists.
+2. Deploys fresh instances of OpenZeppelin stellar-contracts v0.8.0 builds already installed on testnet:
+   the multisig smart account (Wasm `c514d35e...`), its ed25519 verifier (`60e8798d...`) and its simple
+   threshold policy (`f72a11de...`). Two smart accounts share one ed25519 signer, a key that exists only in
+   memory for the run: the subject, and a second account used as a destination that has no balance yet.
+   It asks the subject's own `auth_digest` for the digest of a random payload and stops unless it equals
+   the digest the tool signs. It then moves 5 XLM into the subject and adds one context rule per sample,
+   each with two extra signers and the threshold policy, so the removals below have something to remove.
+3. Fee per call class: each sample runs `approve` for 0, `remove_signer`, `remove_policy`,
+   `remove_context_rule`, a `transfer` to the stated `G...` destination and one to the second smart account
+   (the first of those creates a balance entry).
+4. Sequence contention: the same number of independent calls as there are channel accounts, all at once,
+   first from the submitter alone, then one per channel account. Channel accounts are opened by the
+   submitter with 3 XLM each and pay their own fees. A call refused at submission is built again and
+   retried.
+5. Refusals: one call that each gate from 1 to 5 must refuse, with the submitter's balance before and after.
+6. Races: two removals of the same signer simulated before either lands; one signed entry used in two
+   transactions, and then a third time; an entry that expires between its simulation and its submission.
+7. Approvals until the subject's call budget refuses one, which stops the run.
+
+Whatever happens, including a refusal or an error, the run then moves the smart accounts' balances back to
+the submitter and merges every channel account into it, and reports anything it could not. The contracts it
+deployed stay on testnet until their entries expire.
+
+### The gates
+
+Each refuses before the submitter signs or sends anything:
+
+1. The simulation in enforce mode succeeds on every configured provider.
+2. The transaction carries exactly one address-credential entry, for the subject, whose invocation tree
+   equals the tree the tool built. The check is the API's own (`apps/api/src/lib/stellar/auth-entry.ts`).
+3. The invoked contract is the subject running the allowed account build (`remove_context_rule`,
+   `remove_signer`, `remove_policy`), or the Stellar Asset Contract of an asset the run declares, by its
+   testnet contract id (`approve` for 0 of the subject's own balance, `transfer` of it to a stated
+   destination).
+4. The total fee the simulation asks for is under the cap of the call's class: calls that create a
+   persistent ledger entry and calls that do not. The default caps come from a run on 2026-12-04
+   (protocol 30): the most a plain call was charged was 335,589 stroops (`remove_policy`, about
+   0.034 XLM), and the persistent call (the first `transfer` to a new holder) 222,698 stroops. So
+   `plain` is 0.05 XLM and `persistent` 0.3 XLM. A removal creates no entry, but it rewrites and
+   extends the account's storage and pays rent comparable to a creation, about 0.02 XLM.
+5. The entry's `signatureExpirationLedger` is at most 12 ledgers ahead.
+6. Per-subject call and fee budgets, a per-run fee budget, and a float cap on the submitter's balance,
+   checked before the first submission and again before each one. An exhausted budget stops the run.
+
+### Guards
+
+- `--network testnet` is required, and any other network is refused. The passphrase every provider reports
+  is checked before anything is sent.
+- The key file and `config.json` must live outside the checkout and be readable by their owner only.
+- The float cap is at most 100 XLM: the config can lower it, never raise it.
+
+### Results
+
+`results/submitter-<time>/table.md` and `results.json` hold the fee split of every sample (inclusion,
+resource and rent, from each transaction's result and meta), the contention figures, every refusal, every
+race outcome, the testnet ledger and protocol version, the Wasm hashes and contract ids, and the hash of every
+transaction sent. No key is written: the files are checked for secrets before they are written.
+
+### What it does not do
+
+It never runs on mainnet, never holds a key outside the lab folder, never serves calls from anyone but the
+person running it, and never retries a call refused by a gate. It does not deploy or upload code other than
+the builds named above: when a testnet reset removes them, a run stops, and they can be built again from
+OpenZeppelin stellar-contracts v0.8.0 with `stellar contract build` and installed with
+`stellar contract upload`, provided the resulting hashes match.

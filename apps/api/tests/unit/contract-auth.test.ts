@@ -412,6 +412,23 @@ describe("readSignedContractChallenge", () => {
     const { challenge, xdrs } = await signed();
     const [client] = decode(xdrs);
     const [, server] = decode(challenge.authorizationEntries);
+    const third = (address: string) =>
+      new xdr.SorobanAuthorizationEntry({
+        credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
+          new xdr.SorobanAddressCredentials({
+            address: new Address(address).toScAddress(),
+            nonce: 7n,
+            signatureExpirationLedger: LEDGER + 10,
+            signature: xdr.ScVal.scvVoid(),
+          })
+        ),
+        rootInvocation: client!.rootInvocation,
+      });
+    for (const address of [Keypair.random().publicKey(), contractAddress(77)]) {
+      expect(
+        readSignedContractChallenge(config(), account, encode([client!, third(address)]), NOW)
+      ).toBeNull();
+    }
     expect(
       readSignedContractChallenge(config(), account, encode([client!, client!]), NOW)
     ).toBeNull();
