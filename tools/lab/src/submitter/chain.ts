@@ -207,8 +207,12 @@ export class RpcChain implements Chain {
             res.status === rpc.Api.GetTransactionStatus.SUCCESS ? (res.returnValue ?? null) : null,
         };
       }
-      const source = await this.primary.getAccount(tx.source);
-      passed = BigInt(source.sequenceNumber()) >= BigInt(tx.sequence) ? passed + 1 : 0;
+      // A source that is gone (merged by this very transaction) decides nothing: keep waiting.
+      const sequence = await this.primary
+        .getAccount(tx.source)
+        .then((source) => BigInt(source.sequenceNumber()))
+        .catch(() => null);
+      passed = sequence !== null && sequence >= BigInt(tx.sequence) ? passed + 1 : 0;
       if (passed >= DROP_POLLS) return null;
       await this.sleep(POLL_MS);
     }

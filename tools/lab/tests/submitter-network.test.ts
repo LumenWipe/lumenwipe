@@ -91,6 +91,16 @@ describe("RpcChain.wait", () => {
     expect(calls.polls).toBe(3);
   });
 
+  test("a source that no longer exists, as after a merge, is not taken for a drop", async () => {
+    const p = {
+      getTransaction: async () => ({ status: rpc.Api.GetTransactionStatus.NOT_FOUND }),
+      getAccount: async () => {
+        throw new Error(`Account not found: ${source}`);
+      },
+    } as unknown as SubmitterRpc;
+    await expect(new RpcChain([p], async () => {}).wait(tx, "h")).rejects.toThrow(/did not land/);
+  });
+
   test("a transaction whose sequence is still free is waited for", async () => {
     const { chain } = never("5");
     await expect(chain.wait(tx, "h")).rejects.toThrow(/did not land/);
