@@ -17,6 +17,12 @@ import {
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import { instanceOfEntry } from "@/lib/stellar/contract-data";
 import { codeRefOf } from "@/lib/stellar/contract-instance";
+import {
+  CREDENTIAL_READERS,
+  soleAccountEntry,
+  unsignedEntry,
+  type CredentialKind,
+} from "@/lib/stellar/auth-entry";
 import { keypairFromEnv } from "@/lib/stellar/secret-keypair";
 import { hmac, safeEqual } from "./wallet-auth";
 
@@ -170,25 +176,6 @@ function webAuthInvocation(
   });
 }
 
-const randomInt64 = (): bigint => randomBytes(8).readBigInt64BE();
-
-function unsignedEntry(
-  address: string,
-  invocation: xdr.SorobanAuthorizedInvocation
-): xdr.SorobanAuthorizationEntry {
-  return new xdr.SorobanAuthorizationEntry({
-    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
-      new xdr.SorobanAddressCredentials({
-        address: new Address(address).toScAddress(),
-        nonce: randomInt64(),
-        signatureExpirationLedger: 0,
-        signature: xdr.ScVal.scvVoid(),
-      })
-    ),
-    rootInvocation: invocation,
-  });
-}
-
 function serverEntry(
   config: ContractAuthConfig,
   invocation: xdr.SorobanAuthorizedInvocation,
@@ -227,44 +214,6 @@ export async function buildContractChallenge(
     validUntilLedger,
     expiresAt: new Date((fields.issuedAt + CONTRACT_CHALLENGE_TTL_SECONDS) * 1000).toISOString(),
   };
-}
-
-type CredentialKind = xdr.SorobanCredentials["type"];
-
-/**
- * The credential kinds a challenge entry may carry, one row per kind the SDK knows. A reader gives
- * the entry's address credentials; null refuses the kind. The type is total over the SDK's union,
- * so a new kind (Protocol 31 proposes two, CAP-90, Draft) does not compile until someone writes its
- * row: supporting it is a deliberate change, never a default.
- *
- * Delegated signers (CAP-71, `sorobanCredentialsAddressWithDelegates`) are refused. The account's
- * own `__check_auth` decides who must have signed, through delegates the entry names and the
- * account must police itself, and each delegate runs its own code on every provider. That rests on
- * CAP-71's text and the SDK's structure, not on host behavior observed here. To accept it later:
- * a real testnet end to end with a deployed delegating account, a cap on the count and depth of
- * delegates, and a reviewed model of the host in `FakeWebAuthRpc`.
- */
-const CREDENTIAL_READERS: {
-  readonly [K in CredentialKind]:
-    | ((credentials: Extract<xdr.SorobanCredentials, { type: K }>) => xdr.SorobanAddressCredentials)
-    | null;
-} = {
-  sorobanCredentialsSourceAccount: null,
-  sorobanCredentialsAddress: (credentials) => credentials.address,
-  sorobanCredentialsAddressV2: (credentials) => credentials.addressV2,
-  sorobanCredentialsAddressWithDelegates: null,
-};
-
-/** The address credentials of an entry when its kind is in the table and readable; null otherwise. */
-function addressCredentialsOf(
-  entry: xdr.SorobanAuthorizationEntry
-): xdr.SorobanAddressCredentials | null {
-  const credentials = entry.credentials;
-  // TypeScript cannot correlate `credentials.type` with the reader its row holds, so the lookup is
-  // widened to a reader of any kind; each row above is still checked against its own kind.
-  const read = CREDENTIAL_READERS[credentials.type] as
-    ((credentials: xdr.SorobanCredentials) => xdr.SorobanAddressCredentials) | null;
-  return read ? read(credentials) : null;
 }
 
 /** The entries of a returned challenge, or null when the input is oversized or does not decode.
@@ -334,20 +283,9 @@ export function readSignedContractChallenge(
 ): SignedContractChallenge | null {
   const entries = decodeEntries(authorizationEntries);
   if (!entries) return null;
-  const server = config.signer.publicKey();
-  const mine: {
-    entry: xdr.SorobanAuthorizationEntry;
-    credentials: xdr.SorobanAddressCredentials;
-  }[] = [];
-  for (const entry of entries) {
-    const credentials = addressCredentialsOf(entry);
-    if (!credentials) return null;
-    const address = Address.fromScAddress(credentials.address).toString();
-    if (address === account) mine.push({ entry, credentials });
-    else if (address !== server) return null;
-  }
-  if (mine.length !== 1) return null;
-  const { entry, credentials } = mine[0]!;
+  const sole = soleAccountEntry(entries, account, [config.signer.publicKey()]);
+  if (!sole) return null;
+  const { entry, credentials } = sole;
   const nonce = nonceArgOf(entry);
   if (nonce === null) return null;
   const fields = parseNonce(config, account, nonce, now);
