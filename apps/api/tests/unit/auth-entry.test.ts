@@ -47,6 +47,16 @@ describe("soleAccountEntry", () => {
     expect(soleAccountEntry([mine, unsignedEntry(other, invocation)], account, [])).toBeNull();
   });
 
+  test("refuses an entry for a third account or contract beside the account's own", () => {
+    const mine = unsignedEntry(account, invocation);
+    const thirdContract = StrKey.encodeContract(Buffer.alloc(32, 8));
+    for (const third of [Keypair.random().publicKey(), thirdContract]) {
+      expect(
+        soleAccountEntry([mine, unsignedEntry(third, invocation)], account, [other])
+      ).toBeNull();
+    }
+  });
+
   test("refuses source-account credentials", () => {
     const source = new xdr.SorobanAuthorizationEntry({
       credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
