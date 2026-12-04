@@ -964,7 +964,7 @@ function assertForwardCarriesTheBalance(forwardAmount: string, nativeBalance: st
  * covers the network fee the merge consumes and a little drift, and is small enough that
  * anything worth stealing trips it. Raising this raises what an intermediary can keep.
  */
-export const FORWARD_SHORTFALL_TOLERANCE_STROOPS = BigInt("100000");
+const FORWARD_SHORTFALL_TOLERANCE_STROOPS = BigInt("100000");
 
 function assertExpiresSoon(intent: TxIntent, nowSeconds: number): void {
   const maxTime = intent.maxTime ?? null;

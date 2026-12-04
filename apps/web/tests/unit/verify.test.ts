@@ -43,6 +43,7 @@ import type { BlendBorrowPosition, BlendSupplyPosition, DefiPosition } from "@lu
 import { sorobanTokensOf } from "./fixtures/soroban-tokens";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { freshAccount } from "./fixtures/account";
+import { RELAY_FORWARD_TOLERANCE_STROOPS } from "@/lib/site/relay";
 import { REAL_EXIT_ENVELOPES, type RealExitEnvelope } from "./fixtures/real-exit-envelopes";
 import { authorizationOf } from "./fixtures/trustline";
 
@@ -800,6 +801,23 @@ test("accepts a forward short only by the network fee", () => {
 test("accepts a forward exactly at the shortfall-tolerance floor", () => {
   const i = intent(mediated(Keypair.random().publicKey(), { amount: "99.9900000" }));
   expect(() => assertCloseIntent(i, MEDIATED())).not.toThrow();
+});
+
+// The terms publish this bound (lib/site/relay.ts): a forward short by exactly that much passes and
+// one stroop more is refused, so the published figure is the one enforced here.
+test("the shortfall tolerance is the relay forward bound the terms publish", () => {
+  const forward = (shortBy: number): string => {
+    const stroops = BigInt(BALANCE.replace(".", "")) - BigInt(shortBy);
+    return `${stroops / BigInt(10_000_000)}.${String(stroops % BigInt(10_000_000)).padStart(7, "0")}`;
+  };
+  const at = (shortBy: number) =>
+    intent(mediated(Keypair.random().publicKey(), { amount: forward(shortBy) }));
+  expect(() => assertCloseIntent(at(RELAY_FORWARD_TOLERANCE_STROOPS), MEDIATED())).not.toThrow();
+  expectRefusal(
+    () => assertCloseIntent(at(RELAY_FORWARD_TOLERANCE_STROOPS + 1), MEDIATED()),
+    "mediator_forward_short",
+    /only part of it/
+  );
 });
 
 // Isolates the "ops[1] must be a payment" half of the two-op shape check from the "ops[0] must

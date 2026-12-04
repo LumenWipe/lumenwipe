@@ -9,8 +9,8 @@ import { LEGAL, type LegalBlock, type LegalLinks } from "@/lib/i18n/messages/leg
 import { GITHUB_URL } from "@/lib/site/navigation";
 import { CONTACT_EMAIL, LEGAL_DRAFT, LEGAL_UPDATED, type LegalDoc } from "@/lib/site/legal";
 import { localeHref, localePath, pageMetadata } from "@/lib/site/pages";
+import { RELAY_FORWARD_TOLERANCE_STROOPS } from "@/lib/site/relay";
 import { SECURITY_POLICY_URL } from "@/lib/site/trust";
-import { FORWARD_SHORTFALL_TOLERANCE_STROOPS } from "@/lib/stellar/verify";
 import { stroopsToXlm } from "@/lib/utils/amounts";
 
 /** The metadata of the terms or privacy page in `locale`. */
@@ -106,10 +106,7 @@ export default function LegalPage({ doc, locale }: { doc: LegalDoc; locale: Loca
     timeZone: "UTC",
   });
   const facts = {
-    forwardTolerance: formatNumber(
-      locale,
-      Number(stroopsToXlm(FORWARD_SHORTFALL_TOLERANCE_STROOPS))
-    ),
+    forwardTolerance: formatNumber(locale, Number(stroopsToXlm(RELAY_FORWARD_TOLERANCE_STROOPS))),
   };
   return (
     <article className="mx-auto max-w-3xl px-5 py-20 lg:px-8 lg:py-24">
