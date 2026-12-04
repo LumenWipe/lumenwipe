@@ -112,7 +112,23 @@ export default function MarketingFooter({
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/8 pt-6 text-xs text-fg-muted sm:flex-row sm:items-center">
-          <p>{T.copyright(new Date().getUTCFullYear())}</p>
+          <p>
+            {T.copyright(new Date().getUTCFullYear())}
+            {" · "}
+            <Link
+              href={localeHref(locale, "/terms", pages)}
+              className="underline underline-offset-2 transition-colors hover:text-white"
+            >
+              {T.links.terms}
+            </Link>
+            {" · "}
+            <Link
+              href={localeHref(locale, "/privacy", pages)}
+              className="underline underline-offset-2 transition-colors hover:text-white"
+            >
+              {T.links.privacy}
+            </Link>
+          </p>
           <p className="mkt-mono">
             {T.promise}
             {commit && (

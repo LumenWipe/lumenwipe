@@ -822,6 +822,9 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   "lib/i18n/messages/faq.tsx": {
     "key-stays-in-browser": { count: 1, shownBy: OUTSIDE.marketing },
   },
+  "lib/i18n/messages/legal.tsx": {
+    "each-tx-checked": { count: 1, shownBy: OUTSIDE.marketing },
+  },
   "components/execution/ExecutionWizard.tsx": {
     "each-tx-checked": { count: 1, shownBy: "execute trust note" },
     "key-stays-in-browser": { count: 1, shownBy: "execute trust note" },

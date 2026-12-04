@@ -21,6 +21,7 @@ import {
   SPANISH_PAGES,
   spanishIndexedPages,
 } from "@/lib/site/pages";
+import { LEGAL_DRAFT, LEGAL_PATHS } from "@/lib/site/legal";
 import { spanishPages } from "@/lib/site/spanish-pages";
 import { siteOrigin, siteUrl } from "@/lib/site/url";
 
@@ -78,6 +79,8 @@ const routeLocale = (route: string) => (route === "/es" || route.startsWith("/es
 /** The route of a post page, `/blog/<slug>` or `/es/blog/<slug>`, as its slug. */
 const postSlug = (route: string) => /^(?:\/es)?\/blog\/([^/]+)$/.exec(route)?.[1] ?? null;
 
+const DRAFT_LEGAL_ROUTES = ["/terms", "/privacy", "/es/terms", "/es/privacy"];
+
 const PAGES = await resolvePages();
 const PAIRS = spanishPages();
 const SITEMAP = sitemap();
@@ -95,13 +98,17 @@ const PAGE_TITLES: Record<string, Metadata["title"]> = {
   "/es/how-it-works": "Cómo funciona",
   "/es/security": "Seguridad",
   "/es/security/reports": "Reportes de seguridad",
+  "/es/terms": "Términos de uso",
+  "/es/privacy": "Política de privacidad",
   "/faq": "FAQ",
   "/how-it-works": "How it works",
   "/playground": "Playground",
+  "/privacy": "Privacy policy",
   "/registry": "Exchange registry",
   "/security": "Security",
   "/security/reports": "Security reports",
   "/stats": "Stats",
+  "/terms": "Terms of use",
 };
 
 describe("every public page under app/(marketing) and app/(marketing-es), and /api-keys", () => {
@@ -198,13 +205,14 @@ describe("every public page under app/(marketing) and app/(marketing-es), and /a
     expect(english.metadata.alternates?.languages).toBeUndefined();
   });
 
-  test("/api-keys is the only page marked noindex", () => {
-    expect(NOINDEX_PAGES).toEqual(["/api-keys"]);
+  test("/api-keys and, while they are drafts, the terms and privacy pages are the only pages marked noindex", () => {
+    const expected = ["/api-keys", ...(LEGAL_DRAFT ? DRAFT_LEGAL_ROUTES : [])].sort();
+    expect([...NOINDEX_PAGES].sort()).toEqual(expected);
     expect(
       PAGES.filter((p) => p.metadata.robots !== undefined)
         .map((p) => p.route)
         .sort()
-    ).toEqual(["/api-keys"]);
+    ).toEqual(expected);
   });
 
   test("each root layout declares no page URL and no robots rule, and shares in its locale", () => {
@@ -244,6 +252,7 @@ describe("the Spanish pages", () => {
       .filter((route) => !route.includes("["));
     expect(SPANISH_PAGES.map((p) => localePath("es", p.path)).sort()).toEqual(spanishRoutes.sort());
     for (const page of SPANISH_PAGES) {
+      if (LEGAL_DRAFT && (LEGAL_PATHS as readonly string[]).includes(page.path)) continue;
       expect(INDEXED_PAGES.map((p) => p.path)).toContain(page.path);
     }
   });

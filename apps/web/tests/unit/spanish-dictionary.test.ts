@@ -8,6 +8,7 @@ import { FOOTER } from "@/lib/i18n/messages/footer";
 import { HERO } from "@/lib/i18n/messages/hero";
 import { HOW_IT_WORKS } from "@/lib/i18n/messages/how-it-works";
 import { LANDING } from "@/lib/i18n/messages/landing";
+import { LEGAL, type LegalLinks } from "@/lib/i18n/messages/legal";
 import { NAV } from "@/lib/i18n/messages/nav";
 import { NOT_FOUND } from "@/lib/i18n/messages/not-found";
 import { SECURITY } from "@/lib/i18n/messages/security";
@@ -27,6 +28,7 @@ const SECTIONS: Record<string, { en: unknown; es: unknown }> = {
   hero: HERO,
   "how-it-works": HOW_IT_WORKS,
   landing: LANDING,
+  legal: LEGAL,
   nav: NAV,
   "not-found": NOT_FOUND,
   security: SECURITY,
@@ -49,6 +51,7 @@ const SAME_IN_SPANISH = new Set([
   "blockchain",
   "Blog",
   "Playground",
+  "Legal",
   "data entry",
   "data entries",
   "signer",
@@ -94,6 +97,14 @@ const CODE = new Set([
 
 const accent = (text: string): ReactNode => text;
 const element: ReactNode = "LINK";
+const legalLinks: LegalLinks = {
+  terms: element,
+  privacy: element,
+  email: element,
+  stats: element,
+  securityPolicy: element,
+  license: element,
+};
 
 /** FAQ facts with the exchange close live or not, and with or without testnet-only exits. */
 function faqFacts(exchangeLive: boolean, testnetOnlyExits: string): FaqFacts {
@@ -134,6 +145,9 @@ const CALLS: Record<string, unknown[][]> = {
   "how-it-works.plan.steps.data.body": [["0.5"]],
   "how-it-works.plan.steps.trustlines.body": [["0.5"]],
   "landing.description": [[true], [false]],
+  "legal.updated": [["4 December 2026"]],
+  "legal.terms.sections": [[legalLinks, { forwardTolerance: "0.01" }]],
+  "legal.privacy.sections": [[legalLinks]],
   "landing.problem.body": [["1", "0.5"]],
   "security.lede": [["KEY", "CHECK"]],
   "security.openSource": [[element, element]],
