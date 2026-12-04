@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -167,8 +167,13 @@ describe("createSubmitterKey", () => {
     try {
       const path = join(dir, "keys", "submitter.secret");
       const publicKey = createSubmitterKey(path);
-      expect(statSync(path).mode & 0o777).toBe(0o600);
-      expect(Keypair.fromSecret(readFileSync(path, "utf8").trim()).publicKey()).toBe(publicKey);
+      const fd = openSync(path, "r");
+      try {
+        expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+        expect(Keypair.fromSecret(readFileSync(fd, "utf8").trim()).publicKey()).toBe(publicKey);
+      } finally {
+        closeSync(fd);
+      }
       expect(() => createSubmitterKey(path)).toThrow(/already exists/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
