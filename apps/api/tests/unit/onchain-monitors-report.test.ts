@@ -585,9 +585,15 @@ describe("the wasmlock second opinion", () => {
     expect(step?.if).toBe("${{ !cancelled() }}");
   });
 
-  test("it is pinned by the commit of its v0.2.0 tag and reads the pinned lockfile", () => {
-    expect(step?.uses).toBe("LumenWipe/wasmlock@a8ccbeb74a7db88fb17097b5026707c32782e4e1");
-    expect(source).toMatch(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v0\.3\.0\n/);
+  test("it is pinned by a full commit, tagged with the CLI's version, and reads the pinned lockfile", () => {
+    const apiPackage = JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8")
+    ) as { devDependencies?: Record<string, string>; dependencies?: Record<string, string> };
+    const cli = apiPackage.devDependencies?.wasmlock ?? apiPackage.dependencies?.wasmlock;
+    expect(cli).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(step?.uses).toMatch(/^LumenWipe\/wasmlock@[0-9a-f]{40}$/);
+    const pin = source.match(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v(\d+\.\d+\.\d+)\n/);
+    expect(pin?.[1]).toBe(cli);
     expect(step?.with?.lockfile).toBe("apps/api/src/config/wasmlock.json");
   });
 

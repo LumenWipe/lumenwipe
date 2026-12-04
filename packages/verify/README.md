@@ -18,7 +18,7 @@ with its own vector set (`vectors/revoke-allowance-v1.json`).
 ## Install
 
 ```bash
-npm install @lumenwipe/verify @stellar/stellar-sdk@17.4.0
+npm install @lumenwipe/verify @stellar/stellar-sdk@17.5.0
 ```
 
 `@stellar/stellar-sdk` is a peer dependency and is never bundled. The peer is pinned to the exact

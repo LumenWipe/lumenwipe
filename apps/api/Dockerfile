@@ -54,7 +54,7 @@ RUN bun install --frozen-lockfile --production --filter '@lumenwipe/api'
 # ── Stage 3: runtime - distroless Node (matches start:prod), glibc, non-root ──
 # Node and the libraries it links (glibc, libstdc++, libgcc_s, libatomic), with no shell, package
 # manager, npm or other tool the API never runs.
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:ffa8a7545403036c94ec76674b5dbac2d425af2d679147cdf3e30180071487b7 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:077050cf9333a4f9e51239fa2d51edb4cb1d31047eb23bfc428a2b33218ddb98 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app/apps/api
 # Hoisted deps live at /app/node_modules, so copy the whole prod-deps tree, then
