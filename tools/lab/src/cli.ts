@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Keypair, Networks, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Keypair, Networks, Transaction, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { LumenWipeClient } from "@lumenwipe/sdk";
 import { loadConfig, type LabConfig } from "./config";
 import { runE2e } from "./e2e";
@@ -29,13 +29,19 @@ import {
 import { renderReport, writeResults } from "./report";
 import { NETWORKS, allScenarios, type Network } from "./scenarios";
 import { verifyLabClose } from "./verify-close";
+import { RpcChain } from "./submitter/chain";
+import { createSubmitterKey, requireTestnet, submitterOptions } from "./submitter/command";
+import { renderSubmitterReport, submitterJson } from "./submitter/report";
+import { runSubmitter } from "./submitter/run";
 
 const USAGE = `Usage:
   bun run lab measure [--target local|production|both] [--network testnet|mainnet|both]
                       [--runs 5-11] [--rounds N] [--pause-ms N] [--scenario id,id] [--no-build]
   bun run lab e2e --target local|production --network testnet|mainnet --destination G...
                   [--submit]
-  bun run lab load --url https://lumenwipe-api-loadtest-...run.app`;
+  bun run lab load --url https://lumenwipe-api-loadtest-...run.app
+  bun run lab submitter init
+  bun run lab submitter --network testnet --destination G... [--samples 1-10] [--channels 2-8]`;
 
 const PASSPHRASES: Record<Network, string> = {
   testnet: Networks.TESTNET,
@@ -334,11 +340,56 @@ async function runLoadCommand(args: string[]): Promise<void> {
   console.error(`written: ${written.join(", ")}`);
 }
 
+async function runSubmitterCommand(args: string[]): Promise<void> {
+  const root = checkoutRoot();
+  const home = labHome();
+  const config = loadConfig(home, root).submitter;
+  if (args[0] === "init") {
+    const publicKey = createSubmitterKey(config.secretFile, root);
+    console.log(`submitter key written to ${config.secretFile} (chmod 600)`);
+    console.log(
+      `send testnet XLM to ${publicKey}, no more than the float cap, then run the command`
+    );
+    return;
+  }
+  const { values } = parseArgs({
+    args,
+    options: {
+      network: { type: "string" },
+      destination: { type: "string" },
+      samples: { type: "string" },
+      channels: { type: "string" },
+    },
+  });
+  requireTestnet(values.network);
+  const secret = readPrivateFile(config.secretFile, "The submitter key file", root);
+  const submitter = Keypair.fromSecret(secret);
+  const options = submitterOptions(config, values, submitter.publicKey());
+  const chain = new RpcChain(config.rpc.map((url) => new rpc.Server(url)));
+  const report = await runSubmitter({
+    chain,
+    submitter,
+    options,
+    log: (line) => console.error(line),
+  });
+  report.meta = { date: new Date().toISOString(), commit: gitCommit(root), ...report.meta };
+  const table = renderSubmitterReport(report);
+  const written = writeResults(
+    join(home, "results", `submitter-${stamp()}`),
+    { "table.md": table, "results.json": submitterJson(report) },
+    [secret],
+    root
+  );
+  console.log(table);
+  console.error(`written: ${written.join(", ")}`);
+}
+
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   if (command === "measure") return runMeasure(rest);
   if (command === "load") return runLoadCommand(rest);
   if (command === "e2e") return runE2eCommand(rest);
+  if (command === "submitter") return runSubmitterCommand(rest);
   console.error(USAGE);
   process.exitCode = 2;
 }

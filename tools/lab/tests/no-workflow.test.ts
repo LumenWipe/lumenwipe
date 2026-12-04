@@ -6,7 +6,7 @@ import { checkoutRoot } from "../src/home";
 const LAB_CHECKS = new Set(["type-check", "lint", "test"]);
 
 const RUNS_THE_LAB: readonly RegExp[] = [
-  /\blab\s+(measure|e2e)\b/,
+  /\blab\s+(measure|e2e|load|submitter)\b/,
   /\brun\s+lab\b/,
   /@lumenwipe\/lab['"]?\s+['"]?lab\b/,
   /tools\/lab\/src\b/,
@@ -55,6 +55,7 @@ describe("no workflow runs the lab", () => {
   test("the check catches every way of running it", () => {
     for (const text of [
       "run: bun run lab measure --target local",
+      "run: npx lab submitter --network testnet --destination GABC",
       "run: cd tools/lab && bun src/cli.ts e2e",
       "run: bun run --filter '@lumenwipe/lab' lab",
       "run: bun tools/lab/src/cli.ts",

@@ -11,7 +11,25 @@ export interface LabConfig {
     balanceCapXlm?: string | number;
     horizon: Record<Network, string>;
   };
+  submitter: SubmitterConfig;
 }
+
+export interface SubmitterConfig {
+  secretFile: string;
+  destinations: string[];
+  rpc: string[];
+  floatCapXlm?: string | number;
+  perSubjectCalls: number;
+  perSubjectFeeXlm: string;
+  runFeeXlm: string;
+  feeCapsXlm: { plain: string; persistent: string };
+}
+
+/** Public testnet providers; gate 1 needs every one of them to accept a call. */
+export const TESTNET_RPC = [
+  "https://soroban-testnet.stellar.org",
+  "https://soroban-rpc.testnet.stellar.gateway.fm",
+];
 
 export const PRODUCTION_URL = "https://api.lumenwipe.com";
 const PUBLIC_HORIZON: Record<Network, string> = {
@@ -52,6 +70,7 @@ export function parseConfig(raw: string, home: string): LabConfig {
         ? PRODUCTION_URL
         : httpsUrl(parsed.productionUrl, "productionUrl"),
     localEnv: stringRecord(local.env, "local.env"),
+    submitter: parseSubmitter(parsed.submitter, home),
   };
   if (parsed.e2e !== undefined) {
     const e2e = parsed.e2e as Record<string, unknown>;
@@ -79,6 +98,51 @@ export function parseConfig(raw: string, home: string): LabConfig {
     };
   }
   return config;
+}
+
+function amountField(value: unknown, fallback: string, field: string): string {
+  if (value === undefined) return fallback;
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw new LabRefusal(`config.json submitter.${field} must be an XLM amount`);
+  }
+  return String(value);
+}
+
+function parseSubmitter(value: unknown, home: string): SubmitterConfig {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new LabRefusal("config.json submitter must be an object");
+  }
+  const secretFile = raw.secretFile ?? "keys/submitter.secret";
+  if (typeof secretFile !== "string" || secretFile === "") {
+    throw new LabRefusal("config.json submitter.secretFile must be a path");
+  }
+  const destinations = raw.destinations ?? [];
+  if (!Array.isArray(destinations) || !destinations.every((d) => typeof d === "string")) {
+    throw new LabRefusal("config.json submitter.destinations must be a list of account addresses");
+  }
+  const rpc = raw.rpc ?? TESTNET_RPC;
+  if (!Array.isArray(rpc) || rpc.length === 0) {
+    throw new LabRefusal("config.json submitter.rpc must be a list of https URLs");
+  }
+  const calls = raw.perSubjectCalls ?? 40;
+  if (typeof calls !== "number" || !Number.isInteger(calls) || calls < 1) {
+    throw new LabRefusal("config.json submitter.perSubjectCalls must be a whole number above 0");
+  }
+  const caps = (raw.feeCapsXlm ?? {}) as Record<string, unknown>;
+  return {
+    secretFile: isAbsolute(secretFile) ? secretFile : join(home, secretFile),
+    destinations: destinations as string[],
+    rpc: rpc.map((url, i) => httpsUrl(url, `submitter.rpc[${i}]`)),
+    floatCapXlm: raw.floatCapXlm as string | number | undefined,
+    perSubjectCalls: calls,
+    perSubjectFeeXlm: amountField(raw.perSubjectFeeXlm, "10", "perSubjectFeeXlm"),
+    runFeeXlm: amountField(raw.runFeeXlm, "25", "runFeeXlm"),
+    feeCapsXlm: {
+      plain: amountField(caps.plain, "0.05", "feeCapsXlm.plain"),
+      persistent: amountField(caps.persistent, "0.3", "feeCapsXlm.persistent"),
+    },
+  };
 }
 
 /** `config.json` in the lab folder. Optional for `measure`; it can hold provider keys, so it is
