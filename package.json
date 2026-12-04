@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "bun@1.4.5",
   "engines": {
-    "node": ">=26.13.1"
+    "node": ">=26.14.0"
   },
   "workspaces": [
     "apps/*",
@@ -65,7 +65,8 @@
     },
     "viem": {
       "ws": "8.23.1"
-    }
+    },
+    "@stellar/stellar-sdk": "17.5.0"
   },
   "dependencies": {
     "zod": "^4.6.7"

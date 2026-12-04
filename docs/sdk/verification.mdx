@@ -16,7 +16,7 @@ Closing an account is irreversible: it merges every remaining lumen into one des
 `@lumenwipe/verify` is the verifier the LumenWipe web app runs before every signature, as a package. It is compiled from the web's own [`verify.ts`](https://github.com/LumenWipe/lumenwipe/blob/main/apps/web/lib/stellar/verify.ts), not ported, so there is one implementation. A shared set of conformance vectors runs against the package and against the web verifier in CI.
 
 ```bash
-npm install @lumenwipe/verify @stellar/stellar-sdk@17.4.0
+npm install @lumenwipe/verify @stellar/stellar-sdk@17.5.0
 ```
 
 `@stellar/stellar-sdk` is a peer dependency, pinned to the version the web verifier is tested with, and is never bundled. Upgrade `@lumenwipe/verify` together with `@lumenwipe/sdk`: the API can start building a close an older verifier refuses, such as a classic liquidity pool withdrawal.

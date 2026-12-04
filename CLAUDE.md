@@ -10,7 +10,7 @@ The architecture is **API-first and single-channel**. The NestJS **API** is the 
 
 ## Repository layout
 
-Bun-workspaces monorepo. One exact `@stellar/stellar-sdk` (17.4.0) pinned identically in every workspace, used by the API (build, read, submit), by `apps/web` (parse XDR, verify, sign - never to build a transaction or read chain state) and by `apps/playground`.
+Bun-workspaces monorepo. One exact `@stellar/stellar-sdk` (17.5.0) pinned identically in every workspace, used by the API (build, read, submit), by `apps/web` (parse XDR, verify, sign - never to build a transaction or read chain state) and by `apps/playground`.
 
 - `apps/api` - NestJS service, the product. Controllers under `src/{account,close,mediator,health,fee-bump,stats,admin,integrator,config-api}`, plus `src/root.controller.ts` and `src/well-known.controller.ts`. Builds the minimal unsigned transaction set, co-signs the mediator forward payment, submits. Stateless across a multi-round close.
 - `apps/web` - Next.js thin client. Fetches unsigned XDR, verifies it, signs, submits - all through a server-side proxy. No closing logic.

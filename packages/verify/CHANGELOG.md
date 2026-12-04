@@ -7,6 +7,12 @@ release is cut.
 
 ## [Unreleased]
 
+### Changed
+
+- The `@stellar/stellar-sdk` peer dependency moves from 17.4.0 to 17.5.0. Install the verifier with
+  `@stellar/stellar-sdk@17.5.0`, the same exact version the rest of your app imports, so XDR objects
+  are built and read by one copy of the SDK.
+
 ## [0.9.0] - 2026-11-27
 
 ### Added
