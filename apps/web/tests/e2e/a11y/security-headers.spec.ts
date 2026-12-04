@@ -126,8 +126,10 @@ test("every marketing page loads the pinned Umami tracker with its redaction, re
     const policy = csp(res);
     expect(`${policy}\n${html}`, path).not.toContain("cloud.umami.is");
     if (!UMAMI_ID) {
-      expect(`${policy}\n${html}`, path).not.toMatch(/umami/i);
+      // Read for what loads Umami, not for its name: the privacy policy names it.
+      expect(policy, path).not.toMatch(/umami/i);
       expect(html, path).not.toContain(UMAMI_SCRIPT);
+      expect(html, path).not.toContain("lumenwipeRedactAnalytics");
       continue;
     }
     const tags = [...html.matchAll(/<script\b([^>]*)>/gi)]
@@ -268,6 +270,8 @@ for (const [path, lang] of [
   ["/blog/account-merge-on-stellar", "en"],
   ["/es/blog", "es-419"],
   ["/es/blog/how-do-i-remove-a-trustline-on-stellar", "es-419"],
+  ["/terms", "en"],
+  ["/es/privacy", "es-419"],
 ] as const) {
   test(`${path} runs under its hash policy with no violation`, async ({ page }) => {
     const violations = await watchViolations(page);

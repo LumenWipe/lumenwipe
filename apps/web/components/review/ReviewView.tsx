@@ -441,6 +441,27 @@ export default function ReviewView({ network }: ReviewViewProps) {
           Tick the box to continue
         </p>
       )}
+      <p className="text-sm text-fg-muted" data-testid="review-legal-links">
+        Terms and privacy apply:{" "}
+        <a
+          href="/terms"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          Terms of Use<span className="sr-only"> (opens in a new tab)</span>
+        </a>{" "}
+        and{" "}
+        <a
+          href="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          Privacy Policy<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        .
+      </p>
 
       {note?.kind === "same" && (
         <Callout tone="info" announce="status">

@@ -53,6 +53,10 @@ for (const path of [
   "/es/blog/what-are-stellar-data-entries",
   "/es/blog/why-cant-i-merge-my-stellar-account-claimable-balances",
   "/stats",
+  "/terms",
+  "/privacy",
+  "/es/terms",
+  "/es/privacy",
 ]) {
   test(`${path} has no serious accessibility violations`, async ({ page }) => {
     // A fixed date keeps the fixture's close inside the charts' windows on any day the scan runs.

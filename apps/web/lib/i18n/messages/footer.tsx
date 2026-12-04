@@ -25,6 +25,8 @@ const en = {
     statusPage: "Service status",
     contributing: "Contributing",
     license: "Apache 2.0 license",
+    terms: "Terms",
+    privacy: "Privacy",
   },
   copyright: (year: number): ReactNode => <>© {year} LumenWipe · Open source under Apache 2.0.</>,
   promise: "Non-custodial · Signed in your browser",
@@ -57,6 +59,8 @@ const es: FooterCopy = {
     statusPage: "Estado del servicio",
     contributing: "Cómo contribuir",
     license: "Licencia Apache 2.0",
+    terms: "Términos",
+    privacy: "Privacidad",
   },
   copyright: (year: number): ReactNode => (
     <>© {year} LumenWipe · Código abierto bajo la licencia Apache 2.0.</>
