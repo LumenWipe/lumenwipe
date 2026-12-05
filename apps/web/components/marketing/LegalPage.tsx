@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Callout } from "@/components/ui/callout";
 import { formatDate, formatNumber } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { COMMON } from "@/lib/i18n/messages/common";
 import { LEGAL, type LegalBlock, type LegalLinks } from "@/lib/i18n/messages/legal";
 import { GITHUB_URL } from "@/lib/site/navigation";
-import { CONTACT_EMAIL, LEGAL_DRAFT, LEGAL_UPDATED, type LegalDoc } from "@/lib/site/legal";
+import { CONTACT_EMAIL, LEGAL_UPDATED, type LegalDoc } from "@/lib/site/legal";
 import { localeHref, localePath, pageMetadata } from "@/lib/site/pages";
 import { RELAY_FORWARD_TOLERANCE_STROOPS } from "@/lib/site/relay";
 import { SECURITY_POLICY_URL } from "@/lib/site/trust";
@@ -116,17 +115,6 @@ export default function LegalPage({ doc, locale }: { doc: LegalDoc; locale: Loca
       </span>
       <h1 className="mkt-display mt-4 text-4xl font-bold text-white sm:text-5xl">{T.heading}</h1>
       <p className="mt-4 text-sm text-fg-muted">{copy.updated(updated)}</p>
-      {LEGAL_DRAFT && (
-        <Callout
-          tone="warning"
-          announce={false}
-          title={copy.draft.title}
-          className="mt-6"
-          data-legal-draft
-        >
-          {copy.draft.body}
-        </Callout>
-      )}
       {T.sections(links(locale), facts).map((section) => (
         <section key={section.heading} className="mt-10">
           <h2 className="mkt-display text-2xl font-bold text-white">{section.heading}</h2>

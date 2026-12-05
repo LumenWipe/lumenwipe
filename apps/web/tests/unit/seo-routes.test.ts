@@ -21,7 +21,6 @@ import {
   SPANISH_PAGES,
   spanishIndexedPages,
 } from "@/lib/site/pages";
-import { LEGAL_DRAFT, LEGAL_PATHS } from "@/lib/site/legal";
 import { spanishPages } from "@/lib/site/spanish-pages";
 import { siteOrigin, siteUrl } from "@/lib/site/url";
 
@@ -78,8 +77,6 @@ async function resolvePages(): Promise<Page[]> {
 const routeLocale = (route: string) => (route === "/es" || route.startsWith("/es/") ? "es" : "en");
 /** The route of a post page, `/blog/<slug>` or `/es/blog/<slug>`, as its slug. */
 const postSlug = (route: string) => /^(?:\/es)?\/blog\/([^/]+)$/.exec(route)?.[1] ?? null;
-
-const DRAFT_LEGAL_ROUTES = ["/terms", "/privacy", "/es/terms", "/es/privacy"];
 
 const PAGES = await resolvePages();
 const PAIRS = spanishPages();
@@ -205,14 +202,13 @@ describe("every public page under app/(marketing) and app/(marketing-es), and /a
     expect(english.metadata.alternates?.languages).toBeUndefined();
   });
 
-  test("/api-keys and, while they are drafts, the terms and privacy pages are the only pages marked noindex", () => {
-    const expected = ["/api-keys", ...(LEGAL_DRAFT ? DRAFT_LEGAL_ROUTES : [])].sort();
-    expect([...NOINDEX_PAGES].sort()).toEqual(expected);
+  test("/api-keys is the only page marked noindex", () => {
+    expect(NOINDEX_PAGES).toEqual(["/api-keys"]);
     expect(
       PAGES.filter((p) => p.metadata.robots !== undefined)
         .map((p) => p.route)
         .sort()
-    ).toEqual(expected);
+    ).toEqual(["/api-keys"]);
   });
 
   test("each root layout declares no page URL and no robots rule, and shares in its locale", () => {
@@ -252,7 +248,6 @@ describe("the Spanish pages", () => {
       .filter((route) => !route.includes("["));
     expect(SPANISH_PAGES.map((p) => localePath("es", p.path)).sort()).toEqual(spanishRoutes.sort());
     for (const page of SPANISH_PAGES) {
-      if (LEGAL_DRAFT && (LEGAL_PATHS as readonly string[]).includes(page.path)) continue;
       expect(INDEXED_PAGES.map((p) => p.path)).toContain(page.path);
     }
   });

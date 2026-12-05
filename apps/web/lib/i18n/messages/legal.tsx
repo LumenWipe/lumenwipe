@@ -34,10 +34,6 @@ interface LegalDocCopy {
 const en = {
   eyebrow: "Legal",
   updated: (date: string): string => `Last updated ${date}.`,
-  draft: {
-    title: "Draft",
-    body: "Published for review; may change before it takes effect.",
-  },
   linkText: {
     terms: "Terms of Use",
     privacy: "Privacy Policy",
@@ -386,10 +382,6 @@ export type LegalCopy = Omit<typeof en, "terms" | "privacy"> & {
 const es: LegalCopy = {
   eyebrow: "Legal",
   updated: (date: string): string => `Última actualización: ${date}.`,
-  draft: {
-    title: "Borrador",
-    body: "Publicado para revisión; puede cambiar antes de entrar en vigor.",
-  },
   linkText: {
     terms: "Términos de uso",
     privacy: "Política de privacidad",
