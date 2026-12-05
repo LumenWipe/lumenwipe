@@ -35,6 +35,10 @@ const alertScript = workflow.jobs.report.steps.find(
   (s) => s.name === "Alert the maintainers' channel"
 )?.run;
 if (!alertScript) throw new Error("the report job has no alert step");
+const heartbeatStep = workflow.jobs.report.steps.find(
+  (s) => s.name === "Ping the hourly heartbeat"
+);
+if (!heartbeatStep?.run) throw new Error("the report job has no heartbeat step");
 
 const dir = mkdtempSync(join(tmpdir(), "monitors-report-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -526,7 +530,7 @@ describe("the on-chain monitors alert", () => {
   afterAll(() => rmSync(curlDir, { recursive: true, force: true }));
   writeFileSync(
     join(curlDir, "curl"),
-    ["#!/usr/bin/env bash", 'cat > "$CURL_BODY"', "printf 204"].join("\n")
+    ["#!/usr/bin/env bash", 'cat > "$CURL_BODY"', 'printf "${CURL_ANSWER:-204}"'].join("\n")
   );
   chmodSync(join(curlDir, "curl"), 0o755);
 
@@ -563,6 +567,31 @@ describe("the on-chain monitors alert", () => {
     const payload = await alert("no");
     expect(payload.content).not.toContain("@everyone");
     expect(payload.allowed_mentions.parse).toEqual([]);
+  });
+
+  // The heartbeat runs only after this step succeeded, so an alert that reached nobody must fail
+  // it: the missing ping is then the page.
+  test.each([
+    ["the webhook is unset", "", "204"],
+    ["Discord refuses it", "https://discord.invalid/hook", "500"],
+  ])("an alert fails its step when %s", async (_, webhook, answer) => {
+    const proc = Bun.spawn(["bash", "-c", alertScript as string], {
+      env: {
+        PATH: `${curlDir}:${process.env.PATH}`,
+        CURL_BODY: join(curlDir, "body-undelivered"),
+        CURL_ANSWER: answer,
+        WEBHOOK: webhook,
+        ALERT: "finding",
+        CRITICAL: "no",
+        STATUS: "- service accounts are above their balance floor: failure",
+        ISSUE_URL: "https://github.com/o/r/issues/7",
+        RUN_URL: "https://github.com/o/r/actions/runs/1",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await proc.exited).toBe(1);
+    expect(await new Response(proc.stdout).text()).toContain("the alert was not delivered");
   });
 });
 
@@ -621,5 +650,86 @@ describe("the wasmlock second opinion", () => {
   test("the job timeout leaves room for the step, so a slow second opinion is not a failed comparison", () => {
     const job = workflow.jobs.registry as Job & { "timeout-minutes"?: number };
     expect(job["timeout-minutes"]).toBeGreaterThanOrEqual(10 + (step?.["timeout-minutes"] ?? 0));
+  });
+});
+
+describe("the hourly heartbeat", () => {
+  // A stub `curl` that logs its arguments and answers with a scripted code and exit status.
+  const curlDir = mkdtempSync(join(tmpdir(), "monitors-heartbeat-"));
+  afterAll(() => rmSync(curlDir, { recursive: true, force: true }));
+  writeFileSync(
+    join(curlDir, "curl"),
+    [
+      "#!/usr/bin/env bash",
+      'echo "$*" >> "$CURL_LOG"',
+      'printf "%s" "$CURL_CODE"',
+      'exit "$CURL_EXIT"',
+    ].join("\n")
+  );
+  chmodSync(join(curlDir, "curl"), 0o755);
+  const URL_SECRET = "https://heartbeat.invalid/api/v1/heartbeat/not-a-real-token";
+
+  let ping = 0;
+  async function heartbeat(url: string, code = "200", exit = "0") {
+    ping++;
+    const log = join(curlDir, `calls-${ping}`);
+    writeFileSync(log, "");
+    const proc = Bun.spawn(["bash", "-c", heartbeatStep?.run as string], {
+      env: {
+        PATH: `${curlDir}:${process.env.PATH}`,
+        CURL_LOG: log,
+        CURL_CODE: code,
+        CURL_EXIT: exit,
+        HEARTBEAT_URL: url,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const status = await proc.exited;
+    const out = (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
+    return { status, out, calls: readFileSync(log, "utf8").split("\n").filter(Boolean) };
+  }
+
+  test("an unset secret skips the ping without failing", async () => {
+    const r = await heartbeat("");
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual([]);
+    expect(r.out).toContain("MONITORS_HEARTBEAT_URL is not set");
+  });
+
+  test.each(["200", "204"])("a %s answer is a delivered ping", async (code) => {
+    const r = await heartbeat(URL_SECRET, code);
+    expect(r.status).toBe(0);
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]?.endsWith(URL_SECRET)).toBe(true);
+    expect(r.out).not.toContain(URL_SECRET);
+  });
+
+  test.each([
+    ["an HTTP error", "500", "0", "curl exit 0, HTTP 500"],
+    ["a transport failure", "000", "28", "curl exit 28, HTTP 000"],
+    ["no code at all", "", "6", "curl exit 6, HTTP none"],
+  ])("%s fails the step and never prints the URL", async (_, code, exit, message) => {
+    const r = await heartbeat(URL_SECRET, code, exit);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`::error::The heartbeat ping failed (${message}).`);
+    expect(r.out).not.toContain(URL_SECRET);
+  });
+
+  test("only an hourly run whose report succeeded so far pings, as the last step", () => {
+    const steps = workflow.jobs.report.steps as (Step & { if?: string })[];
+    expect(steps.at(-1)?.name).toBe("Ping the hourly heartbeat");
+    expect(steps.at(-1)?.if).toBe("${{ success() && needs.cadence.outputs.hourly == 'true' }}");
+  });
+
+  test("the secret reaches that step only, through env, and the report gains no permission", () => {
+    expect(source.match(/secrets\.MONITORS_HEARTBEAT_URL/g)).toHaveLength(1);
+    expect(heartbeatStep.env).toEqual({ HEARTBEAT_URL: "${{ secrets.MONITORS_HEARTBEAT_URL }}" });
+    expect(workflow.jobs.report.permissions).toEqual({ issues: "write" });
+  });
+
+  test("a slow runner does not time the cadence job out before it decides", () => {
+    const job = workflow.jobs.cadence as Job & { "timeout-minutes"?: number };
+    expect(job["timeout-minutes"]).toBeGreaterThanOrEqual(10);
   });
 });
