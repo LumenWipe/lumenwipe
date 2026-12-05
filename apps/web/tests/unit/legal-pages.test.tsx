@@ -8,7 +8,7 @@ import SpanishPrivacy from "@/app/(marketing-es)/es/privacy/page";
 import LegalPage from "@/components/marketing/LegalPage";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import { LOCALES } from "@/lib/i18n/locale";
-import { CONTACT_EMAIL, LEGAL_DRAFT, type LegalDoc } from "@/lib/site/legal";
+import { CONTACT_EMAIL, type LegalDoc } from "@/lib/site/legal";
 import { localePath, NOINDEX_PAGES } from "@/lib/site/pages";
 import { siteUrl } from "@/lib/site/url";
 import { legalText } from "./fixtures/legal-text";
@@ -169,16 +169,13 @@ for (const [doc, requirements] of Object.entries(PAGES) as [LegalDoc, Requiremen
         expect(text).not.toContain(EM_DASH);
       });
 
-      test(`${LEGAL_DRAFT ? "shows" : "leaves out"} the draft notice`, () => {
+      test("is last updated on the day it takes effect", () => {
         const html = renderToStaticMarkup(<LegalPage doc={doc} locale={locale} />);
-        expect(html.includes("data-legal-draft")).toBe(LEGAL_DRAFT);
-        if (LEGAL_DRAFT) {
-          expect(text).toContain(
-            locale === "en"
-              ? "Published for review; may change before it takes effect."
-              : "Publicado para revisión; puede cambiar antes de entrar en vigor."
-          );
-        }
+        expect(html).toContain(
+          locale === "en"
+            ? "Last updated December 5, 2026."
+            : "Última actualización: 5 de diciembre de 2026."
+        );
       });
     });
   }
@@ -187,11 +184,11 @@ for (const [doc, requirements] of Object.entries(PAGES) as [LegalDoc, Requiremen
 describe("the four legal routes", () => {
   const ROUTES = ["/terms", "/privacy", "/es/terms", "/es/privacy"];
 
-  test(`are ${LEGAL_DRAFT ? "noindex and out of" : "indexed and in"} the sitemap`, () => {
+  test("are indexed and in the sitemap", () => {
     const urls = sitemap().map((entry) => entry.url);
     for (const route of ROUTES) {
-      expect(NOINDEX_PAGES.includes(route)).toBe(LEGAL_DRAFT);
-      expect(urls.includes(siteUrl(route))).toBe(!LEGAL_DRAFT);
+      expect(NOINDEX_PAGES).not.toContain(route);
+      expect(urls).toContain(siteUrl(route));
     }
   });
 

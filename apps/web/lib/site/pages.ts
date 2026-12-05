@@ -1,7 +1,7 @@
 import type { Metadata, MetadataRoute } from "next";
 import { LOCALE_TAGS, SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { SITE } from "@/lib/i18n/messages/site";
-import { LEGAL_DRAFT, LEGAL_PATHS } from "@/lib/site/legal";
+import { LEGAL_PATHS } from "@/lib/site/legal";
 import { siteUrl } from "@/lib/site/url";
 
 const COPY = SITE[SITE_LOCALE].metadata;
@@ -65,9 +65,7 @@ export const INDEXED_PAGES: readonly IndexedPage[] = [
   { path: "/registry", priority: 0.6, changeFrequency: "monthly" },
   { path: "/playground", priority: 0.6, changeFrequency: "monthly" },
   { path: "/mainnet", priority: 0.5, changeFrequency: "monthly" },
-  ...(LEGAL_DRAFT
-    ? []
-    : LEGAL_PATHS.map((path) => ({ path, priority: 0.3, changeFrequency: "yearly" as const }))),
+  ...LEGAL_PATHS.map((path) => ({ path, priority: 0.3, changeFrequency: "yearly" as const })),
 ];
 
 /** The blog's RSS feed, which the blog pages advertise with a `<link rel="alternate">`. */
@@ -186,12 +184,10 @@ export function sitemapPages(pages: readonly SpanishPage[] = SPANISH_PAGES): Met
   return [...INDEXED_PAGES.map(entry("en")), ...spanishIndexedPages(pages).map(entry("es"))];
 }
 
-/** Pages search engines must not index: kept out of the sitemap and marked `noindex`. The terms
- *  and privacy pages are among them, in both languages, while they are drafts. */
+/** Pages search engines must not index: kept out of the sitemap and marked `noindex`. */
 export function noindexPages(pages: readonly SpanishPage[] = SPANISH_PAGES): string[] {
   return [
     "/api-keys",
-    ...(LEGAL_DRAFT ? LEGAL_PATHS.flatMap((path) => [path, localePath("es", path)]) : []),
     ...pages.filter((page) => !page.translated).map((page) => localePath("es", page.path)),
   ];
 }
