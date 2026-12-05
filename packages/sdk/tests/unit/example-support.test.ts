@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   Account,
   Keypair,
@@ -194,17 +194,30 @@ describe("fund", () => {
   });
 
   // The error Bun's fetch throws when the timeout signal fires, and when a caller aborts.
-  test("Bun names a timed out fetch TimeoutError and a caller's abort AbortError", async () => {
-    const timedOut = await fetch("http://127.0.0.1:9/", { signal: AbortSignal.timeout(0) }).catch(
-      (e) => e
-    );
-    expect(timedOut).toBeInstanceOf(DOMException);
-    expect(timedOut.name).toBe("TimeoutError");
-    const aborted = await fetch("http://127.0.0.1:9/", { signal: AbortSignal.abort() }).catch(
-      (e) => e
-    );
-    expect(aborted).toBeInstanceOf(DOMException);
-    expect(aborted.name).toBe("AbortError");
+  describe("against a server that never answers", () => {
+    let server: ReturnType<typeof Bun.serve> | undefined;
+    beforeAll(() => {
+      server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch: () => new Promise<Response>(() => {}),
+      });
+    });
+    afterAll(() => server?.stop(true));
+
+    test("Bun names a timed out fetch TimeoutError and a caller's abort AbortError", async () => {
+      const url = server!.url;
+      const timedOut = await fetch(url, { signal: AbortSignal.timeout(20) }).catch((e) => e);
+      expect(timedOut).toBeInstanceOf(DOMException);
+      expect(timedOut.name).toBe("TimeoutError");
+
+      const controller = new AbortController();
+      const pending = fetch(url, { signal: controller.signal }).catch((e) => e);
+      setTimeout(() => controller.abort(), 5);
+      const aborted = await pending;
+      expect(aborted).toBeInstanceOf(DOMException);
+      expect(aborted.name).toBe("AbortError");
+    });
   });
 
   test("retries a Friendbot request that timed out", async () => {
