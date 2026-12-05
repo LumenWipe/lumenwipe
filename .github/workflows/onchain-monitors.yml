@@ -9,7 +9,7 @@ on:
     # Every check every hour: a leaked key or an upgraded contract must not wait for tomorrow.
     # GitHub runs scheduled workflows on a best-effort basis and drops many of the hourly ones
     # (docs/monitoring-plan.md has the measurement), so these two lines are the fallback. An
-    # external scheduler is planned to start this workflow every hour with `cadence=hourly`.
+    # external scheduler starts this workflow every hour, at minute 17, with `cadence=hourly`.
     - cron: "0 0-5,7-23 * * *"
     # The same checks. Its own line so the report can tell the one run a day that comments on an
     # open issue from the event itself, which a delayed run still carries.
@@ -63,12 +63,14 @@ env:
 
 jobs:
   # The one place that decides whether a run is the hourly one. It reads the event only through
-  # env, refuses a value it does not know before any check runs (the API may not validate a
-  # `choice` input), and the report reads its output instead of the event.
+  # env, refuses a value it does not know before any check runs (GitHub already refuses a
+  # dispatch whose `choice` input is not an option, so this guards the schedules), and the report
+  # reads its output instead of the event. It ends in seconds; the limit leaves room for a slow
+  # runner, since a timeout here skips the whole run and only the heartbeat notices.
   cadence:
     name: which run this is
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions: {}
     outputs:
       hourly: ${{ steps.decide.outputs.hourly }}
@@ -413,5 +415,28 @@ jobs:
             | curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d @- "$WEBHOOK")
           if [ "$code" != "204" ] && [ "$code" != "200" ]; then
             echo "::error::Discord returned $code; the alert was not delivered."
+            exit 1
+          fi
+
+      # Proof that an hourly run delivered its verdict, whatever it was: a finding goes out through
+      # the issue and the channel above, and a missing ping is what makes the monitoring service
+      # alert. So it runs only when every step before it succeeded: a run whose cadence failed,
+      # that was cancelled, or whose alert was not delivered sends none. Manual and daily runs send
+      # none either, so they cannot hide a trigger that stopped.
+      - name: Ping the hourly heartbeat
+        if: ${{ success() && needs.cadence.outputs.hourly == 'true' }}
+        env:
+          HEARTBEAT_URL: ${{ secrets.MONITORS_HEARTBEAT_URL }}
+        run: |
+          set -uo pipefail
+          # Unset in forks and before the heartbeat exists: nothing to ping, and not a failure.
+          if [ -z "$HEARTBEAT_URL" ]; then
+            echo "MONITORS_HEARTBEAT_URL is not set; no heartbeat sent."
+            exit 0
+          fi
+          code=$(curl -s --max-time 30 --retry 2 -o /dev/null -w '%{http_code}' "$HEARTBEAT_URL")
+          status=$?
+          if [ "$status" -ne 0 ] || [ "${code:0:1}" != "2" ]; then
+            echo "::error::The heartbeat ping failed (curl exit $status, HTTP ${code:-none})."
             exit 1
           fi

@@ -109,28 +109,46 @@ does not.
 ### How the live ones run
 
 `.github/workflows/onchain-monitors.yml` runs the service-account checks and the registry
-comparison on an hourly schedule, and everything on demand from the Actions tab. All of them are
-read-only against public endpoints: no account, no transaction, no funds.
+comparison every hour, and everything on demand from the Actions tab. All of them are read-only against
+public endpoints: no account, no transaction, no funds.
 
-**The hourly schedule is best effort, and in practice it is not kept.** GitHub documents scheduled
+**GitHub's own hourly schedule is best effort, and in practice it is not kept.** GitHub documents scheduled
 workflows as delayed or dropped under load. Measured on 2026-11-27 over the 191 scheduled runs of this
 workflow between 2026-10-20 and 2026-11-27: 21 percent of the expected hourly runs happened (191 of about
 910), the median gap between two runs was 4.7 hours, the 90th percentile 7.8 hours and the longest gap 10.5
-hours. In the last 7 days there were 28 runs against about 168 expected, with 24 gaps above 2 hours and 13
-above 6 hours. The daily workflows of the repository ran on essentially every day of the same period, so
-the schedule is accepted and it is the high frequency that is dropped. Until that changes, a key that signs
-something unexpected or a balance that falls below its floor can go unreported for several hours.
+hours. The daily workflows of the repository ran on essentially every day of the same period, so the
+schedule is accepted and it is the high frequency that is dropped.
 
-The two cron lines stay as the fallback. An external scheduler is planned, and does not exist yet: it will
-start this workflow every hour through `workflow_dispatch` with the input `cadence` set to `hourly`. The
-input has three values: `hourly` is the hourly run (no comment on an open issue), `daily` is the 06:00 run
-(one comment a day on an open issue), and `manual`, the default, is a person's run from the Actions tab
-(it comments on an open issue every time). A first job reads the event once, refuses a value it does not
-know before any check runs, and the report job reads that decision; a refused run is red and opens no
-issue. Two triggers close together run one after the other, never at the same time. If a third arrives
-while one is running and one is waiting, it replaces the waiting one, so a dispatch can be dropped; the
-checks are identical, so the only loss is that day's comment when the dropped run was the daily one. How
-often the monitors really run after the external trigger exists is not known until it is measured.
+**An external scheduler now starts the hourly run.** At minute 17 of every hour it starts this workflow
+through `workflow_dispatch` with the input `cadence` set to `hourly`, and the two cron lines stay as the
+fallback. Measured from the workflow's run list over the first week, 2026-11-27 20:17 UTC to 2026-12-04
+20:17 UTC (168 hourly windows): 194 runs, of which 173 dispatched runs succeeded, 1 was cancelled and 20
+scheduled runs succeeded. Successful runs covered 167 of the 168 windows; the median gap between two was
+60.0 minutes, the 95th percentile 60.1 minutes and the longest 120 minutes. The one missed window was
+2026-12-04 01:17 UTC: the trigger was delivered, but the first job hit its 2-minute timeout on a slow runner,
+the run was cancelled, and every later job, the report included, was skipped, so the missed hour raised no
+alert. That job's limit is now 10 minutes, and the heartbeat below makes a missed hour alert.
+
+The input has three values: `hourly` is the hourly run (no comment on an open issue), `daily` is the 06:00
+run (one comment a day on an open issue), and `manual`, the default, is a person's run from the Actions tab
+(it comments on an open issue every time). GitHub refuses a dispatch whose `cadence` is not one of them:
+verified on 2026-11-27, the REST API answers 422 and starts no run. A first job reads the event once,
+refuses a schedule or value it does not know before any check runs, and the report job reads that
+decision; a refused run is red and opens no issue. Two triggers close together run one after the other,
+never at the same time. If a third arrives while one is running and one is waiting, it replaces the waiting
+one, so a dispatch can be dropped; the checks are identical, so the only loss is that day's comment when the
+dropped run was the daily one.
+
+**A heartbeat alerts on a missed hour.** The last step of every hourly run that delivered its verdict pings
+a heartbeat on Better Stack, the service that hosts the status page, at a URL kept in the repository secret
+`MONITORS_HEARTBEAT_URL`. The heartbeat expects a ping every 60 minutes with 15 minutes of grace, and alerts
+when none arrives within 75 minutes. A run pings whatever its checks found: a failing check alerts through the
+tracking issue and the maintainers' channel, and the heartbeat only answers whether the hour was checked at
+all. So a run whose first job failed, timed out or was cancelled, a run cancelled as a whole, and a run whose
+channel alert was not delivered (the alert step fails then) send no ping, and the heartbeat is what alerts;
+each cause alerts once, through one path. Manual and daily runs do not ping, so a person's run cannot hide a
+trigger that stopped; the hourly run at 06:17 covers the daily one's hour. When the secret is unset, in a fork
+or before the heartbeat exists, the step skips without failing.
 
 The service accounts to watch come from repository variables, one per role and network and read nowhere else:
 `MEDIATOR_ADDRESS_TESTNET`, `FEE_ACCOUNT_ADDRESS_TESTNET`, `MEDIATOR_ADDRESS_MAINNET` and
@@ -451,6 +469,11 @@ Two are Planned, and each is waiting on something specific rather than on effort
 `S4b.Elevation.1.M.1` have to decode a transaction's operations to judge its shape, which is more than a
 scheduled query does. `S4b.Denial.1.M.1`'s rate half needs a baseline that does not exist until there is
 real usage to measure.
+
+A heartbeat alert from Better Stack means no hourly run delivered its verdict for 75 minutes, not that a
+check found something. Open the workflow's run list: no run in that hour means the trigger did not fire or
+GitHub dropped it, and a red or cancelled run says which job stopped it. Start a run from the Actions tab;
+until one completes, nothing the monitors watch is known to be clean for that window.
 
 The live service-account checks watch testnet accounts, because those are the only service accounts that
 exist. Adding the mainnet mediator and sponsor, once they are deployed, is setting their two repository

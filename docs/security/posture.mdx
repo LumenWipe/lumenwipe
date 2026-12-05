@@ -161,9 +161,9 @@ surface and the reasoning for accepting it. By category:
   (`scripts/audit-gate.ts`, `scripts/audit-allowlist.json`, INV-27).
 - On-chain monitors: the service-account checks and the registry comparison are scheduled every hour
   (`.github/workflows/onchain-monitors.yml`). GitHub runs schedules on a best-effort basis: measured on 2026-11-27, 21 percent of the expected
-  hourly runs happened over the previous five weeks, so a finding can wait hours. An external scheduler is planned to start the same
-  workflow hourly; it does not exist yet. A finding opens an issue and alerts the maintainers, and a check that
-  did not run counts as a finding ([monitoring plan](/monitoring-plan#how-the-live-ones-run)).
+  hourly runs happened over the previous five weeks. An external scheduler now starts the same workflow every hour, and in
+  its first week runs covered 167 of 168 hourly windows; a heartbeat alerts when no hourly run completes within 75
+  minutes. A finding opens an issue and alerts the maintainers, and a check that did not run counts as a finding ([monitoring plan](/monitoring-plan#how-the-live-ones-run)).
 - Data providers: each configured Horizon-compatible provider is checked daily for the routes and fields the API
   reads (`.github/workflows/provider-contract.yml`).
 - Infrastructure: a read-only check of the API's hosting, run after any project or permission change
