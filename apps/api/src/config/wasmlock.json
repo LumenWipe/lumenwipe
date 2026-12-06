@@ -3365,7 +3365,7 @@
       "wasmHash": "baf978f10efdbcd85747868bef8832845ea6809f7643b67a4ac0cd669327fc2c"
     },
     {
-      "codeLedgerHint": 65526037,
+      "codeLedgerHint": 65860657,
       "id": "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK",
       "imports": [
         {
@@ -3629,9 +3629,9 @@
           "name": "7"
         }
       ],
-      "instanceLedgerHint": 65675330,
+      "instanceLedgerHint": 65861176,
       "interface": {
-        "digest": "sha256:fac5124a8824ab6fb88c3855920550ba2c6cd52fc58ba2dadedf9f16e455b677"
+        "digest": "sha256:9f40f4b77a0f1fb10242fc3148f74e395f501278e6ad1714164c65d3732a1533"
       },
       "label": "aquarius-router",
       "meta": [
@@ -3655,11 +3655,11 @@
       "pending": [
         "aquarius-timelock"
       ],
-      "pinnedAt": 65725714,
+      "pinnedAt": 65861247,
       "reach": {
         "kind": "wasm"
       },
-      "wasmHash": "2f8e7d7f237eca17e188c4e5d08b73b0065584b3d39f9e1d801993a8510a3107"
+      "wasmHash": "b369fb31aea78d4bae7678405b1b46fe6349ea1b9997cf643fb23ffe72865442"
     },
     {
       "codeLedgerHint": 65106021,
@@ -18284,6 +18284,1525 @@
         }
       ]
     },
+    "sha256:9f40f4b77a0f1fb10242fc3148f74e395f501278e6ad1714164c65d3732a1533": {
+      "errors": [
+        {
+          "cases": [
+            {
+              "name": "RoleNotFound",
+              "value": 101
+            },
+            {
+              "name": "Unauthorized",
+              "value": 102
+            },
+            {
+              "name": "AdminAlreadySet",
+              "value": 103
+            },
+            {
+              "name": "BadRoleUsage",
+              "value": 104
+            },
+            {
+              "name": "AnotherActionActive",
+              "value": 2906
+            },
+            {
+              "name": "NoActionActive",
+              "value": 2907
+            },
+            {
+              "name": "ActionNotReadyYet",
+              "value": 2908
+            }
+          ],
+          "name": "AccessControlError"
+        },
+        {
+          "cases": [
+            {
+              "name": "AnotherActionActive",
+              "value": 2906
+            },
+            {
+              "name": "NoActionActive",
+              "value": 2907
+            },
+            {
+              "name": "ActionNotReadyYet",
+              "value": 2908
+            }
+          ],
+          "name": "Error"
+        },
+        {
+          "cases": [
+            {
+              "name": "PoolNotFound",
+              "value": 301
+            },
+            {
+              "name": "BadFee",
+              "value": 302
+            },
+            {
+              "name": "StableswapHashMissing",
+              "value": 303
+            },
+            {
+              "name": "PoolsOverMax",
+              "value": 305
+            },
+            {
+              "name": "StableswapPoolsOverMax",
+              "value": 306
+            },
+            {
+              "name": "PathIsEmpty",
+              "value": 307
+            },
+            {
+              "name": "TokensAreNotForReward",
+              "value": 308
+            },
+            {
+              "name": "LiquidityNotFilled",
+              "value": 309
+            },
+            {
+              "name": "LiquidityAlreadyFilled",
+              "value": 310
+            },
+            {
+              "name": "VotingShareExceedsMax",
+              "value": 311
+            },
+            {
+              "name": "LiquidityCalculationError",
+              "value": 312
+            },
+            {
+              "name": "RewardsNotConfigured",
+              "value": 313
+            },
+            {
+              "name": "RewardsAlreadyConfigured",
+              "value": 314
+            },
+            {
+              "name": "DuplicatesNotAllowed",
+              "value": 315
+            },
+            {
+              "name": "InvalidPoolType",
+              "value": 316
+            },
+            {
+              "name": "RewardDurationTooShort",
+              "value": 317
+            },
+            {
+              "name": "RewardAmountTooLow",
+              "value": 318
+            },
+            {
+              "name": "GaugeRewardsDisabledForPool",
+              "value": 319
+            },
+            {
+              "name": "UnsupportedTokensNum",
+              "value": 320
+            },
+            {
+              "name": "PathMustEndWithRewardToken",
+              "value": 321
+            },
+            {
+              "name": "ConcentratedPoolsOverMax",
+              "value": 322
+            },
+            {
+              "name": "RewardTokenChangeWhileActive",
+              "value": 323
+            },
+            {
+              "name": "SwapChainAmountIsZero",
+              "value": 324
+            },
+            {
+              "name": "RewardAmountTooHigh",
+              "value": 325
+            },
+            {
+              "name": "UnsupportedTokenDecimals",
+              "value": 326
+            },
+            {
+              "name": "SwapSplitInvalidShares",
+              "value": 327
+            },
+            {
+              "name": "SwapSplitEndMismatch",
+              "value": 328
+            },
+            {
+              "name": "SwapSplitPlanTooLarge",
+              "value": 329
+            },
+            {
+              "name": "TokensNotSorted",
+              "value": 2002
+            },
+            {
+              "name": "InMaxNotSatisfied",
+              "value": 2020
+            }
+          ],
+          "name": "LiquidityPoolRouterError"
+        },
+        {
+          "cases": [
+            {
+              "name": "WrongInputVecSize",
+              "value": 2001
+            },
+            {
+              "name": "FeeOutOfBounds",
+              "value": 2003
+            },
+            {
+              "name": "AllCoinsRequired",
+              "value": 2004
+            },
+            {
+              "name": "InMinNotSatisfied",
+              "value": 2005
+            },
+            {
+              "name": "OutMinNotSatisfied",
+              "value": 2006
+            },
+            {
+              "name": "CannotSwapSameToken",
+              "value": 2007
+            },
+            {
+              "name": "InTokenOutOfBounds",
+              "value": 2008
+            },
+            {
+              "name": "OutTokenOutOfBounds",
+              "value": 2009
+            },
+            {
+              "name": "EmptyPool",
+              "value": 2010
+            },
+            {
+              "name": "InvalidDepositAmount",
+              "value": 2011
+            },
+            {
+              "name": "AdminFeeOutOfBounds",
+              "value": 2012
+            },
+            {
+              "name": "UnknownPoolType",
+              "value": 2013
+            },
+            {
+              "name": "ZeroSharesBurned",
+              "value": 2014
+            },
+            {
+              "name": "TooManySharesBurned",
+              "value": 2015
+            },
+            {
+              "name": "CannotComparePools",
+              "value": 2017
+            },
+            {
+              "name": "ZeroAmount",
+              "value": 2018
+            },
+            {
+              "name": "InsufficientBalance",
+              "value": 2019
+            },
+            {
+              "name": "InMaxNotSatisfied",
+              "value": 2020
+            }
+          ],
+          "name": "LiquidityPoolValidationError"
+        },
+        {
+          "cases": [
+            {
+              "name": "NumberOverflow",
+              "value": 510
+            }
+          ],
+          "name": "MathError"
+        },
+        {
+          "cases": [
+            {
+              "name": "PoolAlreadyExists",
+              "value": 401
+            },
+            {
+              "name": "PoolNotFound",
+              "value": 404
+            }
+          ],
+          "name": "PoolError"
+        },
+        {
+          "cases": [
+            {
+              "name": "AlreadyInitialized",
+              "value": 201
+            },
+            {
+              "name": "ValueNotInitialized",
+              "value": 501
+            },
+            {
+              "name": "ValueMissing",
+              "value": 502
+            },
+            {
+              "name": "ValueConversionError",
+              "value": 503
+            }
+          ],
+          "name": "StorageError"
+        }
+      ],
+      "events": [],
+      "functions": [
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "apply_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            }
+          ],
+          "name": "apply_upgrade",
+          "outputs": [
+            "BytesN<32>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "claim",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            },
+            {
+              "name": "new_address",
+              "type": "address"
+            }
+          ],
+          "name": "commit_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_wasm_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "commit_upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "reward_tps",
+              "type": "u128"
+            },
+            {
+              "name": "expired_at",
+              "type": "u64"
+            },
+            {
+              "name": "tokens_votes",
+              "type": "Vec<(Vec<address>,u32)>"
+            }
+          ],
+          "name": "config_global_rewards",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "config_pool_rewards",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "token",
+              "type": "address"
+            },
+            {
+              "name": "standard_pool_amount",
+              "type": "u128"
+            },
+            {
+              "name": "stable_pool_amount",
+              "type": "u128"
+            },
+            {
+              "name": "concentrated_pool_amount",
+              "type": "u128"
+            },
+            {
+              "name": "to",
+              "type": "address"
+            }
+          ],
+          "name": "configure_init_pool_payment",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "contract_name",
+          "outputs": [
+            "symbol"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "desired_amounts",
+              "type": "Vec<u128>"
+            },
+            {
+              "name": "min_shares",
+              "type": "u128"
+            }
+          ],
+          "name": "deposit",
+          "outputs": [
+            "(Vec<u128>,u128)"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "distribute_outstanding_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "name": "token_out",
+              "type": "address"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "in_amount",
+              "type": "u128"
+            }
+          ],
+          "name": "estimate_swap",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "fill_liquidity",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "get_conc_pool_payment_amount",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_emergency_mode",
+          "outputs": [
+            "bool"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "get_future_address",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_info",
+          "outputs": [
+            "Map<symbol,val>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_init_pool_payment_address",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_init_pool_payment_token",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_liquidity",
+          "outputs": [
+            "u256"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_liquidity_calculator",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_plane",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_pool",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "get_pools",
+          "outputs": [
+            "Map<BytesN<32>,address>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "start",
+              "type": "u128"
+            },
+            {
+              "name": "end",
+              "type": "u128"
+            }
+          ],
+          "name": "get_pools_for_tokens_range",
+          "outputs": [
+            "Vec<(Vec<address>,Map<BytesN<32>,address>)>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_privileged_addrs",
+          "outputs": [
+            "Map<symbol,Vec<address>>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_protocol_fee_fraction",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_reserves",
+          "outputs": [
+            "Vec<u128>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "get_reward_token",
+          "outputs": [
+            "Option<(u32,bool,u256)>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_reward_token_count",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_rewards_config",
+          "outputs": [
+            "Map<symbol,i128>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_rewards_info",
+          "outputs": [
+            "Map<symbol,i128>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_stable_pool_payment_amount",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_standard_pool_payment_amount",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "index",
+              "type": "u128"
+            }
+          ],
+          "name": "get_tokens",
+          "outputs": [
+            "Vec<address>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_tokens_for_reward",
+          "outputs": [
+            "Map<Vec<address>,(u32,bool,u256)>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_tokens_sets_count",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_total_accumulated_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_total_claimed_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_total_configured_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "get_total_liquidity",
+          "outputs": [
+            "u256"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_total_outstanding_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_total_shares",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "get_user_reward",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "account",
+              "type": "address"
+            }
+          ],
+          "name": "init_admin",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "fee",
+              "type": "u32"
+            }
+          ],
+          "name": "init_concentrated_pool",
+          "outputs": [
+            "(BytesN<32>,address)"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "config_storage",
+              "type": "address"
+            }
+          ],
+          "name": "init_config_storage",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "fee_fraction",
+              "type": "u32"
+            }
+          ],
+          "name": "init_stableswap_pool",
+          "outputs": [
+            "(BytesN<32>,address)"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "fee_fraction",
+              "type": "u32"
+            }
+          ],
+          "name": "init_standard_pool",
+          "outputs": [
+            "(BytesN<32>,address)"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "pool_gauge_get_min_daily_amount",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "pool_gauge_get_min_duration",
+          "outputs": [
+            "u64"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "distributor",
+              "type": "address"
+            },
+            {
+              "name": "pool_tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_hash",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "distribute_token",
+              "type": "address"
+            },
+            {
+              "name": "tps",
+              "type": "u128"
+            },
+            {
+              "name": "start_at",
+              "type": "Option<u64>"
+            },
+            {
+              "name": "duration",
+              "type": "u64"
+            },
+            {
+              "name": "swaps_chain_proof",
+              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
+            }
+          ],
+          "name": "pool_gauge_schedule_reward",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "min_reward_equivalent_day",
+              "type": "u128"
+            },
+            {
+              "name": "min_duration_seconds",
+              "type": "u64"
+            }
+          ],
+          "name": "pool_gauge_set_reward_thresholds",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "token",
+              "type": "address"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "name": "pool_gauge_switch_token",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "pool_gauge_token_enabled",
+          "outputs": [
+            "bool"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "pool_type",
+          "outputs": [
+            "symbol"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "remove_pool",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "revert_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            }
+          ],
+          "name": "revert_upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "set_concentrated_pool_hash",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "emergency_admin",
+              "type": "address"
+            },
+            {
+              "name": "value",
+              "type": "bool"
+            }
+          ],
+          "name": "set_emergency_mode",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "calculator",
+              "type": "address"
+            }
+          ],
+          "name": "set_liquidity_calculator",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "set_pool_hash",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "plane",
+              "type": "address"
+            }
+          ],
+          "name": "set_pools_plane",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "rewards_admin",
+              "type": "address"
+            },
+            {
+              "name": "operations_admin",
+              "type": "address"
+            },
+            {
+              "name": "pause_admin",
+              "type": "address"
+            },
+            {
+              "name": "emergency_pause_admins",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "system_fee_admin",
+              "type": "address"
+            }
+          ],
+          "name": "set_privileged_addrs",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_fraction",
+              "type": "u32"
+            }
+          ],
+          "name": "set_protocol_fee_fraction",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "reward_boost_token",
+              "type": "address"
+            },
+            {
+              "name": "reward_boost_feed",
+              "type": "address"
+            }
+          ],
+          "name": "set_reward_boost_config",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "reward_token",
+              "type": "address"
+            }
+          ],
+          "name": "set_reward_token",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "set_rewards_gauge_hash",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "set_stableswap_pool_hash",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "set_token_hash",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "share_id",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "name": "token_out",
+              "type": "address"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "in_amount",
+              "type": "u128"
+            },
+            {
+              "name": "out_min",
+              "type": "u128"
+            }
+          ],
+          "name": "swap",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "swaps_chain",
+              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
+            },
+            {
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "name": "in_amount",
+              "type": "u128"
+            },
+            {
+              "name": "out_min",
+              "type": "u128"
+            }
+          ],
+          "name": "swap_chained",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "swaps_chain",
+              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
+            },
+            {
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "name": "out_amount",
+              "type": "u128"
+            },
+            {
+              "name": "max_in",
+              "type": "u128"
+            }
+          ],
+          "name": "swap_chained_strict_receive",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "stages",
+              "type": "Vec<Vec<(Vec<(Vec<address>,BytesN<32>,address)>,u32)>>"
+            },
+            {
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "name": "token_out",
+              "type": "address"
+            },
+            {
+              "name": "in_amount",
+              "type": "u128"
+            },
+            {
+              "name": "out_min",
+              "type": "u128"
+            }
+          ],
+          "name": "swap_split",
+          "outputs": [
+            "u128"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "version",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "user",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            },
+            {
+              "name": "pool_index",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "share_amount",
+              "type": "u128"
+            },
+            {
+              "name": "min_amounts",
+              "type": "Vec<u128>"
+            }
+          ],
+          "name": "withdraw",
+          "outputs": [
+            "Vec<u128>"
+          ]
+        }
+      ],
+      "types": []
+    },
     "sha256:d80b866e74a7de55be2cb474d092160b23aec3ccaf30818edc133a6c552c2e8f": {
       "errors": [
         {
@@ -21932,1516 +23451,6 @@
           "name": "TokenInitInfo"
         }
       ]
-    },
-    "sha256:fac5124a8824ab6fb88c3855920550ba2c6cd52fc58ba2dadedf9f16e455b677": {
-      "errors": [
-        {
-          "cases": [
-            {
-              "name": "RoleNotFound",
-              "value": 101
-            },
-            {
-              "name": "Unauthorized",
-              "value": 102
-            },
-            {
-              "name": "AdminAlreadySet",
-              "value": 103
-            },
-            {
-              "name": "BadRoleUsage",
-              "value": 104
-            },
-            {
-              "name": "AnotherActionActive",
-              "value": 2906
-            },
-            {
-              "name": "NoActionActive",
-              "value": 2907
-            },
-            {
-              "name": "ActionNotReadyYet",
-              "value": 2908
-            }
-          ],
-          "name": "AccessControlError"
-        },
-        {
-          "cases": [
-            {
-              "name": "AnotherActionActive",
-              "value": 2906
-            },
-            {
-              "name": "NoActionActive",
-              "value": 2907
-            },
-            {
-              "name": "ActionNotReadyYet",
-              "value": 2908
-            }
-          ],
-          "name": "Error"
-        },
-        {
-          "cases": [
-            {
-              "name": "PoolNotFound",
-              "value": 301
-            },
-            {
-              "name": "BadFee",
-              "value": 302
-            },
-            {
-              "name": "StableswapHashMissing",
-              "value": 303
-            },
-            {
-              "name": "PoolsOverMax",
-              "value": 305
-            },
-            {
-              "name": "StableswapPoolsOverMax",
-              "value": 306
-            },
-            {
-              "name": "PathIsEmpty",
-              "value": 307
-            },
-            {
-              "name": "TokensAreNotForReward",
-              "value": 308
-            },
-            {
-              "name": "LiquidityNotFilled",
-              "value": 309
-            },
-            {
-              "name": "LiquidityAlreadyFilled",
-              "value": 310
-            },
-            {
-              "name": "VotingShareExceedsMax",
-              "value": 311
-            },
-            {
-              "name": "LiquidityCalculationError",
-              "value": 312
-            },
-            {
-              "name": "RewardsNotConfigured",
-              "value": 313
-            },
-            {
-              "name": "RewardsAlreadyConfigured",
-              "value": 314
-            },
-            {
-              "name": "DuplicatesNotAllowed",
-              "value": 315
-            },
-            {
-              "name": "InvalidPoolType",
-              "value": 316
-            },
-            {
-              "name": "RewardDurationTooShort",
-              "value": 317
-            },
-            {
-              "name": "RewardAmountTooLow",
-              "value": 318
-            },
-            {
-              "name": "GaugeRewardsDisabledForPool",
-              "value": 319
-            },
-            {
-              "name": "UnsupportedTokensNum",
-              "value": 320
-            },
-            {
-              "name": "PathMustEndWithRewardToken",
-              "value": 321
-            },
-            {
-              "name": "ConcentratedPoolsOverMax",
-              "value": 322
-            },
-            {
-              "name": "RewardTokenChangeWhileActive",
-              "value": 323
-            },
-            {
-              "name": "SwapChainAmountIsZero",
-              "value": 324
-            },
-            {
-              "name": "RewardAmountTooHigh",
-              "value": 325
-            },
-            {
-              "name": "UnsupportedTokenDecimals",
-              "value": 326
-            },
-            {
-              "name": "SwapSplitInvalidShares",
-              "value": 327
-            },
-            {
-              "name": "SwapSplitEndMismatch",
-              "value": 328
-            },
-            {
-              "name": "SwapSplitPlanTooLarge",
-              "value": 329
-            },
-            {
-              "name": "TokensNotSorted",
-              "value": 2002
-            },
-            {
-              "name": "InMaxNotSatisfied",
-              "value": 2020
-            }
-          ],
-          "name": "LiquidityPoolRouterError"
-        },
-        {
-          "cases": [
-            {
-              "name": "WrongInputVecSize",
-              "value": 2001
-            },
-            {
-              "name": "FeeOutOfBounds",
-              "value": 2003
-            },
-            {
-              "name": "AllCoinsRequired",
-              "value": 2004
-            },
-            {
-              "name": "InMinNotSatisfied",
-              "value": 2005
-            },
-            {
-              "name": "OutMinNotSatisfied",
-              "value": 2006
-            },
-            {
-              "name": "CannotSwapSameToken",
-              "value": 2007
-            },
-            {
-              "name": "InTokenOutOfBounds",
-              "value": 2008
-            },
-            {
-              "name": "OutTokenOutOfBounds",
-              "value": 2009
-            },
-            {
-              "name": "EmptyPool",
-              "value": 2010
-            },
-            {
-              "name": "InvalidDepositAmount",
-              "value": 2011
-            },
-            {
-              "name": "AdminFeeOutOfBounds",
-              "value": 2012
-            },
-            {
-              "name": "UnknownPoolType",
-              "value": 2013
-            },
-            {
-              "name": "ZeroSharesBurned",
-              "value": 2014
-            },
-            {
-              "name": "TooManySharesBurned",
-              "value": 2015
-            },
-            {
-              "name": "CannotComparePools",
-              "value": 2017
-            },
-            {
-              "name": "ZeroAmount",
-              "value": 2018
-            },
-            {
-              "name": "InsufficientBalance",
-              "value": 2019
-            },
-            {
-              "name": "InMaxNotSatisfied",
-              "value": 2020
-            }
-          ],
-          "name": "LiquidityPoolValidationError"
-        },
-        {
-          "cases": [
-            {
-              "name": "PoolAlreadyExists",
-              "value": 401
-            },
-            {
-              "name": "PoolNotFound",
-              "value": 404
-            }
-          ],
-          "name": "PoolError"
-        },
-        {
-          "cases": [
-            {
-              "name": "AlreadyInitialized",
-              "value": 201
-            },
-            {
-              "name": "ValueNotInitialized",
-              "value": 501
-            },
-            {
-              "name": "ValueMissing",
-              "value": 502
-            },
-            {
-              "name": "ValueConversionError",
-              "value": 503
-            }
-          ],
-          "name": "StorageError"
-        }
-      ],
-      "events": [],
-      "functions": [
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "role_name",
-              "type": "symbol"
-            }
-          ],
-          "name": "apply_transfer_ownership",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            }
-          ],
-          "name": "apply_upgrade",
-          "outputs": [
-            "BytesN<32>"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "claim",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "role_name",
-              "type": "symbol"
-            },
-            {
-              "name": "new_address",
-              "type": "address"
-            }
-          ],
-          "name": "commit_transfer_ownership",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_wasm_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "commit_upgrade",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "reward_tps",
-              "type": "u128"
-            },
-            {
-              "name": "expired_at",
-              "type": "u64"
-            },
-            {
-              "name": "tokens_votes",
-              "type": "Vec<(Vec<address>,u32)>"
-            }
-          ],
-          "name": "config_global_rewards",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "config_pool_rewards",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "token",
-              "type": "address"
-            },
-            {
-              "name": "standard_pool_amount",
-              "type": "u128"
-            },
-            {
-              "name": "stable_pool_amount",
-              "type": "u128"
-            },
-            {
-              "name": "concentrated_pool_amount",
-              "type": "u128"
-            },
-            {
-              "name": "to",
-              "type": "address"
-            }
-          ],
-          "name": "configure_init_pool_payment",
-          "outputs": []
-        },
-        {
-          "inputs": [],
-          "name": "contract_name",
-          "outputs": [
-            "symbol"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            },
-            {
-              "name": "desired_amounts",
-              "type": "Vec<u128>"
-            },
-            {
-              "name": "min_shares",
-              "type": "u128"
-            }
-          ],
-          "name": "deposit",
-          "outputs": [
-            "(Vec<u128>,u128)"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "from",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "distribute_outstanding_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "token_in",
-              "type": "address"
-            },
-            {
-              "name": "token_out",
-              "type": "address"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            },
-            {
-              "name": "in_amount",
-              "type": "u128"
-            }
-          ],
-          "name": "estimate_swap",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            }
-          ],
-          "name": "fill_liquidity",
-          "outputs": []
-        },
-        {
-          "inputs": [],
-          "name": "get_conc_pool_payment_amount",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_emergency_mode",
-          "outputs": [
-            "bool"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "role_name",
-              "type": "symbol"
-            }
-          ],
-          "name": "get_future_address",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_info",
-          "outputs": [
-            "Map<symbol,val>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_init_pool_payment_address",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_init_pool_payment_token",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_liquidity",
-          "outputs": [
-            "u256"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_liquidity_calculator",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_plane",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_pool",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            }
-          ],
-          "name": "get_pools",
-          "outputs": [
-            "Map<BytesN<32>,address>"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "start",
-              "type": "u128"
-            },
-            {
-              "name": "end",
-              "type": "u128"
-            }
-          ],
-          "name": "get_pools_for_tokens_range",
-          "outputs": [
-            "Vec<(Vec<address>,Map<BytesN<32>,address>)>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_privileged_addrs",
-          "outputs": [
-            "Map<symbol,Vec<address>>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_protocol_fee_fraction",
-          "outputs": [
-            "u32"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_reserves",
-          "outputs": [
-            "Vec<u128>"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            }
-          ],
-          "name": "get_reward_token",
-          "outputs": [
-            "Option<(u32,bool,u256)>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_reward_token_count",
-          "outputs": [
-            "u32"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_rewards_config",
-          "outputs": [
-            "Map<symbol,i128>"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_rewards_info",
-          "outputs": [
-            "Map<symbol,i128>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_stable_pool_payment_amount",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_standard_pool_payment_amount",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "index",
-              "type": "u128"
-            }
-          ],
-          "name": "get_tokens",
-          "outputs": [
-            "Vec<address>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_tokens_for_reward",
-          "outputs": [
-            "Map<Vec<address>,(u32,bool,u256)>"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "get_tokens_sets_count",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_total_accumulated_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_total_claimed_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_total_configured_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            }
-          ],
-          "name": "get_total_liquidity",
-          "outputs": [
-            "u256"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_total_outstanding_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_total_shares",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "get_user_reward",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "account",
-              "type": "address"
-            }
-          ],
-          "name": "init_admin",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "fee",
-              "type": "u32"
-            }
-          ],
-          "name": "init_concentrated_pool",
-          "outputs": [
-            "(BytesN<32>,address)"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "config_storage",
-              "type": "address"
-            }
-          ],
-          "name": "init_config_storage",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "fee_fraction",
-              "type": "u32"
-            }
-          ],
-          "name": "init_stableswap_pool",
-          "outputs": [
-            "(BytesN<32>,address)"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "fee_fraction",
-              "type": "u32"
-            }
-          ],
-          "name": "init_standard_pool",
-          "outputs": [
-            "(BytesN<32>,address)"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "pool_gauge_get_min_daily_amount",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "pool_gauge_get_min_duration",
-          "outputs": [
-            "u64"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "distributor",
-              "type": "address"
-            },
-            {
-              "name": "pool_tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_hash",
-              "type": "BytesN<32>"
-            },
-            {
-              "name": "distribute_token",
-              "type": "address"
-            },
-            {
-              "name": "tps",
-              "type": "u128"
-            },
-            {
-              "name": "start_at",
-              "type": "Option<u64>"
-            },
-            {
-              "name": "duration",
-              "type": "u64"
-            },
-            {
-              "name": "swaps_chain_proof",
-              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
-            }
-          ],
-          "name": "pool_gauge_schedule_reward",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "min_reward_equivalent_day",
-              "type": "u128"
-            },
-            {
-              "name": "min_duration_seconds",
-              "type": "u64"
-            }
-          ],
-          "name": "pool_gauge_set_reward_thresholds",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "token",
-              "type": "address"
-            },
-            {
-              "name": "enabled",
-              "type": "bool"
-            }
-          ],
-          "name": "pool_gauge_switch_token",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "token",
-              "type": "address"
-            }
-          ],
-          "name": "pool_gauge_token_enabled",
-          "outputs": [
-            "bool"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "pool_type",
-          "outputs": [
-            "symbol"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "remove_pool",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "role_name",
-              "type": "symbol"
-            }
-          ],
-          "name": "revert_transfer_ownership",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            }
-          ],
-          "name": "revert_upgrade",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "set_concentrated_pool_hash",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "emergency_admin",
-              "type": "address"
-            },
-            {
-              "name": "value",
-              "type": "bool"
-            }
-          ],
-          "name": "set_emergency_mode",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "calculator",
-              "type": "address"
-            }
-          ],
-          "name": "set_liquidity_calculator",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "set_pool_hash",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "plane",
-              "type": "address"
-            }
-          ],
-          "name": "set_pools_plane",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "rewards_admin",
-              "type": "address"
-            },
-            {
-              "name": "operations_admin",
-              "type": "address"
-            },
-            {
-              "name": "pause_admin",
-              "type": "address"
-            },
-            {
-              "name": "emergency_pause_admins",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "system_fee_admin",
-              "type": "address"
-            }
-          ],
-          "name": "set_privileged_addrs",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_fraction",
-              "type": "u32"
-            }
-          ],
-          "name": "set_protocol_fee_fraction",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "reward_boost_token",
-              "type": "address"
-            },
-            {
-              "name": "reward_boost_feed",
-              "type": "address"
-            }
-          ],
-          "name": "set_reward_boost_config",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "reward_token",
-              "type": "address"
-            }
-          ],
-          "name": "set_reward_token",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "set_rewards_gauge_hash",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "set_stableswap_pool_hash",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "admin",
-              "type": "address"
-            },
-            {
-              "name": "new_hash",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "set_token_hash",
-          "outputs": []
-        },
-        {
-          "inputs": [
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            }
-          ],
-          "name": "share_id",
-          "outputs": [
-            "address"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "token_in",
-              "type": "address"
-            },
-            {
-              "name": "token_out",
-              "type": "address"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            },
-            {
-              "name": "in_amount",
-              "type": "u128"
-            },
-            {
-              "name": "out_min",
-              "type": "u128"
-            }
-          ],
-          "name": "swap",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "swaps_chain",
-              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
-            },
-            {
-              "name": "token_in",
-              "type": "address"
-            },
-            {
-              "name": "in_amount",
-              "type": "u128"
-            },
-            {
-              "name": "out_min",
-              "type": "u128"
-            }
-          ],
-          "name": "swap_chained",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "swaps_chain",
-              "type": "Vec<(Vec<address>,BytesN<32>,address)>"
-            },
-            {
-              "name": "token_in",
-              "type": "address"
-            },
-            {
-              "name": "out_amount",
-              "type": "u128"
-            },
-            {
-              "name": "max_in",
-              "type": "u128"
-            }
-          ],
-          "name": "swap_chained_strict_receive",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "stages",
-              "type": "Vec<Vec<(Vec<(Vec<address>,BytesN<32>,address)>,u32)>>"
-            },
-            {
-              "name": "token_in",
-              "type": "address"
-            },
-            {
-              "name": "token_out",
-              "type": "address"
-            },
-            {
-              "name": "in_amount",
-              "type": "u128"
-            },
-            {
-              "name": "out_min",
-              "type": "u128"
-            }
-          ],
-          "name": "swap_split",
-          "outputs": [
-            "u128"
-          ]
-        },
-        {
-          "inputs": [],
-          "name": "version",
-          "outputs": [
-            "u32"
-          ]
-        },
-        {
-          "inputs": [
-            {
-              "name": "user",
-              "type": "address"
-            },
-            {
-              "name": "tokens",
-              "type": "Vec<address>"
-            },
-            {
-              "name": "pool_index",
-              "type": "BytesN<32>"
-            },
-            {
-              "name": "share_amount",
-              "type": "u128"
-            },
-            {
-              "name": "min_amounts",
-              "type": "Vec<u128>"
-            }
-          ],
-          "name": "withdraw",
-          "outputs": [
-            "Vec<u128>"
-          ]
-        }
-      ],
-      "types": []
     },
     "sha256:fb3813ee951a220ec6d0ac2e04ba6fd678591df5f43d45a53cf4cd3adf578dcc": {
       "errors": [

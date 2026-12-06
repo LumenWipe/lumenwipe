@@ -9,10 +9,11 @@ release is cut.
 
 ### Changed
 
-- The bundled contract registry (version `2026-12-06`) re-pins the three mainnet Aquarius pool
-  codes (constant-product, stable and concentrated) to the code every pool the router lists runs
-  since the upstream upgrade on 2026-12-06. The previous codes are no longer recognized. The pool
-  addresses, the router and every pool function's signature are unchanged, and so is verification.
+- The bundled contract registry (version `2026-12-06`) re-pins the mainnet Aquarius router
+  (`CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK`) and the three Aquarius pool codes
+  (constant-product, stable and concentrated) to the code they run since the upstream upgrade on
+  2026-12-06. The previous codes are no longer recognized. The addresses and every function's
+  signature are unchanged, and so is verification.
 
 - The `@stellar/stellar-sdk` peer dependency moves from 17.4.0 to 17.5.0. Install the verifier with
   `@stellar/stellar-sdk@17.5.0`, the same exact version the rest of your app imports, so XDR objects

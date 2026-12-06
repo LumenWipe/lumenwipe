@@ -336,10 +336,10 @@ test("the shipped mainnet Soroswap aggregator is pinned to its upgraded code alo
 });
 
 const AQUARIUS_ROUTER = "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK";
-// The router's code since its 2026-11-25 upgrade (ledger 65663788), and the code it replaced.
-const AQUARIUS_ROUTER_HASH = "2f8e7d7f237eca17e188c4e5d08b73b0065584b3d39f9e1d801993a8510a3107";
+// The router's code since its 2026-12-06 upgrade (ledger 65861029), and the code it replaced.
+const AQUARIUS_ROUTER_HASH = "b369fb31aea78d4bae7678405b1b46fe6349ea1b9997cf643fb23ffe72865442";
 const AQUARIUS_ROUTER_RETIRED_HASH =
-  "c99539b023df4a28d7857d33ca4c915c2e20fec04f12b125132b84fbdf94dad3";
+  "2f8e7d7f237eca17e188c4e5d08b73b0065584b3d39f9e1d801993a8510a3107";
 
 test("the shipped mainnet Aquarius router is pinned to its upgraded code alone, and the retired code is unknown", () => {
   const [router, ...others] = entriesForProtocol("mainnet", "aquarius").filter(
