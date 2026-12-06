@@ -389,6 +389,11 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
       purpose:
         "Accepted API keys as comma-separated `label=key` pairs; the API refuses to boot without it",
     },
+    API_RUNTIME_SECRETS: optional(
+      "JSON object that sets up to nine of the API's secrets (listed in `apps/api/.env.example`) from one deployed secret; a variable set on its own wins, and any other field, a non-string value or invalid JSON refuses the boot",
+      true,
+      "Each secret comes from its own variable"
+    ),
     LOG_HASH_KEY: optional(
       "Key for the short hash that matches log lines about one address",
       true,

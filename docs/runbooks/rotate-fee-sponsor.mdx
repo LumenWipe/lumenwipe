@@ -54,6 +54,8 @@ The steps follow the [relay account rotation](/runbooks/rotate-relay-account), w
 
    Expected: `Created version [<n>] of the secret [<sponsor-secret>].`
 
+   When the service binds `API_RUNTIME_SECRETS` instead of `FEE_ACCOUNT_SECRET_TESTNET`, the testnet sponsor key is that field of the bundle: follow the bundle note in [the relay runbook, step 4](/runbooks/rotate-relay-account#steps) with `FEE_ACCOUNT_SECRET_TESTNET` and `new-sponsor`, bind `API_RUNTIME_SECRETS=<bundle-secret>:<n>` in step 5, and read the old key in step 9 with `jq -j .FEE_ACCOUNT_SECRET_TESTNET`. Mainnet keeps its own secret.
+
 5. **Switch the API**:
 
    ```bash
@@ -79,7 +81,7 @@ The steps follow the [relay account rotation](/runbooks/rotate-relay-account), w
 
 9. **Drain the old account** with the operator as the transaction source, exactly as in [the relay runbook, step 9](/runbooks/rotate-relay-account#steps), using an `old-sponsor` identity piped from the previous secret version. Expected: Horizon answers `404` for `<old>` and the float is back with the operator. The next monitor run stays green: the keys check sees no transaction sourced from `<old>`, and the forward check reads this merge into the operator as the drain, while fee bumps `<old>` paid for raise nothing: the keys check does not judge a retired sponsor as `fee_account`, because the window still holds the ones from before the switch. Until the drain and for the rest of the 24 hours, any transaction the old key sources, and any merge or payment out of `<old>` to another address, is reported as a suspected key compromise.
 
-10. **After 24 hours**: `gh variable delete FEE_ACCOUNT_ADDRESS_<NET>_RETIRED`, disable the previous secret version, and `rm -rf "$XDG_CONFIG_HOME"`. Then check that `/health` still answers `200`: the service binds version `<n>`, not the disabled one.
+10. **After 24 hours**: `gh variable delete FEE_ACCOUNT_ADDRESS_<NET>_RETIRED`, destroy the previous secret version (`gcloud secrets versions destroy <previous n> --secret=<sponsor-secret>`), and `rm -rf "$XDG_CONFIG_HOME"`. Then check that `/health` still answers `200`: the service binds version `<n>`, not the destroyed one.
 
 ## Measured times
 

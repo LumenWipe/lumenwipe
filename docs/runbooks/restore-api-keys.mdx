@@ -138,6 +138,8 @@ gcloud run services proxy lumenwipe-api-restore --region us-central1 --port 8081
 
 Expected: `grep` prints `2` (if it prints less, production binds the endpoint from a secret: pass it with `--set-secrets` instead), and the deploy ends with the service ready.
 
+If production binds `API_RUNTIME_SECRETS` rather than `API_KEYS`, pass `--set-secrets API_RUNTIME_SECRETS=<bundle secret>:latest` instead. The bundle also carries production's other runtime secrets, including the testnet signing keys, so the staging service holds them too until it is deleted below.
+
 The proof that staging reads the restore, not production's database, is a pair of testnet test keys, never an integrator's: `$KEY_BEFORE` created before the restore point and `$KEY_AFTER` created after it. In a second terminal:
 
 ```bash

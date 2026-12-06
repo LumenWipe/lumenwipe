@@ -133,6 +133,13 @@ gcloud run services update-traffic lumenwipe-api --region us-central1 --to-revis
 
 This pins traffic to that revision. The next successful deploy undoes the pin.
 
+A revision starts only while every secret it binds still exists, so once a secret is deleted (for
+example the per-variable secrets that `API_RUNTIME_SECRETS` replaced) a rollback can go back only to
+a revision created after that binding changed. An image from before the API read
+`API_RUNTIME_SECRETS` cannot start on a service that binds only the bundle; a failed deploy's restore
+redeploys the previous image on the current configuration, so bind the bundle only once the image
+before the serving one also reads it.
+
 **While traffic is pinned** (after a manual rollback, after a failed restore, or during a deploy run
 between the candidate deploy and its promotion), a configuration update creates a revision that
 receives no traffic, and it is built from the service's current image, which after a failed run can

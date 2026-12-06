@@ -78,6 +78,8 @@ Each step that changes the service is an env-only revision. A deploy run that st
 
    Drop the `FEE_ACCOUNT_SECRET_<NET>` binding from the update when only the relay rotates, and skip the update when the binding already names a version. Expected: the binding names a version number, and `Created version [<n>] of the secret [<relay-secret>].` The `tr` matters: a trailing newline makes the key unreadable. With `pipefail` set, a failed `keys secret` stops here instead of storing an empty version.
 
+   **When the service binds `API_RUNTIME_SECRETS` instead of `MEDIATOR_SECRET_TESTNET`**, the testnet relay key is that field of the bundle, which is always bound to a version number, so there is nothing to pin. Add the new key as a new bundle version with only that field changed, piped as in [Rotate API secrets](/runbooks/rotate-secrets) (`<(stellar keys secret new-relay)` as the new value); when the sponsor rotates in the same session, change both fields in that one version. In step 5 bind `API_RUNTIME_SECRETS=<bundle-secret>:<n>` instead of `MEDIATOR_SECRET_<NET>`, and in step 9 read the old key with `gcloud secrets versions access <previous n> --secret=<bundle-secret> | jq -j .MEDIATOR_SECRET_TESTNET`. Mainnet keeps its own secret.
+
 5. **Switch the API in one revision.** The secret and the public key must change together; a revision where they disagree answers `503 mediator_key_misconfiguration`.
 
    ```bash
@@ -129,13 +131,13 @@ Each step that changes the service is an env-only revision. A deploy run that st
 
     ```bash
     gh variable delete MEDIATOR_ADDRESS_<NET>_RETIRED
-    gcloud secrets versions disable <previous n> --secret=<relay-secret>
+    gcloud secrets versions destroy <previous n> --secret=<relay-secret>
     curl -s -o /dev/null -w '%{http_code}\n' https://api.lumenwipe.com/health
     curl -s "https://api.lumenwipe.com/v1/<net>/mediator/check/<an exchange address>" -H "Authorization: Bearer $KEY" | jq .available
     rm -rf "$XDG_CONFIG_HOME"
     ```
 
-    Use the address of an exchange that requires the relay. Expected: `200` and `true`, since the service binds version `<n>`, not the disabled one; `false` means the key the API holds does not match `MEDIATOR_PUBLIC_<NET>`. The next monitor run lists only `<new>`. The new key now lives only in Secret Manager; keep a copy where the team keeps keys before removing the throwaway configuration, if the team's policy asks for one.
+    Use the address of an exchange that requires the relay. Expected: `200` and `true`, since the service binds version `<n>`, not the destroyed one; `false` means the key the API holds does not match `MEDIATOR_PUBLIC_<NET>`. The next monitor run lists only `<new>`. The new key now lives only in Secret Manager; keep a copy where the team keeps keys before removing the throwaway configuration, if the team's policy asks for one.
 
 ## Measured times
 
