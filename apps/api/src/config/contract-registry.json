@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-25",
+  "version": "2026-12-06",
   "lastVerified": "2026-11-17",
   "validUntil": "2027-02-15",
   "source": "manually verified per-entry against each protocol's official docs/GitHub (Blend: docs.blend.capital/mainnet-deployments + blend-capital/blend-utils mainnet.contracts.json; Soroswap: soroswap/core public/mainnet.contracts.json; Aquarius: docs.aqua.network addresses-and-networks + the router's own instance) and the live instance's executable hash over RPC on lastVerified; mainnet labels cross-checked against the stellar.expert directory where it names the contract",
@@ -407,39 +407,39 @@
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CCSY43EHJAHT3NQDYKAMJXRFBEEH7OXDL3J3VNGO33UUSEXWNN27GBIZ",
-      "wasmHash": "d691135aade93ff0f7c229e009cde042130a05124cf7202b03d11246b4f9b473",
+      "wasmHash": "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5",
       "version": "constant_product",
-      "label": "Aquarius mainnet constant-product pool XLM/AQUA (router ConstantPoolHash; stellar.expert: 'Aquarius Pool') - stands for the code 273 of the router's 346 pools shared on lastVerified; hash re-verified 2026-10-02 after an upstream upgrade (the router's own pool hash, interface only gained view functions)",
+      "label": "Aquarius mainnet constant-product pool XLM/AQUA (router ConstantPoolHash; stellar.expert: 'Aquarius Pool') - stands for the code 273 of the router's 346 pools shared on lastVerified; re-pinned 2026-12-06 after an upstream upgrade (the router's own pool hash, interface unchanged)",
       "verifiedLive": true,
-      "verifiedBy": "2026-10-10 (#581) and 2026-11-17 (#1008): live executable hash re-read over public RPC and matched wasmHash",
+      "verifiedBy": "2026-10-10 (#581): matched over RPC; 2026-12-06 (#1195): re-pinned after the Emergency Admin enabled emergency mode (tx f9ab9df5..., ledger 65858733) and the router's Admin, 2 of 3, committed and applied the upgrade in tx 0e0cb430... (ledger 65859973); emergency mode off at ledger 65860101. Plain Wasm, every function signature and error unchanged; withdraw and claim simulated on live LP positions; all 282 constant-product pools listed by the router run this code",
       "source": "the mainnet Aquarius router's own ConstantPoolHash; stellar.expert directory 'Aquarius Pool'",
-      "verifiedAt": "2026-11-17"
+      "verifiedAt": "2026-12-06"
     },
     {
       "network": "mainnet",
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CDKVJYMN34ZIEXSLNFYHVAFF6M6FM5E2U6OHXOTBKH2WLBULXOE53YDP",
-      "wasmHash": "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e",
+      "wasmHash": "616d95d8dd8ffde2d9697c930fac25dee9a06aff52dfad1c9411c682c41693ea",
       "version": "stable",
-      "label": "Aquarius mainnet stableswap pool (router StableSwapPoolHash; stellar.expert: 'Aquarius Pool') - stands for the code 42 of the router's pools shared on lastVerified; hash re-verified 2026-10-02 after an upstream upgrade (the router's own pool hash, interface only gained view functions)",
+      "label": "Aquarius mainnet stableswap pool (router StableSwapPoolHash; stellar.expert: 'Aquarius Pool') - stands for the code 42 of the router's pools shared on lastVerified; re-pinned 2026-12-06 after an upstream upgrade (the router's own pool hash, interface unchanged)",
       "verifiedLive": true,
-      "verifiedBy": "2026-10-10 (#581) and 2026-11-17 (#1008): live executable hash re-read over public RPC and matched wasmHash",
+      "verifiedBy": "2026-10-10 (#581): matched over RPC; 2026-12-06 (#1195): re-pinned after the Emergency Admin enabled emergency mode (tx f9ab9df5..., ledger 65858733) and the router's Admin, 2 of 3, committed and applied the upgrade in tx 4cf214cd... (ledger 65860031); emergency mode off at ledger 65860101. Plain Wasm, every function signature and error unchanged; withdraw and claim simulated on live LP positions; all 51 stable pools listed by the router run this code",
       "source": "the mainnet Aquarius router's own StableSwapPoolHash; stellar.expert directory 'Aquarius Pool'",
-      "verifiedAt": "2026-11-17"
+      "verifiedAt": "2026-12-06"
     },
     {
       "network": "mainnet",
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CB3ZWHICKIYJOSQ7W2GFN2U2CVSGTFBQ6GCDVGQ354BQYJCKX6L22CNH",
-      "wasmHash": "155a17b9929ffb1f9e84bd6ef5c00a4d613c1ab5f4ad4c502d84515250cc2907",
+      "wasmHash": "ea1bcc8e68fded8838af05c9cac5de109f2cce30a318b706521855ca3bf3b17a",
       "version": "concentrated",
-      "label": "Aquarius mainnet concentrated-liquidity pool, current router ConcentratedPoolHash (stellar.expert: 'Aquarius Pool') - positions are tick ranges, not shares; recognized so they are never mistaken for a share pool, not exited; added 2026-10-02, and since 2026-10-07 the only concentrated code: all 43 of the router's concentrated pools run it after the older pools were upgraded in place",
+      "label": "Aquarius mainnet concentrated-liquidity pool, current router ConcentratedPoolHash (stellar.expert: 'Aquarius Pool') - positions are tick ranges, not shares; recognized so they are never mistaken for a share pool, not exited; added 2026-10-02; re-pinned 2026-12-06 after an upstream upgrade of all 64 of the router's concentrated pools in place (interface unchanged)",
       "verifiedLive": true,
-      "verifiedBy": "2026-10-10 (#581) and 2026-11-17 (#1008): live executable hash re-read over public RPC and matched wasmHash",
+      "verifiedBy": "2026-10-10 (#581): matched over RPC; 2026-12-06 (#1195): re-pinned after the Emergency Admin enabled emergency mode (tx f9ab9df5..., ledger 65858733) and the router's Admin, 2 of 3, committed and applied the upgrade in tx 71a32a7c... (ledger 65860074); emergency mode off at ledger 65860101. Plain Wasm, every function signature and error unchanged; all 64 concentrated pools listed by the router run this code",
       "source": "the mainnet Aquarius router's own ConcentratedPoolHash; stellar.expert directory 'Aquarius Pool'",
-      "verifiedAt": "2026-11-17"
+      "verifiedAt": "2026-12-06"
     },
     {
       "network": "mainnet",

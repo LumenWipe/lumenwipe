@@ -362,6 +362,48 @@ test("the shipped mainnet Aquarius router is pinned to its upgraded code alone, 
   });
 });
 
+// Each pool code since the 2026-12-06 emergency-mode upgrade (ledgers 65859973-65860074), and the code it replaced.
+const AQUARIUS_POOL_CODES = [
+  {
+    version: "constant_product",
+    address: "CCSY43EHJAHT3NQDYKAMJXRFBEEH7OXDL3J3VNGO33UUSEXWNN27GBIZ",
+    hash: "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5",
+    retired: "d691135aade93ff0f7c229e009cde042130a05124cf7202b03d11246b4f9b473",
+  },
+  {
+    version: "stable",
+    address: "CDKVJYMN34ZIEXSLNFYHVAFF6M6FM5E2U6OHXOTBKH2WLBULXOE53YDP",
+    hash: "616d95d8dd8ffde2d9697c930fac25dee9a06aff52dfad1c9411c682c41693ea",
+    retired: "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e",
+  },
+  {
+    version: "concentrated",
+    address: "CB3ZWHICKIYJOSQ7W2GFN2U2CVSGTFBQ6GCDVGQ354BQYJCKX6L22CNH",
+    hash: "ea1bcc8e68fded8838af05c9cac5de109f2cce30a318b706521855ca3bf3b17a",
+    retired: "155a17b9929ffb1f9e84bd6ef5c00a4d613c1ab5f4ad4c502d84515250cc2907",
+  },
+];
+
+test("each shipped mainnet Aquarius pool code is pinned to its upgraded code alone, and the retired code is unknown", () => {
+  const pools = entriesForProtocol("mainnet", "aquarius").filter((e) => e.kind === "pool");
+  expect(pools).toHaveLength(AQUARIUS_POOL_CODES.length);
+  for (const code of AQUARIUS_POOL_CODES) {
+    expect(pools.filter((e) => e.version === code.version)).toEqual([
+      expect.objectContaining({ address: code.address, wasmHash: code.hash }),
+    ]);
+    expect(resolveCode("mainnet", wasm(code.hash))).toMatchObject({
+      status: "known",
+      protocol: "aquarius",
+      kind: "pool",
+      version: code.version,
+    });
+    expect(resolveCode("mainnet", wasm(code.retired))).toEqual({
+      status: "unknown",
+      wasmHash: code.retired,
+    });
+  }
+});
+
 test("today's date is within the registry's verification window", () => {
   expect(isRegistryFresh(new Date())).toBe(true);
 });
