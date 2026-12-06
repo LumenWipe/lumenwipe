@@ -9,7 +9,7 @@ const originalCwd = process.cwd();
 // `@/env` loads `.env.local` and `.env` from the cwd as it is imported. Imported from an empty
 // directory, it reads no developer's env file into this process, whose environment the #88 child
 // below inherits and every later test file in the run shares.
-const { loadEnvFiles } = await (async () => {
+const { loadEnvFiles, unpackRuntimeSecrets, BUNDLED_SECRETS } = await (async () => {
   const empty = mkdtempSync(join(tmpdir(), "lumenwipe-env-import-"));
   try {
     process.chdir(empty);
@@ -145,5 +145,105 @@ test("the import order check holds when the runner already carries a .env.local 
     stdout: "https://example-routing.test",
     stderr: "",
     exitCode: 0,
+  });
+});
+
+const SECRET = "SBUNDLEDVALUEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
+
+test("unpackRuntimeSecrets does nothing when API_RUNTIME_SECRETS is unset", () => {
+  const env: NodeJS.ProcessEnv = { LOG_HASH_KEY: "kept" };
+  expect(unpackRuntimeSecrets(env)).toBeNull();
+  expect(env).toEqual({ LOG_HASH_KEY: "kept" });
+});
+
+test("unpackRuntimeSecrets spreads every field and removes the bundle", () => {
+  const bundle = Object.fromEntries(BUNDLED_SECRETS.map((name) => [name, `${name}-value`]));
+  const env: NodeJS.ProcessEnv = { API_RUNTIME_SECRETS: JSON.stringify(bundle) };
+  expect(unpackRuntimeSecrets(env)).toBeNull();
+  expect(env).toEqual(bundle);
+});
+
+test("unpackRuntimeSecrets keeps a variable that is already set, even empty", () => {
+  const env: NodeJS.ProcessEnv = {
+    API_RUNTIME_SECRETS: JSON.stringify({ API_KEYS: "from-bundle", LOG_HASH_KEY: "from-bundle" }),
+    API_KEYS: "from-env",
+    LOG_HASH_KEY: "",
+  };
+  expect(unpackRuntimeSecrets(env)).toBeNull();
+  expect(env).toEqual({ API_KEYS: "from-env", LOG_HASH_KEY: "" });
+});
+
+test("a bundled value wins over .env.local and .env", () => {
+  const key = "LOG_HASH_KEY";
+  cleanupKeys.push(key);
+  delete process.env[key];
+  process.env.API_RUNTIME_SECRETS = JSON.stringify({ [key]: "from-bundle" });
+  const dir = tempDirWithEnvFiles({
+    ".env.local": `${key}=from-local\n`,
+    ".env": `${key}=from-dotenv\n`,
+  });
+
+  process.chdir(dir);
+  expect(unpackRuntimeSecrets()).toBeNull();
+  loadEnvFiles();
+
+  expect(process.env[key]).toBe("from-bundle");
+  expect(process.env.API_RUNTIME_SECRETS).toBeUndefined();
+});
+
+test("unpackRuntimeSecrets refuses a malformed bundle without quoting it and applies nothing", () => {
+  const cases: [string, string][] = [
+    [`{"API_KEYS": "${SECRET}"`, "API_RUNTIME_SECRETS is not valid JSON."],
+    [`"${SECRET}"`, "API_RUNTIME_SECRETS must be a JSON object."],
+    [`["${SECRET}"]`, "API_RUNTIME_SECRETS must be a JSON object."],
+    ["null", "API_RUNTIME_SECRETS must be a JSON object."],
+    [
+      JSON.stringify({ API_KEYS: "a", [SECRET]: SECRET }),
+      `API_RUNTIME_SECRETS field 2 is not one of ${BUNDLED_SECRETS.join(", ")}.`,
+    ],
+    [
+      JSON.stringify({ MEDIATOR_SECRET_MAINNET: SECRET }),
+      `API_RUNTIME_SECRETS field 1 is not one of ${BUNDLED_SECRETS.join(", ")}.`,
+    ],
+    [
+      JSON.stringify({ API_KEYS: "a", LOG_HASH_KEY: { value: SECRET } }),
+      "API_RUNTIME_SECRETS field LOG_HASH_KEY must be a string.",
+    ],
+  ];
+  for (const [raw, reason] of cases) {
+    const env: NodeJS.ProcessEnv = { API_RUNTIME_SECRETS: raw };
+    const problem = unpackRuntimeSecrets(env);
+    expect(problem).toBe(reason);
+    expect(problem).not.toContain("SBUNDLED");
+    expect(env).toEqual({});
+  }
+});
+
+test("a malformed bundle stops the process before anything else loads, without printing it", async () => {
+  const dir = tempDirWithEnvFiles({});
+  const harnessPath = join(dir, "harness.ts");
+  writeFileSync(
+    harnessPath,
+    `import "${join(SRC, "env.ts")}";\nprocess.stdout.write("started");\n`
+  );
+  const proc = Bun.spawn(["bun", "run", harnessPath], {
+    cwd: dir,
+    env: {
+      PATH: process.env.PATH,
+      NODE_ENV: "test",
+      API_RUNTIME_SECRETS: `{"API_KEYS": "${SECRET}"`,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ stdout, stderr, exitCode }).toEqual({
+    stdout: "",
+    stderr: "Refusing to start: API_RUNTIME_SECRETS is not valid JSON.\n",
+    exitCode: 1,
   });
 });
