@@ -100,6 +100,30 @@ test("with nothing to convert the range is one figure: the balance less the fees
   });
 });
 
+test("both figures add the XLM a pool withdrawal pays in, at its minimum", () => {
+  const range = recoveryRange(
+    freshAccount(SOURCE, {
+      poolShares: [
+        {
+          poolId: "ab".repeat(32),
+          balance: "10.0000000",
+          pool: {
+            assetA: "native",
+            assetB: "USDC:GISSUER",
+            fee: 30,
+            reserveA: "10000000000",
+            reserveB: "5000000000",
+            totalShares: "1000000000",
+          },
+        },
+      ],
+    }),
+    plan()
+  )!;
+  expect(range.lowStroops).toBe((LOW + BigInt(990_000_000)).toString());
+  expect(range.highStroops).toBe(range.lowStroops);
+});
+
 test("the high figure adds each conversion's floor and the claimable XLM; the low adds neither", () => {
   const range = recoveryRange(
     account,

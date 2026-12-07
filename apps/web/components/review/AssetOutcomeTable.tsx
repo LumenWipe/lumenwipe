@@ -130,7 +130,8 @@ export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableP
           )}
           <p className="text-xs text-fg-subtle">
             How we calculate this: your XLM balance, less the network fees, plus the least each swap
-            may deliver, plus the XLM this close claims. {estimateNote(expected)}
+            may deliver, plus the least XLM each pool withdrawal returns, plus the XLM this close
+            claims. {estimateNote(expected)}
           </p>
         </div>
       )}

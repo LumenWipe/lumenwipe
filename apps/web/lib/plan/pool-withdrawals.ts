@@ -54,3 +54,20 @@ export function poolWithdrawalOutcomes(
     ];
   });
 }
+
+/** The XLM every withdrawal the read could see into pays in, at its minimum, in stroops. */
+export function poolXlmMinimumStroops(poolShares: readonly PoolShareEntry[]): bigint {
+  let total = BigInt(0);
+  for (const { balance, pool } of poolShares) {
+    if (!pool) continue;
+    const shares = BigInt(xlmToStroops(balance));
+    const sides = [
+      [pool.assetA, pool.reserveA],
+      [pool.assetB, pool.reserveB],
+    ] as const;
+    for (const [asset, reserve] of sides) {
+      if (asset === "native") total += minimumOf(shares, BigInt(reserve), BigInt(pool.totalShares));
+    }
+  }
+  return total;
+}
