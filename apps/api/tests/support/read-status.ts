@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
 export type ReadStatus = "finding" | "incomplete";
@@ -12,6 +12,16 @@ function isUnanswered(error: unknown): boolean {
   if (error instanceof UpstreamError) return true;
   const transport = error as { isAxiosError?: unknown; response?: unknown } | null;
   return transport?.isAxiosError === true && transport.response === undefined;
+}
+
+/** What an earlier test file wrote to the status file in this run, or "" when it wrote nothing. */
+function readStatusFile(path: string): string {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
 }
 
 /**
@@ -58,7 +68,6 @@ export class ReadStatusRecorder {
   write(path: string | undefined): void {
     const status = this.status();
     if (!path || !status) return;
-    const earlier = existsSync(path) ? readFileSync(path, "utf8").trim() : "";
-    writeFileSync(path, earlier === "finding" ? "finding" : status);
+    writeFileSync(path, readStatusFile(path) === "finding" ? "finding" : status);
   }
 }

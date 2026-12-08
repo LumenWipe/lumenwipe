@@ -635,7 +635,7 @@ describe("the wasmlock second opinion", () => {
     const pins = [
       ...source.matchAll(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v(\d+\.\d+\.\d+)\n/g),
     ];
-    expect(pins.map((pin) => pin[1])).toEqual(wasmlockSteps.map(() => cli));
+    expect(pins.map((pin) => pin[1])).toEqual(wasmlockSteps.map(() => cli ?? "missing"));
     for (const { step } of wasmlockSteps) {
       expect(step.uses).toMatch(/^LumenWipe\/wasmlock@[0-9a-f]{40}$/);
       expect(step.uses).toBe(wasmlockSteps[0]?.step.uses);
