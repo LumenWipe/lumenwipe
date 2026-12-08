@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
 export type ReadStatus = "finding" | "incomplete";
@@ -50,9 +50,15 @@ export class ReadStatusRecorder {
     return this.unread > 0 ? "incomplete" : null;
   }
 
-  /** Writes the status to `path`; nothing when every test passed or no path was given. */
+  /**
+   * Writes the status to `path`; nothing when every test passed or no path was given. Several test
+   * files share one file in one run (the mainnet and testnet registry comparisons), so a status
+   * already there is merged rather than replaced: a finding from either file wins.
+   */
   write(path: string | undefined): void {
     const status = this.status();
-    if (path && status) writeFileSync(path, status);
+    if (!path || !status) return;
+    const earlier = existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+    writeFileSync(path, earlier === "finding" ? "finding" : status);
   }
 }

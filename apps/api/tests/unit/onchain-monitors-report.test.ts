@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LOCKFILE_PATHS } from "../../scripts/sync-wasmlock";
 
 // Runs the report job's issue step from .github/workflows/onchain-monitors.yml as written, with
 // a stub `gh`, to prove which check outcomes open an alert and which read as clean.
@@ -243,7 +244,7 @@ describe("the on-chain monitors report", () => {
       REGISTRY_STATUS: "incomplete",
       BALANCES: "failure",
     });
-    expect(raw).toContain("- registry hashes still match mainnet: success\n");
+    expect(raw).toContain("- registry hashes still match mainnet and testnet: success\n");
   });
 
   // One row per way a failed registry comparison can end: the status it wrote (none when it
@@ -261,7 +262,7 @@ describe("the on-chain monitors report", () => {
     const opened = await report(env);
     expect(opened.outputs.alert).toBe("finding");
     expect(opened.outputs.critical).toBe("no");
-    expect(opened.raw).toContain(`- registry hashes still match mainnet: ${line}\n`);
+    expect(opened.raw).toContain(`- registry hashes still match mainnet and testnet: ${line}\n`);
     expect(opened.calls.some((c) => c.startsWith("issue create"))).toBe(true);
 
     const hourly = await report(env, true);
@@ -308,6 +309,11 @@ describe("the on-chain monitors schedule", () => {
 
   test("the registry comparison runs on every event", () => {
     expect(workflow.jobs.registry.if).toBeUndefined();
+  });
+
+  test("the comparison reads both networks' registry entries in one run", () => {
+    expect(compareScript).toContain("tests/integration/mainnet-registry.integration.test.ts");
+    expect(compareScript).toContain("tests/integration/testnet-registry.integration.test.ts");
   });
 
   test("the report reads the status the comparison step wrote", () => {
@@ -604,33 +610,49 @@ describe("the wasmlock second opinion", () => {
     with?: Record<string, unknown>;
     env?: Record<string, unknown>;
   })[];
-  const index = steps.findIndex((s) => s.uses?.startsWith("LumenWipe/wasmlock@"));
-  const step = steps[index];
+  const wasmlockSteps = steps
+    .map((step, index) => ({ step, index }))
+    .filter(({ step }) => step.uses?.startsWith("LumenWipe/wasmlock@"));
   const compareIndex = steps.findIndex((s) => s.id === "compare");
 
-  test("the registry job runs wasmlock after the comparison, whatever the comparison did", () => {
-    expect(step).toBeDefined();
-    expect(index).toBeGreaterThan(compareIndex);
-    expect(step?.if).toBe("${{ !cancelled() }}");
+  test("the registry job runs wasmlock once per network, after the comparison, whatever the comparison did", () => {
+    expect(wasmlockSteps.map(({ step }) => step.with?.lockfile)).toEqual([
+      "apps/api/src/config/wasmlock.json",
+      "apps/api/src/config/wasmlock.testnet.json",
+    ]);
+    for (const { step, index } of wasmlockSteps) {
+      expect(index).toBeGreaterThan(compareIndex);
+      expect(step.if).toBe("${{ !cancelled() }}");
+    }
   });
 
-  test("it is pinned by a full commit, tagged with the CLI's version, and reads the pinned lockfile", () => {
+  test("each is pinned by a full commit, tagged with the CLI's version, and reads a lockfile the sync script writes", () => {
     const apiPackage = JSON.parse(
       readFileSync(new URL("../../package.json", import.meta.url), "utf8")
     ) as { devDependencies?: Record<string, string>; dependencies?: Record<string, string> };
     const cli = apiPackage.devDependencies?.wasmlock ?? apiPackage.dependencies?.wasmlock;
     expect(cli).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(step?.uses).toMatch(/^LumenWipe\/wasmlock@[0-9a-f]{40}$/);
-    const pin = source.match(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v(\d+\.\d+\.\d+)\n/);
-    expect(pin?.[1]).toBe(cli);
-    expect(step?.with?.lockfile).toBe("apps/api/src/config/wasmlock.json");
+    const pins = [
+      ...source.matchAll(/uses: LumenWipe\/wasmlock@[0-9a-f]{40} # v(\d+\.\d+\.\d+)\n/g),
+    ];
+    expect(pins.map((pin) => pin[1])).toEqual(wasmlockSteps.map(() => cli));
+    for (const { step } of wasmlockSteps) {
+      expect(step.uses).toMatch(/^LumenWipe\/wasmlock@[0-9a-f]{40}$/);
+      expect(step.uses).toBe(wasmlockSteps[0]?.step.uses);
+    }
+    const synced = Object.values(LOCKFILE_PATHS).map((path) =>
+      path.slice(path.indexOf("apps/api/"))
+    );
+    expect(wasmlockSteps.map(({ step }) => step.with?.lockfile).sort()).toEqual(synced.sort());
   });
 
-  test("it cannot change the job: continue-on-error, a visible fail-on, bounded, and nothing reads it", () => {
-    expect(step?.["continue-on-error"]).toBe(true);
-    expect(step?.with?.["fail-on"]).toBe("drift,pending,incomplete");
-    expect(step?.["timeout-minutes"]).toBeLessThanOrEqual(3);
-    expect(step?.with?.mode).toBeUndefined();
+  test("none can change the job: continue-on-error, a visible fail-on, bounded, and nothing reads it", () => {
+    for (const { step } of wasmlockSteps) {
+      expect(step["continue-on-error"]).toBe(true);
+      expect(step.with?.["fail-on"]).toBe("drift,pending,incomplete");
+      expect(step["timeout-minutes"]).toBeLessThanOrEqual(3);
+      expect(step.with?.mode).toBeUndefined();
+    }
     expect(workflow.jobs.registry.outputs).toEqual({
       status: "${{ steps.compare.outputs.status }}",
     });
@@ -638,18 +660,24 @@ describe("the wasmlock second opinion", () => {
     expect(source).not.toContain("needs.registry.outputs.wasmlock");
   });
 
-  test("it has no secret, no token and no key: the job keeps contents read only", () => {
-    const body = JSON.stringify(step);
-    expect(body).not.toContain("secrets.");
-    expect(body).not.toContain("github.token");
-    expect(Object.keys(step?.with ?? {}).sort()).toEqual(["fail-on", "lockfile"]);
-    expect(step?.env).toBeUndefined();
+  test("none has a secret, a token or a key: the job keeps contents read only", () => {
+    for (const { step } of wasmlockSteps) {
+      const body = JSON.stringify(step);
+      expect(body).not.toContain("secrets.");
+      expect(body).not.toContain("github.token");
+      expect(Object.keys(step.with ?? {}).sort()).toEqual(["fail-on", "lockfile"]);
+      expect(step.env).toBeUndefined();
+    }
     expect(workflow.jobs.registry.permissions).toEqual({ contents: "read" });
   });
 
-  test("the job timeout leaves room for the step, so a slow second opinion is not a failed comparison", () => {
+  test("the job timeout leaves room for every step, so a slow second opinion is not a failed comparison", () => {
     const job = workflow.jobs.registry as Job & { "timeout-minutes"?: number };
-    expect(job["timeout-minutes"]).toBeGreaterThanOrEqual(10 + (step?.["timeout-minutes"] ?? 0));
+    const wasmlockMinutes = wasmlockSteps.reduce(
+      (sum, { step }) => sum + (step["timeout-minutes"] ?? 0),
+      0
+    );
+    expect(job["timeout-minutes"]).toBeGreaterThanOrEqual(10 + wasmlockMinutes);
   });
 });
 
