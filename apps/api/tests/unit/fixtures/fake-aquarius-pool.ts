@@ -20,10 +20,10 @@ import { getFeeStatsAt, simulation as parsedSimulation } from "../../support/rpc
 import { archivedAnswer, autoRestoring, type EntryArchival } from "./entry-archival";
 import type { SimulationMode } from "./fake-exit-adapter";
 
-export const AQ_CONSTANT_HASH = "70476939e1ce8b4f7d6898d7a1403bd0752ba0535ad6c4aea3c4b500ad4715e0";
-export const AQ_STABLE_HASH = "278f6f02d18ea4fcee8ecb208a5e2ea5ad8e81ff2a1015574161d44c6f325558";
+export const AQ_CONSTANT_HASH = "bc9664e66f4d73eddb2657965e64fa4e99d3cc1455c14f89beee7ba0a086586b";
+export const AQ_STABLE_HASH = "a22ae69d5200bf98b9d893110636ecb54125a1dc32edcf7505d5588a028ec123";
 export const AQ_CONCENTRATED_HASH =
-  "b3092d4560a24fd45c143295655846da66d49abad34d15f9613241b6256689d5";
+  "5284ee71b7cf7a911c66d9fa8361ab06a5f76e203623ba755fbd1877055961ca";
 /** The testnet shared-release owner whose tags name every pool's code (CAP-85). */
 export const AQ_RELEASE_OWNER = "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46";
 export const POOL = "CDLYWB5CCSNOEXPGHSKYO4FW3R4XFQVI2HR2QC735YDVCSEQJABQDFXI";
