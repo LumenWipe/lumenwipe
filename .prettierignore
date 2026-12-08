@@ -34,3 +34,4 @@ apps/web/public/a
 
 # Written by the wasmlock CLI as canonical JSON (bun run wasmlock:sync --write); Prettier would reformat it.
 apps/api/src/config/wasmlock.json
+apps/api/src/config/wasmlock.testnet.json
