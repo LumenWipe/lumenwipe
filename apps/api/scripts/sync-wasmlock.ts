@@ -1,20 +1,29 @@
 /**
- * Compares the mainnet entries of the contract registry with the wasmlock lockfile and prints what
- * differs. The registry is the hand-verified source of truth and this script never writes it; the
- * lockfile follows the registry.
+ * Compares the contract registry with the wasmlock lockfiles, one per network, and prints what
+ * differs. The registry is the hand-verified source of truth and this script never writes it; each
+ * lockfile follows the registry's entries for its network.
  *
- *   bun run wasmlock:sync            # print the difference, exit 1 when there is one
- *   bun run wasmlock:sync --write    # fix it with `wasmlock add` / `wasmlock update` over public RPC
- *   bun run wasmlock:sync --write --rpc <url>
+ *   bun run wasmlock:sync                      # both networks; exit 1 when either differs
+ *   bun run wasmlock:sync --network testnet    # one network only
+ *   bun run wasmlock:sync --write              # fix it with `wasmlock add` / `wasmlock update` over public RPC
+ *   bun run wasmlock:sync --write --rpc <url>  # with --rpc, name the network the endpoint serves
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Network } from "@/config/networks";
 import { entriesForNetwork, type ContractRegistryEntry } from "@/lib/contract-registry";
 
-export const LOCKFILE_PATH = fileURLToPath(new URL("../src/config/wasmlock.json", import.meta.url));
+export const NETWORKS: readonly Network[] = ["mainnet", "testnet"];
+
+/** Mainnet keeps the file name it had before testnet got a lockfile of its own. */
+export const LOCKFILE_PATHS: Record<Network, string> = {
+  mainnet: fileURLToPath(new URL("../src/config/wasmlock.json", import.meta.url)),
+  testnet: fileURLToPath(new URL("../src/config/wasmlock.testnet.json", import.meta.url)),
+};
+export const LOCKFILE_PATH = LOCKFILE_PATHS.mainnet;
 export const WASMLOCK_BIN =
   [
     new URL("../node_modules/.bin/wasmlock", import.meta.url),
@@ -107,8 +116,9 @@ export function compareLockfile(
   return differences;
 }
 
-export function readLockfile(path: string = LOCKFILE_PATH): Lockfile {
-  if (!existsSync(path)) return { network: "mainnet", contracts: [] };
+export function readLockfile(network: Network = "mainnet"): Lockfile {
+  const path = LOCKFILE_PATHS[network];
+  if (!existsSync(path)) return { network, contracts: [] };
   return JSON.parse(readFileSync(path, "utf8")) as Lockfile;
 }
 
@@ -167,17 +177,21 @@ function runWasmlock(args: string[]): boolean {
   return result.status === 0;
 }
 
-function writeFixes(differences: readonly Difference[], rpc: string | undefined): void {
+function writeFixes(
+  network: Network,
+  differences: readonly Difference[],
+  rpc: string | undefined
+): void {
   const common = [
     "--network",
-    "mainnet",
+    network,
     "--lockfile",
-    LOCKFILE_PATH,
+    LOCKFILE_PATHS[network],
     ...(rpc ? ["--rpc", rpc] : []),
   ];
   const dir = mkdtempSync(join(tmpdir(), "wasmlock-sync-"));
   try {
-    for (const [index, plan] of planWrites(differences, entriesForNetwork("mainnet")).entries()) {
+    for (const [index, plan] of planWrites(differences, entriesForNetwork(network)).entries()) {
       if (plan.command === "update") {
         runWasmlock(["update", plan.contracts[0].address, ...common]);
         continue;
@@ -198,39 +212,37 @@ function writeFixes(differences: readonly Difference[], rpc: string | undefined)
   }
 }
 
-function main(argv: string[]): number {
-  const write = argv.includes("--write");
-  const rpcIndex = argv.indexOf("--rpc");
-  const rpc = rpcIndex >= 0 ? argv[rpcIndex + 1] : undefined;
-  const entries = entriesForNetwork("mainnet");
+function syncNetwork(network: Network, write: boolean, rpc: string | undefined): number {
+  const entries = entriesForNetwork(network);
+  const file = `apps/api/src/config/${LOCKFILE_PATHS[network].split("/").pop()}`;
 
-  let differences = compareLockfile(entries, readLockfile());
+  let differences = compareLockfile(entries, readLockfile(network));
   if (differences.length === 0) {
     console.log(
-      `The lockfile matches the registry: ${entries.length} mainnet contracts, no difference.`
+      `${file} matches the registry: ${entries.length} ${network} contracts, no difference.`
     );
     return 0;
   }
-  console.log(`The lockfile differs from the registry in ${differences.length} place(s):`);
+  console.log(`${file} differs from the registry in ${differences.length} place(s):`);
   console.log(describeDifferences(differences));
   if (!write) {
     console.log(
-      `\nRun \`${SYNC_COMMAND} --write\` to update the lockfile. The registry is never written.`
+      `\nRun \`${SYNC_COMMAND} --network ${network} --write\` to update the lockfile. The registry is never written.`
     );
     return 1;
   }
 
-  writeFixes(differences, rpc);
-  differences = compareLockfile(entries, readLockfile());
+  writeFixes(network, differences, rpc);
+  differences = compareLockfile(entries, readLockfile(network));
   if (differences.length === 0) {
-    console.log(`\nThe lockfile now matches the registry (${entries.length} mainnet contracts).`);
+    console.log(`\n${file} now matches the registry (${entries.length} ${network} contracts).`);
     return 0;
   }
   console.log(`\nStill different after writing (${differences.length}):`);
   console.log(describeDifferences(differences));
   if (differences.some((d) => d.kind === "extra")) {
     console.log(
-      "wasmlock has no remove command: delete apps/api/src/config/wasmlock.json and run this again to rebuild it from the registry."
+      `wasmlock has no remove command: delete ${file} and run this again to rebuild it from the registry.`
     );
   }
   if (differences.some((d) => d.kind === "hash")) {
@@ -239,6 +251,42 @@ function main(argv: string[]): number {
     );
   }
   return 1;
+}
+
+/** The networks to sync: the one `--network` names, else both. */
+export function parseNetworks(argv: readonly string[]): Network[] {
+  const index = argv.indexOf("--network");
+  if (index < 0) return [...NETWORKS];
+  const name = argv[index + 1];
+  if (!NETWORKS.includes(name as Network)) {
+    throw new Error(`--network takes mainnet or testnet, not ${JSON.stringify(name)}`);
+  }
+  return [name as Network];
+}
+
+function main(argv: string[]): number {
+  const write = argv.includes("--write");
+  const rpcIndex = argv.indexOf("--rpc");
+  const rpc = rpcIndex >= 0 ? argv[rpcIndex + 1] : undefined;
+  let networks: Network[];
+  try {
+    networks = parseNetworks(argv);
+  } catch (err) {
+    console.error((err as Error).message);
+    return 2;
+  }
+  // One endpoint serves one network, so an --rpc without --network would point both at it.
+  if (rpc && networks.length > 1) {
+    console.error("--rpc needs --network: an RPC endpoint serves one network.");
+    return 2;
+  }
+
+  let code = 0;
+  for (const [i, network] of networks.entries()) {
+    if (i > 0) console.log("");
+    code = Math.max(code, syncNetwork(network, write, rpc));
+  }
+  return code;
 }
 
 if (import.meta.main) process.exit(main(process.argv.slice(2)));

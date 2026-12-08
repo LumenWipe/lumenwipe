@@ -94,4 +94,23 @@ describe("the monitor read status", () => {
     recorder.write(path);
     expect(readFileSync(path, "utf8")).toBe("incomplete");
   });
+
+  test("two recorders sharing one file keep a finding, whichever writes last", () => {
+    const finding = new ReadStatusRecorder();
+    finding.finding();
+    const unread = new ReadStatusRecorder();
+    unread.record(new UpstreamError("timeout", "rpc"));
+    const clean = new ReadStatusRecorder();
+
+    const findingFirst = join(dir, "finding-first");
+    finding.write(findingFirst);
+    unread.write(findingFirst);
+    clean.write(findingFirst);
+    expect(readFileSync(findingFirst, "utf8")).toBe("finding");
+
+    const findingLast = join(dir, "finding-last");
+    unread.write(findingLast);
+    finding.write(findingLast);
+    expect(readFileSync(findingLast, "utf8")).toBe("finding");
+  });
 });

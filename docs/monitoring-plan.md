@@ -84,15 +84,17 @@ run today, and the tests that cover them.
 
 Two of these are already enforced in code rather than only watched. `S7.Tampering.1.M.1` is the monitoring
 counterpart of a control that exists: an unknown code version blocks the exit before any contract state is
-read, and `mainnet-registry.integration.test.ts` runs that comparison. `S4a.Elevation.1.M.1` monitors a
+read, and `mainnet-registry.integration.test.ts` and `testnet-registry.integration.test.ts` run that
+comparison. `S4a.Elevation.1.M.1` monitors a
 risk whose primary control is operational - the mediator holds no spendable surplus - so the alert exists to
 catch the funding policy being broken, not to be the only thing standing in the way.
 
 ### Registry coverage by protocol (as of 2026-11-17)
 
-The registry comparison behind `S7.Tampering.1.M.1` reads every mainnet entry with `verifiedLive: true`
-(`mainnet-registry.integration.test.ts`). What each protocol's rows contribute today, from
-`contract-registry.json` (`lastVerified` 2026-11-17):
+The registry comparison behind `S7.Tampering.1.M.1` reads every mainnet and testnet entry with
+`verifiedLive: true` (`mainnet-registry.integration.test.ts` and `testnet-registry.integration.test.ts`, in one
+run). What each protocol's mainnet rows contribute today, from `contract-registry.json` (`lastVerified`
+2026-11-17):
 
 | Protocol | Mainnet entries compared on the hourly schedule                | Status                                                                                                                                                               |
 | -------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -105,6 +107,13 @@ The registry comparison behind `S7.Tampering.1.M.1` reads every mainnet entry wi
 
 Nothing in this table is a new monitor: it records what the existing scheduled comparison covers, and where it
 does not.
+
+The testnet entries (Blend, Aquarius, Soroswap, Phoenix and FxDAO) are compared on the same schedule since
+2026-12-08. Before that they were only read by the integration suite on pull requests, so an upstream upgrade
+on testnet went unseen until the next pull request: the testnet Aquarius router, pool codes and shared-release
+owner were upgraded in place on 2026-12-08 and nothing reported it. A testnet entry that drifts halts testnet
+exits at the registry gate just as a mainnet one does, and a testnet reset that removes a contract shows here
+first. The deployer checks in the table are mainnet only.
 
 ### How the live ones run
 
@@ -210,8 +219,9 @@ read fewer records: the account lists take no filter by type or by source, `/pay
 too and leaves out `set_options`, `change_trust` and `bump_sequence`, and failed transactions have to stay in
 the read because they still carry valid signatures.
 
-`S7.Tampering.1.M.1` reads each `verifiedLive` mainnet entry's executable hash over RPC and compares it to the
-registry. It also runs on every pull request as part of the integration suite, but the schedule is what makes
+`S7.Tampering.1.M.1` reads each `verifiedLive` mainnet and testnet entry's executable hash over RPC and
+compares it to the registry. Both networks run in one step, so they share one status: a finding on either
+network is the job's finding. It also runs on every pull request as part of the integration suite, but the schedule is what makes
 it a monitor: a contract can be upgraded during a week when nobody opens a pull request.
 
 A failed comparison writes one of the same two statuses. A hash that differs, an entry the ledger no longer
@@ -224,7 +234,8 @@ alerts without the mention, labelled as an incomplete read rather than a mismatc
 #### A second opinion: wasmlock
 
 After the comparison, the same job runs [wasmlock](https://github.com/LumenWipe/wasmlock) in `check` mode
-against `apps/api/src/config/wasmlock.json`, on every run (hourly, daily and manual). It reads the ledger
+once per network, against `apps/api/src/config/wasmlock.json` (mainnet) and
+`apps/api/src/config/wasmlock.testnet.json` (testnet), on every run (hourly, daily and manual). It reads the ledger
 another way and adds two things the comparison does not have: a warning while an upgrade is announced but not
 yet applied (the Aquarius two-step upgrade shows its new hash days before it applies), and a note of what an
 upgrade would change in the contract's interface. The step does not alert yet. It is `continue-on-error`,
