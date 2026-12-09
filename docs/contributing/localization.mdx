@@ -4,7 +4,7 @@ description: "How the marketing site holds its copy per locale, how a Spanish lo
 icon: "language"
 ---
 
-The marketing site renders in English, and its landing page, FAQ, security and how it works pages, blog index, translated posts, navigation, footer and 404 also render in Spanish under `/es`. Its copy is held in a typed dictionary keyed by locale, so a second locale is a set of translated entries plus routing, not a rewrite of every page. This page records how the copy is held today, how the Spanish locale is routed, and the language rules for the translation. The app flow (`/mainnet`, `/testnet` and their pages) is out of scope.
+The marketing site renders in English, and its landing page, FAQ, security and how it works pages, blog index, translated posts, navigation, footer and 404 also render in Spanish under `/es`. Its copy is held in a typed dictionary keyed by locale, so a second locale is a set of translated entries plus routing, not a rewrite of every page. This page records how the copy is held today, how the Spanish locale is routed, and the language rules for the translation. The close app (`/mainnet`, `/testnet` and their pages) is being moved to the same dictionary; [The close app](#the-close-app) records how far that has gone.
 
 ## How the copy is held
 
@@ -78,6 +78,16 @@ The App Router has no configuration-based locale routing: the `i18n` option in `
 | `hreflang`        | `en`    | `es`     | Google supports only ISO 639-1 language codes and ISO 3166-1 alpha-2 regions, and names `es-419` as unsupported ([Google Search Central](https://developers.google.com/search/docs/specialty/international/localized-versions), checked 2026-11-16). `es` targets every Spanish reader, which is the audience. |
 | `og:locale`       | `en_US` | `es_LA`  | Open Graph uses `language_TERRITORY` ([ogp.me](https://ogp.me/), checked 2026-11-16), and Meta uses `es_LA` as its umbrella Spanish locale ([Meta JavaScript SDK localization](https://developers.facebook.com/docs/javascript/internationalization), checked 2026-11-16).                                     |
 | Dates and numbers | `en-US` | `es-419` | The same tag as the document.                                                                                                                                                                                                                                                                                  |
+
+## The close app
+
+The close app is rendered per request, so its language does not need a second route group. Its copy is held the same way as the marketing site's, under `apps/web/lib/i18n/messages/app/`, one module per screen or shared control: `shell` (header, network badge, live stats, risk notice), `entry` (account entry, wallet and secret key field), `analyze` (the analyze page, what is left to decide, the expected amount), `plan` (the plan's groups and positions), `decisions` (the asset, token and claimable balance cards), `destination` (the destination and its memo), `steps` (the name of each kind of step) and `ui` (the shared controls). A later screen adds its own module, or its keys to the module of the screen it changes, so changes to different screens do not touch the same file.
+
+- `LocaleProvider` (`apps/web/lib/i18n/locale-context.tsx`) wraps the app's root layout, and a client component reads the locale with `useLocale()`. A function in `lib/` that returns copy takes the locale as an argument.
+- Copy the API returns (blocker and warning messages, step titles, error messages) is shown as it arrives.
+- The files whose copy has moved are listed in `APP_DICTIONARY_COPY` (`apps/web/eslint.config.mjs`), which applies the same copy rule with the app's own styling rules.
+- `CLAIM_PATTERNS` (`lib/journey/claims.ts`) reads each reassurance or success claim in both languages, the truthfulness matrix renders a translated screen in each locale, and the source scan requires a Spanish module under `messages/app` to make the same claims as its English. `lib/glossary.ts` bans the Spanish forms of the banned terms too.
+- Until every screen of the close is translated, the app's root layout renders in English and no language switch is shown, so no page mixes the two languages.
 
 ## Language
 

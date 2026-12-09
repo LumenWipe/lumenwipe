@@ -1,5 +1,9 @@
+"use client";
+
 import { SE_EXPLORER_BASE, type Network } from "@/config/networks";
-import { STEP_GROUP_LABELS } from "@/lib/plan/group-steps";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
+import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 import type { ResumedClose } from "@/store/demolish";
 import type { StepType } from "@/types/plan";
 import { Callout } from "@/components/ui/callout";
@@ -13,21 +17,23 @@ export default function ResumedCloseNotice({
   resumed: ResumedClose;
   network: Network;
 }) {
+  const locale = useLocale();
+  const T = ANALYZE[locale].resumed;
   const done = resumed.completedSteps;
   return (
     <Callout
       tone="info"
       announce="status"
       className="mb-4"
-      title={`Continuing a close you started on ${formatStartedAt(resumed.startedAt)}`}
+      title={T.title(formatStartedAt(resumed.startedAt, locale))}
     >
       {done.length > 0 ? (
         <>
-          <p>These transactions are confirmed, as recorded in this browser:</p>
+          <p>{T.confirmed}</p>
           <ul className="mt-1 space-y-0.5">
             {done.map((step) => (
               <li key={step.txHash}>
-                {STEP_GROUP_LABELS[step.type as StepType] ?? step.type}:{" "}
+                {STEP_LABELS[locale][step.type as StepType] ?? step.type}:{" "}
                 <a
                   href={`${SE_EXPLORER_BASE[network]}/tx/${step.txHash}`}
                   target="_blank"
@@ -41,11 +47,9 @@ export default function ResumedCloseNotice({
           </ul>
         </>
       ) : (
-        <p>This browser recorded no confirmed transaction for it.</p>
+        <p>{T.none}</p>
       )}
-      <p className="mt-1">
-        The account was read again just now, so the plan below lists only what is left on it.
-      </p>
+      <p className="mt-1">{T.reread}</p>
     </Callout>
   );
 }

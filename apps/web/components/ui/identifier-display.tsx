@@ -3,6 +3,8 @@
 import { useId, useState, type ReactElement } from "react";
 import { cn } from "@/lib/utils/cn";
 import { shortAddr, shortHash } from "@/lib/utils/short-id";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { UI } from "@/lib/i18n/messages/app/ui";
 import { CopyButton } from "./copy-button";
 
 interface IdentifierDisplayProps {
@@ -22,6 +24,7 @@ export function IdentifierDisplay({
   label,
   className,
 }: IdentifierDisplayProps): ReactElement {
+  const T = UI[useLocale()].identifier;
   const [revealed, setRevealed] = useState(false);
   const id = useId();
   const short = kind === "hash" ? shortHash(value) : shortAddr(value);
@@ -50,7 +53,7 @@ export function IdentifierDisplay({
           onClick={() => setRevealed((r) => !r)}
           className="rounded text-xs text-accent hover:underline print:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
-          {revealed ? "Shorten" : "Show full"}
+          {revealed ? T.shorten : T.showFull}
           <span className="sr-only"> {label}</span>
         </button>
       )}

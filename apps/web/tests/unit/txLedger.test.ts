@@ -109,7 +109,7 @@ test("labelForTx › names the phases, not every step title", () => {
     confirmedStep(4, "MERGE", "Merge account", "H1"),
   ]);
 
-  expect(labelForTx(ledger[0]!)).toBe("Handle assets · Remove trustlines · Merge account");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Handle assets · Remove trustlines · Merge account");
 });
 
 test("labelForTx › a type split across batches appears once", () => {
@@ -122,7 +122,7 @@ test("labelForTx › a type split across batches appears once", () => {
     confirmedStep(2, "MERGE", "Merge account", "H1"),
   ]);
 
-  expect(labelForTx(ledger[0]!)).toBe("Revoke sponsorships · Merge account");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Revoke sponsorships · Merge account");
 });
 
 test("labelForTx › keeps first-occurrence order, not alphabetical", () => {
@@ -131,11 +131,11 @@ test("labelForTx › keeps first-occurrence order, not alphabetical", () => {
     confirmedStep(1, "CANCEL_OFFERS", "Cancel offers", "H1"),
   ]);
 
-  expect(labelForTx(ledger[0]!)).toBe("Merge account · Cancel offers");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Merge account · Cancel offers");
 });
 
 test("labelForTx › the fused close is a single phase", () => {
   const ledger = buildTxLedger([confirmedStep(0, "CLOSE_ACCOUNT", "Close account", "H1")]);
 
-  expect(labelForTx(ledger[0]!)).toBe("Close account");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Close account");
 });

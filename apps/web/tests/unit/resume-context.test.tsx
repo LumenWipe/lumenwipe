@@ -166,7 +166,7 @@ describe("the resume banner", () => {
     expect(text).toContain(`${DEST.slice(0, 6)}...${DEST.slice(-6)}`);
     expect(within(banner).getByText(DEST)).toBeTruthy();
     expect(text).toContain("Testnet");
-    expect(text).toContain(formatStartedAt("2026-11-01T09:30:00.000Z"));
+    expect(text).toContain(formatStartedAt("2026-11-01T09:30:00.000Z", "en"));
     expect(text).toContain("2 of 3 steps confirmed, as recorded in this browser");
     expect(text).toContain("goes through analyze and review again");
     expect(within(banner).getByRole("button", { name: "Resume this close" })).toBeTruthy();
@@ -220,7 +220,7 @@ describe("a resumed close on analyze and review", () => {
     await mount(<AnalyzePage params={params} />);
     const notice = await screen.findByText(/Continuing a close you started on/);
     const box = notice.parentElement!.parentElement!;
-    expect(box.textContent).toContain(formatStartedAt(RESUMED.startedAt));
+    expect(box.textContent).toContain(formatStartedAt(RESUMED.startedAt, "en"));
     expect(box.textContent).toContain("as recorded in this browser");
     expect(within(box).getByText(HASH_A).getAttribute("href")).toContain(`/tx/${HASH_A}`);
     expect(within(box).getByText(HASH_B)).toBeTruthy();

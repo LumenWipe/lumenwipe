@@ -7,6 +7,9 @@ import { recordedProgress } from "@/lib/session/recorded-progress";
 import type { SessionRecord } from "@/types/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { formatDate } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
 
 export const DISCARD_RECORD =
   "This deletes only this browser's saved record of the close. Your account on the network is not touched, and you can still start a close for it again.";
@@ -17,11 +20,9 @@ function short(address: string): string {
   return `${address.slice(0, 6)}...${address.slice(-6)}`;
 }
 
-/** When the close started, in the reader's own locale and time zone. */
-export function formatStartedAt(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso)
-  );
+/** When the close started, in the app's language and the reader's time zone. */
+export function formatStartedAt(iso: string, locale: Locale): string {
+  return formatDate(locale, iso, { dateStyle: "medium", timeStyle: "short" });
 }
 
 interface ResumeBannerProps {
@@ -45,6 +46,7 @@ export default function ResumeBanner({
   onResume,
   onDiscard,
 }: ResumeBannerProps) {
+  const locale = useLocale();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   return (
@@ -74,7 +76,7 @@ export default function ResumeBanner({
         <dd>{NETWORK_LABELS[network]}</dd>
         <dt>Started</dt>
         <dd>
-          <time dateTime={session.createdAt}>{formatStartedAt(session.createdAt)}</time>
+          <time dateTime={session.createdAt}>{formatStartedAt(session.createdAt, locale)}</time>
         </dd>
         <dt>Progress</dt>
         <dd>{recordedProgress(session).text}</dd>

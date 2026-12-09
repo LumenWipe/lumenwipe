@@ -1,7 +1,11 @@
+"use client";
+
 import { AlertOctagon, AlertTriangle, ExternalLink, ShieldCheck } from "lucide-react";
 import type { PlanBlocker } from "@/types/plan";
 import { Callout } from "@/components/ui/callout";
 import { isVerifiedOnChain } from "@/lib/plan/resolvable-blockers";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 
 interface BlockersPanelProps {
   blockers: PlanBlocker[];
@@ -26,6 +30,7 @@ export default function BlockersPanel({ blockers, blocking }: BlockersPanelProps
 }
 
 function WarningsCallout({ blockers, blocking }: BlockersPanelProps) {
+  const T = ANALYZE[useLocale()].blockers;
   const Icon = blocking ? AlertOctagon : AlertTriangle;
   const tone = blocking ? "danger" : "warning";
   const bullet = blocking ? "text-danger-fg" : "text-warning";
@@ -35,11 +40,7 @@ function WarningsCallout({ blockers, blocking }: BlockersPanelProps) {
       tone={tone}
       announce={false}
       icon={<Icon className="h-4 w-4" />}
-      title={
-        <h2 className="text-sm font-semibold">
-          {blocking ? "Cannot proceed - blockers found" : "Needs verification"}
-        </h2>
-      }
+      title={<h2 className="text-sm font-semibold">{blocking ? T.blocking : T.verification}</h2>}
       className="p-4"
     >
       <ul className="space-y-2">
@@ -55,7 +56,7 @@ function WarningsCallout({ blockers, blocking }: BlockersPanelProps) {
                   rel="noopener noreferrer"
                   className="ml-1 inline-flex items-center gap-0.5 text-accent hover:underline"
                 >
-                  Learn more <ExternalLink className="h-3 w-3" />
+                  {T.learnMore} <ExternalLink className="h-3 w-3" />
                 </a>
               )}
             </span>
@@ -67,6 +68,7 @@ function WarningsCallout({ blockers, blocking }: BlockersPanelProps) {
 }
 
 function VerifiedCallout({ blockers }: { blockers: PlanBlocker[] }) {
+  const T = ANALYZE[useLocale()].blockers;
   const helpUrl = blockers.find((b) => b.helpUrl)?.helpUrl;
 
   return (
@@ -74,7 +76,7 @@ function VerifiedCallout({ blockers }: { blockers: PlanBlocker[] }) {
       tone="success"
       announce={false}
       icon={<ShieldCheck className="h-4 w-4" />}
-      title={<h2 className="text-sm font-semibold">Verified on-chain</h2>}
+      title={<h2 className="text-sm font-semibold">{T.verified}</h2>}
       className="p-4"
     >
       <div className="space-y-2 text-sm text-fg-muted">
@@ -82,10 +84,9 @@ function VerifiedCallout({ blockers }: { blockers: PlanBlocker[] }) {
           <p key={i}>{b.message}</p>
         ))}
         <details className="text-xs">
-          <summary className="cursor-pointer text-accent hover:underline">Learn more</summary>
+          <summary className="cursor-pointer text-accent hover:underline">{T.learnMore}</summary>
           <p className="mt-1">
-            This check covers the DeFi protocols LumenWipe recognizes today. To look for anything
-            else this account holds, review it on an explorer.
+            {T.verifiedScope}
             {helpUrl && (
               <a
                 href={helpUrl}
@@ -93,7 +94,7 @@ function VerifiedCallout({ blockers }: { blockers: PlanBlocker[] }) {
                 rel="noopener noreferrer"
                 className="ml-1 inline-flex items-center gap-0.5 text-accent hover:underline"
               >
-                Open in explorer <ExternalLink className="h-3 w-3" />
+                {T.explorer} <ExternalLink className="h-3 w-3" />
               </a>
             )}
           </p>

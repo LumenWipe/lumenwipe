@@ -12,6 +12,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ShortAddress } from "@/components/ui/short-address";
 import { DECISION_TAGS, DecisionCard, type DecisionOption } from "@/components/ui/decision-card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import {
+  DECISIONS,
+  type DecisionsCopy,
+  type TokenUnconvertible,
+} from "@/lib/i18n/messages/app/decisions";
 
 interface TokenDispositionCardProps {
   network: Network;
@@ -34,39 +40,38 @@ function formatImpact(bps: number): string {
 }
 
 /** Why a flagged quote is not recommended, in one sentence the user can weigh. */
-function flaggedNotice(quote: TokenQuote): string {
+function flaggedNotice(quote: TokenQuote, T: DecisionsCopy["token"]): string {
   const parts: string[] = [];
   if (quote.flags.includes("high_impact") && quote.priceImpactBps !== null) {
-    parts.push(
-      `This swap delivers much less than the current market price suggests: a price impact of about ${formatImpact(quote.priceImpactBps)}%.`
-    );
+    parts.push(T.highImpact(formatImpact(quote.priceImpactBps)));
   }
   if (quote.flags.includes("impact_unknown")) {
-    parts.push(
-      "The price impact of this swap could not be measured, so it may deliver much less than the current market price suggests."
-    );
+    parts.push(T.unknownImpact);
   }
   if (quote.flags.includes("provider_disagreement") && quote.runnerUp) {
     parts.push(
-      `The two swap providers disagree by more than 10%: ${PROVIDER_NAMES[quote.provider]} quotes about ${formatStroops(quote.amountOut)} XLM, ${PROVIDER_NAMES[quote.runnerUp.provider]} about ${formatStroops(quote.runnerUp.amountOut)} XLM, so the better quote may not hold.`
+      T.disagreement(
+        PROVIDER_NAMES[quote.provider],
+        formatStroops(quote.amountOut),
+        PROVIDER_NAMES[quote.runnerUp.provider],
+        formatStroops(quote.runnerUp.amountOut)
+      )
     );
   }
   return parts.join(" ");
 }
 
 /** Why there is no conversion to offer, as the plan reported it. */
-function unconvertibleReason(item: AssetConvertibility): string {
+function unconvertibleReason(item: AssetConvertibility): TokenUnconvertible {
   const token = item.token!;
-  if (token.decimals === null || token.reason === "metadata_unreadable") {
-    return "This token does not report its symbol or decimals, so the balance is shown in raw units and cannot be exchanged for XLM. ";
-  }
+  if (token.decimals === null || token.reason === "metadata_unreadable") return "metadata";
   switch (token.reason) {
     case "quote_limit":
-      return "This account holds more Soroban tokens than one plan prices, so this one was not quoted for an exchange. ";
+      return "quoteLimit";
     case "provider_unavailable":
-      return "The swap providers did not answer in time, so this token could not be priced right now. Analyze again in a moment to see whether it can be exchanged. ";
+      return "providerUnavailable";
     default:
-      return "There is no route to exchange this token for XLM. ";
+      return "noRoute";
   }
 }
 
@@ -90,6 +95,8 @@ export default function TokenDispositionCard({
   impactConfirmed,
   onConfirmImpact,
 }: TokenDispositionCardProps) {
+  const locale = useLocale();
+  const T = DECISIONS[locale].token;
   const token = item.token!;
   const isTransfer = disposition === "transfer";
   const isLeave = disposition === "leave";
@@ -100,37 +107,39 @@ export default function TokenDispositionCard({
   const resolved = convertReady || isLeave || transferReady;
 
   const headline = isTransfer
-    ? "another account"
+    ? T.headlines.transfer
     : isLeave
-      ? "stays with this address"
+      ? T.headlines.leave
       : convertReady
-        ? "XLM"
-        : "needs a decision";
+        ? T.headlines.convert
+        : T.headlines.open;
 
   const options: DecisionOption<AssetDisposition>[] = [
     ...(item.convertible
       ? [
           {
             value: "convert" as const,
-            label: `Exchange my ${item.balance} ${item.code} for XLM.`,
+            label: T.convert(item.balance, item.code),
             tag: flagged ? DECISION_TAGS.confirmFirst : DECISION_TAGS.recommended,
             detail: token.quote ? (
               <>
-                About {formatStroops(token.quote.amountOut)} XLM, at least{" "}
-                {formatStroops(token.quote.minAmountOut)} XLM, through{" "}
-                {PROVIDER_NAMES[token.quote.provider]}
+                {T.quote(
+                  formatStroops(token.quote.amountOut),
+                  formatStroops(token.quote.minAmountOut),
+                  PROVIDER_NAMES[token.quote.provider]
+                )}
                 {token.quote.route.length > 0 ? ` (${token.quote.route.join(", ")})` : ""}
                 {token.quote.priceImpactBps !== null
-                  ? `, at a price impact of about ${formatImpact(token.quote.priceImpactBps)}%`
+                  ? T.impact(formatImpact(token.quote.priceImpactBps))
                   : ""}
                 .
               </>
             ) : (
-              "Through the best available route."
+              T.bestRoute
             ),
             ...(flagged && token.quote
               ? {
-                  notice: flaggedNotice(token.quote),
+                  notice: flaggedNotice(token.quote, T),
                   children: (
                     <label className="flex cursor-pointer items-start gap-2 text-xs text-white/80">
                       <input
@@ -139,8 +148,7 @@ export default function TokenDispositionCard({
                         onChange={(e) => onConfirmImpact(item.asset, e.target.checked)}
                         className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-accent"
                       />
-                      I still want to exchange my {item.balance} {item.code} for at least{" "}
-                      {formatStroops(token.quote.minAmountOut)} XLM.
+                      {T.confirm(item.balance, item.code, formatStroops(token.quote.minAmountOut))}
                     </label>
                   ),
                 }
@@ -150,21 +158,23 @@ export default function TokenDispositionCard({
       : []),
     {
       value: "transfer",
-      label: `Send my ${item.balance} ${item.code} to another account.`,
+      label: T.transfer(item.balance, item.code),
       tag: DECISION_TAGS.keep,
-      detail: "No trustline is needed.",
+      detail: T.noTrustline,
       children: (
         <div className="space-y-1.5">
           <AddressField
-            label={`Destination account for ${item.code}`}
+            label={DECISIONS[locale].asset.transferField(item.code)}
             hideLabel
             value={transferDestination ?? ""}
             onChange={(next) => onSetTransferDestination(item.asset, next || null)}
             error={
-              transferDestination ? transferDestinationError(transferDestination, network) : null
+              transferDestination
+                ? transferDestinationError(transferDestination, network, locale)
+                : null
             }
-            placeholder="G... (an account that exists)"
-            helper="Not an exchange deposit address: a token transfer carries no deposit memo, so an exchange could not credit it."
+            placeholder={T.transferPlaceholder}
+            helper={T.transferHelper}
           />
           {isUsableTransferDestination(mergeDestination, network) &&
             transferDestination !== mergeDestination && (
@@ -173,7 +183,7 @@ export default function TokenDispositionCard({
                 onClick={() => onSetTransferDestination(item.asset, mergeDestination)}
                 className="text-label text-accent/90 underline-offset-2 hover:underline"
               >
-                Use the same account I&apos;m merging into
+                {DECISIONS[locale].asset.sameAccount}
               </button>
             )}
         </div>
@@ -181,20 +191,15 @@ export default function TokenDispositionCard({
     },
     {
       value: "leave",
-      label: `Leave my ${item.balance} ${item.code} with this address.`,
+      label: T.leave(item.balance, item.code),
       tag: DECISION_TAGS.giveUp,
-      detail: (
-        <span className="text-warning">
-          The account closes anyway; these tokens stay out of reach unless this address is funded
-          again.
-        </span>
-      ),
+      detail: <span className="text-warning">{T.leaveDetail}</span>,
     },
   ];
 
   return (
     <DecisionCard
-      legend={`What happens to ${item.code}`}
+      legend={DECISIONS[locale].asset.legend(item.code)}
       options={options}
       value={disposition}
       onValueChange={(next) => onSetDisposition(item.asset, next)}
@@ -216,21 +221,16 @@ export default function TokenDispositionCard({
             {item.code} <span className="text-fg-subtle">→</span> {headline}
           </p>
           <p className="text-xs text-fg-muted">
-            {token.arrivesFromExit
-              ? "Paid out when a position is exited"
-              : `${item.balance} ${item.code}`}
+            {token.arrivesFromExit ? T.fromExit : `${item.balance} ${item.code}`}
             <span className="text-fg-subtle">
               {" "}
-              · Soroban token{" "}
-              <ShortAddress value={token.contract} label={`${item.code} contract address`} />
+              {T.sorobanToken}{" "}
+              <ShortAddress value={token.contract} label={T.contractAddress(item.code)} />
             </span>
           </p>
           {!item.convertible && !isTransfer && !isLeave && (
             <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-              {unconvertibleReason(item)}
-              Closing the account does not remove the balance: it stays bound to this key, out of
-              reach unless the address is funded again. Send it to an account you control, or
-              confirm that it stays.
+              {T.unconvertible[unconvertibleReason(item)]} {T.bound}
             </p>
           )}
         </div>
@@ -238,7 +238,13 @@ export default function TokenDispositionCard({
           tone={convertReady ? "success" : resolved ? "neutral" : "warning"}
           className="shrink-0 uppercase tracking-wide"
         >
-          {convertReady ? "Swap" : isTransfer ? "Send" : isLeave ? "Stays" : "Decide"}
+          {convertReady
+            ? T.badges.swap
+            : isTransfer
+              ? T.badges.send
+              : isLeave
+                ? T.badges.stays
+                : T.badges.decide}
         </Badge>
       </div>
     </DecisionCard>

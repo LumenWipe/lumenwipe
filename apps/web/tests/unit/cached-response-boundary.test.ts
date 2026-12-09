@@ -4,6 +4,7 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { destinationRefusal } from "@/lib/plan/destination-check";
 import type { Network } from "@/config/networks";
+import type { Locale } from "@/lib/i18n/locale";
 
 const WEB_ROOT = join(import.meta.dir, "..", "..");
 const SCAN_DIRS = ["app", "components", "hooks", "lib", "store"];
@@ -180,7 +181,8 @@ test("the signing path cannot reach the landing page's recovery estimate", () =>
 });
 
 test("the gate returns only a refusal", () => {
-  const typed: (n: Network, d: string, m: string) => Promise<string | null> = destinationRefusal;
+  const typed: (n: Network, d: string, m: string, l: Locale) => Promise<string | null> =
+    destinationRefusal;
   expect(typed).toBe(destinationRefusal);
 
   const source = ts.createSourceFile(GATE, read(GATE), ts.ScriptTarget.Latest, true);

@@ -271,10 +271,12 @@ describe("the page reads the stand-in by network", () => {
     };
     try {
       answer(false);
-      expect(await destinationRefusal("mainnet", STAND_IN, "")).toBeNull();
+      expect(await destinationRefusal("mainnet", STAND_IN, "", "en")).toBeNull();
       answer(true);
-      expect(await destinationRefusal("mainnet", STAND_IN, MEMO)).toMatch(/could not be confirmed/);
-      expect(await destinationRefusal("testnet", STAND_IN, MEMO)).toBeNull();
+      expect(await destinationRefusal("mainnet", STAND_IN, MEMO, "en")).toMatch(
+        /could not be confirmed/
+      );
+      expect(await destinationRefusal("testnet", STAND_IN, MEMO, "en")).toBeNull();
     } finally {
       fetchSpy.mockRestore();
     }

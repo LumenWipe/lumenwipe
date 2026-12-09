@@ -1,8 +1,12 @@
+"use client";
+
 import { Database, ArrowUpDown, Link2, Users, Layers } from "lucide-react";
 import type { AccountState } from "@/types/account";
 import { defiVerificationLabel } from "@/lib/plan/defi-verification-source";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
 
 interface AccountContentsProps {
   account: AccountState;
@@ -11,20 +15,21 @@ interface AccountContentsProps {
 
 /** What the account holds, as counts. */
 export default function AccountContents({ account, className }: AccountContentsProps) {
+  const T = PLAN[useLocale()].contents;
   const defiLabel = defiVerificationLabel(account.defiPositions.source);
 
   const stats = [
-    { icon: Link2, label: "Trustlines", value: account.trustlines.length },
-    { icon: ArrowUpDown, label: "Open offers", value: account.openOffers.length },
-    { icon: Database, label: "Data entries", value: account.dataEntries.length },
+    { icon: Link2, label: T.trustlines, value: account.trustlines.length },
+    { icon: ArrowUpDown, label: T.offers, value: account.openOffers.length },
+    { icon: Database, label: T.data, value: account.dataEntries.length },
     {
       icon: Users,
-      label: "Extra signers",
+      label: T.signers,
       value: account.signers.filter((s) => s.key !== account.address).length,
     },
     {
       icon: Layers,
-      label: "DeFi positions",
+      label: T.positions,
       value: account.defiPositions.positions.length,
       badge: defiLabel,
     },
@@ -41,7 +46,7 @@ export default function AccountContents({ account, className }: AccountContentsP
           </span>
           {badge && (
             <Badge tone={badge === "octopos" ? "accent" : "neutral"} className="mt-1">
-              {badge === "octopos" ? "Verified with OctoPos" : "Verified by LumenWipe"}
+              {badge === "octopos" ? T.octopos : T.lumenwipe}
             </Badge>
           )}
         </li>

@@ -16,8 +16,6 @@ export function isValidGAddress(address: string): boolean {
 export type AddressProblem =
   "secret-key" | "muxed" | "contract" | "muxed-contract" | "prefix" | "length" | "checksum";
 
-export const SECRET_KEY_WARNING = ADDRESS[SITE_LOCALE].problems["secret-key"];
-
 export const MUXED_ADDRESS_MESSAGE = ADDRESS[SITE_LOCALE].problems.muxed;
 
 /** The shape of a secret seed, without its checksum. Shape alone is enough to refuse it, and a

@@ -9,7 +9,8 @@ import {
   useWalletKitConnection,
   type WalletKitConnection,
 } from "@/hooks/useWalletKitConnection";
-import WalletConnectPanel, { NO_WALLET_CONNECT_NOTE } from "@/components/wallet/WalletConnectPanel";
+import WalletConnectPanel from "@/components/wallet/WalletConnectPanel";
+import { ENTRY } from "@/lib/i18n/messages/app/entry";
 import { WalletNotUsableError } from "@/lib/stellar/signer";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
 import { LEDGER_ID, LedgerModule } from "@creit-tech/stellar-wallets-kit/modules/ledger";
@@ -526,14 +527,14 @@ function disconnected(): WalletKitConnection {
 test("wallet connection › without a WalletConnect project id the picker says mobile wallets are unavailable", () => {
   withProjectId(undefined, () => {
     render(<WalletConnectPanel connection={disconnected()} />);
-    expect(screen.getByText(NO_WALLET_CONNECT_NOTE)).toBeDefined();
+    expect(screen.getByText(ENTRY.en.wallet.noWalletConnect)).toBeDefined();
   });
 });
 
 test("wallet connection › with a WalletConnect project id the picker has no such note", () => {
   withProjectId("0".repeat(32), () => {
     render(<WalletConnectPanel connection={disconnected()} />);
-    expect(screen.queryByText(NO_WALLET_CONNECT_NOTE)?.textContent ?? null).toBeNull();
+    expect(screen.queryByText(ENTRY.en.wallet.noWalletConnect)?.textContent ?? null).toBeNull();
   });
 });
 

@@ -12,6 +12,8 @@ import type { ClaimableBalanceDecision } from "@/lib/api/plan-adapters";
 import type { ClaimableBalanceSelection } from "@/types/plan";
 import { claimResolved } from "@/lib/plan/asset-resolution";
 import { stroopsToXlm, xlmToStroops } from "@/lib/utils/amounts";
+import type { Locale } from "@/lib/i18n/locale";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 
 export type PlanGroupType =
   | "NORMALIZE_SIGNERS"
@@ -83,20 +85,17 @@ export const BLOCKERS_ID = "plan-blockers";
 export const REFRESH_ID = "plan-refresh";
 export const DESTINATION_ID = "plan-destination";
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** "2 assets, 1 claimable balance": what kinds of decision are still open. */
-export function openSummary(items: readonly OpenItem[]): string {
+export function openSummary(items: readonly OpenItem[], locale: Locale): string {
+  const kinds = ANALYZE[locale].reasons.openKinds;
   const count = (kind: OpenItem["kind"]) => items.filter((i) => i.kind === kind).length;
   const parts: string[] = [];
   const assets = count("asset");
   const claims = count("claim");
   const confirmations = count("confirmation");
-  if (assets > 0) parts.push(plural(assets, "asset", "assets"));
-  if (claims > 0) parts.push(plural(claims, "claimable balance", "claimable balances"));
-  if (confirmations > 0) parts.push(plural(confirmations, "confirmation", "confirmations"));
+  if (assets > 0) parts.push(kinds.asset(assets));
+  if (claims > 0) parts.push(kinds.claim(claims));
+  if (confirmations > 0) parts.push(kinds.confirmation(confirmations));
   return parts.join(", ");
 }
 
@@ -108,32 +107,26 @@ export function jumpToItem(item: OpenItem): JumpTarget {
  * Why the button is disabled, one line each, in the order the page reads. Empty exactly when
  * the button may be used.
  */
-export function proceedReasons(facts: ProceedFacts): ProceedReason[] {
+export function proceedReasons(facts: ProceedFacts, locale: Locale): ProceedReason[] {
+  const T = ANALYZE[locale].reasons;
   const reasons: ProceedReason[] = [];
   if (facts.replanning) {
-    reasons.push({ key: "replanning", text: "The plan is being updated", target: null });
+    reasons.push({ key: "replanning", text: T.replanning, target: null });
   }
   if (facts.planStale) {
-    reasons.push({
-      key: "stale",
-      text: "The plan below may not reflect your last answer",
-      target: null,
-    });
+    reasons.push({ key: "stale", text: T.stale, target: null });
   }
   if (facts.otherHardBlockers > 0) {
     reasons.push({
       key: "blockers",
-      text:
-        facts.otherHardBlockers === 1
-          ? "Resolve the blocker above"
-          : `Resolve the ${facts.otherHardBlockers} blockers above`,
+      text: T.blockers(facts.otherHardBlockers),
       target: { selector: `#${BLOCKERS_ID}`, group: null },
     });
   }
   if (facts.assetCardsWithheld) {
     reasons.push({
       key: "withheld",
-      text: "The plan for this account's assets could not be loaded. Refresh to try again",
+      text: T.withheld,
       target: { selector: `#${REFRESH_ID}`, group: null },
     });
   }
@@ -142,7 +135,7 @@ export function proceedReasons(facts: ProceedFacts): ProceedReason[] {
   if (first) {
     reasons.push({
       key: "open",
-      text: `Open: ${openSummary(counted)}`,
+      text: T.open(openSummary(counted, locale)),
       target: jumpToItem(first),
     });
   }
@@ -152,7 +145,7 @@ export function proceedReasons(facts: ProceedFacts): ProceedReason[] {
     if (item.unquoted === undefined) continue;
     reasons.push({
       key: `unquoted:${item.id}`,
-      text: `No swap quote is available for ${item.unquoted}, so it cannot be swapped in this close. Choose another answer for it, or refresh the plan`,
+      text: T.unquoted(item.unquoted),
       target: jumpToItem(item),
     });
   }
@@ -160,62 +153,62 @@ export function proceedReasons(facts: ProceedFacts): ProceedReason[] {
   const field = (selector: string): JumpTarget => ({ selector, group: null });
   const address = field(`#${DESTINATION_ID} input`);
   if (facts.destination === "empty") {
-    reasons.push({ key: "destination", text: "Enter a destination", target: address });
+    reasons.push({ key: "destination", text: T.destinationEmpty, target: address });
   } else if (facts.destination === "invalid") {
     reasons.push({
       key: "destination",
-      text: "Enter a valid Stellar address as the destination",
+      text: T.destinationInvalid,
       target: address,
     });
   } else if (facts.destination === "self") {
     reasons.push({
       key: "destination",
-      text: "The destination cannot be the account being closed",
+      text: T.destinationSelf,
       target: address,
     });
   }
   if (facts.registryStale) {
     reasons.push({
       key: "registry",
-      text: "This exchange's deposit rules have expired, so it cannot be used as the destination",
+      text: T.registryStale,
       target: address,
     });
   } else if (facts.registryMemoTypeDisputed) {
     reasons.push({
       key: "registry",
-      text: "This exchange's memo rules could not be confirmed right now. Try again later or choose another destination",
+      text: T.registryDisputed,
       target: address,
     });
   }
   if (facts.memo === "type-unchosen") {
     reasons.push({
       key: "memo",
-      text: "Choose the memo type this exchange asks for",
+      text: T.memoTypeUnchosen,
       target: field('[data-jump="destination-memo-type"]'),
     });
   } else if (facts.memo === "type-mismatch") {
     reasons.push({
       key: "memo",
-      text: "The memo type you chose does not match this exchange's deposit rules",
+      text: T.memoTypeMismatch,
       target: field('[data-jump="destination-memo-type"]'),
     });
   } else if (facts.memo === "missing") {
     reasons.push({
       key: "memo",
-      text: "Memo is required by this exchange",
+      text: T.memoMissing,
       target: field('[data-jump="destination-memo"]'),
     });
   } else if (facts.memo === "invalid") {
     reasons.push({
       key: "memo",
-      text: "The memo is not valid",
+      text: T.memoInvalid,
       target: field('[data-jump="destination-memo"]'),
     });
   }
   if (facts.destinationUnacknowledged) {
     reasons.push({
       key: "acknowledge",
-      text: "Confirm the destination is a wallet you control",
+      text: T.acknowledge,
       target: field('[data-jump="destination-acknowledge"]'),
     });
   }
@@ -225,11 +218,10 @@ export function proceedReasons(facts: ProceedFacts): ProceedReason[] {
 /** What the live region says: a count of what the user still has to do, never the list itself.
  *  A plan being updated is not counted: the page announces that on its own, and counting it
  *  would change the summary, and talk over "Plan updated", on every re-plan. */
-export function reasonsSummary(reasons: readonly ProceedReason[]): string {
+export function reasonsSummary(reasons: readonly ProceedReason[], locale: Locale): string {
+  const T = ANALYZE[locale].reasons;
   const left = reasons.filter((r) => r.key !== "replanning").length;
-  return left === 0
-    ? "Ready to review the full plan"
-    : `${plural(left, "thing", "things")} left before you can review the plan`;
+  return left === 0 ? T.ready : T.left(left);
 }
 
 export type GroupChip =
@@ -242,9 +234,10 @@ export function groupChip(open: number | null): GroupChip {
   return open > 0 ? { kind: "needs", count: open } : { kind: "done" };
 }
 
-export function chipLabel(chip: GroupChip): string {
-  if (chip.kind === "needs") return `Needs your answer (${chip.count})`;
-  return chip.kind === "done" ? "Done" : "Informational";
+export function chipLabel(chip: GroupChip, locale: Locale): string {
+  const T = ANALYZE[locale].chips;
+  if (chip.kind === "needs") return T.needs(chip.count);
+  return chip.kind === "done" ? T.done : T.informational;
 }
 
 /**

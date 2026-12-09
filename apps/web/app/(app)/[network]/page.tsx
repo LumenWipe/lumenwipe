@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, Zap, GitMerge, AlertOctagon, ShieldOff } from "lucide-react";
+import { ShieldCheck, Zap, GitMerge, AlertOctagon, ShieldOff, type LucideIcon } from "lucide-react";
 import type { Network } from "@/config/networks";
 import AccountEntryForm from "@/components/account-entry/AccountEntryForm";
 import ResumeBanner from "@/components/execution/ResumeBanner";
@@ -22,6 +22,17 @@ import { getMemoRequirement } from "@/lib/exchange-registry";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardTitle, cardVariants } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ENTRY, type EntryFeature } from "@/lib/i18n/messages/app/entry";
+
+const FEATURES: { icon: LucideIcon; feature: EntryFeature }[] = [
+  { icon: Zap, feature: "steps" },
+  { icon: ShieldCheck, feature: "custody" },
+  { icon: GitMerge, feature: "exchanges" },
+];
+
+/** The asset a close will also pay out in, shown as coming. */
+const NEXT_PAYOUT_ASSET = "USDC";
 
 const RECORDED_NOTICES = {
   closed: CLOSE_FINISHED_NOTICE,
@@ -32,6 +43,7 @@ const RECORDED_NOTICES = {
 export default function HomePage({ params }: { params: Promise<{ network: Network }> }) {
   const { network } = use(params);
   const router = useRouter();
+  const T = ENTRY[useLocale()].home;
   const { session, checked, clearSession, reload } = useSessionRecovery(network);
   const { setAddresses, setMediatorRequired, restoreSession, setResumedClose } = useDemolishStore();
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
@@ -133,20 +145,19 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
       <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 mkt-mono text-caption uppercase tracking-wide text-white/65 mb-3">
           <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-          Non-custodial · Client-side signing only
+          {T.badge}
         </div>
         <h1 className="mkt-display text-3xl sm:text-4xl font-extrabold tracking-tight mb-2 text-white">
-          Close your Stellar account
+          {T.title}
         </h1>
         <p className="text-fg-muted text-sm sm:text-base leading-relaxed max-w-lg mx-auto">
-          Recover all the XLM locked in reserves. Remove trustlines, cancel offers, and merge your
-          account in a guided, step-by-step flow, signed entirely in your browser.
+          {T.lede}
         </p>
       </div>
 
       {/* Form */}
       <Card className="mb-6 p-6">
-        <CardTitle className="mb-5">Account details</CardTitle>
+        <CardTitle className="mb-5">{T.details}</CardTitle>
         <AccountEntryForm />
       </Card>
 
@@ -158,39 +169,33 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
         className="mb-8"
       >
         <p className="text-fg-muted">
-          <span className="text-danger-fg font-medium">Irreversible action.</span> An Account Merge
-          transfers the XLM balance to the destination and removes the source account from the
-          Stellar ledger. Make sure you have a working destination address before proceeding.
+          <span className="text-danger-fg font-medium">{T.irreversible}</span> {T.irreversibleBody}
         </p>
       </Callout>
 
       {/* Features row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {[
-          { icon: Zap, label: "Step-by-step", desc: "Guided execution" },
-          { icon: ShieldCheck, label: "Non-custodial", desc: "Keys never leave your browser" },
-          { icon: GitMerge, label: "Exchange-friendly", desc: "Relay account support" },
-        ].map(({ icon: Icon, label, desc }) => (
-          <Card key={label} className="p-3.5 text-center">
+        {FEATURES.map(({ icon: Icon, feature }) => (
+          <Card key={feature} className="p-3.5 text-center">
             <Icon className="h-5 w-5 text-accent mx-auto mb-1.5" />
-            <p className="text-xs font-medium text-white">{label}</p>
-            <p className="text-xs text-fg-subtle">{desc}</p>
+            <p className="text-xs font-medium text-white">{T.features[feature].label}</p>
+            <p className="text-xs text-fg-subtle">{T.features[feature].desc}</p>
           </Card>
         ))}
       </div>
 
       {/* Receive-as row - XLM active; USDC coming soon */}
       <Card className="mt-3 flex items-center gap-3 px-4 py-3">
-        <span className="text-xs text-fg-subtle shrink-0">Receive as</span>
+        <span className="text-xs text-fg-subtle shrink-0">{T.receiveAs}</span>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent">
             XLM
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
           </div>
           <div className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-fg-subtle select-none">
-            USDC
+            {NEXT_PAYOUT_ASSET}
             <span className="rounded-full border border-white/15 px-1.5 py-0.5 text-caption uppercase tracking-wide text-fg-subtle">
-              Soon
+              {T.soon}
             </span>
           </div>
         </div>
@@ -207,10 +212,8 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
         <span className="flex items-center gap-2.5 min-w-0">
           <ShieldOff className="h-4 w-4 text-accent shrink-0" />
           <span className="min-w-0">
-            <span className="block font-medium text-white">Allowance inspector</span>
-            <span className="block text-xs text-fg-subtle">
-              Audit and revoke token approvals - no close required
-            </span>
+            <span className="block font-medium text-white">{T.allowances}</span>
+            <span className="block text-xs text-fg-subtle">{T.allowancesBody}</span>
           </span>
         </span>
         <span className="shrink-0 text-fg-disabled">→</span>

@@ -14,6 +14,14 @@ describe("findBannedWords", () => {
     expect(findBannedWords("an intermediary account")).toEqual(["intermediary"]);
   });
 
+  test("finds the Spanish forms of each banned term", () => {
+    expect(findBannedWords("La demolición de la cuenta")).toEqual(["demolición"]);
+    expect(findBannedWords("el demoledor de cuentas")).toEqual(["demoledor"]);
+    expect(findBannedWords("una cuenta intermediaria")).toEqual(["intermediaria"]);
+    expect(findBannedWords("el mediador compartido")).toEqual(["mediador"]);
+    expect(findBannedWords("una cuenta intermedia que reenvía el saldo")).toEqual([]);
+  });
+
   test("finds merge used for the whole act, not for the operation", () => {
     expect(findBannedWords("Merge another account")).toEqual(["merge another account"]);
     expect(findBannedWords("Merge  history")).toEqual(["merge  history"]);

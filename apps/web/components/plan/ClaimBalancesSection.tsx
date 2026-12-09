@@ -8,6 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ShortAddress, shortenAddress } from "@/components/ui/short-address";
 import ClaimableBalanceCard from "./ClaimableBalanceCard";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { DECISIONS } from "@/lib/i18n/messages/app/decisions";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
 
 type BulkChoice = Extract<ClaimableBalanceSelection, "claim" | "forfeit">;
 
@@ -28,10 +31,6 @@ interface BulkResult {
   previous: Record<string, ClaimableBalanceSelection>;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /**
  * The claimable balances grouped by asset, with a count, a total and a running answered count. A
  * bulk answer sets only the balances its group lists that can be claimed now, each by its own id:
@@ -45,6 +44,8 @@ export default function ClaimBalancesSection({
   onBulkSelect,
   onUndo,
 }: ClaimBalancesSectionProps) {
+  const locale = useLocale();
+  const T = DECISIONS[locale].claims;
   const [result, setResult] = useState<BulkResult | null>(null);
   const groups = claimGroups(decisions, selections);
   const answered = groups.reduce((n, g) => n + g.answered, 0);
@@ -55,43 +56,39 @@ export default function ClaimBalancesSection({
       // Unanswered here means claimed by default: a bulk group holds only claimable-now balances.
       previous[id] = selections[id] ?? "claim";
     }
-    const text = `Set ${plural(ids.length, `${code} balance`, `${code} balances`)} to ${
-      choice === "claim" ? "be claimed" : "be left unclaimed"
-    }.`;
+    const text = T.bulkResult(ids.length, code, choice === "claim");
     setResult({ asset, text, choice, previous });
     onBulkSelect(ids, choice, text);
   }
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-fg-muted">
-        {answered} of {decisions.length} answered
-      </p>
+      <p className="text-xs text-fg-muted">{T.answered(answered, decisions.length)}</p>
       {groups.map((g) => {
         const done = g.answered === g.balances.length;
-        const issuedBy = g.issuer ? ` issued by ${shortenAddress(g.issuer)}` : "";
         const own = g.balances.length - g.bulkIds.length;
         return (
           <section
             key={g.asset}
-            aria-label={`${g.code} claimable balances${issuedBy}`}
+            aria-label={T.group(g.code, g.issuer ? shortenAddress(g.issuer) : null)}
             className="space-y-2 rounded-md border border-edge/10 p-2.5"
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-fg">
                 {g.code}{" "}
                 <span className="font-normal text-fg-muted">
-                  · {plural(g.balances.length, "balance", "balances")}
-                  {g.total !== null && ` · ${g.total} ${g.code} in total`}
+                  {T.count(g.balances.length)}
+                  {g.total !== null && T.total(g.total, g.code)}
                 </span>
               </p>
               {g.issuer && (
                 <span className="text-xs text-fg-subtle">
-                  Issued by <ShortAddress value={g.issuer} label={`${g.code} issuer address`} />
+                  {T.issuedBy}{" "}
+                  <ShortAddress value={g.issuer} label={PLAN[locale].issuerAddress(g.code)} />
                 </span>
               )}
               <Badge tone={done ? "success" : "warning"} className="ml-auto">
-                {g.answered} of {g.balances.length} answered
+                {T.answered(g.answered, g.balances.length)}
               </Badge>
             </div>
             {(g.bulkIds.length > 0 || own > 0) && (
@@ -103,24 +100,18 @@ export default function ClaimBalancesSection({
                       size="sm"
                       onClick={() => bulk(g.asset, g.code, g.bulkIds, "claim")}
                     >
-                      Claim all
+                      {T.claimAll}
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => bulk(g.asset, g.code, g.bulkIds, "forfeit")}
                     >
-                      Leave all unclaimed
+                      {T.leaveAll}
                     </Button>
                   </>
                 )}
-                {own > 0 && (
-                  <span className="text-xs text-fg-muted">
-                    {own === 1
-                      ? "1 balance needs its own answer below."
-                      : `${own} balances need their own answer below.`}
-                  </span>
-                )}
+                {own > 0 && <span className="text-xs text-fg-muted">{T.own(own)}</span>}
               </div>
             )}
             {result?.asset === g.asset && (
@@ -134,13 +125,13 @@ export default function ClaimBalancesSection({
                     setResult(null);
                   }}
                 >
-                  Undo
+                  {T.undo}
                 </Button>
               </p>
             )}
             <details open={!done}>
               <summary className="cursor-pointer text-xs text-fg-muted">
-                The {plural(g.balances.length, "balance", "balances")}
+                {T.list(g.balances.length)}
               </summary>
               <div className="mt-2 space-y-2">
                 {g.balances.map((b) => (

@@ -458,11 +458,11 @@ describe("cosignStatement", () => {
       expect(findBannedWords(statement(v))).toEqual([]);
     }
     for (const v of sameBrowser) {
-      expect(CLAIM_PATTERNS["same-browser-signing"].test(statement(v))).toBe(true);
+      expect(CLAIM_PATTERNS.en["same-browser-signing"].test(statement(v))).toBe(true);
     }
     for (const v of elsewhere) {
       const text = statement(v);
-      expect(CLAIM_PATTERNS["same-browser-signing"].test(text)).toBe(false);
+      expect(CLAIM_PATTERNS.en["same-browser-signing"].test(text)).toBe(false);
       expect(text).toContain("on another device");
     }
   });

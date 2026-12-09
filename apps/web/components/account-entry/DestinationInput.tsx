@@ -3,7 +3,7 @@
 import { useState, type ClipboardEvent } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Network } from "@/config/networks";
-import { containsSecretKey, isValidGAddress, SECRET_KEY_WARNING } from "@/lib/utils/validation";
+import { containsSecretKey, isValidGAddress } from "@/lib/utils/validation";
 import {
   activeRegistry,
   isCexAddress,
@@ -19,6 +19,9 @@ import {
 import { AddressField } from "@/components/ui/address-field";
 import { Field, Input } from "@/components/ui/field";
 import { Callout } from "@/components/ui/callout";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ADDRESS } from "@/lib/i18n/messages/address";
+import { DESTINATION } from "@/lib/i18n/messages/app/destination";
 
 interface DestinationInputProps {
   network: Network;
@@ -62,6 +65,8 @@ export default function DestinationInput({
   acknowledged,
   onAcknowledgedChange,
 }: DestinationInputProps) {
+  const locale = useLocale();
+  const T = DESTINATION[locale];
   const field = memoField(destination, network, memo, chosenMemoType, memoTypeChosen);
   const memoRequired = field.required;
   const memoType = field.type;
@@ -70,11 +75,11 @@ export default function DestinationInput({
   // Only that a key was refused is kept, never the key.
   const [memoSecretRefused, setMemoSecretRefused] = useState(false);
   const memoError = memoSecretRefused
-    ? SECRET_KEY_WARNING
+    ? ADDRESS[locale].problems["secret-key"]
     : idEditRefused
-      ? "An id memo is digits only."
-      : memoTouched
-        ? field.error
+      ? T.memoProblem({ kind: "id-digits" })
+      : memoTouched && field.error
+        ? T.memoProblem(field.error)
         : null;
 
   // The whole-key check only: unlike an address, a memo may well start with S.
@@ -115,29 +120,24 @@ export default function DestinationInput({
   return (
     <div className="space-y-4">
       <AddressField
-        label="Destination address"
+        label={T.address}
         value={destination}
         onChange={onDestinationChange}
-        placeholder="G... (where to send your XLM)"
-        helper="All XLM from the merged account will be transferred here. This can be an exchange address."
+        placeholder={T.placeholder}
+        helper={T.helper}
         required
       />
 
       {!field.typeFixed && (
         <fieldset className="space-y-1.5">
-          <legend className="text-sm font-medium text-fg">Memo type</legend>
+          <legend className="text-sm font-medium text-fg">{T.memoType}</legend>
           <p className="text-xs text-fg-subtle">
             {field.listing === "served"
-              ? `Check the memo type on ${field.exchangeName}'s deposit page and choose it here. A memo of the wrong type can leave the funds uncredited.`
-              : "Use the type the receiving wallet shows. A numeric id sent as text is not the same memo."}
+              ? T.memoTypeServed(field.exchangeName ?? "")
+              : T.memoTypeUnlisted}
           </p>
           <div className="flex gap-4">
-            {(
-              [
-                ["text", "Text"],
-                ["id", "ID (numbers only)"],
-              ] as const
-            ).map(([value, label]) => (
+            {(["text", "id"] as const).map((value) => (
               <label
                 key={value}
                 className="flex cursor-pointer items-center gap-2 text-xs text-white/80"
@@ -154,18 +154,17 @@ export default function DestinationInput({
                   }}
                   className="h-3.5 w-3.5 cursor-pointer accent-accent"
                 />
-                {label}
+                {T.memoTypes[value]}
               </label>
             ))}
           </div>
           {field.fact === "type-mismatch" && (
             <p role="alert" className="text-xs text-danger-fg">
-              {field.exchangeName}&apos;s deposit rules list a{" "}
-              {field.servedType === "id" ? "numeric" : "text"} memo, not the{" "}
-              {field.type === "id" ? "numeric" : "text"} memo you chose. A memo of the wrong type
-              can leave the funds uncredited, so this close cannot go ahead. Check the memo type on
-              the exchange&apos;s deposit page. If you are sure of your choice, choose another
-              destination.
+              {T.typeMismatch(
+                field.exchangeName ?? "",
+                field.servedType === "id" ? "id" : "text",
+                field.type === "id" ? "id" : "text"
+              )}
             </p>
           )}
         </fieldset>
@@ -174,8 +173,8 @@ export default function DestinationInput({
       <Field
         label={
           <>
-            Payment memo
-            {!memoRequired && <span className="ml-1 font-normal text-fg-muted">(optional)</span>}
+            {T.memo}
+            {!memoRequired && <span className="ml-1 font-normal text-fg-muted">{T.optional}</span>}
           </>
         }
         required={memoRequired}
@@ -183,30 +182,25 @@ export default function DestinationInput({
         helper={
           <div className="space-y-1.5">
             {memoType === "text" && (
-              <p className="text-xs text-fg-subtle">
-                {field.bytes} / {TEXT_MEMO_MAX_BYTES} bytes
-              </p>
+              <p className="text-xs text-fg-subtle">{T.bytes(field.bytes, TEXT_MEMO_MAX_BYTES)}</p>
             )}
             {memoRequired ? (
               <>
                 <p className="text-xs text-warning">
                   {field.listing === "served"
-                    ? `${field.exchangeName} requires a memo for all deposits.`
-                    : `${field.exchangeName} requires a ${memoType === "id" ? "numeric" : "text"} memo for all deposits.`}
+                    ? T.requiresMemo(field.exchangeName ?? "")
+                    : T.requiresTypedMemo(field.exchangeName ?? "", memoType)}
                 </p>
                 {/* The age of the rule, next to the rule. A memo requirement is data about the
                     outside world that changes without telling us, and this is the last screen
                     before something irreversible - so the user can see how old the thing they are
                     relying on is, and whether it came from the API or from the bundled floor. */}
                 <p className="text-label text-fg-subtle">
-                  Deposit rules last verified {activeRegistry().lastVerified}
-                  {activeRegistry().served ? "" : " (offline copy)"}.
+                  {T.rulesVerified(activeRegistry().lastVerified, !activeRegistry().served)}
                 </p>
               </>
             ) : (
-              <p className="text-xs text-fg-subtle">
-                Required by most exchanges to credit your deposit. Leave empty if not needed.
-              </p>
+              <p className="text-xs text-fg-subtle">{T.memoOptional}</p>
             )}
             {/* Outside the memo branch on purpose. Keyed on "is this a listed exchange", the same
                 condition that disables the button - nesting it under requiresMemo meant a listed
@@ -214,19 +208,14 @@ export default function DestinationInput({
                 anywhere on the page. */}
             {isCexAddress(destination, network) && !isRegistryUsable() && (
               <p role="alert" className="text-xs text-danger-fg">
-                These deposit rules expired on {activeRegistry().validUntil} and have not been
-                re-checked. Closing into an exchange on unverified rules can send the funds
-                somewhere nobody can credit them, so this is blocked until they are refreshed.
+                {T.rulesExpired(activeRegistry().validUntil)}
               </p>
             )}
             {isCexAddress(destination, network) &&
               isRegistryUsable() &&
               memoTypeInDispute(destination) && (
                 <p role="alert" className="text-xs text-danger-fg">
-                  We could not confirm which kind of memo {field.exchangeName} expects: our two
-                  copies of its deposit rules disagree. A memo of the wrong kind can leave the funds
-                  uncredited, so closing into this exchange is blocked for now. Try again later, or
-                  choose another destination.
+                  {T.memoDisputed(field.exchangeName ?? "")}
                 </p>
               )}
           </div>
@@ -240,27 +229,16 @@ export default function DestinationInput({
           onChange={(e) => handleMemoChange(e.target.value)}
           onPaste={handleMemoPaste}
           onBlur={() => setMemoTouched(true)}
-          placeholder={memoType === "id" ? "Enter numeric ID" : "Enter memo text (max 28 bytes)"}
+          placeholder={memoType === "id" ? T.memoPlaceholderId : T.memoPlaceholderText}
           spellCheck={false}
           autoComplete="off"
         />
       </Field>
 
       {needsAcknowledgement && (
-        <Callout
-          tone="warning"
-          icon={<AlertTriangle className="h-4 w-4" />}
-          title={<>We don&apos;t recognize this address as an exchange deposit address.</>}
-        >
+        <Callout tone="warning" icon={<AlertTriangle className="h-4 w-4" />} title={T.unrecognized}>
           <div className="space-y-2">
-            <p className="text-xs text-white/60">
-              That doesn&apos;t mean it isn&apos;t one. Closing directly into an exchange or
-              custodial account loses the funds: exchanges credit deposits from payments carrying a
-              memo, and cannot credit a closed account. LumenWipe sends to the exchanges it
-              recognizes through a shared relay account, but it cannot do that for an address it
-              does not know. If this one belongs to an exchange, close to a personal wallet you
-              control and send it from there, including the exchange&apos;s deposit memo.
-            </p>
+            <p className="text-xs text-white/60">{T.unrecognizedBody}</p>
             <label className="flex cursor-pointer items-start gap-2 text-xs text-white/80">
               <input
                 data-jump="destination-acknowledge"
@@ -269,7 +247,7 @@ export default function DestinationInput({
                 onChange={(e) => onAcknowledgedChange(e.target.checked)}
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-accent"
               />
-              This is a wallet I control, not an exchange or custodial account.
+              {T.acknowledge}
             </label>
           </div>
         </Callout>
@@ -277,7 +255,7 @@ export default function DestinationInput({
 
       {source && destination && source === destination && (
         <Callout tone="warning" icon={<AlertTriangle className="h-4 w-4" />}>
-          Source and destination are the same address.
+          {T.sameAddress}
         </Callout>
       )}
     </div>

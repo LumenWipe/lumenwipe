@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils/cn";
 import { Badge } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { UI, type DecisionTagName } from "@/lib/i18n/messages/app/ui";
 
 type CardTone = "neutral" | "success" | "warning";
 
@@ -13,7 +15,7 @@ export interface DecisionOption<V extends string> {
   value: V;
   /** The outcome sentence. */
   label: ReactNode;
-  tag?: { label: string; tone: "neutral" | "warning" };
+  tag?: { name: DecisionTagName; tone: "neutral" | "warning" };
   detail?: ReactNode;
   /** Shown in the warning color while this option is selected. */
   notice?: ReactNode;
@@ -22,12 +24,12 @@ export interface DecisionOption<V extends string> {
 }
 
 export const DECISION_TAGS = {
-  recommended: { label: "Recommended", tone: "neutral" },
-  confirmFirst: { label: "Needs your confirmation", tone: "warning" },
-  keep: { label: "You keep the tokens", tone: "neutral" },
-  giveUp: { label: "You give up the tokens", tone: "warning" },
-  keepBalance: { label: "You keep the balance", tone: "neutral" },
-  giveUpBalance: { label: "You give up the balance", tone: "warning" },
+  recommended: { name: "recommended", tone: "neutral" },
+  confirmFirst: { name: "confirmFirst", tone: "warning" },
+  keep: { name: "keep", tone: "neutral" },
+  giveUp: { name: "giveUp", tone: "warning" },
+  keepBalance: { name: "keepBalance", tone: "neutral" },
+  giveUpBalance: { name: "giveUpBalance", tone: "warning" },
 } as const satisfies Record<string, NonNullable<DecisionOption<string>["tag"]>>;
 
 interface DecisionCardProps<V extends string> {
@@ -52,6 +54,7 @@ export function DecisionCard<V extends string>({
   "data-testid": testId,
 }: DecisionCardProps<V>): ReactElement {
   const name = useId();
+  const tags = UI[useLocale()].decisionTags;
   return (
     <Card tone={tone} className="p-3 transition-colors" data-testid={testId}>
       {children}
@@ -85,7 +88,7 @@ export function DecisionCard<V extends string>({
                 </span>
                 {option.tag && (
                   <Badge tone={option.tag.tone} className="shrink-0">
-                    {option.tag.label}
+                    {tags[option.tag.name]}
                   </Badge>
                 )}
               </label>

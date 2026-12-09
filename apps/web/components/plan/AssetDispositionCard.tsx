@@ -14,6 +14,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ShortAddress } from "@/components/ui/short-address";
 import { DECISION_TAGS, DecisionCard, type DecisionOption } from "@/components/ui/decision-card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { DECISIONS, type Holding } from "@/lib/i18n/messages/app/decisions";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
 
 interface AssetDispositionCardProps {
   network: Network;
@@ -54,6 +57,8 @@ export default function AssetDispositionCard({
   onSetDisposition,
   onSetTransferDestination,
 }: AssetDispositionCardProps) {
+  const locale = useLocale();
+  const T = DECISIONS[locale].asset;
   const isTransfer = disposition === "transfer";
   const isIssuer = disposition === "issuer";
   // A transfer is only resolved once its destination is a usable address. Until then the asset
@@ -70,48 +75,42 @@ export default function AssetDispositionCard({
 
   // Before the exit that pays it in, the balance is genuinely zero, and "0 AQUA will be swapped"
   // reads as a no-op rather than as the decision it is.
-  const amountPhrase = (outcome: string): string =>
-    item.arrivesFromExit
-      ? `What this account's exit pays out in ${item.code} will be ${outcome}.`
-      : `${item.balance} ${item.code} will be ${outcome}.`;
-  /** "my 410.25 AQUA" once it is there, "my AQUA" while it is still inside the position. */
-  const holding = item.arrivesFromExit ? `my ${item.code}` : `my ${item.balance} ${item.code}`;
+  const holding: Holding = {
+    code: item.code,
+    balance: item.balance,
+    fromExit: item.arrivesFromExit === true,
+  };
 
   // Two trustlines can share a code, so the issuer is what tells a real asset from a look-alike.
   const issuerLine = item.issuer ? (
     <p className="text-xs text-fg-subtle">
-      Issued by <ShortAddress value={item.issuer} label={`${item.code} issuer address`} />
+      {T.issuedBy}{" "}
+      <ShortAddress value={item.issuer} label={PLAN[locale].issuerAddress(item.code)} />
     </p>
   ) : null;
 
   const clawbackNote = item.clawbackEnabled ? (
-    <p className="mt-2 pl-7 text-xs leading-relaxed text-fg-muted">
-      The issuer of {item.code} can reclaim this balance at any time, including before the close
-      completes.
-    </p>
+    <p className="mt-2 pl-7 text-xs leading-relaxed text-fg-muted">{T.clawback(item.code)}</p>
   ) : null;
 
   const transferOption: DecisionOption<AssetDisposition> = {
     value: "transfer",
-    label: `Send ${holding} to another account instead.`,
+    label: T.transfer(holding),
     tag: DECISION_TAGS.keep,
-    notice: (
-      <>
-        The receiving account must already hold a {item.code} trustline. LumenWipe cannot add one
-        for it, and the whole close fails if it cannot receive the balance.
-      </>
-    ),
+    notice: T.transferNotice(item.code),
     children: (
       <div className="space-y-1.5">
         <AddressField
-          label={`Destination account for ${item.code}`}
+          label={T.transferField(item.code)}
           hideLabel
           value={transferDestination ?? ""}
           onChange={(next) => onSetTransferDestination(item.asset, next || null)}
           error={
-            transferDestination ? transferDestinationError(transferDestination, network) : null
+            transferDestination
+              ? transferDestinationError(transferDestination, network, locale)
+              : null
           }
-          placeholder={`G... (an account that already holds ${item.code})`}
+          placeholder={T.transferPlaceholder(item.code)}
         />
         {/* A shortcut, not a constraint: the API takes any address per asset, and hiding that
             behind a single fixed destination would make the UI narrower than the contract. */}
@@ -122,7 +121,7 @@ export default function AssetDispositionCard({
               onClick={() => onSetTransferDestination(item.asset, mergeDestination)}
               className="text-label text-accent/90 underline-offset-2 hover:underline"
             >
-              Use the same account I&apos;m merging into
+              {T.sameAccount}
             </button>
           )}
       </div>
@@ -130,16 +129,16 @@ export default function AssetDispositionCard({
   };
   const issuerOption: DecisionOption<AssetDisposition> = {
     value: "issuer",
-    label: `Return ${holding} to the issuer.`,
+    label: T.issuer(holding),
     tag: DECISION_TAGS.giveUp,
   };
-  const legend = `What happens to ${item.code}`;
+  const legend = T.legend(item.code);
   const choose = (next: AssetDisposition): void => onSetDisposition(item.asset, next);
 
   if (item.convertible) {
     const swapOption: DecisionOption<AssetDisposition> = {
       value: "convert",
-      label: `Swap ${holding} to XLM on the DEX.`,
+      label: T.swap(holding),
       tag: DECISION_TAGS.recommended,
     };
     return (
@@ -160,13 +159,11 @@ export default function AssetDispositionCard({
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white">
                 {item.code} <span className="text-fg-subtle">·</span>{" "}
-                <span className="text-warning">no swap quote</span>
+                <span className="text-warning">{T.noQuote}</span>
               </p>
               {issuerLine}
               <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-                No swap quote is available for {item.code} right now, so it cannot be swapped in
-                this close. Send it to another account, or refresh the plan to look for a quote
-                again.
+                {T.noQuoteBody(item.code)}
               </p>
             </div>
           </div>
@@ -180,22 +177,25 @@ export default function AssetDispositionCard({
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white">
                 {item.code} <span className="text-fg-subtle">→</span>{" "}
-                {isTransfer ? "another account" : isIssuer ? "its issuer" : "XLM"}
+                {isTransfer ? T.toAnotherAccount : isIssuer ? T.toIssuer : "XLM"}
               </p>
               <p className="text-xs text-fg-muted">
                 {isTransfer
-                  ? amountPhrase(`sent as ${item.code}, not swapped`)
+                  ? T.sent(holding)
                   : isIssuer
-                    ? amountPhrase("returned to its issuer") + " You give up these tokens."
-                    : amountPhrase("swapped to XLM on the DEX") +
+                    ? T.returned(holding)
+                    : T.swapped(holding) +
                       (item.quote
-                        ? ` About ${formatStroops(item.quote.estimatedReceive)} XLM, at least ${formatStroops(classicFloorFromQuote(item.quote.minAmountOut))} XLM.`
-                        : " Estimate unavailable.")}
+                        ? T.swapEstimate(
+                            formatStroops(item.quote.estimatedReceive),
+                            formatStroops(classicFloorFromQuote(item.quote.minAmountOut))
+                          )
+                        : T.noEstimate)}
               </p>
               {issuerLine}
             </div>
             <Badge tone="neutral" className="shrink-0 uppercase tracking-wide">
-              {isTransfer ? "Send" : isIssuer ? "Return" : "Swap"}
+              {isTransfer ? T.badges.send : isIssuer ? T.badges.return : T.badges.swap}
             </Badge>
           </div>
         )}
@@ -221,18 +221,11 @@ export default function AssetDispositionCard({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">
             {item.code} <span className="text-fg-subtle">·</span>{" "}
-            <span className="text-warning">
-              {item.dust ? "too small to swap" : "no swap route on the DEX"}
-            </span>
+            <span className="text-warning">{item.dust ? T.dust : T.noRoute}</span>
           </p>
           {issuerLine}
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-            {item.dust
-              ? `${holding.replace(/^my /, "")} is below the smallest amount the market will swap to XLM.`
-              : `There is no way to swap ${holding} to XLM.`}{" "}
-            A trustline with a balance cannot be removed, so the account cannot be closed while this
-            balance remains. You can send these tokens to another account that holds them, or return
-            them to the issuer and give them up.
+            {item.dust ? T.dustBody(holding) : T.noRouteBody(holding)} {T.stuck}
           </p>
         </div>
       </div>

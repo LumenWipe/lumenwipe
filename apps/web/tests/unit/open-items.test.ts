@@ -30,16 +30,16 @@ const READY: ProceedFacts = {
 };
 
 const texts = (facts: Partial<ProceedFacts>): string[] =>
-  proceedReasons({ ...READY, ...facts }).map((r) => r.text);
+  proceedReasons({ ...READY, ...facts }, "en").map((r) => r.text);
 
 test("each group chip state reads as text", () => {
-  expect(chipLabel(groupChip(2))).toBe("Needs your answer (2)");
-  expect(chipLabel(groupChip(0))).toBe("Done");
-  expect(chipLabel(groupChip(null))).toBe("Informational");
+  expect(chipLabel(groupChip(2), "en")).toBe("Needs your answer (2)");
+  expect(chipLabel(groupChip(0), "en")).toBe("Done");
+  expect(chipLabel(groupChip(null), "en")).toBe("Informational");
 });
 
 test("nothing is listed when everything is ready", () => {
-  expect(proceedReasons(READY)).toEqual([]);
+  expect(proceedReasons(READY, "en")).toEqual([]);
 });
 
 for (const [facts, expected] of [
@@ -85,13 +85,13 @@ for (const [facts, expected] of [
 }
 
 test("the open reason jumps to the first open item and opens its group", () => {
-  const [open] = proceedReasons({ ...READY, openItems: [CLAIM, ASSET] });
+  const [open] = proceedReasons({ ...READY, openItems: [CLAIM, ASSET] }, "en");
   expect(open.target).toEqual({ selector: '[data-open-item="claim:1"]', group: "CLAIM_BALANCES" });
 });
 
 test("a memo type reason jumps to the memo type choice", () => {
   for (const memo of ["type-unchosen", "type-mismatch"] as const) {
-    expect(proceedReasons({ ...READY, memo })[0].target).toEqual({
+    expect(proceedReasons({ ...READY, memo }, "en")[0].target).toEqual({
       selector: '[data-jump="destination-memo-type"]',
       group: null,
     });
@@ -99,11 +99,13 @@ test("a memo type reason jumps to the memo type choice", () => {
 });
 
 test("a destination reason links to the field even while decisions are open", () => {
-  expect(proceedReasons({ ...READY, destination: "empty", openItems: [ASSET] })[1].target).toEqual({
+  expect(
+    proceedReasons({ ...READY, destination: "empty", openItems: [ASSET] }, "en")[1].target
+  ).toEqual({
     selector: "#plan-destination input",
     group: null,
   });
-  expect(proceedReasons({ ...READY, destination: "empty" })[0].target).toEqual({
+  expect(proceedReasons({ ...READY, destination: "empty" }, "en")[0].target).toEqual({
     selector: "#plan-destination input",
     group: null,
   });
@@ -147,7 +149,7 @@ test("the reasons are empty exactly when the old gate passes, over every combina
                     !registryStale &&
                     memo === "ok" &&
                     !destinationUnacknowledged;
-                  const reasons = proceedReasons(facts);
+                  const reasons = proceedReasons(facts, "en");
                   expect(reasons.length === 0).toBe(oldGate);
                   expect(new Set(reasons.map((r) => r.key)).size).toBe(reasons.length);
                   combinations++;
@@ -156,20 +158,20 @@ test("the reasons are empty exactly when the old gate passes, over every combina
 });
 
 test("the live summary counts what is left and never counts a re-plan", () => {
-  expect(reasonsSummary(proceedReasons(READY))).toBe("Ready to review the full plan");
-  expect(reasonsSummary(proceedReasons({ ...READY, replanning: true }))).toBe(
+  expect(reasonsSummary(proceedReasons(READY, "en"), "en")).toBe("Ready to review the full plan");
+  expect(reasonsSummary(proceedReasons({ ...READY, replanning: true }, "en"), "en")).toBe(
     "Ready to review the full plan"
   );
-  expect(reasonsSummary(proceedReasons({ ...READY, destination: "empty", memo: "missing" }))).toBe(
-    "2 things left before you can review the plan"
-  );
-  expect(reasonsSummary(proceedReasons({ ...READY, openItems: [ASSET] }))).toBe(
+  expect(
+    reasonsSummary(proceedReasons({ ...READY, destination: "empty", memo: "missing" }, "en"), "en")
+  ).toBe("2 things left before you can review the plan");
+  expect(reasonsSummary(proceedReasons({ ...READY, openItems: [ASSET] }, "en"), "en")).toBe(
     "1 thing left before you can review the plan"
   );
 });
 
 test("open summary names each kind once, in a fixed order", () => {
-  expect(openSummary([CLAIM, ASSET, CONFIRM, ASSET])).toBe(
+  expect(openSummary([CLAIM, ASSET, CONFIRM, ASSET], "en")).toBe(
     "2 assets, 1 claimable balance, 1 confirmation"
   );
 });
@@ -195,7 +197,7 @@ const UNQUOTED_TEXT =
   "No swap quote is available for NOQ, so it cannot be swapped in this close. Choose another answer for it, or refresh the plan";
 
 test("a convert with no quote is a reason of its own that names the asset", () => {
-  const reasons = proceedReasons({ ...READY, openItems: [UNQUOTED] });
+  const reasons = proceedReasons({ ...READY, openItems: [UNQUOTED] }, "en");
   expect(reasons).toEqual([
     {
       key: "unquoted:asset:NOQ:G1",
@@ -206,15 +208,15 @@ test("a convert with no quote is a reason of its own that names the asset", () =
 });
 
 test("an asset with no quote is counted once: named, and left out of the open count", () => {
-  const reasons = proceedReasons({ ...READY, openItems: [UNQUOTED, ASSET, CLAIM] });
+  const reasons = proceedReasons({ ...READY, openItems: [UNQUOTED, ASSET, CLAIM] }, "en");
   expect(reasons.map((r) => r.text)).toEqual(["Open: 1 asset, 1 claimable balance", UNQUOTED_TEXT]);
   // The open reason jumps to the first item it counts, not to the named one.
   expect(reasons[0].target).toEqual({
     selector: '[data-open-item="asset:A"]',
     group: "HANDLE_ASSETS",
   });
-  expect(reasonsSummary(reasons)).toBe("2 things left before you can review the plan");
-  expect(reasonsSummary(proceedReasons({ ...READY, openItems: [UNQUOTED] }))).toBe(
+  expect(reasonsSummary(reasons, "en")).toBe("2 things left before you can review the plan");
+  expect(reasonsSummary(proceedReasons({ ...READY, openItems: [UNQUOTED] }, "en"), "en")).toBe(
     "1 thing left before you can review the plan"
   );
 });
@@ -222,7 +224,7 @@ test("an asset with no quote is counted once: named, and left out of the open co
 test("each asset with no quote gets its own named reason, before the destination's", () => {
   const second: OpenItem = { ...UNQUOTED, id: "asset:ZZZ:G2", unquoted: "ZZZ" };
   expect(
-    proceedReasons({ ...READY, openItems: [UNQUOTED, second], destination: "empty" }).map(
+    proceedReasons({ ...READY, openItems: [UNQUOTED, second], destination: "empty" }, "en").map(
       (r) => r.key
     )
   ).toEqual(["unquoted:asset:NOQ:G1", "unquoted:asset:ZZZ:G2", "destination"]);

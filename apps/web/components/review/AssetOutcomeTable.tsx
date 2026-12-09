@@ -1,15 +1,18 @@
+"use client";
+
 import type { ReactNode } from "react";
 import type { AssetOutcome } from "@/lib/plan/asset-outcomes";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import { formatStroops } from "@/lib/api/plan-adapters";
 import {
   ExpectedReceiveBreakdown,
-  FEES_EXCEED_BALANCE,
   estimateNote,
   receiveFigure,
 } from "@/components/plan/ExpectedReceiveBreakdown";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { FullAddress } from "@/components/ui/full-address";
 import { Callout } from "@/components/ui/callout";
 
@@ -60,6 +63,7 @@ function outcome(row: AssetOutcome): ReactNode {
 
 /** What happens to each asset, from the user's own answers, and the sum it leads to. */
 export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableProps) {
+  const locale = useLocale();
   return (
     <Card>
       <CardHeader>
@@ -125,13 +129,13 @@ export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableP
           <ExpectedReceiveBreakdown expected={expected} showTotal />
           {receiveFigure(expected).feesExceed && (
             <Callout tone="warning" announce={false}>
-              {FEES_EXCEED_BALANCE}
+              {ANALYZE[locale].estimate.feesExceed}
             </Callout>
           )}
           <p className="text-xs text-fg-subtle">
             How we calculate this: your XLM balance, less the network fees, plus the least each swap
             may deliver, plus the least XLM each pool withdrawal returns, plus the XLM this close
-            claims. {estimateNote(expected)}
+            claims. {estimateNote(expected, locale)}
           </p>
         </div>
       )}

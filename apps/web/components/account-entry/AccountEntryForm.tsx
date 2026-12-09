@@ -13,16 +13,20 @@ import { findUnresolved } from "@/lib/session/recovery";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ENTRY } from "@/lib/i18n/messages/app/entry";
 
 type EntryMode = "wallet" | "address";
 
-const ENTRY_MODES: readonly TabItem<EntryMode>[] = [
-  { value: "wallet", label: "Connect wallet" },
-  { value: "address", label: "Paste address" },
-];
+const ENTRY_MODES: readonly EntryMode[] = ["wallet", "address"];
 
 export default function AccountEntryForm() {
   const router = useRouter();
+  const T = ENTRY[useLocale()].form;
+  const modes: readonly TabItem<EntryMode>[] = ENTRY_MODES.map((value) => ({
+    value,
+    label: T.modes[value],
+  }));
   const network = useNetworkStore((s) => s.network);
   const { setPhase, initSession } = useDemolishStore();
   const walletConnection = useWalletKitConnection(network);
@@ -55,7 +59,7 @@ export default function AccountEntryForm() {
       }
       router.push(`/${network}/analyze?source=${source}`);
     } catch {
-      setError("Failed to connect to the Stellar network. Please try again.");
+      setError(T.networkFailed);
     } finally {
       setAnalyzing(false);
     }
@@ -65,36 +69,28 @@ export default function AccountEntryForm() {
     <div className="space-y-6">
       <div className="space-y-1.5">
         <p className="text-sm font-medium text-white">
-          Account to close
+          {T.account}
           <span aria-hidden="true" className="text-danger-fg ml-1">
             *
           </span>
         </p>
 
-        <Tabs
-          label="How to choose the account"
-          items={ENTRY_MODES}
-          value={mode}
-          onValueChange={setMode}
-        >
+        <Tabs label={T.modesLabel} items={modes} value={mode} onValueChange={setMode}>
           {mode === "wallet" ? (
             <WalletConnectPanel connection={walletConnection} disabled={analyzing} />
           ) : (
             <AddressField
-              label="Account to close"
+              label={T.account}
               hideLabel
               required
               value={pastedSource}
               onChange={setPastedSource}
-              placeholder="G... (the account to merge)"
+              placeholder={T.placeholder}
             />
           )}
         </Tabs>
 
-        <p className="text-xs text-fg-muted">
-          We&apos;ll analyze this account&apos;s state so you can review and decide what happens to
-          each balance before choosing a destination.
-        </p>
+        <p className="text-xs text-fg-muted">{T.explainer}</p>
       </div>
 
       {error && (
@@ -110,7 +106,7 @@ export default function AccountEntryForm() {
         className="w-full"
         iconEnd={<ArrowRight className="h-4 w-4" />}
       >
-        {analyzing ? "Analyzing account..." : "Analyze account"}
+        {analyzing ? T.analyzing : T.analyze}
       </Button>
     </div>
   );

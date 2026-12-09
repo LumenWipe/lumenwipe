@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import type { PlannedStep } from "@/types/plan";
 import { StepTypeIcon } from "@/lib/utils/stepIcons";
-import { groupStepsByType, STEP_GROUP_LABELS } from "@/lib/plan/group-steps";
+import { groupStepsByType } from "@/lib/plan/group-steps";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 import { stepFeeStroops } from "@/lib/plan/review-fees";
 import { formatStroops } from "@/lib/api/plan-adapters";
 import { FullAddress } from "@/components/ui/full-address";
@@ -29,6 +31,7 @@ const VIEWS = [
  * second view, never the default.
  */
 export default function PlanStepList({ steps, destinationAddress, viaRelay }: PlanStepListProps) {
+  const locale = useLocale();
   const [view, setView] = useState<View>("order");
 
   // Numbered and keyed by place in the plan, not by the API's `index`, which nothing checks for
@@ -44,7 +47,7 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
         <StepTypeIcon type={s.type} className="mt-0.5 h-4 w-4 shrink-0 text-accent/70" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white/90">
-            {s.title || STEP_GROUP_LABELS[s.type]}
+            {s.title || STEP_LABELS[locale][s.type]}
           </p>
           {s.description && <p className="text-xs text-fg-muted">{s.description}</p>}
           {s.type === "MERGE" && destinationAddress && (
@@ -80,7 +83,7 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
           <ol className="divide-y divide-white/8">{steps.map(row)}</ol>
         ) : (
           <div className="space-y-4">
-            {groupStepsByType(steps).map((g) => (
+            {groupStepsByType(steps, locale).map((g) => (
               <section key={g.type} aria-label={g.label}>
                 <h3 className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
                   {g.label}
