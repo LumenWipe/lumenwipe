@@ -7,7 +7,7 @@ icon: "rotate"
 <Note>
   Rehearsed end to end for testnet on the deployed service on 2026-11-17, together with the [relay
   account rotation](/runbooks/rotate-relay-account), with step 10 on 2026-11-18; the [measured
-  times](#measured-times) are from that rehearsal. Not yet rehearsed on mainnet.
+  times](#measured-times) are from that rehearsal.
 </Note>
 
 The fee sponsor pays the network fee, through a CAP-15 fee bump, for an account sitting at its minimum balance. It holds a small operational float and spends it only on fees. Only the API knows it: there is no public-key setting and no client change, so a rotation changes one secret, a repository variable and one row of the [monitoring plan](/monitoring-plan#1-what-are-we-monitoring).

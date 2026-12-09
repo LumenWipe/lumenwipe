@@ -4,10 +4,6 @@ description: "Roll the API back to a known-good revision when a deploy that reac
 icon: "clock-rotate-left"
 ---
 
-<Note>
-  Not yet rehearsed by a second maintainer against testnet. The walkthrough will correct this page.
-</Note>
-
 Every merge to `main` that touches the API deploys it. The deploy workflow already stops most bad revisions: it deploys the candidate with no traffic, smoke tests it on its own URL, and only then promotes it, routing back by name if anything fails. How that works, and every outcome of a run, is in [RELEASING.md, How a deploy moves traffic](https://github.com/LumenWipe/lumenwipe/blob/main/RELEASING.md#how-a-deploy-moves-traffic). This page is for what the smoke test cannot see: a revision that passed it and still misbehaves.
 
 ## Blast radius
