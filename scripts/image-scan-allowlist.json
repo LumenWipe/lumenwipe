@@ -40,68 +40,12 @@
     "expires": "2027-02-14"
   },
   {
-    "advisory": "CVE-2026-107493",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. Use after free when an application passes an existing stack to PEM_X509_INFO_read_bio_ex() and keeps using it after a failed read; OpenSSL itself never does this. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API reads no PEM certificate bundle.",
-    "added": "2026-11-18",
-    "expires": "2026-12-17"
-  },
-  {
-    "advisory": "CVE-2026-107494",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie openssl 3.5.9-1~deb13u1 and trixie-security 3.5.7-1~deb13u3: vulnerable, no fixed version. The QUIC stack queues a RETIRE_CONNECTION_ID frame for every retransmitted NEW_CONNECTION_ID frame, so a remote QUIC peer can grow memory without bound (incomplete fix of CVE-2026-84784). From the distroless base image, which ships libssl3t64 3.5.9-1~deb13u1; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API opens no QUIC connection and runs no QUIC server.",
-    "added": "2026-11-24",
-    "expires": "2026-12-24"
-  },
-  {
-    "advisory": "CVE-2026-107496",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. CMS_encrypt() loops forever on an EC recipient certificate of group order 1. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API performs no CMS encryption.",
-    "added": "2026-11-17",
-    "expires": "2026-12-17"
-  },
-  {
-    "advisory": "CVE-2026-121482",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version (upstream fix not yet in a release). Verifying a crafted CMS or PKCS#7 SignedData message with CRL checking enabled takes CPU time quadratic in the message size. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API verifies no CMS or PKCS#7 message and checks no CRL.",
-    "added": "2026-11-23",
-    "expires": "2026-12-23"
-  },
-  {
-    "advisory": "CVE-2026-124709",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. A QUIC server keeps the state of a rejected stream the peer reset first, so a client can grow server memory without bound. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API runs no QUIC server.",
-    "added": "2026-11-18",
-    "expires": "2026-12-17"
-  },
-  {
     "advisory": "CVE-2026-84243",
     "package": "libc6",
     "severity": "high",
     "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u4: vulnerable, no-dsa (Minor issue). gettext accepts LANGUAGE entries containing '/' or '..'. From the base image; exploiting it needs control of the process environment, which on Cloud Run is set only by the deploy.",
     "added": "2026-11-14",
     "expires": "2027-02-14"
-  },
-  {
-    "advisory": "CVE-2026-84786",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version (upstream fix not yet merged). A DANE-enabled TLS client dereferences a NULL pointer when its TLSA RRset mixes a PKIX-TA(0) or PKIX-EE(1) record with a DANE-TA(2) SPKI(1) Full(0) record and the server presents a trusted self-signed leaf. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API enables no DANE verification, and node's tls module exposes no DANE API.",
-    "added": "2026-11-20",
-    "expires": "2026-12-17"
-  },
-  {
-    "advisory": "CVE-2026-88823",
-    "package": "libssl3t64",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. AES-GCM-SIV treats a zero-length AAD update as a reset of the AAD. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API uses no AES-GCM-SIV.",
-    "added": "2026-11-17",
-    "expires": "2026-12-17"
   },
   {
     "advisory": "CVE-2026-95619",
@@ -144,19 +88,27 @@
     "expires": "2027-02-14"
   },
   {
-    "advisory": "CVE-2026-95691",
-    "package": "libssl3t64",
+    "advisory": "CVE-2026-146837",
+    "package": "libc6",
     "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. Use after free on a retransmitted QUIC CRYPTO frame in the OpenSSL QUIC client. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API opens no QUIC connection.",
-    "added": "2026-11-17",
-    "expires": "2026-12-17"
+    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0035). catopen() accepts a LANG value with '/' or '..' and can load a message catalog from an arbitrary path. Exploiting it needs control of the process environment; the API's environment is set only by the deploy, and the API takes no locale from requests. Accepted on Debian's rating until a trixie update lands.",
+    "added": "2026-12-09",
+    "expires": "2027-01-09"
   },
   {
-    "advisory": "CVE-2026-95692",
-    "package": "libssl3t64",
+    "advisory": "CVE-2026-146838",
+    "package": "libc6",
     "severity": "high",
-    "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. A short AES-GCM-SIV IV set through EVP_CipherInit_ex() reads out of bounds. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API uses no AES-GCM-SIV.",
-    "added": "2026-11-17",
-    "expires": "2026-12-17"
+    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0036). MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb and wcsrtombs can overflow a buffer sized by it; only the yi_US locale uses CP1255. Exploiting it needs that locale active; the API's environment is set only by the deploy and selects no such locale. Accepted on Debian's rating until a trixie update lands.",
+    "added": "2026-12-09",
+    "expires": "2027-01-09"
+  },
+  {
+    "advisory": "CVE-2026-136270",
+    "package": "libc6",
+    "severity": "high",
+    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5: vulnerable; fixed in trixie-security 2.41-12+deb13u6 (DSA-6693-1), which the current distroless nodejs26-debian13 digest does not ship yet. OUTPUT_CHARSET is passed unsanitized to AT_SECURE (setuid) programs. Exploiting it needs a setuid program run with an attacker-controlled environment; the API runs as nonroot and its environment on Cloud Run is set only by the deploy. Short expiry: move the base to a digest with deb13u6 once distroless publishes one.",
+    "added": "2026-12-09",
+    "expires": "2026-12-23"
   }
 ]
