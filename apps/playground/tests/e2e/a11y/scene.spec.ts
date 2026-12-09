@@ -22,6 +22,24 @@ async function centre(node: Locator): Promise<string> {
   return `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}`;
 }
 
+/** A node's centre once the orbit has laid it out: the same in two readings 250 ms apart. Right
+ *  after setup a node can still sit where it was first drawn, before the orbit measures itself. */
+async function settledCentre(node: Locator): Promise<string> {
+  let last = await centre(node);
+  await expect
+    .poll(
+      async () => {
+        const now = await centre(node);
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [250], timeout: 5000 }
+    )
+    .toBe(true);
+  return last;
+}
+
 test("the list view says what the orbit draws, and passes axe", async ({ page }) => {
   const expectAllAnswered = await setUpEveryKind(page);
   const names = await orbit(page)
@@ -59,7 +77,7 @@ test("the orbit is one tab stop, and the arrow keys walk its nodes", async ({ pa
 test("under reduced motion the orbit stands still, with no pause button", async ({ page }) => {
   const expectAllAnswered = await setUpEveryKind(page);
   const node = orbit(page).getByRole("button").first();
-  const before = await centre(node);
+  const before = await settledCentre(node);
   await page.waitForTimeout(1500);
   expect(await centre(node)).toBe(before);
   await expect(page.getByRole("button", { name: "Pause motion" })).toHaveCount(0);
