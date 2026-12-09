@@ -148,6 +148,7 @@ test("with a DeFi exit the review shows one fee, and the hero counts that fee", 
     numSubEntries: 0,
     numSponsoring: 0,
     defiPositions: emptyDefiPositionsResult(SOURCE),
+    poolShares: [],
   };
   const planEstimate = expectedReceive({
     account,
@@ -188,6 +189,7 @@ test("with an unreadable step fee the review states no fee and no amount", async
         numSubEntries: 0,
         numSponsoring: 0,
         defiPositions: emptyDefiPositionsResult(SOURCE),
+        poolShares: [],
       },
       planFeeStroops: "200",
       relayForwardUncounted: false,

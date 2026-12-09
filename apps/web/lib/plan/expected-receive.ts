@@ -11,6 +11,7 @@ import {
   type ClaimableBalanceDecision,
 } from "@/lib/api/plan-adapters";
 import { hardBlockersOf } from "@/lib/plan/resolvable-blockers";
+import { poolXlmMinimumStroops } from "@/lib/plan/pool-withdrawals";
 import { classicFloorFromQuote } from "@/lib/api/close-decisions";
 import { xlmToStroops } from "@/lib/utils/amounts";
 import { BASE_FEE_STROOPS } from "@/config/constants";
@@ -18,7 +19,7 @@ import { BASE_FEE_STROOPS } from "@/config/constants";
 /** What a close is expected to deliver, in stroops, and the lines that add up to it. Display
  *  only: none of it is sent to the API or used to check a transaction. */
 export interface ExpectedReceive {
-  /** `balanceStroops - feeStroops + swapStroops + claimStroops + exitStroops`. */
+  /** `balanceStroops - feeStroops + swapStroops + claimStroops + exitStroops + poolStroops`. */
   totalStroops: string;
   balanceStroops: string;
   /** The part of the balance the reserves hold until the close frees it; already in the balance. */
@@ -31,7 +32,11 @@ export interface ExpectedReceive {
   /** The least the DeFi exits pay in: their XLM, and the floor of each paid-in asset chosen to
    *  be swapped. Negative when an exit spends more than it pays in. */
   exitStroops: string;
-  /** A swap or a claim adds to the figure, so it depends on what the market and the ledger do. */
+  /** The least XLM the classic liquidity pool withdrawals pay in. Their other assets count
+   *  through the swap line: each swap is quoted with what the withdrawals add to the balance. */
+  poolStroops: string;
+  /** A swap, a claim, an exit or a pool withdrawal adds to the figure, so it depends on what the
+   *  market and the ledger do. */
   estimated: boolean;
   /** Chosen swaps whose plan carried no estimate, so the figure counts nothing for them. */
   unquotedSwaps: number;
@@ -52,7 +57,12 @@ export interface ExitTargetRef {
 export interface ExpectedReceiveInput {
   account: Pick<
     AccountState,
-    "nativeBalanceLumens" | "numSubEntries" | "numSponsoring" | "numSponsored" | "defiPositions"
+    | "nativeBalanceLumens"
+    | "numSubEntries"
+    | "numSponsoring"
+    | "numSponsored"
+    | "defiPositions"
+    | "poolShares"
   >;
   /** The plan's own `estimate.feeStroops`. */
   planFeeStroops: string;
@@ -170,15 +180,18 @@ export function expectedReceive(input: ExpectedReceiveInput): ExpectedReceive {
     claims += BigInt(xlmToStroops(b.amount));
   }
 
+  const pools = poolXlmMinimumStroops(account.poolShares);
+
   return {
-    totalStroops: (balance - fee + swaps + claims + exits.stroops).toString(),
+    totalStroops: (balance - fee + swaps + claims + exits.stroops + pools).toString(),
     balanceStroops: balance.toString(),
     reserveStroops: reserve.toString(),
     feeStroops: fee.toString(),
     swapStroops: swaps.toString(),
     claimStroops: claims.toString(),
     exitStroops: exits.stroops.toString(),
-    estimated: swaps > ZERO || claims > ZERO || exits.stroops !== ZERO,
+    poolStroops: pools.toString(),
+    estimated: swaps > ZERO || claims > ZERO || exits.stroops !== ZERO || pools > ZERO,
     unquotedSwaps,
     flaggedSwaps,
     leavesOutDefiExits: input.exitPayouts
@@ -198,14 +211,15 @@ export function withFeeStroops(expected: ExpectedReceive, feeStroops: string): E
     BigInt(feeStroops) +
     BigInt(expected.swapStroops) +
     BigInt(expected.claimStroops) +
-    BigInt(expected.exitStroops);
+    BigInt(expected.exitStroops) +
+    BigInt(expected.poolStroops);
   return { ...expected, feeStroops, totalStroops: total.toString() };
 }
 
 /** The range a close of an account could recover, before any decision is made. Display only. */
 export interface RecoveryRange {
-  /** The XLM balance less the plan's fees, plus the XLM the DeFi exits pay in: what a close
-   *  recovers with no conversions and no claims. Never below zero. */
+  /** The XLM balance less the plan's fees, plus the XLM the DeFi exits and the pool withdrawals
+   *  pay in: what a close recovers with no conversions and no claims. Never below zero. */
   lowStroops: string;
   /** The low figure plus the floor of every quoted conversion, including what the exits pay in,
    *  and the XLM claimable balances. */

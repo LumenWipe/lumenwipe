@@ -15,7 +15,14 @@ export const FEES_EXCEED_BALANCE =
 
 export function estimateNote(expected: ExpectedReceive): string {
   const parts = ["An estimate, after network fees."];
-  if (expected.estimated) parts.push("It counts the least each chosen swap may deliver.");
+  const poolOnly =
+    expected.swapStroops === "0" && expected.claimStroops === "0" && expected.exitStroops === "0";
+  if (expected.estimated && !(poolOnly && expected.poolStroops !== "0")) {
+    parts.push("It counts the least each chosen swap may deliver.");
+  }
+  if (expected.poolStroops !== "0") {
+    parts.push("It counts the least XLM each pool withdrawal may return.");
+  }
   if (expected.unquotedSwaps > 0) {
     parts.push(
       expected.unquotedSwaps === 1
@@ -70,6 +77,14 @@ export function ExpectedReceiveBreakdown({
     { label: "Network fees", value: `- ${formatStroops(expected.feeStroops)} XLM` },
     ...(expected.swapStroops !== "0"
       ? [{ label: "Swaps to XLM, at least", value: `+ ${formatStroops(expected.swapStroops)} XLM` }]
+      : []),
+    ...(expected.poolStroops !== "0"
+      ? [
+          {
+            label: "Pool withdrawals, at least",
+            value: `+ ${formatStroops(expected.poolStroops)} XLM`,
+          },
+        ]
       : []),
     ...(expected.exitStroops !== "0"
       ? [{ label: "DeFi exits, at least", value: signedLine(expected.exitStroops) }]

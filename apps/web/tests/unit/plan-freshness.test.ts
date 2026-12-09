@@ -75,6 +75,30 @@ test("an identical plan is no change, so the consent holds", () => {
   expect(comparePlans(reviewed, fresh(freshPlan(STEPS), ACCOUNT, CONVERTING))).toEqual([]);
 });
 
+test("the net figure counts the XLM a pool withdrawal returns at least", () => {
+  const withPool = {
+    ...ACCOUNT,
+    poolShares: [
+      {
+        poolId: "ab".repeat(32),
+        balance: "10.0000000",
+        pool: {
+          assetA: "native",
+          assetB: "USDC:GISSUER",
+          fee: 30,
+          reserveA: "10000000000",
+          reserveB: "5000000000",
+          totalShares: "1000000000",
+        },
+      },
+    ],
+  };
+  const pooled = fresh(freshPlan(STEPS), withPool, CONVERTING);
+  expect(BigInt(pooled.netStroops) - BigInt(comparable(reviewed).netStroops)).toBe(
+    BigInt(990_000_000)
+  );
+});
+
 test("an extra step is a change", () => {
   const next = fresh(freshPlan([...STEPS, step(2, "CANCEL_OFFERS")]), ACCOUNT, CONVERTING);
   const changes = comparePlans(reviewed, next);
@@ -288,6 +312,7 @@ test("the expected receive is held to the stored floors, not to a quote that ros
     swapStroops: "75000100",
     claimStroops: "0",
     exitStroops: "0",
+    poolStroops: "0",
     estimated: true,
     unquotedSwaps: 0,
     flaggedSwaps: 0,
