@@ -6,7 +6,7 @@ icon: "box-archive"
 
 <Note>
   The point-in-time path was rehearsed on the production project on 2026-11-17, and the times below
-  are from that drill. Restoring from the daily export is not yet rehearsed.
+  are from that drill.
 </Note>
 
 Self-serve API keys are stored only as hashes in the `apiKeys` Firestore collection, so a raw key can never be read back or reissued from the hash. If the collection is lost or corrupted, every self-serve key stops working at once and the only way back is a backup. Static keys in `API_KEYS` are not in Firestore and keep working ([Firestore outage](/runbooks/firestore-outage) has the full blast radius).
