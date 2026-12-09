@@ -9,6 +9,13 @@ release is cut.
 
 ### Changed
 
+- The bundled contract registry (version `2026-12-08`) re-pins the testnet Aquarius router
+  (`CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD`), the three testnet pool codes
+  (constant-product, stable and concentrated) and their shared-release owner
+  (`CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46`) to the code they run since the upstream
+  upgrade on 2026-12-08. The pools still reach their code through the same owner and tags. The previous
+  codes are no longer recognized on testnet. Mainnet is unchanged.
+
 - The bundled contract registry (version `2026-12-06`) re-pins the mainnet Aquarius router
   (`CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK`) and the three Aquarius pool codes
   (constant-product, stable and concentrated) to the code they run since the upstream upgrade on

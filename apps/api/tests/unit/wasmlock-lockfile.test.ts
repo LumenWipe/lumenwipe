@@ -3,31 +3,37 @@ import { readFileSync } from "node:fs";
 import { entriesForNetwork } from "@/lib/contract-registry";
 import {
   AQUARIUS_PENDING_RULE,
-  LOCKFILE_PATH,
+  LOCKFILE_PATHS,
+  NETWORKS,
   SYNC_COMMAND,
   WASMLOCK_BIN,
   addFileContents,
   compareLockfile,
   describeDifferences,
   expectedLabel,
+  parseNetworks,
   planWrites,
   readLockfile,
   type Lockfile,
 } from "../../scripts/sync-wasmlock";
 
+// The unit tests of the comparison and the plan below run against the mainnet entries.
 const registry = entriesForNetwork("mainnet");
-const lockfile = readLockfile();
 
 function report(differences: ReturnType<typeof compareLockfile>): string {
   return `the wasmlock lockfile and the contract registry disagree:\n${describeDifferences(differences)}\nRun \`${SYNC_COMMAND}\` to see the difference and \`${SYNC_COMMAND} --write\` to update the lockfile.`;
 }
 
-describe("wasmlock lockfile follows the mainnet contract registry", () => {
-  test("is a mainnet lockfile", () => {
-    expect(lockfile.network).toBe("mainnet");
+describe.each(NETWORKS)("the %s wasmlock lockfile follows the contract registry", (network) => {
+  const registry = entriesForNetwork(network);
+  const lockfile = readLockfile(network);
+  const path = LOCKFILE_PATHS[network];
+
+  test("is a lockfile for its network", () => {
+    expect(lockfile.network).toBe(network);
   });
 
-  test("pins exactly the registry's mainnet addresses", () => {
+  test("pins exactly the registry's addresses on that network", () => {
     const differences = compareLockfile(registry, lockfile).filter(
       (d) => d.kind === "missing" || d.kind === "extra"
     );
@@ -53,7 +59,7 @@ describe("wasmlock lockfile follows the mainnet contract registry", () => {
   });
 
   test("is in the canonical form: one snapshots table and no inline interface snapshot", () => {
-    const raw = JSON.parse(readFileSync(LOCKFILE_PATH, "utf8")) as {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as {
       snapshots?: Record<string, unknown>;
       contracts: { id: string; interface: { digest: string; snapshot?: unknown } }[];
     };
@@ -73,14 +79,14 @@ describe("wasmlock lockfile follows the mainnet contract registry", () => {
   });
 
   test("passes `wasmlock validate` offline", () => {
-    const result = Bun.spawnSync([WASMLOCK_BIN, "validate", LOCKFILE_PATH], { timeout: 15_000 });
+    const result = Bun.spawnSync([WASMLOCK_BIN, "validate", path], { timeout: 15_000 });
     const output = `${result.stdout.toString()}${result.stderr.toString()}`;
     if (result.exitCode !== 0) {
       throw new Error(
         `wasmlock validate failed (${result.exitCode}): ${output}\nRun \`${SYNC_COMMAND}\`.`
       );
     }
-    expect(output).toContain(`${registry.length} contract(s) on mainnet`);
+    expect(output).toContain(`${registry.length} contract(s) on ${network}`);
   }, 20_000);
 });
 
@@ -211,4 +217,26 @@ describe("planWrites", () => {
       ])
     ).toBe("CA p-k\nCB q-j\n");
   });
+});
+
+describe("parseNetworks", () => {
+  test("syncs both networks unless one is named", () => {
+    expect(parseNetworks([])).toEqual(["mainnet", "testnet"]);
+    expect(parseNetworks(["--write"])).toEqual(["mainnet", "testnet"]);
+  });
+
+  test("syncs only the network --network names", () => {
+    expect(parseNetworks(["--network", "testnet", "--write"])).toEqual(["testnet"]);
+    expect(parseNetworks(["--write", "--network", "mainnet"])).toEqual(["mainnet"]);
+  });
+
+  test("refuses a network it does not know, or none", () => {
+    expect(() => parseNetworks(["--network", "futurenet"])).toThrow("mainnet or testnet");
+    expect(() => parseNetworks(["--network"])).toThrow("mainnet or testnet");
+  });
+});
+
+test("each network has its own lockfile, and mainnet keeps the original name", () => {
+  expect(LOCKFILE_PATHS.mainnet.endsWith("/src/config/wasmlock.json")).toBe(true);
+  expect(LOCKFILE_PATHS.testnet.endsWith("/src/config/wasmlock.testnet.json")).toBe(true);
 });

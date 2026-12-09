@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
 export type ReadStatus = "finding" | "incomplete";
@@ -12,6 +12,16 @@ function isUnanswered(error: unknown): boolean {
   if (error instanceof UpstreamError) return true;
   const transport = error as { isAxiosError?: unknown; response?: unknown } | null;
   return transport?.isAxiosError === true && transport.response === undefined;
+}
+
+/** What an earlier test file wrote to the status file in this run, or "" when it wrote nothing. */
+function readStatusFile(path: string): string {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
 }
 
 /**
@@ -50,9 +60,14 @@ export class ReadStatusRecorder {
     return this.unread > 0 ? "incomplete" : null;
   }
 
-  /** Writes the status to `path`; nothing when every test passed or no path was given. */
+  /**
+   * Writes the status to `path`; nothing when every test passed or no path was given. Several test
+   * files share one file in one run (the mainnet and testnet registry comparisons), so a status
+   * already there is merged rather than replaced: a finding from either file wins.
+   */
   write(path: string | undefined): void {
     const status = this.status();
-    if (path && status) writeFileSync(path, status);
+    if (!path || !status) return;
+    writeFileSync(path, readStatusFile(path) === "finding" ? "finding" : status);
   }
 }

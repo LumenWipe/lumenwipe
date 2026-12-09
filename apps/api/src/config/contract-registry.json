@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-06",
+  "version": "2026-12-08",
   "lastVerified": "2026-11-17",
   "validUntil": "2027-02-15",
   "source": "manually verified per-entry against each protocol's official docs/GitHub (Blend: docs.blend.capital/mainnet-deployments + blend-capital/blend-utils mainnet.contracts.json; Soroswap: soroswap/core public/mainnet.contracts.json; Aquarius: docs.aqua.network addresses-and-networks + the router's own instance) and the live instance's executable hash over RPC on lastVerified; mainnet labels cross-checked against the stellar.expert directory where it names the contract",
@@ -46,66 +46,66 @@
       "protocol": "aquarius",
       "kind": "router",
       "address": "CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD",
-      "wasmHash": "840aa116e14f3f01578933c76c472b372a65e8a2ecff3a8b8d69b2df0a114108",
+      "wasmHash": "d60eac1cfc21f1172a6151341c201b7ba56741387ab2eebc222149672d029cc0",
       "version": "v1",
-      "label": "Aquarius testnet router - reference only; no specific pool instance is publicly documented yet; hash re-verified 2026-11-14 after an in-place upstream upgrade (interface unchanged, get_reward_token and get_reward_token_count added)",
+      "label": "Aquarius testnet router - reference only; no specific pool instance is publicly documented yet; re-pinned 2026-11-14 after an in-place upstream upgrade (get_reward_token and get_reward_token_count added) and 2026-12-08 after another (interface unchanged; MathError NumberOverflow added)",
       "verifiedLive": true,
-      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched (#1008)",
-      "verifiedAt": "2026-11-17"
+      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched (#1008); 2026-12-08 (#1200): wasmlock add over public RPC read the new code at ledger 6144912 (code uploaded at ledger 6144152-6144157); old and new interfaces compared from the uploaded Wasm",
+      "verifiedAt": "2026-12-08"
     },
     {
       "network": "testnet",
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CDLYWB5CCSNOEXPGHSKYO4FW3R4XFQVI2HR2QC735YDVCSEQJABQDFXI",
-      "wasmHash": "70476939e1ce8b4f7d6898d7a1403bd0752ba0535ad6c4aea3c4b500ad4715e0",
+      "wasmHash": "bc9664e66f4d73eddb2657965e64fa4e99d3cc1455c14f89beee7ba0a086586b",
       "executableOwner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
       "executableTag": "amm.constant",
       "version": "constant_product",
-      "label": "Aquarius testnet constant-product pool - stands for the code every standard pool shares; pools are enumerated from the router; hash re-verified 2026-11-14 after an in-place upstream upgrade to a CAP-85 shared release: the instance names tag amm.constant on the registered executable owner, whose entry holds this hash (interface unchanged, enroll_shared_release and get_shared_release_owner added)",
+      "label": "Aquarius testnet constant-product pool - stands for the code every standard pool shares; pools are enumerated from the router; a CAP-85 shared release since 2026-11-14: the instance names tag amm.constant on the registered executable owner, whose entry holds this hash; re-pinned 2026-12-08 after an in-place upstream upgrade (interface unchanged; MathError NumberOverflow added)",
       "verifiedLive": true,
-      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008)",
-      "verifiedAt": "2026-11-17"
+      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008); 2026-12-08 (#1200): wasmlock add over public RPC read the new code at ledger 6144912 through the same owner and tag, the owner's tag entry last modified at ledger 6144208; old and new interfaces compared from the uploaded Wasm",
+      "verifiedAt": "2026-12-08"
     },
     {
       "network": "testnet",
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CDDLEQE6CPQGIK3RU4MK5CX2IAWN6CXWNJ2C3VOXV4FOVF3BBQFVZDIC",
-      "wasmHash": "278f6f02d18ea4fcee8ecb208a5e2ea5ad8e81ff2a1015574161d44c6f325558",
+      "wasmHash": "a22ae69d5200bf98b9d893110636ecb54125a1dc32edcf7505d5588a028ec123",
       "executableOwner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
       "executableTag": "amm.stable",
       "version": "stable",
-      "label": "Aquarius testnet stableswap pool - stands for the code every stableswap pool shares; hash re-verified 2026-11-14 after an in-place upstream upgrade to a CAP-85 shared release: the instance names tag amm.stable on the registered executable owner, whose entry holds this hash (interface unchanged, enroll_shared_release and get_shared_release_owner added)",
+      "label": "Aquarius testnet stableswap pool - stands for the code every stableswap pool shares; a CAP-85 shared release since 2026-11-14: the instance names tag amm.stable on the registered executable owner, whose entry holds this hash; re-pinned 2026-12-08 after an in-place upstream upgrade (interface unchanged; MathError NumberOverflow added)",
       "verifiedLive": true,
-      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008)",
-      "verifiedAt": "2026-11-17"
+      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008); 2026-12-08 (#1200): wasmlock add over public RPC read the new code at ledger 6144912 through the same owner and tag, the owner's tag entry last modified at ledger 6144208; old and new interfaces compared from the uploaded Wasm",
+      "verifiedAt": "2026-12-08"
     },
     {
       "network": "testnet",
       "protocol": "aquarius",
       "kind": "pool",
       "address": "CCS6EFFKPQWG5SKMMYL4UQIXVYVDNIXAPHKHUM7IGJVN7QIAWXD2L7TO",
-      "wasmHash": "b3092d4560a24fd45c143295655846da66d49abad34d15f9613241b6256689d5",
+      "wasmHash": "5284ee71b7cf7a911c66d9fa8361ab06a5f76e203623ba755fbd1877055961ca",
       "executableOwner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
       "executableTag": "amm.concentrated",
       "version": "concentrated",
-      "label": "Aquarius testnet concentrated-liquidity pool - positions are tick ranges, not shares; recognized so they are never mistaken for a share pool, not exited; hash re-verified 2026-11-14 after an in-place upstream upgrade to a CAP-85 shared release: the instance names tag amm.concentrated on the registered executable owner, whose entry holds this hash (interface unchanged, enroll_shared_release and get_shared_release_owner added)",
+      "label": "Aquarius testnet concentrated-liquidity pool - positions are tick ranges, not shares; recognized so they are never mistaken for a share pool, not exited; a CAP-85 shared release since 2026-11-14: the instance names tag amm.concentrated on the registered executable owner, whose entry holds this hash; re-pinned 2026-12-08 after an in-place upstream upgrade (interface unchanged; MathError NumberOverflow added)",
       "verifiedLive": true,
-      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008)",
-      "verifiedAt": "2026-11-17"
+      "verifiedBy": "2026-11-17: live executable hash re-read over public RPC and matched through the recorded owner and tag (#1008); 2026-12-08 (#1200): wasmlock add over public RPC read the new code at ledger 6144912 through the same owner and tag, the owner's tag entry last modified at ledger 6144208; old and new interfaces compared from the uploaded Wasm",
+      "verifiedAt": "2026-12-08"
     },
     {
       "network": "testnet",
       "protocol": "aquarius",
       "kind": "executable-owner",
       "address": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
-      "wasmHash": "758bdb9683495f07a96c1dbdd4f7775c45205691eea317d22b97aeb82fa4960f",
+      "wasmHash": "54b9edb520116473fc1b6f33e9775259aae1f4fb4f092c7980fee007a510e24e",
       "version": "v1",
-      "label": "Aquarius testnet shared-release owner - holds the amm.constant, amm.stable and amm.concentrated tags every testnet pool takes its code from; it can repoint them, so its own code is verified on every read; never a call target of an exit",
+      "label": "Aquarius testnet shared-release owner - holds the amm.constant, amm.stable and amm.concentrated tags every testnet pool takes its code from; it can repoint them, so its own code is verified on every read; never a call target of an exit; re-pinned 2026-12-08 after an in-place upstream upgrade (apply_initial_release added, every other function unchanged)",
       "verifiedLive": true,
-      "verifiedBy": "2026-11-14: readLiveCodeIdentity over RPC (soroban-rpc.testnet.stellar.gateway.fm and soroban-testnet.stellar.org) on the owner and on all 412 router pools, each an external reference to one of its three tags; 2026-11-17: live executable hash re-read over public RPC and matched (#1008)",
-      "verifiedAt": "2026-11-17"
+      "verifiedBy": "2026-11-14: readLiveCodeIdentity over RPC (soroban-rpc.testnet.stellar.gateway.fm and soroban-testnet.stellar.org) on the owner and on all 412 router pools, each an external reference to one of its three tags; 2026-11-17: live executable hash re-read over public RPC and matched (#1008); 2026-12-08 (#1200): wasmlock add over public RPC read the new code at ledger 6144912 (code uploaded at ledger 6144152-6144157); old and new interfaces compared from the uploaded Wasm",
+      "verifiedAt": "2026-12-08"
     },
     {
       "network": "testnet",
