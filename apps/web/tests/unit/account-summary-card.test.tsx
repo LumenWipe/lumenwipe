@@ -123,6 +123,18 @@ test("the exits' payout is its own line, and an exit it cannot count is named", 
   expect(screen.queryByText(/any XLM that exiting your DeFi positions/)).toBeNull();
 });
 
+test("the pool withdrawals' XLM is its own line, shown only when there is some", () => {
+  const account = baseAccount();
+  renderCard(account, expectedFor(account, { poolStroops: "990000000" }));
+  expect(screen.getByText("Pool withdrawals, at least")).toBeTruthy();
+  expect(screen.getByText("+ 99 XLM")).toBeTruthy();
+  expect(screen.getByText(/least XLM each pool withdrawal may return/)).toBeTruthy();
+  expect(screen.queryByText(/least each chosen swap may deliver/)).toBeNull();
+  cleanup();
+  renderCard(account);
+  expect(screen.queryByText("Pool withdrawals, at least")).toBeNull();
+});
+
 test("an exit that spends more than it pays in shows as a subtraction", () => {
   const account = baseAccount();
   renderCard(account, expectedFor(account, { exitStroops: "-20000000" }));

@@ -154,7 +154,8 @@ export function heldToStoredFloors(
       BigInt(expected.feeStroops) +
       floors +
       BigInt(expected.claimStroops) +
-      BigInt(expected.exitStroops)
+      BigInt(expected.exitStroops) +
+      BigInt(expected.poolStroops)
     ).toString(),
   };
 }
@@ -166,7 +167,7 @@ export function signatureOf(
 ): PlanSignature {
   const steps = apiStepsToPlannedSteps(plan);
   const fee = totalFeeStroops(steps);
-  // Only its balance and claim lines are read here: the swaps are counted from the stored floors.
+  // Only its balance, claim and pool lines are read here: the swaps are counted from the stored floors.
   const base = expectedReceive({
     account,
     planFeeStroops: "0",
@@ -199,7 +200,8 @@ export function signatureOf(
             BigInt(base.balanceStroops) -
             BigInt(fee) +
             floors.stroops +
-            BigInt(base.claimStroops)
+            BigInt(base.claimStroops) +
+            BigInt(base.poolStroops)
           ).toString(),
     unflooredConverts: floors.unfloored,
     holdings: holdingsOf(account),

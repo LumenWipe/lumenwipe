@@ -34,6 +34,7 @@ function expected(totalStroops: string): ExpectedReceive {
     swapStroops: "0",
     claimStroops: "0",
     exitStroops: "0",
+    poolStroops: "0",
     estimated: false,
     unquotedSwaps: 0,
     flaggedSwaps: 0,
