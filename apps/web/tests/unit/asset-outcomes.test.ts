@@ -174,6 +174,7 @@ test("the rows add up to the net estimate's lines, in stroops, with swaps at the
       numSubEntries: 6,
       numSponsoring: 0,
       defiPositions: emptyDefiPositionsResult(SOURCE),
+      poolShares: [],
     },
     planFeeStroops: "700",
     relayForwardUncounted: false,

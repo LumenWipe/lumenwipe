@@ -5,7 +5,7 @@ import {
   type ExpectedReceiveInput,
 } from "@/lib/plan/expected-receive";
 import type { AssetConvertibility, ClaimableBalanceDecision } from "@/lib/api/plan-adapters";
-import type { ExitPayoutEstimate } from "@lumenwipe/types";
+import type { ExitPayoutEstimate, PoolShareEntry } from "@lumenwipe/types";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 
 const SOURCE = "GSOURCE0000000000000000000000000000000000000000000000000";
@@ -63,6 +63,7 @@ function input(over: Partial<ExpectedReceiveInput> = {}): ExpectedReceiveInput {
       numSubEntries: 4,
       numSponsoring: 0,
       defiPositions: emptyDefiPositionsResult(SOURCE),
+      poolShares: [],
     },
     planFeeStroops: "500",
     relayForwardUncounted: false,
@@ -80,7 +81,8 @@ function expectLinesSum(result: ReturnType<typeof expectedReceive>): void {
       BigInt(result.feeStroops) +
       BigInt(result.swapStroops) +
       BigInt(result.claimStroops) +
-      BigInt(result.exitStroops)
+      BigInt(result.exitStroops) +
+      BigInt(result.poolStroops)
   ).toBe(BigInt(result.totalStroops));
 }
 
@@ -177,6 +179,7 @@ test("sponsored reserves lower the locked part, and DeFi positions are reported 
         numSubEntries: 4,
         numSponsoring: 1,
         numSponsored: 3,
+        poolShares: [],
         defiPositions: {
           ...emptyDefiPositionsResult(SOURCE),
           positions: [
@@ -362,5 +365,97 @@ test("a fee override keeps the exit line in the total", () => {
   const base = expectedReceive(input({ exitPayouts: exits() }));
   const result = withFeeStroops(base, "1234");
   expect(result.exitStroops).toBe("57213000");
+  expectLinesSum(result);
+});
+
+const EURC = "EURC:GISSUER";
+
+const eurcSwap: AssetConvertibility = {
+  asset: EURC,
+  code: "EURC",
+  issuer: "GISSUER",
+  balance: "0",
+  convertible: true,
+  quote: { estimatedReceive: "16000000", minAmountOut: "15000000" },
+};
+
+// 10 of 100 shares: a tenth of each reserve.
+function poolShare(assetA: string, assetB: string): PoolShareEntry {
+  return {
+    poolId: "ab".repeat(32),
+    balance: "10.0000000",
+    pool: {
+      assetA,
+      assetB,
+      fee: 30,
+      reserveA: "10000000000",
+      reserveB: "5000000000",
+      totalShares: "1000000000",
+    },
+  };
+}
+
+function withPools(poolShares: PoolShareEntry[], over: Partial<ExpectedReceiveInput> = {}) {
+  const base = input(over);
+  return { ...base, account: { ...base.account, poolShares } };
+}
+
+test("an XLM pair adds its XLM side at the withdrawal's minimum, 1% under what the reserves give", () => {
+  const result = expectedReceive(withPools([poolShare("native", classicSwap.asset)]));
+  expect(result.poolStroops).toBe("990000000");
+  expect(result.totalStroops).toBe(String(124_999_500 + 990_000_000));
+  expect(result.estimated).toBe(true);
+  expectLinesSum(result);
+});
+
+test("the other side of an XLM pair counts only through its swap, quoted with what the pool pays in", () => {
+  const pair = [poolShare("native", classicSwap.asset)];
+  const kept = expectedReceive(withPools(pair, { conversions: [classicSwap] }));
+  const swapped = expectedReceive(
+    withPools(pair, {
+      conversions: [classicSwap],
+      dispositions: { [classicSwap.asset]: "convert" },
+    })
+  );
+  expect(kept.poolStroops).toBe("990000000");
+  expect(kept.swapStroops).toBe("0");
+  expect(swapped.poolStroops).toBe("990000000");
+  expect(swapped.swapStroops).toBe("19800000");
+  expectLinesSum(swapped);
+});
+
+test("a non-native pair swapped to XLM counts each side's swap floor and no pool XLM", () => {
+  const result = expectedReceive(
+    withPools([poolShare(EURC, classicSwap.asset)], {
+      conversions: [classicSwap, eurcSwap],
+      dispositions: { [classicSwap.asset]: "convert", [EURC]: "convert" },
+    })
+  );
+  expect(result.poolStroops).toBe("0");
+  expect(result.swapStroops).toBe(String(19_800_000 + 14_850_000));
+  expectLinesSum(result);
+});
+
+test("a non-native pair that is kept adds nothing", () => {
+  const result = expectedReceive(
+    withPools([poolShare(EURC, classicSwap.asset)], { conversions: [classicSwap, eurcSwap] })
+  );
+  expect(result.poolStroops).toBe("0");
+  expect(result.swapStroops).toBe("0");
+  expect(result.totalStroops).toBe(expectedReceive(input()).totalStroops);
+  expect(result.estimated).toBe(false);
+});
+
+test("a pool the read could not see into counts nothing", () => {
+  const result = expectedReceive(
+    withPools([{ ...poolShare("native", classicSwap.asset), pool: null }])
+  );
+  expect(result.poolStroops).toBe("0");
+});
+
+test("a fee override keeps the pool line in the total", () => {
+  const base = expectedReceive(withPools([poolShare("native", classicSwap.asset)]));
+  const result = withFeeStroops(base, "1234");
+  expect(result.poolStroops).toBe("990000000");
   expectLinesSum(result);
 });
