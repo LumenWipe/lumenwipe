@@ -113,19 +113,20 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: npm publish "$TARBALL" --provenance --access public
 
-      # The registry can take a while to serve a new version; the run is green only once
+      # The registry can take several minutes to process and serve a new version (2026-12-09: over five
+      # minutes after a trusted publish), so this waits up to ten. The run is green only once
       # `latest` is the version just published.
       - name: Wait for npm latest to be the new version
         env:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          for attempt in $(seq 1 20); do
+          for attempt in $(seq 1 40); do
             latest="$(npm view @lumenwipe/sdk dist-tags.latest 2>/dev/null || true)"
             if [ "$latest" = "$VERSION" ]; then
               echo "npm latest is $VERSION."
               exit 0
             fi
-            echo "npm latest is \"$latest\", waiting for $VERSION (attempt $attempt of 20)"
+            echo "npm latest is \"$latest\", waiting for $VERSION (attempt $attempt of 40)"
             sleep 15
           done
           echo "::error::npm latest never became $VERSION"
