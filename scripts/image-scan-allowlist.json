@@ -158,5 +158,21 @@
     "reason": "Debian security tracker, trixie and trixie-security openssl 3.5.7-1~deb13u3: vulnerable, no fixed version. A short AES-GCM-SIV IV set through EVP_CipherInit_ex() reads out of bounds. From the distroless base image, which ships libssl3t64 3.5.7-1~deb13u3; nothing in the image loads the system libssl or libcrypto: a DT_NEEDED scan of every ELF in the pinned amd64 image (285 files, layers fetched by digest) finds libcrypto.so.3 only in libssl3t64's own libssl.so.3 and engines-3, node links neither (it bundles OpenSSL 3.5.9), and the API's production node_modules hold no ELF file. The API uses no AES-GCM-SIV.",
     "added": "2026-11-17",
     "expires": "2026-12-17"
+  },
+  {
+    "advisory": "CVE-2026-146837",
+    "package": "libc6",
+    "severity": "high",
+    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0035). catopen() accepts a LANG value with '/' or '..' and can load a message catalog from an arbitrary path. Exploiting it needs control of the process environment; the API's environment is set only by the deploy, and the API takes no locale from requests. Accepted on Debian's rating until a trixie update lands.",
+    "added": "2026-12-09",
+    "expires": "2027-01-09"
+  },
+  {
+    "advisory": "CVE-2026-146838",
+    "package": "libc6",
+    "severity": "high",
+    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0036). MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb and wcsrtombs can overflow a buffer sized by it; only the yi_US locale uses CP1255. Exploiting it needs that locale active; the API's environment is set only by the deploy and selects no such locale. Accepted on Debian's rating until a trixie update lands.",
+    "added": "2026-12-09",
+    "expires": "2027-01-09"
   }
 ]
