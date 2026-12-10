@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { autoConfirmMerges } from "./fixtures/auto-confirm-merge";
 import { en } from "./fixtures/notice";
 import { act, renderHook } from "@testing-library/react";
 import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -24,6 +25,12 @@ import type { StepType } from "@/types/plan";
 import { closeTransaction } from "./fixtures/close-transactions";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+let stopAutoConfirm: () => void = () => {};
+beforeEach(() => {
+  stopAutoConfirm = autoConfirmMerges();
+});
+afterEach(() => stopAutoConfirm());
 
 /** A stored notice as an English reader sees it. */
 function errorText(notice: Notice | null): string | null {

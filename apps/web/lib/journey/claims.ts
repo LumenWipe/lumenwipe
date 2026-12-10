@@ -23,7 +23,8 @@ export type ClaimKey =
   | "key-stays-in-browser"
   | "receipt-saved"
   | "amount-received"
-  | "same-browser-signing";
+  | "same-browser-signing"
+  | "merge-ahead";
 
 const DURING_SIGNING: readonly ClaimKey[] = [
   "each-tx-checked",
@@ -64,6 +65,7 @@ export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
     "sent-only-when-signed",
     "more-sent-only-when-signed",
     "resume-after-stop",
+    "merge-ahead",
   ],
   // Past the review confirm a close always has a saved record: run() sends nothing without one.
   // A review reached with a transaction in flight is here too, so its "nothing more" is allowed.
@@ -74,6 +76,7 @@ export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
     "resume-after-stop",
     "can-resume",
     "recorded-progress",
+    "merge-ahead",
   ],
   // "receipt-saved" is allowed only where a receipt is written, and is shown only once its write
   // succeeded: the state allows it, the write outcome decides it.
@@ -84,6 +87,7 @@ export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
     "can-resume",
     "recorded-progress",
     "receipt-saved",
+    "merge-ahead",
   ],
   complete: [
     ...IN_EVERY_STATE,
@@ -114,6 +118,7 @@ const FALSE_WHILE_IN_FLIGHT: ReadonlySet<ClaimKey> = new Set([
   "no-new-sent",
   "safe-to-retry",
   "sent-only-when-signed",
+  "merge-ahead",
 ]);
 
 export function allows(journey: Journey, claim: ClaimKey): boolean {
@@ -162,6 +167,8 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     "amount-received": /\breceived (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
     // Where signatures are given: in this browser, said only of a close another device cannot sign.
     "same-browser-signing": /must (?:also )?sign here, in this browser/i,
+    // That the merge is still to come: true only before the transaction that merges is signed.
+    "merge-ahead": /will no longer exist/i,
   },
   es: {
     "nothing-sent":
@@ -193,6 +200,7 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     "receipt-saved": /recibo (?:se )?(?:guardó|guardado|está guardado) en/i,
     "amount-received": /\brecibió (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
     "same-browser-signing": /(?:también )?deb(?:es|en) firmar aquí, en este navegador/i,
+    "merge-ahead": /dejará de existir/i,
   },
 };
 

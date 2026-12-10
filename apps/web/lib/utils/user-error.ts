@@ -75,6 +75,7 @@ export const KEPT_ROUND_DECLINED: Notice = { key: "keptRoundDeclined" };
 export const KEPT_ROUND_TIMED_OUT: Notice = { key: "keptRoundTimedOut" };
 /** A partly signed transaction passed its time limit before it had enough signing weight. */
 export const PENDING_ROUND_EXPIRED: Notice = { key: "pendingRoundExpired" };
+export const MERGE_CONFIRM_EXPIRED: Notice = { key: "mergeConfirmExpired" };
 /** A run whose signer the screen dropped, stopped before its next signature. */
 export const SIGNER_RELEASED: Notice = { key: "signerReleased" };
 

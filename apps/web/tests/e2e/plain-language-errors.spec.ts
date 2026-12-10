@@ -168,7 +168,7 @@ test.describe("review", () => {
     await page
       .getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))
       .fill(destination.publicKey());
-    await page.getByRole("checkbox", { name: copy(/wallet I control/i) }).check();
+    await page.getByRole("checkbox", { name: copy(/personal wallet, not an exchange/i) }).check();
     await begin.click();
 
     await expectPlainCopy(page, /temporarily unavailable/, raw);

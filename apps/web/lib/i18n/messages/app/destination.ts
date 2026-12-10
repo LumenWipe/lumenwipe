@@ -40,7 +40,8 @@ const en = {
   unrecognized: "We don't recognize this address as an exchange deposit address.",
   unrecognizedBody:
     "That doesn't mean it isn't one. Closing directly into an exchange or custodial account loses the funds: exchanges credit deposits from payments carrying a memo, and cannot credit a closed account. LumenWipe sends to the exchanges it recognizes through a shared relay account, but it cannot do that for an address it does not know. If this one belongs to an exchange, close to a personal wallet you control and send it from there, including the exchange's deposit memo.",
-  acknowledge: "This is a wallet I control, not an exchange or custodial account.",
+  acknowledge: "This address is a personal wallet, not an exchange or custodial account.",
+  acknowledgeHint: "Funds sent here do not need a memo to arrive.",
   sameAddress: "Source and destination are the same address.",
   memoProblem: (problem: MemoProblem): string => {
     switch (problem.kind) {
@@ -96,7 +97,8 @@ const es: DestinationCopy = {
   unrecognized: "No reconocemos esta dirección como una dirección de depósito de un exchange.",
   unrecognizedBody:
     "Eso no significa que no lo sea. Cerrar directo hacia un exchange o una cuenta custodiada hace que se pierdan los fondos: los exchanges acreditan los depósitos de pagos que llevan un memo, y no pueden acreditar el saldo de una cuenta que se cerró. LumenWipe envía a los exchanges que reconoce a través de una relay account (cuenta intermedia que reenvía el saldo) compartida, pero no puede hacerlo con una dirección que no conoce. Si esta pertenece a un exchange, cierra hacia una billetera personal que controles y envía desde ahí, con el memo de depósito del exchange.",
-  acknowledge: "Es una billetera que controlo, no un exchange ni una cuenta custodiada.",
+  acknowledge: "Esta dirección es una billetera personal, no un exchange ni una cuenta custodiada.",
+  acknowledgeHint: "Los fondos que se envían aquí no necesitan un memo para llegar.",
   sameAddress: "El origen y el destino son la misma dirección.",
   memoProblem: (problem) => {
     switch (problem.kind) {

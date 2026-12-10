@@ -46,6 +46,7 @@ import { useNetworkStore } from "@/store/network";
 import type { PlannedStep, StepStatus, StepType } from "@/types/plan";
 import type { SessionRecord } from "@/types/session";
 import type { ResumedClose } from "@/store/demolish";
+import { memoLine } from "@/lib/plan/destination-kind";
 import { closeExecution as closeExecutionState } from "./fixtures/close-execution";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
@@ -398,6 +399,27 @@ function leaveDialog(state: "signing" | "partial", store: Store, required: Claim
   };
 }
 
+/** The wizard asking to confirm the merge, as a run waiting on that answer shows it. */
+function mergeConfirmation(state: "signing" | "partial"): Cell {
+  return {
+    state,
+    required: ["merge-ahead"],
+    show: async () => {
+      seed({ ...STORE[state], signingRun: true });
+      spyOn(closeExecution, "useCloseExecution").mockImplementation(() =>
+        closeExecutionState({
+          mergeConfirmation: { account: SOURCE, destination: DEST, memo: memoLine(null) },
+        })
+      );
+      spyOn(walletKit, "useWalletKitConnection").mockImplementation(() =>
+        walletConnection({ status: "connected", network: "yes", verified: true })
+      );
+      await show(<ExecutionWizard network="testnet" />);
+      return storeJourney();
+    },
+  };
+}
+
 function leaveControl(store: Store): Cell {
   return {
     state: "partial",
@@ -650,6 +672,11 @@ const MATRIX: Surface[] = [
     locales: LOCALES,
   },
   {
+    name: "merge confirmation",
+    cells: [mergeConfirmation("signing"), mergeConfirmation("partial")],
+    locales: LOCALES,
+  },
+  {
     name: "leave and resume control",
     cells: [leaveControl({})],
     locales: LOCALES,
@@ -862,6 +889,7 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "safe-to-retry": { count: 1, shownBy: "execute failure panel" },
     "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
     "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },
+    "merge-ahead": { count: 1, shownBy: "merge confirmation" },
   },
   "lib/i18n/messages/app/review.ts": {
     "each-tx-checked": { count: 1, shownBy: "review trust note" },

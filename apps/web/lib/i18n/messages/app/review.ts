@@ -70,7 +70,7 @@ const en = {
     viaRelay: "sent through LumenWipe's shared relay account within the same close.",
     straight: "sent straight to the exchange.",
     confirmedWallet:
-      "A wallet you confirmed you control. If this is an exchange, the funds will be lost.",
+      "You confirmed this is a personal wallet, not an exchange or custodial account. If it is an exchange, the funds will be lost.",
     wallet:
       "LumenWipe does not recognize this address as an exchange. If it is one, the funds will be lost.",
     accountClosed: "account being closed",
@@ -254,7 +254,7 @@ const es: ReviewCopy = {
       "se envía a través de la relay account (cuenta intermedia que reenvía el saldo) compartida de LumenWipe dentro del mismo cierre.",
     straight: "se envía directo al exchange.",
     confirmedWallet:
-      "Una billetera que confirmaste que controlas. Si es un exchange, los fondos se perderán.",
+      "Confirmaste que es una billetera personal, no un exchange ni una cuenta custodiada. Si es un exchange, los fondos se perderán.",
     wallet:
       "LumenWipe no reconoce esta dirección como un exchange. Si lo es, los fondos se perderán.",
     accountClosed: "la cuenta que se cierra",

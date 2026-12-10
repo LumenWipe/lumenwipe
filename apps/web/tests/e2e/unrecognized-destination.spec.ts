@@ -54,7 +54,7 @@ async function reachDestinationStep(page: Page, source: Keypair): Promise<void> 
 
 const confirmationCheckbox = (page: Page) =>
   page.getByRole("checkbox", {
-    name: copy(/wallet I control, not an exchange or custodial account/i),
+    name: copy(/personal wallet, not an exchange or custodial account/i),
   });
 
 test("an unrecognized destination blocks execution until control is confirmed", async ({

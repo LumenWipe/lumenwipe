@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { exitExpectations } from "@/lib/stellar/exit-expectations";
 import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CloseTransaction } from "@lumenwipe/sdk";
@@ -32,6 +32,15 @@ import {
 } from "@/lib/api/close-decisions";
 import { poolWithdrawalExpectations, verifyCloseTransaction } from "@/lib/stellar/verify";
 import { confirmedMemo } from "@/lib/plan/memo-field";
+import { memoLine } from "@/lib/plan/destination-kind";
+import {
+  answerMergeConfirmation,
+  askMergeConfirmation,
+  pendingMergeConfirmation,
+  subscribeMergeConfirmation,
+  MergeConfirmationCancelled,
+  type MergeConfirmation,
+} from "@/lib/execution/merge-confirmation";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { requiredSignatureWeight } from "@/lib/stellar/thresholds";
 import { stepsCoveredBy } from "@/lib/stellar/covered-steps";
@@ -96,6 +105,7 @@ import {
   NO_MERGE_CONFIRMED,
   NO_NEW_SIGNATURE,
   PENDING_ROUND_EXPIRED,
+  MERGE_CONFIRM_EXPIRED,
   requestIdOf,
   SIGNED_NOT_APPROVED,
   UserFacingError,
@@ -144,6 +154,13 @@ export interface RunOptions {
    *  prepared and submitted with no signer when they meet its weight. */
   cosignedResume?: boolean;
 }
+
+export type { MergeConfirmation };
+
+
+/** A confirmation that leaves less than this before the transaction's upper time bound is not
+ *  signed: the wallet prompt and the submission need the rest. */
+export const MERGE_CONFIRM_MARGIN_MS = 30_000;
 
 /** Signing the paused round on other devices: what may be exported, and what has come back. */
 export interface CosignStatus {
@@ -312,6 +329,19 @@ export function useCloseExecution() {
   // devices. Whatever run resumes that round checks it live first and looks up its inner hash.
   const mergedHashRef = useRef<string | null>(null);
   const [cosign, setCosign] = useState<CosignStatus | null>(null);
+  const mergeConfirmation = useSyncExternalStore(
+    subscribeMergeConfirmation,
+    pendingMergeConfirmation,
+    () => null
+  );
+  // The close whose merge was confirmed, as network:source:destination. In memory only, so a
+  // reloaded page asks again, and a resumed or retried round of the same close does not.
+  const mergeConfirmedForRef = useRef<string | null>(null);
+
+  const confirmMerge = useCallback(() => answerMergeConfirmation(true), []);
+  const cancelMerge = useCallback(() => answerMergeConfirmation(false), []);
+  // A page that goes away while asking leaves the run waiting on nobody: it is cancelled.
+  useEffect(() => () => answerMergeConfirmation(false), []);
 
   // Moves the progress line to `wait`. The clock behind the elapsed line restarts only when what
   // is waited on changes, never on a re-render or a repeated report of the same wait.
@@ -489,6 +519,34 @@ export function useCloseExecution() {
       const owner = closeOwner(network, sourceAddress);
       // The memo and type the request asks for are the ones every transaction is verified against.
       const sentMemo = confirmedMemo(destinationAddress, network, memo, memoType);
+      const mergeKey = `${network}:${sourceAddress}:${destinationAddress}`;
+      // Asked once per close, of the exact bytes verify() approved, before any signer sees them.
+      // Decided by what the transaction does, never by the plan steps it is said to cover.
+      const confirmMergeOnce = async (xdr: string): Promise<void> => {
+        if (!mergesAccount(xdr, passphrase, sourceAddress)) return;
+        if (mergeConfirmedForRef.current === mergeKey) return;
+        const askedAt = Date.now();
+        const confirmed = await askMergeConfirmation({
+          account: sourceAddress,
+          destination: destinationAddress,
+          memo: memoLine(sentMemo),
+        });
+        assertStillOwns(owner);
+        if (!confirmed) throw new MergeConfirmationCancelled();
+        mergeConfirmedForRef.current = mergeKey;
+        // Only the time the confirmation itself took is held against it: a device clock that
+        // already read the transaction as late when it was asked is left to the network, which
+        // names a wrong clock when it refuses.
+        const validUntil = submissionValidUntil(xdr, passphrase);
+        const leftAt = (at: number): number =>
+          validUntil === null ? Number.POSITIVE_INFINITY : validUntil * 1000 - at;
+        if (
+          leftAt(askedAt) >= MERGE_CONFIRM_MARGIN_MS &&
+          leftAt(Date.now()) < MERGE_CONFIRM_MARGIN_MS
+        ) {
+          throw new UserFacingError(MERGE_CONFIRM_EXPIRED);
+        }
+      };
       // Saved by an earlier page load: until it settles, this account signs nothing new.
       const recorded = await findUnresolved(network, sourceAddress);
       if (recorded?.unconfirmed && !useDemolishStore.getState().unconfirmedSubmission) {
@@ -620,6 +678,7 @@ export function useCloseExecution() {
               const ownSigner = roundSigners.find((s) => s.key === signer.publicKey);
               if (!ownSigner) return { xdr, weight: preSignWeight };
               assertPreimageRemovesItsSigner(xdr, passphrase, sourceAddress, signer.publicKey);
+              await confirmMergeOnce(xdr);
               // The signer's own live check, at each signature of the run and not only at its
               // start: a wallet session that changed since stops here, before it is asked.
               await options.beforeSign?.();
@@ -696,6 +755,8 @@ export function useCloseExecution() {
               // Signatures from other devices count only against the signers the account has
               // now: one could have changed them without using this transaction's sequence.
               if (tx === cosignedRound?.tx) {
+                // Signed on other devices, so this is the last stop before it is sent.
+                await confirmMergeOnce(xdr);
                 cosignedInFlight = true;
                 showProgress("checking", position);
                 const live = await readAccount(network, sourceAddress);
@@ -858,6 +919,12 @@ export function useCloseExecution() {
       } catch (err) {
         // The store holds another account now: nothing of this run belongs on its screen.
         if (!ownsStore(owner)) return;
+        // Cancelled before anything was signed: back to the wizard, a kept round still kept.
+        if (err instanceof MergeConfirmationCancelled) {
+          setLastError(null);
+          setPhase("STEP_EXECUTING");
+          return;
+        }
         // The close completed meanwhile (a pre-authorized merge): a failure no longer applies.
         if (closeFinished()) return;
         // The transaction that stopped the run. A failure found by hash names its own, which may
@@ -1353,6 +1420,9 @@ export function useCloseExecution() {
     importCosignResponse,
     discardCosignRound,
     signingPrompt,
+    mergeConfirmation,
+    confirmMerge,
+    cancelMerge,
     submitPreAuthTransaction,
     checkUnconfirmed,
     retrySafe,

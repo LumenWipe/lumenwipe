@@ -21,6 +21,7 @@ import WalletConnectPanel, { OtherWalletChoice } from "@/components/wallet/Walle
 import PlanSidebar from "./PlanSidebar";
 import UnconfirmedPanel from "./UnconfirmedPanel";
 import ProgressIndicator from "./ProgressIndicator";
+import MergeConfirmDialog from "./MergeConfirmDialog";
 import PreSignPanel from "./PreSignPanel";
 import SigningProgress from "./SigningProgress";
 import CosignExchange from "./CosignExchange";
@@ -95,6 +96,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     importCosignResponse,
     discardCosignRound,
     signingPrompt,
+    mergeConfirmation,
+    confirmMerge,
+    cancelMerge,
     submitPreAuthTransaction,
     checkUnconfirmed,
     retrySafe,
@@ -660,6 +664,13 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 showTimer={progress?.wait === "wallet-app"}
               />
               {signingPrompt && <PreSignPanel prompt={signingPrompt} />}
+              {mergeConfirmation && (
+                <MergeConfirmDialog
+                  confirmation={mergeConfirmation}
+                  onConfirm={confirmMerge}
+                  onCancel={cancelMerge}
+                />
+              )}
             </>
           ) : unconfirmed ? (
             <UnconfirmedPanel

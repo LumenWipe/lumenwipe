@@ -128,6 +128,8 @@ const en = {
     "You declined the request in your wallet, so this transaction was not sent. The signatures already collected on it are kept: sign again or connect another signer to continue.",
   keptRoundTimedOut:
     "Your wallet didn't respond in time, so this transaction was not sent. The signatures already collected on it are kept. Close the earlier prompt in your wallet before you sign again: a signature given there now will not be used.",
+  mergeConfirmExpired:
+    "The confirmation took too long and this transaction was close to expiring, so LumenWipe stopped before asking for a signature. Press Retry to build a fresh one.",
   pendingRoundExpired:
     "The partly signed transaction expired before it had enough signing weight, so it was not sent. Retry to build a new transaction: each signer will be asked to sign it again.",
   signerReleased:
@@ -464,6 +466,8 @@ const es: ErrorCopy = {
     "Rechazaste la solicitud en tu billetera, así que esta transacción no se envió. Las firmas que ya se reunieron en ella se conservan: vuelve a firmar o conecta otro signer (firmante adicional de la cuenta) para continuar.",
   keptRoundTimedOut:
     "Tu billetera no respondió a tiempo, así que esta transacción no se envió. Las firmas que ya se reunieron en ella se conservan. Cierra la solicitud anterior en tu billetera antes de volver a firmar: una firma que des allí ahora no se usará.",
+  mergeConfirmExpired:
+    "La confirmación tardó demasiado y esta transacción estaba por vencer, así que LumenWipe se detuvo antes de pedir una firma. Pulsa Reintentar para crear una nueva.",
   pendingRoundExpired:
     "La transacción firmada en parte venció antes de alcanzar el peso de firma suficiente, así que no se envió. Reintenta para crear una transacción nueva: se le pedirá a cada signer (firmante adicional de la cuenta) que vuelva a firmarla.",
   signerReleased:

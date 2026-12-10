@@ -124,7 +124,7 @@ test("a detected position next to a trustline is asked on this page, gated only 
     });
   });
   await act(async () => {
-    fireEvent.click(screen.getByLabelText(/This is a wallet I control/));
+    fireEvent.click(screen.getByLabelText(/This address is a personal wallet/));
   });
   expect(reasons()).toHaveLength(1);
   expect(reviewButton().disabled).toBe(true);

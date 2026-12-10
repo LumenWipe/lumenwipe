@@ -185,6 +185,7 @@ export const APP_DICTIONARY_COPY = [
   "components/execution/CosignExchange.tsx",
   "components/execution/ExecutionWizard.tsx",
   "components/execution/HashXPreimageInput.tsx",
+  "components/execution/MergeConfirmDialog.tsx",
   "components/execution/PlanSidebar.tsx",
   "components/execution/PreAuthTxInput.tsx",
   "components/execution/PreSignPanel.tsx",

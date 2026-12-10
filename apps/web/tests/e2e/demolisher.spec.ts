@@ -129,6 +129,6 @@ test("exchange destination shows memo field requirement", async ({ page }) => {
   // asked to confirm control - the registry already knows what it is.
   await expect(page.getByText(copy(/requires a .* memo/i))).toBeVisible();
   await expect(
-    page.getByRole("checkbox", { name: copy(/wallet I control, not an exchange/i) })
+    page.getByRole("checkbox", { name: copy(/personal wallet, not an exchange/i) })
   ).toHaveCount(0);
 });

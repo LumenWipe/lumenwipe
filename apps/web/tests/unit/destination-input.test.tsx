@@ -34,6 +34,15 @@ test("an unrecognized destination raises one alert carrying the warning and its 
   expect(alert.contains(screen.getByRole("checkbox"))).toBe(true);
 });
 
+test("the check asks whether the address is a personal wallet, and says what that protects", () => {
+  renderInput(Keypair.random().publicKey());
+  const box = screen.getByRole("checkbox", {
+    name: "This address is a personal wallet, not an exchange or custodial account.",
+  });
+  const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toBe("Funds sent here do not need a memo to arrive.");
+});
+
 test("no alert is raised before the destination is a valid address", () => {
   renderInput("GABC");
   expect(screen.queryByRole("alert")).toBeNull();

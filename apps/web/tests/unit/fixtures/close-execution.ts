@@ -13,6 +13,9 @@ export function closeExecution(overrides: Partial<CloseExecution> = {}): CloseEx
     importCosignResponse: () => null,
     discardCosignRound: () => {},
     signingPrompt: null,
+    mergeConfirmation: null,
+    confirmMerge: () => {},
+    cancelMerge: () => {},
     submitPreAuthTransaction: () =>
       Promise.reject(new Error("submitPreAuthTransaction is not stubbed")),
     checkUnconfirmed: async () => {},

@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { autoConfirmMerges } from "./fixtures/auto-confirm-merge";
+import {
+  answerMergeConfirmation,
+  pendingMergeConfirmation,
+  subscribeMergeConfirmation,
+} from "@/lib/execution/merge-confirmation";
 import { en } from "./fixtures/notice";
 import { renderHook, act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
@@ -59,7 +65,7 @@ import {
   type TransactionSigner,
 } from "@/lib/stellar/signer";
 import { fromHex, toHex } from "@/lib/stellar/hex";
-import { CLOCK_HINT, WALLET_TIMED_OUT } from "@/lib/utils/user-error";
+import { CLOCK_HINT, MERGE_CONFIRM_EXPIRED, WALLET_TIMED_OUT } from "@/lib/utils/user-error";
 import ReviewView from "@/components/review/ReviewView";
 import * as closeRecord from "@/lib/session/close-record";
 import * as signingPromptModule from "@/lib/execution/signing-prompt";
@@ -69,6 +75,12 @@ import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
 import { closeTransaction } from "./fixtures/close-transactions";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+let stopAutoConfirm: () => void = () => {};
+beforeEach(() => {
+  stopAutoConfirm = autoConfirmMerges();
+});
+afterEach(() => stopAutoConfirm());
 
 /** A stored notice as an English reader sees it. */
 function errorText(notice: Notice | null): string | null {
@@ -4345,4 +4357,205 @@ test("useCloseExecution › a key signer never gets a wallet prompt", async () =
   expect(useDemolishStore.getState().phase).toBe("COMPLETE");
   expect(built).not.toHaveBeenCalled();
   expect(result.current.signingPrompt).toBeNull();
+});
+
+describe("useCloseExecution › the merge confirmation", () => {
+  let asks = 0;
+  let stopCounting: () => void = () => {};
+  beforeEach(() => {
+    stopAutoConfirm();
+    asks = 0;
+    stopCounting = subscribeMergeConfirmation(() => {
+      if (pendingMergeConfirmation()) asks++;
+    });
+  });
+  afterEach(() => {
+    stopCounting();
+    answerMergeConfirmation(false);
+  });
+
+  function counted(keypair: Keypair): { signer: TransactionSigner; signs: string[] } {
+    const signs: string[] = [];
+    const real = realSigner(keypair);
+    return {
+      signs,
+      signer: {
+        publicKey: real.publicKey,
+        sign: async (xdr, passphrase) => {
+          signs.push(xdr);
+          return real.sign(xdr, passphrase);
+        },
+      },
+    };
+  }
+
+  function refusedSubmits(): unknown[] {
+    const sent: unknown[] = [];
+    stubSubmitViaApi(async (xdr) => {
+      sent.push(xdr);
+      throw new ApiRequestError(422, "The network rejected it.", undefined, "submit_rejected");
+    });
+    return sent;
+  }
+
+  async function asked(): Promise<void> {
+    await waitFor(() => expect(pendingMergeConfirmation()).not.toBeNull());
+  }
+
+  test("asks before the merge is signed, names its account, destination and memo, and signs once confirmed", async () => {
+    const { sourceKeypair } = mergeSetup();
+    const sent = refusedSubmits();
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    expect(signs).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+    expect(pendingMergeConfirmation()).toEqual({
+      account: sourceKeypair.publicKey(),
+      destination: useDemolishStore.getState().destinationAddress!,
+      memo: { label: "none", value: null, bytes: null },
+    });
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    expect(signs).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("cancelling signs and sends nothing, and leaves the wizard ready to sign again", async () => {
+    const { sourceKeypair } = mergeSetup();
+    const sent = refusedSubmits();
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(false);
+      await done;
+    });
+    const state = useDemolishStore.getState();
+    expect(signs).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+    expect(state.phase).toBe("STEP_EXECUTING");
+    expect(state.lastError).toBeNull();
+    expect(state.signingRun).toBe(false);
+    expect(state.executionPlan.map((s) => s.status)).toEqual(["pending"]);
+
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    expect(asks).toBe(2);
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    expect(signs).toHaveLength(1);
+  });
+
+  test("once confirmed, a retry of the same close is not asked again", async () => {
+    const { sourceKeypair } = mergeSetup();
+    const sent = refusedSubmits();
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    await act(async () => {
+      await result.current.run(signer);
+    });
+    expect(asks).toBe(1);
+    expect(signs).toHaveLength(2);
+    expect(sent).toHaveLength(2);
+  });
+
+  test("decided by the transaction's bytes, not by the steps it says it covers", async () => {
+    const { sourceKeypair, mergeXdr } = mergeSetup();
+    const account = useDemolishStore.getState().accountState as unknown as SourceSigners;
+    const removal = new TransactionBuilder(new Account(sourceKeypair.publicKey(), "100"), {
+      fee: "100",
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(Operation.manageData({ name: "a", value: null }))
+      .setTimeout(300)
+      .build()
+      .toXdr();
+    refusedSubmits();
+    spyOn(verifyModule, "verifyCloseTransaction").mockImplementation(() => undefined as never);
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+
+    stubFetchCloseTransactions(async () => ({
+      planHash: "h",
+      status: "ready",
+      transactions: [closeTransaction({ id: "b", order: 0, xdr: removal, covers: ["MERGE"] })],
+      remaining: { steps: 0, requiresAnotherCall: false },
+      sourceAccount: account,
+    }));
+    await act(async () => {
+      await result.current.run(signer);
+    });
+    expect(signs).toHaveLength(1);
+    expect(asks).toBe(0);
+
+    stubFetchCloseTransactions(async () => ({
+      planHash: "h",
+      status: "ready",
+      transactions: [
+        closeTransaction({ id: "m", order: 0, xdr: mergeXdr, covers: ["CANCEL_OFFERS"] }),
+      ],
+      remaining: { steps: 0, requiresAnotherCall: false },
+      sourceAccount: account,
+    }));
+    const before = signs.length;
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    expect(signs).toHaveLength(before);
+    await act(async () => {
+      answerMergeConfirmation(false);
+      await done;
+    });
+  });
+
+  test("a confirmation that ran the transaction close to its time limit is not signed", async () => {
+    const { sourceKeypair } = mergeSetup();
+    const sent = refusedSubmits();
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    const realNow = Date.now;
+    spyOn(Date, "now").mockImplementation(() => realNow() + 280_000);
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    const state = useDemolishStore.getState();
+    expect(signs).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+    expect(state.phase).toBe("STEP_FAILED");
+    expect(state.lastError).toEqual({
+      parts: [MERGE_CONFIRM_EXPIRED, { key: "noNewSent" }, { key: "safeToRetry" }],
+    });
+  });
 });

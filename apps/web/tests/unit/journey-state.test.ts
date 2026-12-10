@@ -96,6 +96,7 @@ const IN_FLIGHT_FALSE: ClaimKey[] = [
   "no-new-sent",
   "safe-to-retry",
   "sent-only-when-signed",
+  "merge-ahead",
 ];
 
 describe("deriveJourneyState", () => {
@@ -169,6 +170,7 @@ describe("allowance table", () => {
       "sent-only-when-signed",
       "more-sent-only-when-signed",
       "resume-after-stop",
+      "merge-ahead",
     ],
     signing: [
       "key-stays-in-browser",
@@ -182,6 +184,7 @@ describe("allowance table", () => {
       "safe-to-retry",
       "can-resume",
       "recorded-progress",
+      "merge-ahead",
     ],
     partial: [
       "key-stays-in-browser",
@@ -195,6 +198,7 @@ describe("allowance table", () => {
       "can-resume",
       "recorded-progress",
       "receipt-saved",
+      "merge-ahead",
     ],
     complete: [
       "key-stays-in-browser",
