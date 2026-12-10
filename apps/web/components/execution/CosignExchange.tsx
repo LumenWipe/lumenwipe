@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactElement } from "react";
 import { AlertTriangle, CheckCircle } from "lucide-react";
 import type { CosignStatus } from "@/hooks/useCloseExecution";
 import { readCosignFile } from "@/lib/cosign/artifact";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 import { COSIGN_UNAVAILABLE } from "@/lib/cosign/merge";
 import { fingerprintOf, IMPORT_FLOOR_SECONDS } from "@/lib/cosign/station-checks";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,7 @@ export default function CosignExchange({
     try {
       importResponse(await readCosignFile(file));
     } catch (err) {
-      setImportError(err instanceof Error ? { text: err.message } : { key: "fileUnreadable" });
+      setImportError(err instanceof UserFacingError ? err.notice : { key: "fileUnreadable" });
     }
   };
 
@@ -164,7 +165,12 @@ export default function CosignExchange({
       ) : (
         <>
           <p className="text-sm text-fg-muted">
-            {exported.available ? T.expiring : exported.reason}
+            {exported.available
+              ? T.expiring
+              : noticeText(
+                  { key: "cosignUnavailable", params: { reason: exported.reason } },
+                  locale
+                )}
           </p>
           <Button variant="secondary" disabled={disabled || !canRebuild} onClick={onRebuild}>
             {T.rebuild}

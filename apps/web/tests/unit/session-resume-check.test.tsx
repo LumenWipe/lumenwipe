@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { Suspense } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import * as navigation from "next/navigation";
@@ -73,7 +74,7 @@ test("a confirmed merge finishes the session by lookup and sends nothing", async
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
   });
-  expect(screen.getByRole("status").textContent).toBe(CLOSE_FINISHED_NOTICE);
+  expect(screen.getByRole("status").textContent).toBe(en(CLOSE_FINISHED_NOTICE));
   expect(clearSession).toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
 });
@@ -86,7 +87,7 @@ test("a lookup that fails stays unconfirmed", async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
   });
-  expect(screen.getByRole("status").textContent).toBe(STILL_UNCONFIRMED_NOTICE);
+  expect(screen.getByRole("status").textContent).toBe(en(STILL_UNCONFIRMED_NOTICE));
   expect(screen.getByRole("button", { name: "Check again" })).toBeDefined();
   expect(clearSession).not.toHaveBeenCalled();
 });

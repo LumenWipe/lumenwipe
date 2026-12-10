@@ -23,7 +23,7 @@ import { Callout } from "@/components/ui/callout";
 import { Card, CardTitle, cardVariants } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { noticeText } from "@/lib/i18n/notice";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { ENTRY, type EntryFeature } from "@/lib/i18n/messages/app/entry";
 
 const FEATURES: { icon: LucideIcon; feature: EntryFeature }[] = [
@@ -48,7 +48,7 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
   const T = ENTRY[locale].home;
   const { session, checked, clearSession, reload } = useSessionRecovery(network);
   const { setAddresses, setMediatorRequired, restoreSession, setResumedClose } = useDemolishStore();
-  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<Notice | null>(null);
   const [checking, setChecking] = useState(false);
   const [settled, setSettled] = useState(false);
   // Read once and cleared, so each is shown on the visit it was raised for and not again.
@@ -125,11 +125,11 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
       {/* Session recovery banner */}
       {recoveryNotice && (
         <p role="status" className="mb-6 text-sm text-white/70">
-          {recoveryNotice}
+          {noticeText(recoveryNotice, locale)}
         </p>
       )}
       {checked && session && unconfirmed && !recoveryNotice && (
-        <p className="mb-2 text-sm text-white/70">{UNCONFIRMED_NOTICE}</p>
+        <p className="mb-2 text-sm text-white/70">{noticeText(UNCONFIRMED_NOTICE, locale)}</p>
       )}
       {checked && session && (
         <ResumeBanner

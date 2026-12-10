@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { noticeText } from "../../../lib/i18n/notice";
 import { PLAN_REFRESH_FAILED } from "../../../lib/utils/user-error";
 import { confirmDestinationControl } from "./destination";
 
@@ -219,7 +220,9 @@ export async function enterDestinationAndBegin(page: Page, destination: string):
 
   // Confirming plans again (`refreshReviewedPlan`) before it moves on. When that read is refused,
   // the page says so and offers "Try again", which re-runs the confirm with the consent given.
-  const refusal = page.getByRole("alert").filter({ hasText: PLAN_REFRESH_FAILED });
+  const refusal = page
+    .getByRole("alert")
+    .filter({ hasText: noticeText(PLAN_REFRESH_FAILED, "en") });
   await untilDoneWithOneRetry({
     step: "review -> execute",
     done: () => /\/testnet\/execute/.test(page.url()),

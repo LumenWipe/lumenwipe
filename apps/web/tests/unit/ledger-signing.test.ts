@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import {
@@ -254,7 +255,7 @@ test("ledger › a rejection on the device is a decline, from the library's own 
   expect(err.device).toEqual({ status: 0x6985, name: "StellarUserRefusedError" });
   expect(err.message).toBe("User refused the request");
   expect(err.code).toBe(-4);
-  expect(toUserMessage(err, "execute")).toContain("You declined the request in your wallet");
+  expect(en(toUserMessage(err, "execute"))).toContain("You declined the request in your wallet");
 });
 
 test.each([

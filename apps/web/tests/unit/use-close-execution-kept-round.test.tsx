@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { act, renderHook } from "@testing-library/react";
 import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
@@ -231,10 +232,10 @@ test.each([
     expect(status?.accumulatedWeight).toBe(1);
     expect(status?.requiredWeight).toBe(2);
     expect(status?.contributed.map((s) => s.key)).toEqual([SOURCE]);
-    expect(status?.notice).toEqual({ text: notice });
+    expect(status?.notice).toEqual(notice);
     const state = useDemolishStore.getState();
     expect(state.phase).toBe("STEP_FAILED");
-    expect(errorText(state.lastError)).toBe(notice);
+    expect(errorText(state.lastError)).toBe(en(notice));
     expect(state.signingRun).toBe(false);
     expect(state.executionPlan[0].status).toBe("pending");
     expect(hook.result.current.retrySafe).toBe(true);
@@ -335,7 +336,7 @@ test("useCloseExecution › a refusal of what the wallet returned on a resumed r
     hook,
     wallet(cosigner, async () => ({ signedTxXdr: signWith(cosigner, mergeXdr("200")) }))
   );
-  expect(errorText(useDemolishStore.getState().lastError)).toContain(SIGNED_NOT_APPROVED);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(en(SIGNED_NOT_APPROVED));
   expect(hook.result.current.signatureStatus).toBeNull();
 });
 
@@ -414,7 +415,7 @@ test.each(nextRuns)(
     await run(hook, signer);
 
     const state = useDemolishStore.getState();
-    expect(errorText(state.lastError)).toBe(PENDING_ROUND_EXPIRED);
+    expect(errorText(state.lastError)).toBe(en(PENDING_ROUND_EXPIRED));
     expect(state.phase).toBe("STEP_FAILED");
     expect(state.signingRun).toBe(false);
     expect(hook.result.current.signatureStatus).toBeNull();
@@ -447,7 +448,7 @@ test("useCloseExecution › a paused round with no upper time bound is never res
   const next = keySigner(cosigner);
   await run(hook, next);
 
-  expect(errorText(useDemolishStore.getState().lastError)).toBe(PENDING_ROUND_EXPIRED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(en(PENDING_ROUND_EXPIRED));
   expect(next.calls()).toBe(0);
   expect(fetches()).toBe(1);
   expect(submitted).toHaveLength(0);

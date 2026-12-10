@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KitEventType } from "@creit-tech/stellar-wallets-kit/types";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import { toUserMessage } from "@/lib/utils/user-error";
+import type { Notice } from "@/lib/i18n/notice";
 import { startSignTimeout } from "@/lib/stellar/wallet-timeout";
 import { WalletNotUsableError } from "@/lib/stellar/signer";
 import {
@@ -40,7 +41,7 @@ export interface WalletKitConnection {
   /** A check of the session is running; signing waits for it. */
   checking: boolean;
   connecting: boolean;
-  error: string | null;
+  error: Notice | null;
   network: WalletNetworkCheck;
   /** The user confirmed this wallet session is on this page's network. Only asked for, and only
    *  counted, while `network` is "unknown"; cleared on any address or network change. */
@@ -77,7 +78,7 @@ export function useWalletKitConnection(
   const [status, setStatusState] = useState<WalletSessionStatus>("disconnected");
   const [checking, setChecking] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   const [walletNetwork, setWalletNetworkState] = useState<WalletNetworkCheck>("unknown");
   const [walletId, setWalletIdState] = useState<string | null>(null);
   const [confirmedFor, setConfirmedForState] = useState<string | null>(null);

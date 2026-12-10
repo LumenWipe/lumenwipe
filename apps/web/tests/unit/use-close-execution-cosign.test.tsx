@@ -1,3 +1,4 @@
+import { en } from "./fixtures/notice";
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -181,7 +182,9 @@ test("a response refused by the merge says why and changes nothing", async () =>
   act(() => {
     refusal = hook.current.importCosignResponse(responseFrom(request, Keypair.random()));
   });
-  expect(errorText(refusal)).toBe(COSIGN_REFUSED.unknownKey);
+  expect(errorText(refusal)).toBe(
+    en({ key: "cosignRefused", params: { reason: COSIGN_REFUSED.unknownKey } })
+  );
   expect(hook.current.cosign).toMatchObject({ collectedWeight: 1, ready: false });
 });
 
@@ -201,7 +204,9 @@ test("signers that changed since the build stop the cosigned round before anythi
   await resumeCosigned(hook);
 
   expect(submitted).toHaveLength(0);
-  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
+    en({ key: "cosignRefused", params: { reason: COSIGN_REFUSED.signersChanged } })
+  );
 });
 
 test("a cosigned round already confirmed elsewhere is found by its inner hash", async () => {
@@ -285,7 +290,9 @@ test("a run with the master key on a merged round still re-reads the signers bef
   expect(signer.calls()).toBe(0);
   expect(readLive).toHaveBeenCalledTimes(1);
   expect(submitted).toHaveLength(0);
-  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
+    en({ key: "cosignRefused", params: { reason: COSIGN_REFUSED.signersChanged } })
+  );
 });
 
 test("a merged round whose sequence was used is looked up by its inner hash before reporting", async () => {
@@ -328,7 +335,9 @@ test("a merged round refused by the live read and not found by its hash says the
   await resumeCosigned(hook);
 
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
-  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
+    en({ key: "cosignRefused", params: { reason: COSIGN_REFUSED.signersChanged } })
+  );
 });
 
 test("a response is not added while a run is in progress", async () => {

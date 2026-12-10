@@ -1,5 +1,6 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk";
 import type { Network } from "@/config/networks";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 
 /**
  * The cosign artifact (docs/multisig-cosigning.md Section 6): one transaction envelope crossing
@@ -41,28 +42,9 @@ export type CosignArtifactErrorCode =
   | "request_signed"
   | "response_unsigned";
 
-const MESSAGES: Record<CosignArtifactErrorCode, string> = {
-  too_large: "This file is too large to be a LumenWipe cosign file.",
-  not_json: "This is not a LumenWipe cosign file.",
-  unknown_field: "This cosign file has a field LumenWipe does not accept.",
-  missing_field: "This cosign file is missing a field.",
-  duplicate_field: "This cosign file repeats a field.",
-  wrong_type: "This cosign file has a field of the wrong kind.",
-  unknown_format: "This is not a LumenWipe cosign file.",
-  unknown_version: "This cosign file is from a version LumenWipe does not support.",
-  unknown_direction: "This cosign file is neither a request nor a response.",
-  wrong_direction: "This is a cosign file of the other kind. Check which file you imported.",
-  unknown_network: "This cosign file names a network LumenWipe does not support.",
-  invalid_account: "This cosign file does not name a valid Stellar account.",
-  invalid_envelope: "This cosign file does not hold a readable transaction.",
-  fee_bump: "This cosign file holds a fee-bump transaction, which cannot be cosigned.",
-  request_signed: "This request already carries signatures. Ask for a new one.",
-  response_unsigned: "This response carries no signature.",
-};
-
-export class CosignArtifactError extends Error {
+export class CosignArtifactError extends UserFacingError {
   constructor(public readonly code: CosignArtifactErrorCode) {
-    super(MESSAGES[code]);
+    super({ key: "cosignFile", params: { code } });
     this.name = "CosignArtifactError";
   }
 }

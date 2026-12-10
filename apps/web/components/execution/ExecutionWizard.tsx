@@ -616,7 +616,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
           {progressNotSaved && (
             <Callout tone="warning" icon={<AlertCircle className="h-4 w-4" />}>
-              {PROGRESS_NOT_SAVED}
+              {noticeText(PROGRESS_NOT_SAVED, locale)}
             </Callout>
           )}
 

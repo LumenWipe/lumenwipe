@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n/locale";
+import { ERRORS, type ErrorCopy } from "@/lib/i18n/messages/app/errors";
 
 const en = {
   missingInputs: "Missing account or destination.",
@@ -20,9 +21,9 @@ const en = {
   preimageNotApplied: "Could not apply this preimage.",
 };
 
-export type NoticeCopy = typeof en;
+type CloseNoticeCopy = typeof en;
 
-const es: NoticeCopy = {
+const es: CloseNoticeCopy = {
   missingInputs: "Falta la cuenta o el destino.",
   signerRemoved:
     "Un paso anterior de este cierre quitó esta clave de los signers (firmantes adicionales de la cuenta). Conecta uno de los signers que todavía tiene y vuelve a intentarlo.",
@@ -42,5 +43,16 @@ const es: NoticeCopy = {
   preimageNotApplied: "No se pudo aplicar esta preimagen.",
 };
 
+export type NoticeCopy = CloseNoticeCopy & ErrorCopy;
+
+/** The modules whose keys make up the notices. No key may be in two of them. */
+export const NOTICE_MODULES: Record<string, Record<Locale, object>> = {
+  notices: { en, es },
+  errors: ERRORS,
+};
+
 /** The notices the close keeps until they are shown, worded in the reader's language then. */
-export const NOTICES: Record<Locale, NoticeCopy> = { en, es };
+export const NOTICES: Record<Locale, NoticeCopy> = {
+  en: { ...en, ...ERRORS.en },
+  es: { ...es, ...ERRORS.es },
+};

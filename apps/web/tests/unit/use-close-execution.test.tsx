@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { renderHook, act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import type {
@@ -985,7 +986,7 @@ test("useCloseExecution › an API failure keeps its request id beside the uncha
 
   const state = useDemolishStore.getState();
   expect(errorText(state.lastError)).toBe(
-    closeFailureMessage(new ApiRequestError(503, ""), "before-submit", state.executionPlan)
+    en(closeFailureMessage(new ApiRequestError(503, ""), "before-submit", state.executionPlan))
   );
   expect(state.lastErrorReference).toBe(id);
 });
@@ -1638,7 +1639,7 @@ test("useCloseExecution › a refused transaction that carried a preimage never 
   });
 
   const lastError = errorText(useDemolishStore.getState().lastError);
-  expect(lastError).toContain(PREIMAGE_EXPOSED);
+  expect(lastError).toContain(en(PREIMAGE_EXPOSED));
   expect(lastError).not.toMatch(/safe to retry/i);
   expect(result.current.retrySafe).toBe(false);
 });
@@ -1712,7 +1713,7 @@ test("useCloseExecution › covers claiming a merge on a transaction with none n
 
   const state = useDemolishStore.getState();
   expect(state.phase).toBe("STEP_FAILED");
-  expect(errorText(state.lastError)).toBe(NO_MERGE_CONFIRMED);
+  expect(errorText(state.lastError)).toBe(en(NO_MERGE_CONFIRMED));
   expect(
     deriveJourneyState({
       phase: state.phase,
@@ -1794,7 +1795,7 @@ test("useCloseExecution › a failed write of the hash stops before anything is 
   expect(sent).toBe(0);
   expect(state.phase).toBe("STEP_FAILED");
   expect(state.unconfirmedSubmission).toBeNull();
-  expect(errorText(state.lastError)).toContain(HASH_NOT_KEPT);
+  expect(errorText(state.lastError)).toContain(en(HASH_NOT_KEPT));
   expect(errorText(state.lastError)).toContain("No new transaction was sent.");
 });
 
@@ -1815,7 +1816,7 @@ test("useCloseExecution › a session that cannot be put back stops before anyth
   });
   expect(sign).not.toHaveBeenCalled();
   expect(sent).toBe(0);
-  expect(errorText(useDemolishStore.getState().lastError)).toContain(HASH_NOT_KEPT);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(en(HASH_NOT_KEPT));
 });
 
 test.each([
@@ -3313,7 +3314,7 @@ test("useCloseExecution › a wallet that never answers ends in the timeout copy
   });
   const state = useDemolishStore.getState();
   expect(state.phase).toBe("STEP_FAILED");
-  expect(errorText(state.lastError)?.startsWith(WALLET_TIMED_OUT)).toBe(true);
+  expect(errorText(state.lastError)?.startsWith(en(WALLET_TIMED_OUT))).toBe(true);
   expect(errorText(state.lastError)).not.toMatch(/No new transaction was sent/);
   expect(state.signingRun).toBe(false);
   expect(result.current.progress).toBeNull();
@@ -3356,7 +3357,7 @@ test("useCloseExecution › a tx_too_late refusal reads as a refusal, and adds t
   expect(errorText(state.lastError)).toMatch(
     /Its operations did not take effect, so it is safe to retry/
   );
-  expect(errorText(state.lastError)?.endsWith(CLOCK_HINT)).toBe(true);
+  expect(errorText(state.lastError)?.endsWith(en(CLOCK_HINT))).toBe(true);
   expect(state.executionPlan[0].status).toBe("failed");
   expect(result.current.retrySafe).toBe(true);
 });
@@ -3373,7 +3374,7 @@ test("useCloseExecution › a tx_too_late refusal on a correct clock has no cloc
   expect(errorText(useDemolishStore.getState().lastError)).toMatch(
     /Its operations did not take effect/
   );
-  expect(errorText(useDemolishStore.getState().lastError)).not.toContain(CLOCK_HINT);
+  expect(errorText(useDemolishStore.getState().lastError)).not.toContain(en(CLOCK_HINT));
 });
 
 // #402: the reported-account check in WalletKitSigner is a pre-check only. A wallet that reports
@@ -3488,7 +3489,7 @@ describe("useCloseExecution › the named signer's own signature after signing",
     });
 
     expect(errorText(useDemolishStore.getState().lastError)).toContain(
-      walletAccountMismatch(source, cosigner)
+      en(walletAccountMismatch(source, cosigner))
     );
     expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
     expect(submitted).toHaveLength(0);
@@ -3518,7 +3519,7 @@ describe("useCloseExecution › the named signer's own signature after signing",
     });
 
     expect(errorText(useDemolishStore.getState().lastError)).toContain(
-      walletAccountMismatch(second, third)
+      en(walletAccountMismatch(second, third))
     );
     expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
     // A refusal, not a pause: the partly signed round is not kept, as for any non-weight error.
@@ -3694,7 +3695,7 @@ test("useCloseExecution › a wallet on another network by the second transactio
   expect(submitted).toHaveLength(1);
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
   expect(errorText(useDemolishStore.getState().lastError)).toContain(
-    walletNotUsable("network", "testnet")
+    en(walletNotUsable("network", "testnet"))
   );
 });
 
@@ -4065,7 +4066,7 @@ test("useCloseExecution › an account switched during a pre-authorized submissi
       .catch((err: unknown) => (error = err));
   });
 
-  expect(String((error as Error)?.message)).toBe(CLOSE_INTERRUPTED);
+  expect(String((error as Error)?.message)).toBe(en(CLOSE_INTERRUPTED));
   const state = useDemolishStore.getState();
   expect(state.sourceAddress).toBe(other);
   expect(state.phase).toBe("PREFLIGHT_COMPLETE");
@@ -4278,7 +4279,7 @@ test("useCloseExecution › an account switched during a pre-authorized submissi
       .catch((err: unknown) => (error = err));
   });
 
-  expect(String((error as Error)?.message)).toBe(CLOSE_INTERRUPTED);
+  expect(String((error as Error)?.message)).toBe(en(CLOSE_INTERRUPTED));
   expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE");
 });
 

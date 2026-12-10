@@ -12,7 +12,7 @@ import {
 import { useActiveSigner } from "@/hooks/useActiveSigner";
 import { useWalletKitConnection } from "@/hooks/useWalletKitConnection";
 import { readAccount } from "@/lib/api/analyze-client";
-import { CosignArtifactError, parseCosignArtifact, readCosignFile } from "@/lib/cosign/artifact";
+import { parseCosignArtifact, readCosignFile } from "@/lib/cosign/artifact";
 import {
   assertSigningTime,
   assertStationSigner,
@@ -35,6 +35,8 @@ import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 
 type SignMode = "wallet" | "secret-key";
 const SIGN_MODES: readonly TabItem<SignMode>[] = [
@@ -44,8 +46,8 @@ const SIGN_MODES: readonly TabItem<SignMode>[] = [
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
-function messageOf(err: unknown): string {
-  return err instanceof CosignArtifactError ? err.message : toUserMessage(err, "wallet");
+function messageOf(err: unknown): Notice {
+  return toUserMessage(err, "wallet");
 }
 
 function saveResponse(text: string): void {
@@ -69,15 +71,16 @@ export default function CosignStation(): ReactElement {
   const [network, setNetwork] = useState<Network>("mainnet");
   const [account, setAccount] = useState("");
   const [live, setLive] = useState<LiveAccount | null>(null);
-  const [readError, setReadError] = useState<string | null>(null);
+  const locale = useLocale();
+  const [readError, setReadError] = useState<Notice | null>(null);
   const [requestText, setRequestText] = useState("");
   const [checkedState, setChecked] = useState<CheckedRequest | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<Notice | null>(null);
   const [typedFingerprint, setTypedFingerprint] = useState("");
   const [mode, setMode] = useState<SignMode>("wallet");
   const [keyAccepted, setKeyAccepted] = useState(false);
   const [signing, setSigning] = useState(false);
-  const [signError, setSignError] = useState<string | null>(null);
+  const [signError, setSignError] = useState<Notice | null>(null);
   const [response, setResponse] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
   const [now, setNow] = useState(nowSeconds);
@@ -263,7 +266,7 @@ export default function CosignStation(): ReactElement {
         )}
         {readError && (
           <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-            {readError}
+            {noticeText(readError, locale)}
           </Callout>
         )}
       </Card>
@@ -296,7 +299,7 @@ export default function CosignStation(): ReactElement {
           </Button>
           {importError && (
             <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-              {importError}
+              {noticeText(importError, locale)}
             </Callout>
           )}
         </Card>
@@ -412,7 +415,7 @@ export default function CosignStation(): ReactElement {
           </Button>
           {signError && (
             <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-              {signError}
+              {noticeText(signError, locale)}
             </Callout>
           )}
         </Card>

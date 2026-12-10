@@ -1,7 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { evaluateSignatureContributions } from "@/lib/stellar/signature-weight";
-import { UserFacingError } from "@/lib/utils/user-error";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 
 function isHashXKey(key: string): boolean {
   try {
@@ -34,9 +34,7 @@ export function assertPreimageRemovesItsSigner(
       op.signer.weight === 0
   );
   if (removed) return;
-  throw new UserFacingError(
-    "This transaction was not signed or sent. This preimage can't be used for this step: the step doesn't remove its signer, so the preimage would stay valid on the account once it is published. This step needs another signer."
-  );
+  throw new UserFacingError({ key: "preimageKeepsSigner" });
 }
 
 /**
@@ -69,15 +67,11 @@ export function assertMasterSignsSignerRemoval(
       op.highThreshold <= 1
   );
   if (!resetsThresholds) {
-    throw new UserFacingError(
-      "Nothing was submitted and your funds stay where they are. This step removes signers without resetting the account's thresholds, so the master key alone could not act on the account afterwards."
-    );
+    throw new UserFacingError({ key: "thresholdsNotReset" });
   }
   const [master] = evaluateSignatureContributions(xdr, networkPassphrase, [
     { key: account, weight: 1, type: "ed25519_public_key" },
   ]);
   if (master?.contributed) return;
-  throw new UserFacingError(
-    "Nothing was submitted and your funds stay where they are. This step must include the account's master key, because the other signers are removed before the merge."
-  );
+  throw new UserFacingError({ key: "masterMustSign" });
 }

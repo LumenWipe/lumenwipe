@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Keypair } from "@stellar/stellar-sdk";
 import * as navigation from "next/navigation";
@@ -281,7 +282,7 @@ test("a confirm whose fetch fails says so, does not move on, and can be tried ag
 
   await confirm();
 
-  expect(screen.getByText(PLAN_REFRESH_FAILED)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REFRESH_FAILED))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE");
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
@@ -307,7 +308,7 @@ test("a confirm whose account holds something new sends the user back to decide"
 
   await confirm();
 
-  expect(screen.getByText(PLAN_HOLDINGS_CHANGED)).toBeDefined();
+  expect(screen.getByText(en(PLAN_HOLDINGS_CHANGED))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   // Nothing of the fresh read is installed: its answers would not match the account.
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
@@ -383,7 +384,7 @@ test("a swap with no recorded minimum sends the user back to decide, on every co
       fireEvent.click(continueButton());
     });
     expect(fetchClosePlan).toHaveBeenCalledTimes(attempt);
-    expect(screen.getByText(PLAN_FLOOR_MISSING)).toBeDefined();
+    expect(screen.getByText(en(PLAN_FLOOR_MISSING))).toBeDefined();
     expect(screen.getByRole("button", { name: "Go back to decide" })).toBeDefined();
     // Not a change to consent to again: the consent stands and nothing new is installed.
     expect(screen.queryByTestId("plan-changes")).toBeNull();
@@ -404,13 +405,13 @@ test("a fresh plan whose fees cannot be read keeps the reviewed one, on every co
   await show();
 
   await confirm();
-  expect(screen.getByText(PLAN_FEES_UNREADABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_FEES_UNREADABLE))).toBeDefined();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   });
 
   expect(fetchPlan).toHaveBeenCalledTimes(2);
-  expect(screen.getByText(PLAN_FEES_UNREADABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_FEES_UNREADABLE))).toBeDefined();
   expect(screen.queryByTestId("plan-changes")).toBeNull();
   expect(checkbox().checked).toBe(true);
   expect(save).not.toHaveBeenCalled();
@@ -499,7 +500,7 @@ test("a retry after a failed confirm does not start the close once the box is un
   await show();
 
   await confirm();
-  expect(screen.getByText(PLAN_REFRESH_FAILED)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REFRESH_FAILED))).toBeDefined();
   fireEvent.click(checkbox());
   expect(checkbox().checked).toBe(false);
 
@@ -522,7 +523,7 @@ test("a plan installed without a reviewed signature is never consented to here",
 
   await confirm();
 
-  expect(screen.getByText(PLAN_NOT_COMPARABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_NOT_COMPARABLE))).toBeDefined();
   expect(screen.getByRole("button", { name: "Go back to decide" })).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
@@ -550,7 +551,7 @@ test("an answer changed while the confirm was in flight stops it: it answers a r
   });
   await act(async () => answer());
 
-  expect(screen.getByText(PLAN_REVIEW_LEFT)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REVIEW_LEFT))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE");
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
@@ -578,7 +579,7 @@ test("a close started again in this tab while the confirm was in flight stops it
   });
   await act(async () => answer());
 
-  expect(screen.getByText(PLAN_REVIEW_LEFT)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REVIEW_LEFT))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE");
 });
@@ -710,7 +711,7 @@ test("a fresh plan of an unexpected shape is a failed refresh, and the button co
 
   await confirm();
 
-  expect(screen.getByText(PLAN_REFRESH_UNUSABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REFRESH_UNUSABLE))).toBeDefined();
   expect(continueButton().disabled).toBe(false);
   expect(screen.queryByText("Preparing...")).toBeNull();
   expect(save).not.toHaveBeenCalled();
@@ -727,7 +728,7 @@ test.each([
 
   await confirm();
 
-  expect(screen.getByText(PLAN_REFRESH_UNUSABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REFRESH_UNUSABLE))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
 });
@@ -778,7 +779,7 @@ test("an answer from the service that is not a busy one keeps the connection out
 
   await confirm();
 
-  expect(screen.getByText(PLAN_REFRESH_UNUSABLE)).toBeDefined();
+  expect(screen.getByText(en(PLAN_REFRESH_UNUSABLE))).toBeDefined();
   expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE");
 });
 
@@ -827,7 +828,7 @@ test("a token the fresh read finds that the review did not hold is never install
   await confirm();
 
   expect(plannedTokens(plan)).toEqual([]);
-  expect(screen.getByText(PLAN_HOLDINGS_CHANGED)).toBeDefined();
+  expect(screen.getByText(en(PLAN_HOLDINGS_CHANGED))).toBeDefined();
   expect(save).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().planHash).toBe(REVIEWED_HASH);
 });

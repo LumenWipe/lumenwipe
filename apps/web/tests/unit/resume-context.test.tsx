@@ -8,6 +8,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { en } from "./fixtures/notice";
 import { Suspense } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Keypair } from "@stellar/stellar-sdk";
@@ -273,10 +274,12 @@ describe("an account the network no longer has", () => {
     const clear = spyOn(recovery, "clearRecordsOfGoneAccount").mockResolvedValue(1);
     useDemolishStore.setState({ resumedClose: RESUMED });
     await mount(<AnalyzePage params={params} />);
-    await waitFor(() => expect(screen.getByText(GONE_RECORD_CLEARED)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(en(GONE_RECORD_CLEARED))).toBeTruthy());
     expect(clear).toHaveBeenCalledWith("testnet", SOURCE);
     expect(useDemolishStore.getState().resumedClose).toBeNull();
-    expect(GONE_RECORD_CLEARED).not.toMatch(/account is closed|account closed|close is finished/i);
+    expect(en(GONE_RECORD_CLEARED)).not.toMatch(
+      /account is closed|account closed|close is finished/i
+    );
   });
 
   test("analyze says nothing about a record when none was removed", async () => {
@@ -284,7 +287,7 @@ describe("an account the network no longer has", () => {
     spyOn(recovery, "clearRecordsOfGoneAccount").mockResolvedValue(0);
     await mount(<AnalyzePage params={params} />);
     await screen.findByText(/couldn't find that on this network/);
-    expect(screen.queryByText(GONE_RECORD_CLEARED)).toBeNull();
+    expect(screen.queryByText(en(GONE_RECORD_CLEARED))).toBeNull();
   });
 
   describe("which records go", () => {

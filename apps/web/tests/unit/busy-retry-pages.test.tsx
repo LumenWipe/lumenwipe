@@ -1,3 +1,5 @@
+import { en } from "./fixtures/notice";
+import type { Notice } from "@/lib/i18n/notice";
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Keypair } from "@stellar/stellar-sdk";
@@ -256,7 +258,7 @@ test("a review check whose plan is busy twice fails busy and ends the account re
     },
   });
   expect(outcome.kind).toBe("failed");
-  expect((outcome as { message: string }).message).toContain(REFRESH_BUSY_COPY);
+  expect(en((outcome as { message: Notice }).message)).toContain(REFRESH_BUSY_COPY);
   await pause(10);
   expect(seen).toMatchObject({ account: 1, plan: 2 });
   expect(waits.every((w) => w.at(-1) === null)).toBe(true);

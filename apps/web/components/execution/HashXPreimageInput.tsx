@@ -42,9 +42,7 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
       setApplied(true);
       onApply(new HashXPreimageSigner(signer.key, preimage));
     } catch (err) {
-      setError(
-        err instanceof InvalidPreimageError ? { text: err.message } : { key: "preimageNotApplied" }
-      );
+      setError(err instanceof InvalidPreimageError ? err.notice : { key: "preimageNotApplied" });
     }
   };
 

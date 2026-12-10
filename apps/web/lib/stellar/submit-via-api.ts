@@ -25,16 +25,14 @@ export async function submitViaApi(signedXdr: string, network: Network): Promise
     signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
   });
 
-  if (!res.ok) throw await readApiError(res, "Failed to submit the transaction.");
+  if (!res.ok) throw await readApiError(res, { key: "submitFailed" });
 
   const data = (await res.json().catch(() => ({}))) as { hash?: string; ledger?: number };
 
   // A 2xx with no hash means the response contract drifted; fail loudly rather
   // than marking a step "confirmed" with an empty hash.
   if (!data.hash) {
-    throw new UserFacingError(
-      "The transaction was submitted but we could not confirm it. Check your account before trying again."
-    );
+    throw new UserFacingError({ key: "submitUnconfirmed" });
   }
 
   return { txHash: data.hash, ledger: data.ledger ?? 0 };

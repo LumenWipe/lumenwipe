@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -394,7 +395,7 @@ test("execution-wizard › progress that could not be saved shows a notice besid
 
   render(<ExecutionWizard network="testnet" />);
 
-  expect(screen.getByText(PROGRESS_NOT_SAVED)).toBeDefined();
+  expect(screen.getByText(en(PROGRESS_NOT_SAVED))).toBeDefined();
   expect(screen.getByRole("tablist")).toBeDefined();
   useDemolishStore.setState({ progressNotSaved: false });
 });
@@ -440,7 +441,7 @@ test("execution-wizard › an unknown outcome shows the hash and a check, never 
   render(<ExecutionWizard network="testnet" />);
 
   expect(screen.getByTestId("unconfirmed-panel").textContent).toContain(hash);
-  expect(document.body.textContent).toContain(UNCONFIRMED_NOTICE);
+  expect(document.body.textContent).toContain(en(UNCONFIRMED_NOTICE));
   expect(document.body.textContent).not.toMatch(/failed|safe to retry/i);
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   await act(async () => {
@@ -579,9 +580,7 @@ test("execution-wizard › a rejected pre-auth-tx submission shows an inline err
   pausedOnPreAuthSigner();
   runImpl = async () => {};
   submitPreAuthTxImpl = async () => {
-    throw new InvalidPreAuthTxError(
-      "This transaction's hash does not match the pre-auth-tx signer's key."
-    );
+    throw new InvalidPreAuthTxError({ key: "preAuthHashMismatch" });
   };
 
   render(<ExecutionWizard network="testnet" />);
@@ -629,7 +628,7 @@ test("execution-wizard › a failed continuation shows the failure and Retry con
   pausedOnPreAuthSigner();
   const submitSpy = mock(async () => ({ hash: PRE_AUTH_HASH, closedAccount: false }));
   submitPreAuthTxImpl = submitSpy;
-  const failure = closeFailureMessage(new Error("boom"), "before-submit", []);
+  const failure = en(closeFailureMessage(new Error("boom"), "before-submit", []));
   const runSpy = mock(async (_signer: { publicKey: string } | null) => {
     // The continuation fails: no pause, a plain failure.
     currentSignatureStatus = null;
@@ -950,13 +949,11 @@ test("execution-wizard › a wallet that timed out offers Retry and changing the
   currentWalletAddress = source;
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: {
-      text: closeFailureMessage(
-        new WalletSigningTimeoutError("freighter", 120_000),
-        "before-submit",
-        []
-      ),
-    },
+    lastError: closeFailureMessage(
+      new WalletSigningTimeoutError("freighter", 120_000),
+      "before-submit",
+      []
+    ),
   } as never);
   render(<ExecutionWizard network="testnet" />);
   expect(screen.getByText(/Your wallet didn't respond in time/)).toBeDefined();
@@ -982,9 +979,11 @@ function timedOutWallet(stale: Promise<void> | null): void {
   currentWalletAddress = source;
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: {
-      text: closeFailureMessage(new WalletSigningTimeoutError(null, 120_000), "before-submit", []),
-    },
+    lastError: closeFailureMessage(
+      new WalletSigningTimeoutError(null, 120_000),
+      "before-submit",
+      []
+    ),
   } as never);
 }
 
@@ -1029,7 +1028,7 @@ function keptAfterTimeout(stale: Promise<void> | null): void {
     accumulatedWeight: 1,
     contributed: [{ key: cosigner, weight: 1, type: "ed25519_public_key" }],
     remainingSigners: [{ key: source, weight: 1, type: "ed25519_public_key" }],
-    notice: { text: KEPT_ROUND_TIMED_OUT },
+    notice: KEPT_ROUND_TIMED_OUT,
   };
   useDemolishStore.setState({ lastError: { text: KEPT_ROUND_TIMED_OUT } } as never);
 }
@@ -1037,7 +1036,7 @@ function keptAfterTimeout(stale: Promise<void> | null): void {
 test("execution-wizard › a round kept after a wallet timeout says why it paused beside the signing progress", () => {
   keptAfterTimeout(null);
   render(<ExecutionWizard network="testnet" />);
-  expect(screen.getByText(KEPT_ROUND_TIMED_OUT)).toBeDefined();
+  expect(screen.getByText(en(KEPT_ROUND_TIMED_OUT))).toBeDefined();
   expect(screen.getByText(/1 more signing weight/)).toBeDefined();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
@@ -1046,7 +1045,7 @@ test("execution-wizard › a plain weight pause shows no wallet notice", () => {
   keptAfterTimeout(null);
   currentSignatureStatus = { ...currentSignatureStatus!, notice: null };
   render(<ExecutionWizard network="testnet" />);
-  expect(screen.queryByText(KEPT_ROUND_TIMED_OUT)).toBeNull();
+  expect(screen.queryByText(en(KEPT_ROUND_TIMED_OUT))).toBeNull();
 });
 
 test("execution-wizard › with a kept round, Add signature waits for the earlier wallet prompt to answer", async () => {
@@ -1408,7 +1407,7 @@ test("execution-wizard › a wallet that signed with another account offers a on
   currentWalletState = { disconnect, connect };
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: { text: walletAccountMismatch(wrong.publicKey(), source) },
+    lastError: walletAccountMismatch(wrong.publicKey(), source),
   } as never);
   runImpl = async () => {};
 
@@ -1546,13 +1545,11 @@ test("execution-wizard › after a wallet left the network mid-run, Retry comes 
   currentWalletState = { network: "no", verified: false };
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: {
-      text: closeFailureMessage(
-        new WalletNotUsableError("network", "testnet"),
-        "before-submit",
-        []
-      ),
-    },
+    lastError: closeFailureMessage(
+      new WalletNotUsableError("network", "testnet"),
+      "before-submit",
+      []
+    ),
   } as never);
   runImpl = async () => {};
 

@@ -22,6 +22,7 @@ import {
   type PlanSignature,
 } from "@/lib/plan/plan-freshness";
 import { proceedError } from "@/lib/plan/resolvable-blockers";
+import type { Notice } from "@/lib/i18n/notice";
 import {
   PLAN_FEES_UNREADABLE,
   PLAN_FLOOR_MISSING,
@@ -43,9 +44,9 @@ export type RefreshOutcome =
   /** The fresh plan is installed, and the consent must be given again for it. */
   | { kind: "changed"; changes: PlanChange[] }
   /** The plan cannot be consented to here: an answer is missing or no longer fits the account. */
-  | { kind: "needs-analyze"; message: string }
+  | { kind: "needs-analyze"; message: Notice }
   /** No usable fresh plan: the reviewed one stays, and nothing moves on. */
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: Notice };
 
 const PLAN_HASH = /^[0-9a-f]{64}$/;
 
@@ -144,7 +145,7 @@ function install(
   }
   // The same two gates the analyze page's proceed applies to the plan it fetches.
   const blocked = proceedError(plan.blockers);
-  if (blocked !== null) return { kind: "needs-analyze", message: blocked };
+  if (blocked !== null) return { kind: "needs-analyze", message: { text: blocked } };
   if (plan.status === "needs_decisions") {
     return { kind: "needs-analyze", message: PLAN_NEEDS_ANSWERS };
   }

@@ -17,6 +17,8 @@ import { AddressField } from "@/components/ui/address-field";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { shownText, type Shown } from "@/lib/i18n/notice";
 
 const RevokeAllowanceModal = dynamic(() => import("@/components/allowances/RevokeAllowanceModal"), {
   ssr: false,
@@ -47,7 +49,8 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
   // alarm: that sweep is bounded by design and is essentially always partial.
   const note = result ? coverageNote(result.coverage) : null;
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const locale = useLocale();
+  const [error, setError] = useState<Shown | null>(null);
   const [revoking, setRevoking] = useState<Allowance | null>(null);
 
   const status = loading
@@ -72,7 +75,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
         const res = await fetch(`/api/${network}/allowances/${addr}`);
         const data = await res.json();
         if (!res.ok) {
-          setError(apiErrorText(data, "Failed to read allowances for this account."));
+          setError(apiErrorText(data, { key: "allowancesReadFailed" }));
           setResult(null);
           return;
         }
@@ -158,7 +161,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
 
       {error && (
         <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />} className="mb-4">
-          {error}
+          {shownText(error, locale)}
         </Callout>
       )}
 

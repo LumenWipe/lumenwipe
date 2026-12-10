@@ -64,7 +64,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { noticeText } from "@/lib/i18n/notice";
+import { noticeText, shownText, type Shown } from "@/lib/i18n/notice";
 import { ANALYZE, type AnalyzeStatus } from "@/lib/i18n/messages/app/analyze";
 
 /** Everything a plan request is answering. A change re-plans; the account is not read again. */
@@ -77,7 +77,7 @@ function planAnswersKey(state: ReturnType<typeof useDemolishStore.getState>): st
   ].join("#");
 }
 
-function planFailureText(err: unknown, locale: Locale): string {
+function planFailureText(err: unknown, locale: Locale): Shown {
   return isStateChanged(err) ? ANALYZE[locale].page.stateChanged : toUserMessage(err, "analyze");
 }
 
@@ -117,7 +117,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // re-plans, and blanking the page under someone who just clicked a radio button loses their
   // scroll position and reads as a crash. The panel's own refresh indicator is enough.
   const [replanning, setReplanning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Shown | null>(null);
   // Which plan request failed after a plan was already on screen: that plan may not answer the
   // latest choices, so it is not reviewed until a retry succeeds.
   const [staleFrom, setStaleFrom] = useState<"replan" | "reload" | null>(null);
@@ -272,7 +272,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
 
     // Set when the account read itself failed, so its own message survives the catch below
     // instead of being flattened into the generic one.
-    let accountError: string | null = null;
+    let accountError: Shown | null = null;
 
     try {
       const { plan } = await loadAnalysis({
@@ -412,9 +412,9 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       if (read.kind === "restored") {
         restoreInputs(read.snapshot);
         pendingRestore.current = read.snapshot;
-        setReloadNotice((shown) => shown ?? { text: CHOICES_RESTORED });
+        setReloadNotice((shown) => shown ?? CHOICES_RESTORED);
       } else if (read.kind === "failed") {
-        setReloadNotice((shown) => shown ?? { text: choicesResetNotice(read.reason) });
+        setReloadNotice((shown) => shown ?? choicesResetNotice(read.reason));
       }
     },
     [routeNetwork]
@@ -492,8 +492,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
             </div>
           }
         >
-          {error}
-          {goneRecordCleared && <p className="mt-2">{GONE_RECORD_CLEARED}</p>}
+          {shownText(error, locale)}
+          {goneRecordCleared && <p className="mt-2">{noticeText(GONE_RECORD_CLEARED, locale)}</p>}
         </Callout>
       </div>
     );
@@ -528,7 +528,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       )}
       {askedAgain && (
         <Callout tone="info" announce="status" className="mb-4">
-          {CONFIRMATIONS_ASKED_AGAIN}
+          {noticeText(CONFIRMATIONS_ASKED_AGAIN, locale)}
         </Callout>
       )}
       {changedAssets.length > 0 && (
@@ -538,7 +538,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           icon={<AlertTriangle className="h-4 w-4" />}
           className="mb-4"
         >
-          {changedAssetsNotice(changedAssets)}
+          {noticeText(changedAssetsNotice(changedAssets), locale)}
         </Callout>
       )}
       {planChangedNotice && (
@@ -573,12 +573,12 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
             </Button>
           }
         >
-          {error ?? T.updatingPlan}
+          {error ? shownText(error, locale) : T.updatingPlan}
         </Callout>
       ) : (
         error && (
           <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />} className="mb-4">
-            {error}
+            {shownText(error, locale)}
           </Callout>
         )
       )}

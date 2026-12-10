@@ -30,6 +30,24 @@ import { fakeFetch } from "./fixtures/fetch";
 import { closeExecution as closeExecutionState } from "./fixtures/close-execution";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
 import { ENGLISH, shownText } from "./fixtures/spanish-text";
+import BusyRetryNotice from "@/components/plan/BusyRetryNotice";
+import {
+  LEDGER_WALLET_ID,
+  WalletSigningError,
+  WalletSigningTimeoutError,
+} from "@/lib/stellar/signer";
+import { VerificationError } from "@/lib/stellar/verification-error";
+import { CloseDidNotConvergeError } from "@lumenwipe/sdk";
+import { ERRORS } from "@/lib/i18n/messages/app/errors";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import {
+  ApiRequestError,
+  closeFailureMessage,
+  CONFIRM_HELD,
+  toUserMessage,
+  UserFacingError,
+  walletAccountMismatch,
+} from "@/lib/utils/user-error";
 import { walletConnection } from "./fixtures/wallet-connection";
 
 const SOURCE = Keypair.random().publicKey();
@@ -236,6 +254,126 @@ test("a close paused for more signatures, and the one in progress, read in Spani
   expect(text).toContain("Transacción 1 de 2: apruébala en tu billetera");
   expect(text).toContain("Qué te pide firmar tu billetera");
 });
+
+const PARTLY = [step(0, "CANCEL_OFFERS", "confirmed"), step(1, "MERGE", "failed")];
+
+const FAILURES: Record<string, unknown> = {
+  declined: new WalletSigningError(-4, null, "x"),
+  timedOut: new WalletSigningTimeoutError(null, 1000),
+  verification: new VerificationError("trustline_not_removal", "x"),
+  ledgerLocked: new WalletSigningError(-1, LEDGER_WALLET_ID, "x", { status: 0x5515, name: null }),
+  busy: new ApiRequestError(503, "x", undefined, undefined, 30),
+  accountGone: new ApiRequestError(404, "x", undefined, "account_not_found"),
+  defi: new ApiRequestError(422, "x", undefined, "defi_positions_unavailable"),
+  notConverged: new CloseDidNotConvergeError(12, 10, "round_limit"),
+  cosignRefused: new UserFacingError({ key: "cosignRefused", params: { reason: "duplicate" } }),
+  unknown: new Error("raw"),
+};
+
+test("every plain-language failure on the signing screen reads in Spanish", async () => {
+  for (const [name, err] of Object.entries(FAILURES)) {
+    for (const plan of [PENDING, PARTLY, MERGED]) {
+      for (const stage of ["before-submit", "submitted", "refused"] as const) {
+        seed({
+          phase: "STEP_FAILED",
+          executionPlan: plan,
+          lastError: closeFailureMessage(err, stage, plan, stage === "refused", true),
+        });
+        stubExecution();
+        await show(<ExecutionWizard network="testnet" />, "es");
+        expect({ name, stage, english: ENGLISH.exec(shownText())?.[0] }).toEqual({
+          name,
+          stage,
+          english: undefined,
+        });
+        cleanup();
+      }
+    }
+  }
+});
+
+test("the same failure rewords in place when the language changes", async () => {
+  const failure = closeFailureMessage(FAILURES.declined, "before-submit", PARTLY);
+  seed({ phase: "STEP_FAILED", executionPlan: PARTLY, lastError: failure });
+  stubExecution();
+  await show(<ExecutionWizard network="testnet" />, "en");
+  expect(shownText()).toContain("You declined the request in your wallet.");
+  cleanup();
+  await show(<ExecutionWizard network="testnet" />, "es");
+  expect(expectSpanish()).toContain("Rechazaste la solicitud en tu billetera.");
+});
+
+test("the unconfirmed panel reads in Spanish", async () => {
+  seed({
+    phase: "STEP_UNCONFIRMED",
+    executionPlan: PENDING,
+    unconfirmedSubmission: { hash: "e".repeat(64), covers: ["MERGE"], validUntil: 5 } as never,
+  });
+  stubExecution();
+  await show(<ExecutionWizard network="testnet" />, "es");
+  expect(expectSpanish()).toContain("puede que ya esté cerrada tu cuenta");
+});
+
+test("the confirm hold on review reads in Spanish", async () => {
+  seed({ phase: "PREFLIGHT_COMPLETE", executionPlan: PENDING, planPreparedAt: Date.now() });
+  stubUnchangedRefresh();
+  spyOn(recovery, "readUnresolved").mockResolvedValue({} as never);
+  await show(<ReviewView network="testnet" />, "es");
+  fireEvent.click(screen.getByRole("checkbox"));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Continuar a la firma" }));
+  });
+  await waitFor(() => expect(shownText()).toContain(noticeText(CONFIRM_HELD, "es")));
+  expectSpanish();
+});
+
+test("the busy notice reads in Spanish", async () => {
+  await show(<BusyRetryNotice seconds={12} onStop={() => {}} />, "es");
+  expect(expectSpanish()).toContain("en unos 12 segundos");
+});
+
+// A value for every sentence that takes one, so each is read with its blanks filled.
+const SAMPLE: Record<string, unknown> = {
+  fallback: { context: "execute" },
+  walletAccountMismatch: { reported: "GABC…WXYZ", expected: "GDEF…WXYZ" },
+  walletWrongNetwork: { network: "TESTNET" },
+  walletNetworkChanged: { network: "TESTNET" },
+  walletNetworkUnconfirmed: { network: "TESTNET" },
+  retrySeconds: { count: 30 },
+  retryMinutes: { count: 2 },
+  autoRetryIn: { count: 30 },
+  reviewReset: { reason: "unreadable" },
+  choicesReset: { reason: "otherAccount" },
+  changedAssets: { assets: ["USDC"] },
+  refused: { retrySafe: true },
+  lastUnconfirmed: { retrySafe: true },
+  confirmedSoFar: { confirmed: 1, total: 2, closed: false },
+  closeNotConverged: { rounds: 12, bound: 10 },
+  revokeRefused: { code: "revoke_memo_present" },
+  revokeOperationCount: { count: 2 },
+  mayBeOnNetwork: { hash: "abcd" },
+  cosignRefused: { reason: "impossible" },
+  cosignUnavailable: { reason: "noMaster" },
+  stationRefused: { reason: "masterWeightZero" },
+  cosignFile: { code: "fee_bump" },
+};
+
+test("no plain-language error keeps an English word in Spanish", () => {
+  const left = Object.keys(ERRORS.en).flatMap((key) => {
+    const notice = (key in SAMPLE ? { key, params: SAMPLE[key] } : { key }) as Notice;
+    const spanish = noticeText(notice, "es").replace(/\b(?:relay account)\b/gi, "");
+    const english = ENGLISH.exec(spanish)?.[0];
+    return english ? [`${key}: ${english}`] : [];
+  });
+  expect(left).toEqual([]);
+  expect(noticeText(toUserMessage(walletAccountMismatchError(), "execute"), "es")).toContain(
+    "Tu billetera firmó con otra cuenta"
+  );
+});
+
+function walletAccountMismatchError(): unknown {
+  return new UserFacingError(walletAccountMismatch(SIGNER, SOURCE));
+}
 
 test("signing on another device reads in Spanish", async () => {
   await show(

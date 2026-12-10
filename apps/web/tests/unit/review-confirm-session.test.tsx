@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Keypair } from "@stellar/stellar-sdk";
 import * as navigation from "next/navigation";
@@ -162,7 +163,7 @@ test("a saved hash of this account with an unknown outcome holds the confirm", a
 
   await confirm();
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_HELD);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_HELD));
   expectNotStarted(rows, [other], calls);
 });
 
@@ -173,7 +174,7 @@ test("a hash held in this tab holds the confirm", async () => {
 
   await confirm();
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_HELD);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_HELD));
   expectNotStarted(rows, [], calls);
 });
 
@@ -184,7 +185,7 @@ test("a saved state that cannot be read holds the confirm instead of counting as
 
   await confirm();
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_UNCHECKED);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_UNCHECKED));
   expectNotStarted(rows, [], calls);
   expect(useDemolishStore.getState().sessionId).toBeNull();
 });
@@ -196,7 +197,7 @@ test("a confirm the store no longer owns is not saved and does not advance", asy
 
   await confirm();
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_NOT_SAVED);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_NOT_SAVED));
   expectNotStarted(rows, [], calls);
 });
 
@@ -207,7 +208,7 @@ test("a save that throws releases the button and does not advance", async () => 
 
   await confirm();
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_SAVE_FAILED);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_SAVE_FAILED));
   expect(screen.queryByText("Preparing...")).toBeNull();
   expect(screen.getByRole("button", { name: /continue to signing/i })).not.toHaveProperty(
     "disabled",
@@ -232,7 +233,7 @@ test("a save that never answers gives up, releases the button and does not advan
     jest.useRealTimers();
   }
 
-  expect(screen.getByRole("alert").textContent).toContain(CONFIRM_SAVE_FAILED);
+  expect(screen.getByRole("alert").textContent).toContain(en(CONFIRM_SAVE_FAILED));
   expect(screen.queryByText("Preparing...")).toBeNull();
   expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
   expectNotStarted(rows, [], calls);

@@ -20,11 +20,11 @@ export async function requestFeeBumpSponsorship(
     body: JSON.stringify({ transaction: signedXdr }),
   });
   if (!res.ok) {
-    throw await readApiError(res, "Failed to obtain a sponsored fee for this transaction.");
+    throw await readApiError(res, { key: "sponsorFeeFailed" });
   }
   const data = (await res.json().catch(() => ({}))) as { transaction?: string };
   if (!data.transaction) {
-    throw new UserFacingError("The sponsor endpoint returned no transaction.");
+    throw new UserFacingError({ key: "sponsorNoTransaction" });
   }
   return data.transaction;
 }

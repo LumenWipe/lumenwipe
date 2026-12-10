@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { Suspense, type ReactElement } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -52,6 +53,7 @@ import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
 import { walletConnection } from "./fixtures/wallet-connection";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { SHELL } from "@/lib/i18n/messages/app/shell";
 
 // Every reassurance or success sentence the app can show, rendered on every screen that shows it
@@ -192,7 +194,7 @@ function failure(
     show: async () => {
       seed({ ...STORE[state], phase: "STEP_FAILED" });
       const plan = useDemolishStore.getState().executionPlan;
-      useDemolishStore.setState({ lastError: { text: closeFailureMessage(err, stage, plan) } });
+      useDemolishStore.setState({ lastError: closeFailureMessage(err, stage, plan) });
       retrySafe = true;
       stubExecution();
       await show(<ExecutionWizard network="testnet" />);
@@ -287,7 +289,7 @@ function review(
       if (hold) {
         fireEvent.click(screen.getByRole("checkbox"));
         await act(async () => {
-          fireEvent.click(screen.getByRole("button", { name: /continue to signing/i }));
+          fireEvent.click(screen.getByRole("button", { name: REVIEW[shownLocale].view.confirm }));
         });
       }
       return journey;
@@ -492,7 +494,7 @@ function reloadReset(): Cell {
     required: [],
     show: async () => {
       useDemolishStore.getState().reset();
-      useDemolishStore.setState({ reloadNotice: { text: reviewResetNotice(NOTHING_SAVED) } });
+      useDemolishStore.setState({ reloadNotice: reviewResetNotice(NOTHING_SAVED) });
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session: null,
         checked: true,
@@ -546,6 +548,7 @@ const MATRIX: Surface[] = [
       failure("partial", unavailable, "submitted", ["still-open", "safe-to-retry"]),
       failure("complete", unavailable, "before-submit", ["account-closed"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "wallet decline",
@@ -553,6 +556,7 @@ const MATRIX: Surface[] = [
       failure("signing", declined, "before-submit", ["this-tx-not-sent", "safe-to-retry"]),
       failure("partial", declined, "before-submit", ["this-tx-not-sent", "still-open"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "wallet timeout",
@@ -560,6 +564,7 @@ const MATRIX: Surface[] = [
       failure("signing", timedOut, "before-submit", ["this-tx-not-sent", "safe-to-retry"]),
       failure("partial", timedOut, "before-submit", ["this-tx-not-sent", "still-open"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "verification failure",
@@ -567,6 +572,7 @@ const MATRIX: Surface[] = [
       failure("signing", mismatch, "before-submit", ["this-tx-not-sent", "safe-to-retry"]),
       failure("partial", mismatch, "before-submit", ["this-tx-not-sent", "still-open"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "unconfirmed panel",
@@ -577,6 +583,7 @@ const MATRIX: Surface[] = [
         ["may-be-sent"]
       )
     ),
+    locales: LOCALES,
   },
   {
     name: "execute trust note",
@@ -619,6 +626,7 @@ const MATRIX: Surface[] = [
   {
     name: "confirm hold",
     cells: HOLDS.flatMap(([, hold]) => [review("reviewed", hold), review("unknown", hold)]),
+    locales: LOCALES,
   },
   {
     name: "receipt banner",
@@ -658,9 +666,7 @@ const MATRIX: Surface[] = [
   {
     name: "resumed analyze notice",
     cells: [
-      analyzePage({ resumedClose: RESUMED, reloadNotice: { text: REVIEW_RESTORED } }, [
-        "recorded-progress",
-      ]),
+      analyzePage({ resumedClose: RESUMED, reloadNotice: REVIEW_RESTORED }, ["recorded-progress"]),
       analyzePage({ resumedClose: { ...RESUMED, completedSteps: [] } }, ["recorded-progress"]),
     ],
     locales: LOCALES,
@@ -673,6 +679,7 @@ const MATRIX: Surface[] = [
   {
     name: "account gone notice",
     cells: [analyzePage({ resumedClose: RESUMED }, [], true)],
+    locales: LOCALES,
   },
   {
     name: "interrupted execute notice",
@@ -693,6 +700,7 @@ const MATRIX: Surface[] = [
   {
     name: "reload reset notice",
     cells: [reloadReset()],
+    locales: LOCALES,
   },
 ];
 
@@ -858,9 +866,6 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "more-sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "resume-after-stop": { count: 1, shownBy: "review next steps" },
   },
-  "hooks/useCloseExecution.ts": {
-    "may-be-sent": { count: 1, shownBy: "execute failure panel" },
-  },
   "lib/i18n/messages/app/analyze.ts": {
     "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },
   },
@@ -870,13 +875,13 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
       shownBy: "review multisig statement; execute multisig notice",
     },
   },
-  "lib/stellar/signing-guards.ts": {
-    "this-tx-not-sent": { count: 1, shownBy: "execute failure panel" },
-  },
-  "lib/utils/user-error.ts": {
+  "lib/i18n/messages/app/errors.ts": {
     "nothing-sent": { count: 1, shownBy: OUTSIDE.allowances },
-    "this-tx-not-sent": { count: 3, shownBy: "wallet decline; wallet timeout" },
-    "may-be-sent": { count: 1, shownBy: "unconfirmed panel" },
+    "this-tx-not-sent": {
+      count: 4,
+      shownBy: "wallet decline; wallet timeout; execute failure panel",
+    },
+    "may-be-sent": { count: 3, shownBy: "unconfirmed panel; execute failure panel" },
     "account-closed": { count: 2, shownBy: `execute failure panel; ${OUTSIDE.lookup}` },
     "no-new-sent": { count: 2, shownBy: "execute failure panel" },
     "confirm-not-started": { count: 4, shownBy: "confirm hold" },

@@ -5,7 +5,8 @@ import {
   type ModuleInterface,
 } from "@creit-tech/stellar-wallets-kit/types";
 import type { Network } from "@/config/networks";
-import { UserFacingError } from "@/lib/utils/user-error";
+import type { Notice } from "@/lib/i18n/notice";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 
 export type WalletKit = typeof StellarWalletsKit;
 
@@ -22,8 +23,7 @@ const KIT_NETWORKS: Record<Network, Networks> = {
   testnet: Networks.TESTNET,
 };
 
-export const WALLET_KIT_LOAD_FAILED =
-  "The wallet connection could not load. Check your connection and try again.";
+export const WALLET_KIT_LOAD_FAILED: Notice = { key: "walletKitLoadFailed" };
 
 /** The kit's code could not be loaded or set up, or was asked for before it was. */
 export class WalletKitLoadError extends UserFacingError {
