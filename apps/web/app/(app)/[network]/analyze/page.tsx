@@ -424,7 +424,10 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         const snapshot = snapshotOfSaved(routeNetwork, target, resumed.decisions);
         restoreInputs(snapshot);
         pendingRestore.current = { snapshot, fromRecord: true };
-        setReloadNotice((shown) => shown ?? CLOSE_CHOICES_RESTORED);
+        // Said beside a notice already raised, never instead of it.
+        setReloadNotice((shown) =>
+          shown ? { parts: [shown, CLOSE_CHOICES_RESTORED] } : CLOSE_CHOICES_RESTORED
+        );
       } else if (read.kind === "failed") {
         setReloadNotice((shown) => shown ?? choicesResetNotice(read.reason));
       }

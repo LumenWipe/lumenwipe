@@ -16,7 +16,11 @@ import {
   saveSession,
   saveUnconfirmed,
 } from "@/lib/session/store";
-import { CLOSE_CHOICES_RESTORED, CONFIRMATIONS_ASKED_AGAIN } from "@/lib/utils/user-error";
+import {
+  CLOSE_CHOICES_RESTORED,
+  CONFIRMATIONS_ASKED_AGAIN,
+  REVIEW_RESTORED,
+} from "@/lib/utils/user-error";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AccountState, Trustline } from "@/types/account";
@@ -351,6 +355,44 @@ describe("analyzing an account whose close is saved continues it", () => {
     expect(state.resumedClose?.source).toBe(SOURCE);
     expect(state.assetDispositions[RETURNED]).toBe("issuer");
     expect(screen.getByText(/Continuing a close you started on/)).toBeTruthy();
+  });
+
+  test("a reload keeps the destination and memo this tab was given after the confirm", async () => {
+    const typed = Keypair.random().publicKey();
+    await saveSession(record({ memo: "1", memoType: "id" }));
+    window.sessionStorage.setItem(
+      `lumenwipe:decisions:testnet:${SOURCE}`,
+      JSON.stringify({
+        v: 1,
+        network: "testnet",
+        source: SOURCE,
+        destination: typed,
+        memo: "hello",
+        memoType: "text",
+        destinationAcknowledgedFor: null,
+        assetDispositions: {},
+        transferDestinations: {},
+        claimableBalanceSelections: {},
+        seen: {},
+      })
+    );
+    await analyzed();
+    const state = useDemolishStore.getState();
+    expect(state.sessionId).toBe("saved");
+    expect(state.destinationAddress).toBe(typed);
+    expect(state.memo).toBe("hello");
+    expect(state.memoType).toBe("text");
+    expect(state.destinationAcknowledgedFor).toBeNull();
+  });
+
+  test("the restored-answers notice is said beside an earlier one, not dropped", async () => {
+    await saveSession(record());
+    resumeSavedClose((await loadSession("saved"))!, "testnet");
+    useDemolishStore.getState().setReloadNotice(REVIEW_RESTORED);
+    await analyzed();
+    const both = screen.getByText(new RegExp(en(CLOSE_CHOICES_RESTORED).slice(0, 40)));
+    expect(both.textContent).toContain(en(REVIEW_RESTORED));
+    expect(both.textContent).toContain(en(CLOSE_CHOICES_RESTORED));
   });
 
   test("a saved close waiting on an unknown outcome is never adopted", async () => {

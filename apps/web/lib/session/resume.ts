@@ -1,5 +1,6 @@
 import type { Network } from "@/config/networks";
 import { getMemoRequirement } from "@/lib/exchange-registry";
+import { readDecisions } from "@/lib/session/decision-snapshot";
 import { isExpired, listSessions } from "@/lib/session/store";
 import { useDemolishStore } from "@/store/demolish";
 import type { SessionRecord } from "@/types/session";
@@ -50,13 +51,27 @@ export function findResumableElsewhere(
 
 /** Adopts this account's saved close when the store holds no close of its own yet, as when the
  *  analyze page is opened by its address or reloaded: the next review confirm then updates that
- *  record instead of starting a second one. True when one was adopted. */
+ *  record instead of starting a second one. This tab's own destination and memo, when it kept
+ *  any, win over the record's. True when one was adopted. */
 export async function adoptSavedClose(network: Network, source: string): Promise<boolean> {
   if (useDemolishStore.getState().sessionId !== null) return false;
   const saved = await findResumableFor(network, source);
   // Read again after the wait: a close the store started meanwhile is never replaced.
   if (!saved || useDemolishStore.getState().sessionId !== null) return false;
   resumeSavedClose(saved, network);
+  // A destination this tab was given after that confirm is the latest one: a reload keeps it, and
+  // its memo, rather than going back to the record's. Review shows it before anything is signed.
+  const tab = readDecisions(network, source);
+  if (tab.kind === "restored" && tab.snapshot.destination !== null) {
+    useDemolishStore
+      .getState()
+      .setAddresses(
+        source,
+        tab.snapshot.destination,
+        tab.snapshot.memo ?? undefined,
+        tab.snapshot.memoType ?? undefined
+      );
+  }
   return true;
 }
 
