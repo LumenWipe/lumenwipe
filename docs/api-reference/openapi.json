@@ -408,6 +408,15 @@
         "operationId": "CloseController_plan",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the step titles and descriptions and the blocker messages: `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, amounts, addresses and the plan hash never change with it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -974,6 +983,15 @@
       "post": {
         "operationId": "CloseController_batchPlan",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the step titles and descriptions and the blocker messages: `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, amounts, addresses and the plan hash never change with it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,

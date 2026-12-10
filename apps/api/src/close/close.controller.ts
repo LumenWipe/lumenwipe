@@ -19,6 +19,7 @@ import { TransactionsResponseDto } from "./dto/transactions-response.dto";
 import { ApiErrorResponse, ApiBodyErrorResponses } from "@/common/api-error-response.decorator";
 import type { Network } from "@/config/networks";
 import { NetworkPipe } from "@/common/pipes/network.pipe";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 import { PlanErrorFilter, TransactionErrorFilter } from "./domain-error.filters";
 import { CloseService } from "./close.service";
 
@@ -60,6 +61,7 @@ export class CloseController {
     ["destination_read_failed", "issuer_read_failed", "service_unavailable"]
   )
   @ApiBodyErrorResponses()
+  @ApiLocaleHeader()
   @UseFilters(PlanErrorFilter)
   @Post("close/plan")
   @HttpCode(200)
@@ -86,6 +88,7 @@ export class CloseController {
     "invalid_body",
   ])
   @ApiBodyErrorResponses()
+  @ApiLocaleHeader()
   @Post("close/batch-plan")
   @HttpCode(200)
   @ApiOperation({
