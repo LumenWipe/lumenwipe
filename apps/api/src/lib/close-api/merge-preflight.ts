@@ -8,7 +8,7 @@ import { getRpcServer, readLatestLedger } from "@/lib/stellar/rpc";
 
 export type MergePreflightProblemCode =
   | "destination_is_source"
-  | "destination_is_mediator"
+  | "destination_is_relay"
   | "destination_is_fee_account"
   | "destination_missing"
   | "source_sequence_too_far";
@@ -172,7 +172,7 @@ export async function assessMergePreflight(
     });
   } else if (destination === deps.mediator(network)) {
     problems.push({
-      code: "destination_is_mediator",
+      code: "destination_is_relay",
       message:
         "This address belongs to LumenWipe's exchange relay and cannot be used as a destination. Choose a wallet you control, or the exchange deposit address itself.",
     });

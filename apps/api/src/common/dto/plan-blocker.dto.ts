@@ -14,8 +14,8 @@ export class PlanBlockerDto implements PlanBlocker {
 
   @ApiPropertyOptional({
     description:
-      "Distinguishes an acknowledged, non-trapping warning (e.g. a chosen forfeit) from a hard " +
-      "blocker. Absent means the generic hard-blocking case.",
+      "What the blocker is, for a client to branch on. Only specific codes (a chosen forfeit, " +
+      "for one) are non-trapping; absent reads as the generic hard-blocking `plan_blocker`.",
   })
   code?: string;
 }

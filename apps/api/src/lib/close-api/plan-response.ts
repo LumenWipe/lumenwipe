@@ -147,10 +147,8 @@ export function assemblePlanResponse(args: {
     status: deriveStatus(buildResult, pending),
     steps: buildResult.steps,
     decisionPoints,
-    // Most blockers still carry no stable code; fall back to a generic one for those
-    // (e.g. exchange_destination_missing_memo is still TODO). buildPlan sets a specific
-    // code for the ones a client needs to distinguish, e.g. a forfeited claimable balance
-    // must not read as a hard blocker once the caller already made that choice.
+    // A blocker with no code of its own reads as the generic one. Whether a blocker traps is
+    // decided by its code, never by whether it has one.
     blockers: buildResult.blockers.map((b) => ({
       code: b.code ?? "plan_blocker",
       message: b.message,

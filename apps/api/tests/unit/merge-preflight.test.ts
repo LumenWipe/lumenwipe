@@ -303,7 +303,7 @@ describe("destination", () => {
     const d = deps({ mediator: () => mediator, feeAccount: () => fee });
     expect(
       (await assessMergePreflight(state(), mediator, "testnet", d)).map((x) => x.code)
-    ).toEqual(["destination_is_mediator"]);
+    ).toEqual(["destination_is_relay"]);
     expect((await assessMergePreflight(state(), fee, "testnet", d)).map((x) => x.code)).toEqual([
       "destination_is_fee_account",
     ]);
@@ -453,21 +453,25 @@ describe("POST close/plan", () => {
     arrange(state(), true);
     const plan = await buildAccountPlan(SOURCE, SOURCE, [], "testnet", ALL_ON);
     expect(plan.status).toBe("blocked");
-    expect(plan.blockers.some((b) => b.message.includes("account being closed"))).toBe(true);
+    expect(plan.blockers).toContainEqual(
+      expect.objectContaining({ code: "destination_is_source" })
+    );
   });
 
   test("an unfunded destination blocks the plan", async () => {
     arrange(state(), false);
     const plan = await buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON);
     expect(plan.status).toBe("blocked");
-    expect(plan.blockers.some((b) => b.message.includes("does not exist"))).toBe(true);
+    expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "destination_missing" }));
   });
 
   test("a sequence far beyond the limit blocks the plan with the real explanation", async () => {
     arrange(state({ sequence: FAR }), true);
     const plan = await buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON);
     expect(plan.status).toBe("blocked");
-    expect(plan.blockers.some((b) => b.message.includes("too far ahead"))).toBe(true);
+    expect(plan.blockers).toContainEqual(
+      expect.objectContaining({ code: "source_sequence_too_far" })
+    );
   });
 
   test("a refused RPC ledger read still plans when the snapshot carries its ledger", async () => {

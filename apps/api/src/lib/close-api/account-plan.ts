@@ -490,9 +490,7 @@ export async function buildAccountPlan(
   if (transferProblems.length > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      // No `code`: on PlanBlocker that field marks an acknowledged, non-trapping warning,
-      // and these must trap. A close that cannot pay one of its assets is not a warning.
-      ...transferProblems.map((p) => ({ message: p.message })),
+      ...transferProblems.map((p) => ({ code: p.code, message: p.message })),
     ];
   }
 
@@ -516,7 +514,7 @@ export async function buildAccountPlan(
   if (mergeProblems.length > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      ...mergeProblems.map((p) => ({ message: p.message })),
+      ...mergeProblems.map((p) => ({ code: p.code, message: p.message })),
     ];
   }
 

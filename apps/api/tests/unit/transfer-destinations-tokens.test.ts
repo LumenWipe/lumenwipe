@@ -36,7 +36,7 @@ test("the account being closed, an exchange, and a missing account are each refu
     "testnet",
     readAccount
   );
-  expect(toSelf.map((p) => p.code)).toEqual(["destination_is_source"]);
+  expect(toSelf.map((p) => p.code)).toEqual(["transfer_destination_is_source"]);
 
   const toExchange = await validateTransferDestinations(
     { [TOKEN]: EXCHANGE },

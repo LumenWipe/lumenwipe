@@ -29,11 +29,11 @@ export interface TransferDestinationProblem {
   asset: string;
   destination: string;
   code:
-    | "destination_missing"
+    | "transfer_destination_missing"
     | "destination_lacks_trustline"
     | "destination_not_authorized"
     | "destination_limit_too_low"
-    | "destination_is_source"
+    | "transfer_destination_is_source"
     | "destination_is_exchange"
     | "destination_requires_memo"
     | "token_destination_missing";
@@ -219,7 +219,7 @@ export async function validateTransferDestinations(
         problems.push({
           asset,
           destination,
-          code: "destination_is_source",
+          code: "transfer_destination_is_source",
           message: `The ${short} token balance cannot be sent to the account being closed. Choose a different account, or leave the balance on record.`,
         });
       } else if (lookupExchange(destination, network) !== null) {
@@ -251,7 +251,7 @@ export async function validateTransferDestinations(
       problems.push({
         asset,
         destination,
-        code: "destination_is_source",
+        code: "transfer_destination_is_source",
         message: `${code} cannot be transferred to the account being closed. Choose a different account, convert it to XLM, or return it to its issuer.`,
       });
       continue;
@@ -285,7 +285,7 @@ export async function validateTransferDestinations(
       problems.push({
         asset,
         destination,
-        code: "destination_missing",
+        code: "transfer_destination_missing",
         message: `The account chosen for ${code} does not exist on ${network}. Fund it first, or choose a different account.`,
       });
       continue;

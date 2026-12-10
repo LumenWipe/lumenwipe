@@ -18,10 +18,9 @@ import { SE_EXPLORER_BASE } from "@/config/networks";
 import { DEGRADED_SOURCE_CONFIRMED } from "./resolve-defi-positions";
 import type { DefiPositionsResult, PlanBlocker } from "@lumenwipe/types";
 
-/** Non-trapping (has a `code`, per plan-response.ts's convention): OctoPos couldn't confirm
- *  this account, but a direct on-chain sweep of every registered protocol actually ran and
- *  found nothing, and the account holds zero trustlines - which rules out every classic AMM
- *  LP position outright. Callers that can't see trustline count (or a caller not yet updated
+/** Non-trapping: OctoPos couldn't confirm this account, but a direct on-chain sweep of every
+ *  registered protocol actually ran and found nothing, and the account holds zero trustlines -
+ *  which rules out every classic AMM LP position outright. Callers that can't see trustline count (or a caller not yet updated
  *  to pass it) never produce this code; see the `trustlineCount === undefined` fail-closed
  *  branch below. */
 export const DEFI_POSITIONS_UNCONFIRMED_NO_TRUSTLINES_CODE =
@@ -59,9 +58,7 @@ export const DEFI_POSITIONS_UNCONFIRMED_USER_VERIFIED_CODE =
 
 /** Blocker codes assessDefiPositionsGate can produce that must never trap `buildCloseTransactions`
  *  or the web's "Begin execution" gate (apps/web/lib/plan/resolvable-blockers.ts mirrors this
- *  list as plain strings, since the web never imports API modules). All three carry a `code`,
- *  which plan-response.ts's own convention already treats as "an acknowledged, non-trapping
- *  warning." */
+ *  list as plain strings, since the web never imports API modules). */
 const NON_TRAPPING_CODES = new Set([
   DEFI_POSITIONS_UNCONFIRMED_NO_TRUSTLINES_CODE,
   DEFI_POSITIONS_UNCONFIRMED_BUT_DETECTED_CODE,

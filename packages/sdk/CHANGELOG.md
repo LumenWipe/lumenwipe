@@ -17,6 +17,22 @@ version number before 0.4.0. Neither has a git tag.
   source account and answers `429 plan_superseded` to a request that a newer one for the same
   account replaced before it ran. The client never repeats it, whatever `retry` allows: the newer
   request answers for it, and repeating it would replace that one.
+- `close/plan` blockers for the merge destination and for transfer destinations carry their own
+  `code` instead of the generic `plan_blocker`: `destination_is_source`, `destination_is_relay`,
+  `destination_is_fee_account`, `destination_missing` and `source_sequence_too_far` for the
+  merge; `transfer_destination_is_source`, `transfer_destination_missing`,
+  `destination_lacks_trustline`, `destination_not_authorized`, `destination_limit_too_low`,
+  `destination_is_exchange`, `destination_requires_memo` and `token_destination_missing` for a
+  transfer. Every one of them still blocks the close, and their messages are unchanged.
+
+### Changed
+
+- In the `details.problems` of a `close/transactions` 422, the merge problem code
+  `destination_is_mediator` is renamed `destination_is_relay`, and the transfer problem codes
+  `destination_is_source` and `destination_missing` are renamed `transfer_destination_is_source`
+  and `transfer_destination_missing`, so a merge and a transfer problem never share a code. The
+  error `code`s themselves (`merge_destination_unusable`, `transfer_destination_unusable`) are
+  unchanged.
 
 ## [0.13.0] - 2026-11-27
 
