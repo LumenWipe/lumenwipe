@@ -45,7 +45,7 @@ import KeyRow from "./KeyRow";
 import type { PollarAccount, PollarSignInProps } from "./PollarSignIn";
 import { useLocale } from "@/lib/i18n/locale-context";
 import type { Locale } from "@/lib/i18n/locale";
-import { shownText, type Shown } from "@/lib/i18n/notice";
+import { noticeText, type Notice as ErrorNotice } from "@/lib/i18n/notice";
 import {
   API_KEYS,
   type SessionAnnouncement,
@@ -91,7 +91,7 @@ const CREATE_ERRORS: Record<string, CreateKeyFailure> = {
 };
 
 /** An error the panel shows: a refused wallet signature it words, or one already worded. */
-type PanelError = { signIn: SignInProblem } | { shown: Shown };
+type PanelError = { signIn: SignInProblem } | { shown: ErrorNotice };
 
 export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) {
   const [view, setView] = useState<View>("restoring");
@@ -133,7 +133,7 @@ export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) 
         if (e instanceof IntegratorRequestError) {
           if (e.code === "integrator_api_not_configured") setNotice({ kind: "not_configured" });
           else if (e.status === 401 && !signingIn) endLocally("sessionEnded");
-          else setError({ shown: e.message });
+          else setError({ shown: e.notice });
         } else if (e instanceof WalletSignInError) {
           if (e.reason === "unsupported_wallet") {
             setNotice({ kind: "unsupported_wallet", walletId: e.walletId });
@@ -356,7 +356,7 @@ export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) 
 
       {error && (
         <Callout tone="danger" id={ERROR_ID}>
-          {"signIn" in error ? T.signIn[error.signIn] : shownText(error.shown, locale)}
+          {"signIn" in error ? T.signIn[error.signIn] : noticeText(error.shown, locale)}
         </Callout>
       )}
 
@@ -367,7 +367,10 @@ export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) 
               {T.revealed}
             </h2>
             <div className="mt-3 flex items-start gap-2">
-              <code className="mkt-mono block min-w-0 flex-1 break-all rounded-control bg-black/30 p-3 text-xs text-white/90">
+              <code
+                translate="no"
+                className="mkt-mono block min-w-0 flex-1 break-all rounded-control bg-black/30 p-3 text-xs text-white/90"
+              >
                 {revealed}
               </code>
               <CopyButton value={revealed} label={T.apiKey} visibleFeedback />

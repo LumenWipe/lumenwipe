@@ -47,6 +47,7 @@ function ConfirmedHash({ hash, network }: { hash: string; network: Network }) {
   return (
     <span className="flex items-center gap-1 text-caption">
       <a
+        translate="no"
         href={explorerTxUrl(network, hash)}
         target="_blank"
         rel="noopener noreferrer"

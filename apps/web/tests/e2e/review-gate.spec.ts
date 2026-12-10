@@ -9,6 +9,7 @@ import {
   TESTNET_PLAN_TIMEOUT,
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
+import { copy, apiCopy } from "./helpers/copy";
 
 // Regression coverage for issue #73: "Review the full plan" must land on the whole-plan review
 // gate (/review), not skip straight into /execute, and nothing may be persisted to a
@@ -100,17 +101,17 @@ async function reachReviewWithoutConfirming(
   await openTestnetHome(page);
 
   await enterSourceAddress(page, source.publicKey());
-  const analyzeButton = page.getByRole("button", { name: /Analyze account/i });
+  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: 30_000 });
 
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
   // The destination field is on screen from the start; the button unlocks once every item is decided.
-  await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toBeVisible({
+  await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toBeVisible({
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(destination);
+  await page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/)).fill(destination);
   await confirmDestinationControl(page);
   await expect(beginButton).toBeEnabled({ timeout: TESTNET_PLAN_TIMEOUT });
   await beginButton.click();
@@ -130,11 +131,11 @@ test("begin execution lands on the review gate, not directly on execute", async 
   await reachReviewWithoutConfirming(page, source, destination.publicKey());
 
   await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_PLAN_TIMEOUT });
-  await expect(page.getByRole("heading", { name: /Review the full plan/i })).toBeVisible({
+  await expect(page.getByRole("heading", { name: copy(/Review the full plan/i) })).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
   const proceedButton = page.getByRole("button", {
-    name: /Continue to signing/i,
+    name: copy(/Continue to signing/i),
   });
   await expect(proceedButton).toBeVisible();
 
@@ -147,8 +148,10 @@ test("begin execution lands on the review gate, not directly on execute", async 
   ).toBeVisible();
   const planSteps = page.getByTestId("plan-step");
   await expect(planSteps).toHaveCount(2);
-  await expect(planSteps.nth(0)).toContainText("Remove data entries");
-  await expect(planSteps.nth(1)).toContainText("Merge account");
+  await expect(planSteps.nth(0)).toContainText(
+    apiCopy({ en: "Remove data entries", es: "Quitar las data entries" })
+  );
+  await expect(planSteps.nth(1)).toContainText(copy("Merge account"));
 
   // Execution must not be reachable before the explicit acknowledgment is checked.
   await expect(proceedButton).toBeDisabled();
@@ -174,12 +177,12 @@ test("back to analyze preserves the entered destination without discarding it", 
   await reachReviewWithoutConfirming(page, source, destination.publicKey());
   await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_PLAN_TIMEOUT });
 
-  await page.getByRole("button", { name: /Back to analyze/i }).click();
+  await page.getByRole("button", { name: copy(/Back to analyze/i) }).click();
 
   await expect(page).toHaveURL(/\/testnet\/analyze/);
   // /analyze re-runs the account analysis on mount, so give it the same headroom the other
   // specs give the initial visit before asserting the pre-filled destination.
-  const destinationInput = page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/);
+  const destinationInput = page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/));
   await expect(destinationInput).toBeVisible({ timeout: TESTNET_ANALYZE_TIMEOUT });
   await expect(destinationInput).toHaveValue(destination.publicKey());
 });
@@ -205,19 +208,21 @@ test("a reload on the review gate rebuilds the plan through analyze with the cho
   await expect(page).toHaveURL(new RegExp(`/testnet/analyze\\?source=${source.publicKey()}`), {
     timeout: 30_000,
   });
-  await expect(page.getByText(/Your choices for this account were kept in this tab/)).toBeVisible({
+  await expect(
+    page.getByText(copy(/Your choices for this account were kept in this tab/))
+  ).toBeVisible({
     timeout: 30_000,
   });
-  const destinationInput = page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/);
+  const destinationInput = page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/));
   await expect(destinationInput).toHaveValue(destination.publicKey(), { timeout: 30_000 });
 
   // The restored acknowledgement is for this very destination, so the plan can be reviewed again
   // without asking for it twice - and only through the review gate.
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
   await expect(beginButton).toBeEnabled({ timeout: TESTNET_PLAN_TIMEOUT });
   await beginButton.click();
   await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_PLAN_TIMEOUT });
-  await expect(page.getByRole("heading", { name: /Review the full plan/i })).toBeVisible({
+  await expect(page.getByRole("heading", { name: copy(/Review the full plan/i) })).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
   expect(await accountExists(source.publicKey())).toBe(true);
@@ -240,5 +245,5 @@ test("no resumable session is persisted while sitting on the review gate", async
   // resumable-session recovery banner actually renders (not on /analyze).
   await page.goto("/testnet");
 
-  await expect(page.getByText(/A close you started is saved/i)).toHaveCount(0);
+  await expect(page.getByText(copy(/A close you started is saved/i))).toHaveCount(0);
 });

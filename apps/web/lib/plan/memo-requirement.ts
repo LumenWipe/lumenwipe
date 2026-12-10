@@ -1,12 +1,10 @@
 import type { MediatorCheckResult } from "@lumenwipe/types";
-import type { Locale } from "@/lib/i18n/locale";
-import { DESTINATION } from "@/lib/i18n/messages/app/destination";
+import type { Notice } from "@/lib/i18n/notice";
 
 export function missingRequiredMemoError(
   check: Pick<MediatorCheckResult, "requiresMemo">,
-  memo: string,
-  locale: Locale
-): string | null {
+  memo: string
+): Notice | null {
   if (!check.requiresMemo || memo.trim() !== "") return null;
-  return DESTINATION[locale].accountNeedsMemo;
+  return { key: "destinationNeedsMemo" };
 }

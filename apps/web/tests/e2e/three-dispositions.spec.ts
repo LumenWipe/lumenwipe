@@ -16,6 +16,8 @@ import {
   openTestnetHome,
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
+import { copy, ANY_VALUE, phrase } from "./helpers/copy";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // E2E coverage for issue #113: one close where all three per-asset dispositions run together -
 // one asset swapped to XLM, one transferred intact to another account, one returned to its
@@ -184,12 +186,12 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   // ── Drive the UI ────────────────────────────────────────────────────────────
   await openTestnetHome(page);
   await enterSourceAddress(page, source.publicKey());
-  await page.getByRole("button", { name: /Analyze account/i }).click();
+  await page.getByRole("button", { name: copy(/Analyze account/i) }).click();
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: TESTNET_STEP_TIMEOUT });
 
   // USDC is convertible, so it defaults to the swap - asserted, not assumed, because the whole
   // point is that the three assets take three different paths.
-  await expect(page.getByText(/USDC.*→.*XLM|swapped to XLM/i).first()).toBeVisible({
+  await expect(page.getByText(copy(/USDC.*→.*XLM|swapped to XLM/i)).first()).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 
@@ -197,25 +199,43 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   // pick differently, which is what this test exists to prove. "Review the full plan" stays
   // disabled until every asset is resolved, which is exactly the gate an unresolved transfer
   // must not pass.
-  await page.getByRole("radio", { name: /Send my .*KEEP to another account/i }).check();
-  await page.getByRole("radio", { name: /Return my .*BURN to the issuer/i }).check();
+  await page
+    .getByRole("radio", {
+      name: phrase(DECISIONS, (d) => d.asset.transfer, {
+        code: "KEEP",
+        balance: ANY_VALUE,
+        fromExit: false,
+      }),
+    })
+    .check();
+  await page
+    .getByRole("radio", {
+      name: phrase(DECISIONS, (d) => d.asset.issuer, {
+        code: "BURN",
+        balance: ANY_VALUE,
+        fromExit: false,
+      }),
+    })
+    .check();
 
   // Choosing "transfer" is not the same as resolving it. With BURN answered and KEEP marked
   // for transfer but nameless, the flow must still be blocked - otherwise the user proceeds
   // to a build the API refuses. Asserted before filling the address, because asserting only
   // the positive would let a regression that drops the address requirement pass unnoticed.
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
   await expect(beginButton).toBeDisabled();
 
   await page
-    .getByRole("textbox", { name: /Destination account for KEEP/i })
+    .getByRole("textbox", { name: copy(/Destination account for KEEP/i) })
     .fill(transferTo.publicKey());
   // Only now does the flow advance: no asset is left open.
-  await expect(page.getByRole("button", { name: /^Open: / })).toHaveCount(0, {
+  await expect(page.getByRole("button", { name: copy(/^Open: /) })).toHaveCount(0, {
     timeout: TESTNET_STEP_TIMEOUT,
   });
 
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(destination.publicKey());
+  await page
+    .getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))
+    .fill(destination.publicKey());
   await confirmDestinationControl(page);
 
   await expect(beginButton).toBeEnabled({ timeout: TESTNET_STEP_TIMEOUT });
@@ -223,7 +243,7 @@ test("one close swaps one asset, transfers another, and returns a third to its i
 
   await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_STEP_TIMEOUT });
   const proceed = page.getByRole("button", {
-    name: /Continue to signing/i,
+    name: copy(/Continue to signing/i),
   });
   await expect(proceed).toBeDisabled({ timeout: TESTNET_STEP_TIMEOUT });
   await page.getByRole("checkbox").first().check();
@@ -233,7 +253,7 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
   await page.getByRole("checkbox").first().check();
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
 
   // ── Assert on-chain, not on the UI ──────────────────────────────────────────

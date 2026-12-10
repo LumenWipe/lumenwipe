@@ -263,7 +263,6 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-entry.wallet.stale": [["GABC…WXYZ"]],
   "app-entry.wallet.connected": [["GABC…WXYZ"]],
   "app-entry.wallet.confirmNetwork": [["Testnet"]],
-  "app-entry.resume.memo": [["42"]],
   "app-entry.resume.resume": [["1 of 3 steps confirmed"]],
   "app-entry.resume.progressSteps": [
     [1, 1],
@@ -322,7 +321,6 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-analyze.leaveAck.title": [["Blend CABC…WXYZ", "about $12.50"]],
   "app-analyze.leaveAck.instead": [["Blend"]],
   "app-analyze.resumed.title": [["1 Nov 2026, 09:30"]],
-  "app-analyze.resumed.otherAccount": [["GABC…WXYZ"]],
   "app-analyze.resumed.recentActivity": [
     [1, "1 Nov 2026, 09:30"],
     [3, "1 Nov 2026, 09:30"],

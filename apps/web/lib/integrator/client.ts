@@ -9,6 +9,8 @@ import type {
   IssuedIntegratorKey,
 } from "@lumenwipe/types";
 import type { Network } from "@/config/networks";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
+import type { Notice } from "@/lib/i18n/notice";
 
 /** The API's own shapes, so the page and the SDK read the same fields. */
 export type KeyRecord = IntegratorKeyRecord;
@@ -27,28 +29,38 @@ export interface Session {
   expiresAt: string;
 }
 
+/** The answers the web's own relay gives before the API is reached, worded in the reader's
+ *  language. Anything else the API words itself, in the language the tab asked for. */
+const RELAY_NOTICES: Readonly<Record<string, Notice>> = {
+  unauthorized: { key: "keysSessionEnded" },
+  api_unavailable: { key: "unavailable" },
+  upstream_error: { key: "unavailable" },
+};
+
+const GENERIC: Notice = { key: "fallback", params: { context: "generic" } };
+
 export class IntegratorRequestError extends Error {
   constructor(
-    message: string,
+    /** What the page shows for it. */
+    readonly notice: Notice,
     readonly status: number,
     readonly code: string | null = null
   ) {
-    super(message);
+    super(`Integrator request failed (${status}${code ? ` ${code}` : ""})`);
   }
 }
 
-function messageFrom(payload: unknown, status: number): string {
+function noticeFrom(payload: unknown, status: number, code: string | null): Notice {
+  if (code !== null && code in RELAY_NOTICES) return RELAY_NOTICES[code]!;
   if (typeof payload === "object" && payload !== null && "error" in payload) {
     const error = (payload as { error: unknown }).error;
-    if (typeof error === "string") return error;
+    if (typeof error === "string") return { text: error };
     if (typeof error === "object" && error !== null && "message" in error) {
       const message = (error as { message: unknown }).message;
-      if (typeof message === "string") return message;
+      if (typeof message === "string") return { text: message };
     }
   }
-  return status === 401
-    ? "Your session expired. Sign in again."
-    : "Something went wrong. Please try again.";
+  return status === 401 ? { key: "keysSessionEnded" } : GENERIC;
 }
 
 function codeFrom(payload: unknown): string | null {
@@ -63,21 +75,18 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   try {
     res = await fetch(`/api/integrator/${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
       credentials: "same-origin",
       cache: "no-store",
     });
   } catch {
-    throw new IntegratorRequestError("Could not reach LumenWipe. Check your connection.", 0);
+    throw new IntegratorRequestError({ key: "unreachable" }, 0);
   }
   if (res.status === 204) return undefined as T;
   const payload: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new IntegratorRequestError(
-      messageFrom(payload, res.status),
-      res.status,
-      codeFrom(payload)
-    );
+    const code = codeFrom(payload);
+    throw new IntegratorRequestError(noticeFrom(payload, res.status, code), res.status, code);
   }
   return payload as T;
 }

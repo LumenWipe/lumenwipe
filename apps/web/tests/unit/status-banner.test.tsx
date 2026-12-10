@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import StatusBanner from "@/components/layout/StatusBanner";
 import StatusBannerSlot from "@/components/layout/StatusBannerSlot";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { fakeFetch } from "./fixtures/fetch";
 import { ALL_OPERATIONAL, RPC_DEGRADED, WITH_EXTRAS } from "./fixtures/status/summaries";
 
@@ -24,7 +25,11 @@ const UNREACHABLE: Answer = () => {
 
 /** Renders the banner and waits until it has read `/api/status` once. */
 async function renderBanner(locale: "en" | "es" = "en"): Promise<HTMLElement> {
-  const { container } = render(<StatusBanner locale={locale} />);
+  const { container } = render(
+    <LocaleProvider locale={locale}>
+      <StatusBanner />
+    </LocaleProvider>
+  );
   await waitFor(() => expect(calls).toBe(1));
   await act(async () => {});
   return container;
@@ -128,20 +133,20 @@ test.each([
   if (value === undefined) delete process.env.STATUS_SOURCE_URL;
   else process.env.STATUS_SOURCE_URL = value;
   try {
-    expect(StatusBannerSlot({ locale: "en" })).toBeNull();
+    expect(StatusBannerSlot()).toBeNull();
   } finally {
     if (saved === undefined) delete process.env.STATUS_SOURCE_URL;
     else process.env.STATUS_SOURCE_URL = saved;
   }
 });
 
-test("status banner › it is mounted, in the page's locale, once an https source is set", () => {
+test("status banner › it is mounted once an https source is set", () => {
   const saved = process.env.STATUS_SOURCE_URL;
   process.env.STATUS_SOURCE_URL = "https://status.example.test/summary.json";
   try {
-    const slot = StatusBannerSlot({ locale: "es" });
+    const slot = StatusBannerSlot();
     expect(slot?.type).toBe(StatusBanner);
-    expect(slot?.props).toEqual({ locale: "es" });
+    expect(slot?.props).toEqual({});
   } finally {
     if (saved === undefined) delete process.env.STATUS_SOURCE_URL;
     else process.env.STATUS_SOURCE_URL = saved;

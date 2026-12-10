@@ -52,7 +52,7 @@ export class HttpTransport {
       opts.retry === "never" ? 1 : Math.max(1, Math.floor(this.retry?.attempts ?? 1));
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.once<T>(method, path, body, opts.bearer ?? this.apiKey, opts.signal);
+        return await this.once<T>(method, path, body, opts.bearer ?? this.apiKey, opts);
       } catch (e) {
         if (attempt >= attempts || !this.shouldRetry(opts.retry, e)) throw e;
         await this.sleep(this.delayMs(e, attempt), opts.signal);
@@ -101,7 +101,7 @@ export class HttpTransport {
     path: string,
     body: unknown,
     bearer: string | undefined,
-    callerSignal?: AbortSignal
+    { signal: callerSignal, locale }: RequestOptions
   ): Promise<T> {
     if (callerSignal?.aborted) throw new LumenWipeAbortError(callerSignal.reason);
 
@@ -109,6 +109,7 @@ export class HttpTransport {
     if (bearer !== undefined) headers.Authorization = `Bearer ${bearer}`;
     headers["X-LumenWipe-SDK"] = `sdk/${SDK_VERSION}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (locale !== undefined && locale !== "") headers["Accept-Language"] = locale;
 
     const controller = new AbortController();
     let timedOut = false;

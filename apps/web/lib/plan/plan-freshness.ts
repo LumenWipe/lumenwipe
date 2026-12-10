@@ -11,7 +11,7 @@ import {
 import { isTokenContract } from "@/lib/api/close-decisions";
 import { expectedReceive, type ExpectedReceive } from "@/lib/plan/expected-receive";
 import { totalFeeStroops } from "@/lib/plan/review-fees";
-import type { Locale } from "@/lib/i18n/locale";
+import { DEFAULT_APP_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { REVIEW } from "@/lib/i18n/messages/app/review";
 
 /** The answers a plan's material content depends on, as the store holds them. */
@@ -28,8 +28,14 @@ export interface SignatureAnswers {
  * it was. Display only: never sent to the API and never part of verify().
  */
 export interface PlanSignature {
-  /** One key per step, in order. Fees are compared as a total, against `feeToleranceStroops`. */
+  /** One key per step, in order, of what it does. Fees are compared as a total, against
+   *  `feeToleranceStroops`. */
   steps: string[];
+  /** Each step's title and description, in order, as the API worded them in `locale`. */
+  stepWords: string[];
+  /** The language the plan's text was asked for in. Words are compared only between plans asked
+   *  for in the same one, so a change of language is never a change of plan. */
+  locale: Locale;
   /** The steps' fees in stroops; null when one cannot be read. */
   feeStroops: string | null;
   /** How far the fees may rise, and the least delivered fall, before it is a change: 1% of the
@@ -165,7 +171,8 @@ export function heldToStoredFloors(
 export function signatureOf(
   plan: PlanResponse,
   account: AccountState,
-  answers: SignatureAnswers
+  answers: SignatureAnswers,
+  locale: Locale = DEFAULT_APP_LOCALE
 ): PlanSignature {
   const steps = apiStepsToPlannedSteps(plan);
   const fee = totalFeeStroops(steps);
@@ -182,15 +189,10 @@ export function signatureOf(
   const floors = storedFloors(answers);
   return {
     steps: steps.map((s) =>
-      [
-        s.type,
-        s.title,
-        s.description,
-        s.affectedAsset ?? "",
-        s.affectedContract ?? "",
-        s.operationCount,
-      ].join("|")
+      [s.type, s.affectedAsset ?? "", s.affectedContract ?? "", s.operationCount].join("|")
     ),
+    stepWords: steps.map((s) => JSON.stringify([s.title, s.description])),
+    locale,
     feeStroops: fee,
     feeToleranceStroops: feeTolerance(plan, fee).toString(),
     transactionCount: planTransactionCountOf(plan),
@@ -228,6 +230,8 @@ export function comparePlans(reviewed: PlanSignature, fresh: ComparableSignature
     changes.push({ kind: "step-count", before: reviewed.steps.length, after: fresh.steps.length });
   } else if (
     reviewed.steps.some((key, i) => key !== fresh.steps[i]) ||
+    (reviewed.locale === fresh.locale &&
+      reviewed.stepWords.some((words, i) => words !== fresh.stepWords[i])) ||
     rosePast(reviewed.feeStroops, fresh.feeStroops, tolerance)
   ) {
     changes.push({ kind: "steps" });

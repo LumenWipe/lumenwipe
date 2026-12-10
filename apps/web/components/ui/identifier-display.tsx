@@ -34,7 +34,7 @@ export function IdentifierDisplay({
     <span
       className={cn("inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1", className)}
     >
-      <span id={id} className="min-w-0 break-all font-mono-address">
+      <span translate="no" id={id} className="min-w-0 break-all font-mono-address">
         {revealed || !shortens ? (
           value
         ) : (

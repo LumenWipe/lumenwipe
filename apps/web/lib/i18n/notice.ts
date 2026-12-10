@@ -25,11 +25,3 @@ export function noticeText(notice: Notice, locale: Locale): string {
     ? entry("params" in notice ? notice.params : undefined)
     : entry;
 }
-
-/** A message already worded in the reader's language (dictionary copy or the API's own), or a
- *  notice, worded when it is shown. */
-export type Shown = Notice | string;
-
-export function shownText(value: Shown, locale: Locale): string {
-  return typeof value === "string" ? value : noticeText(value, locale);
-}

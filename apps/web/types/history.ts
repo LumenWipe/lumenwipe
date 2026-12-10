@@ -1,4 +1,5 @@
 import type { Network } from "@/config/networks";
+import type { Locale } from "@/lib/i18n/locale";
 import type { SessionRecord } from "@/types/session";
 import type { AssetDisposition } from "@/types/plan";
 import type { PositionLine } from "@/lib/plan/describe-position";
@@ -77,6 +78,9 @@ export interface ReceiptRecord extends Pick<
   completedAt: string;
   memo: ReceiptMemo | null;
   transactions: ReceiptTransaction[];
+  /** The language the transactions' `stepTitles` are in: the API's words for the plan, asked for
+   *  in the language the app showed. English for a receipt saved before it was recorded. */
+  titlesLocale: Locale;
   groups: ReceiptGroup[] | null;
   /** The network fees of the confirmed transactions. */
   feeLumens: string | null;

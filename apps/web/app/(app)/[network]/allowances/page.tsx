@@ -18,8 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { shownText, type Shown } from "@/lib/i18n/notice";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { ALLOWANCES } from "@/lib/i18n/messages/app/allowances";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 const RevokeAllowanceModal = dynamic(() => import("@/components/allowances/RevokeAllowanceModal"), {
   ssr: false,
@@ -56,7 +57,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
   const sourceNames = unconfirmed.map(
     (source) => (A.sources as Partial<Record<string, string>>)[source] ?? A.otherSource(source)
   );
-  const [error, setError] = useState<Shown | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   const [revoking, setRevoking] = useState<Allowance | null>(null);
 
   const status = loading
@@ -78,7 +79,9 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/${network}/allowances/${addr}`);
+        const res = await fetch(`/api/${network}/allowances/${addr}`, {
+          headers: appLocaleHeaders(),
+        });
         const data = await res.json();
         if (!res.ok) {
           setError(apiErrorText(data, { key: "allowancesReadFailed" }));
@@ -163,7 +166,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
 
       {error && (
         <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />} className="mb-4">
-          {shownText(error, locale)}
+          {noticeText(error, locale)}
         </Callout>
       )}
 

@@ -5,6 +5,7 @@ import {
   TESTNET_ANALYZE_TIMEOUT,
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 // Regression coverage for issue #115: the exchange registry used to fail open. An address it
 // did not recognize was treated as a personal wallet, so the close built a direct
@@ -46,14 +47,14 @@ async function waitUntilIndexed(id: string, attempts = 10, delayMs = 1_500): Pro
 // Drives home -> analyze and stops at the destination panel, without entering a destination.
 async function reachDestinationStep(page: Page, source: Keypair): Promise<void> {
   await enterSourceAndAnalyze(page, source.publicKey());
-  await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toBeVisible({
+  await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toBeVisible({
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
 }
 
 const confirmationCheckbox = (page: Page) =>
   page.getByRole("checkbox", {
-    name: /wallet I control, not an exchange or custodial account/i,
+    name: copy(/wallet I control, not an exchange or custodial account/i),
   });
 
 test("an unrecognized destination blocks execution until control is confirmed", async ({
@@ -68,15 +69,17 @@ test("an unrecognized destination blocks execution until control is confirmed", 
 
   await reachDestinationStep(page, source);
 
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(destination.publicKey());
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
+  await page
+    .getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))
+    .fill(destination.publicKey());
 
   // The warning states the actual risk, not a generic "double-check the address", and does not
   // misdescribe the product: LumenWipe does route recognized exchanges through the mediator, so
   // the manual fallback is advice for this address only, not how exchanges work in general.
-  await expect(page.getByText(/don't recognize this address/i)).toBeVisible();
-  await expect(page.getByText(/loses the funds/i)).toBeVisible();
-  await expect(page.getByText(/exchanges it recognizes/i)).toBeVisible();
+  await expect(page.getByText(copy(/don't recognize this address/i))).toBeVisible();
+  await expect(page.getByText(copy(/loses the funds/i))).toBeVisible();
+  await expect(page.getByText(copy(/exchanges it recognizes/i))).toBeVisible();
 
   // This is the regression: before the fix the flow proceeded with no confirmation at all.
   await expect(beginButton).toBeDisabled();
@@ -101,8 +104,8 @@ test("editing the destination revokes a confirmation given for the previous addr
 
   await reachDestinationStep(page, source);
 
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
-  const destinationInput = page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/);
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
+  const destinationInput = page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/));
 
   await destinationInput.fill(first.publicKey());
   await confirmationCheckbox(page).check();
@@ -123,10 +126,10 @@ test("a registry exchange destination is never asked to confirm control", async 
 
   await reachDestinationStep(page, source);
 
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(REGISTRY_EXCHANGE);
+  await page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/)).fill(REGISTRY_EXCHANGE);
 
   await expect(confirmationCheckbox(page)).toHaveCount(0);
-  await expect(page.getByText(/don't recognize this address/i)).toHaveCount(0);
+  await expect(page.getByText(copy(/don't recognize this address/i))).toHaveCount(0);
   // It asks for the deposit memo instead, which is the registry knowing what this address is.
-  await expect(page.getByText(/requires a text memo/i)).toBeVisible();
+  await expect(page.getByText(copy(/requires a text memo/i))).toBeVisible();
 });

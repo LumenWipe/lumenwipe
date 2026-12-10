@@ -1,4 +1,5 @@
 import type { Network } from "@/config/networks";
+import { DEFAULT_APP_LOCALE } from "@/lib/i18n/locale";
 import { receiptAssetSummary, receiptTokenSummary } from "@/lib/api/close-decisions";
 import { positionContracts, positionLine } from "@/lib/plan/describe-position";
 import { shortAddr } from "@/lib/utils/short-id";
@@ -23,6 +24,7 @@ export type ReceiptSource = Pick<
   | "assetDispositions"
   | "transferDestinations"
   | "claimableBalanceSelections"
+  | "planSignature"
 >;
 
 export const CLOSING_STEPS: readonly string[] = ["MERGE", "CLOSE_ACCOUNT"];
@@ -213,6 +215,8 @@ export function buildReceiptRecord(
       stepTypes: [...tx.stepTypes],
       stepTitles: [...tx.stepTitles],
     })),
+    // The steps came with the installed plan, worded in the language its signature records.
+    titlesLocale: source.planSignature?.locale ?? DEFAULT_APP_LOCALE,
     groups: buildReceiptGroups(source, outcome),
     feeLumens: confirmedFeeLumens(source.executionPlan),
     receivedLumens: null,

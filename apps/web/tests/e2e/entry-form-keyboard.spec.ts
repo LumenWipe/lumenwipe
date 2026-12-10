@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { enterSourceAddress, openTestnetHome } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 const ADDRESS = Keypair.random().publicKey();
 
 test("the entry form switch works with the keyboard alone", async ({ page }) => {
   await openTestnetHome(page);
 
-  const wallet = page.getByRole("tab", { name: "Connect wallet" });
-  const paste = page.getByRole("tab", { name: "Paste address" });
-  const field = page.getByPlaceholder("G... (the account to merge)");
+  const wallet = page.getByRole("tab", { name: copy("Connect wallet") });
+  const paste = page.getByRole("tab", { name: copy("Paste address") });
+  const field = page.getByPlaceholder(copy("G... (the account to merge)"));
 
   await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   for (let presses = 0; presses < 40; presses++) {
@@ -49,5 +50,5 @@ test("the entry form switch works with the keyboard alone", async ({ page }) => 
 test("the shared entry helper reaches the address field through the switch", async ({ page }) => {
   await openTestnetHome(page);
   await enterSourceAddress(page, ADDRESS);
-  await expect(page.getByPlaceholder("G... (the account to merge)")).toHaveValue(ADDRESS);
+  await expect(page.getByPlaceholder(copy("G... (the account to merge)"))).toHaveValue(ADDRESS);
 });

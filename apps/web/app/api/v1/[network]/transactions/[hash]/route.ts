@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { Network } from "@lumenwipe/sdk";
 import { proxy } from "@/lib/api/proxy";
 import { rateLimitProxy } from "@/lib/api/rate-limit";
+import { apiLocaleOf } from "@/lib/api/app-locale";
 import { getApiClient } from "@/lib/api/server-client";
 import { transactionLookupResponse } from "@/lib/api/transaction-lookup";
 
@@ -14,6 +15,7 @@ export async function GET(
   const { network, hash } = await params;
   return transactionLookupResponse(hash, {
     rateLimit: () => rateLimitProxy(req, "transactions", { params }),
-    relay: () => proxy(() => getApiClient().getTransaction(hash, network as Network)),
+    relay: () =>
+      proxy(() => getApiClient().getTransaction(hash, network as Network, apiLocaleOf(req))),
   });
 }

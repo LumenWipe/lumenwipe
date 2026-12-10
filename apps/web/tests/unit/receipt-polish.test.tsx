@@ -52,6 +52,7 @@ function record(over: Partial<ReceiptRecord> = {}): ReceiptRecord {
     completedAt: "2026-11-07T10:30:00.000Z",
     memo: { text: null, type: null },
     transactions: [{ txHash: HASH, label: "Merge", stepTypes: ["MERGE"], stepTitles: ["Merge"] }],
+    titlesLocale: "en",
     groups: [GROUP],
     feeLumens: "0.0000100",
     receivedLumens: "10.0000000",

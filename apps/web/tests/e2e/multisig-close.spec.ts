@@ -16,6 +16,7 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
+import { copy, apiCopy } from "./helpers/copy";
 
 // E2E coverage for "the multisig path" - named as an explicit target in
 // docs/architecture.md §17 and never previously exercised end to end. Configures a real
@@ -112,11 +113,11 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
   // the signer normalization, the first transaction of this close, needs.
   await enterSecretKey(page, master.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign .* execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign .* execute close/i) }).click();
 
   // The signing-progress panel appears instead of completion - this account needs a
   // second signer (SigningProgress.tsx L52-55: "needs N more signing weight").
-  await expect(page.getByText(/more signing weight/i)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(copy(/more signing weight/i))).toBeVisible({ timeout: 30_000 });
 
   // The paused round ends the master key's turn: its secret is wiped and the field is empty.
   const keyField = page.getByPlaceholder("S...");
@@ -124,7 +125,7 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
 
   // The second co-signer adds its signature. Reselecting the already-active tab is a no-op, so
   // the shared helper works here too rather than a second way of doing the same thing.
-  const add = page.getByRole("button", { name: /Add signature/i });
+  const add = page.getByRole("button", { name: copy(/Add signature/i) });
   await enterSecretKey(page, coSignerB.secret());
   await expect(add).toBeEnabled();
   await add.click();
@@ -136,7 +137,7 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
 
   // The merge round pauses for the master key: the co-signer is no longer a signer, and its
   // turn ended with its key wiped.
-  await expect(page.getByText(/more signing weight/i)).toBeVisible({
+  await expect(page.getByText(copy(/more signing weight/i))).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
   await expect(keyField).toHaveValue("");
@@ -153,10 +154,12 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
 async function expectSignerNormalizationConfirmed(page: Page): Promise<void> {
   await expect(
     page
-      .getByRole("list", { name: "Plan steps" })
+      .getByRole("list", { name: copy("Plan steps") })
       .getByRole("listitem")
-      .filter({ hasText: "Remove extra signers" })
-  ).toContainText("Confirmed", { timeout: 90_000 });
+      .filter({
+        hasText: apiCopy({ en: "Remove extra signers", es: "Quitar los signers adicionales" }),
+      })
+  ).toContainText(copy("Confirmed"), { timeout: 90_000 });
 }
 
 test("multisig close: a wallet that already signed cannot open a second prompt", async ({
@@ -182,15 +185,17 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
   // Round 1: the master key signs through the wallet (weight 1 of 2).
   await connectStubWallet(page);
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign .* execute close/i }).click();
-  await expect(page.getByText(/more signing weight/i)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: copy(/Sign .* execute close/i) }).click();
+  await expect(page.getByText(copy(/more signing weight/i))).toBeVisible({ timeout: 30_000 });
   expect(wallet.signRequests).toHaveLength(1);
 
   // The wallet is still connected and still on screen, but it already signed: the button stays
   // disabled with the reason, and no second prompt reaches the wallet.
-  const add = page.getByRole("button", { name: /Add signature/i });
+  const add = page.getByRole("button", { name: copy(/Add signature/i) });
   await expect(page.getByTestId("active-signer")).toContainText(master.publicKey().slice(-4));
-  await expect(page.getByText("This signer already signed.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText(copy(/This signer already signed\./), { exact: false })
+  ).toBeVisible();
   await expect(add).toBeDisabled();
   await add.click({ force: true });
   expect(wallet.signRequests).toHaveLength(1);
@@ -202,7 +207,7 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
   await add.click();
   await expectSignerNormalizationConfirmed(page);
   expect(await accountExists(master.publicKey())).toBe(true);
-  await expect(page.getByText(/more signing weight/i)).toBeVisible({
+  await expect(page.getByText(copy(/more signing weight/i))).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
   await expect(page.getByPlaceholder("S...")).toHaveValue("");
@@ -210,7 +215,7 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
 
   // The merge round is a different transaction: the wallet, picked up again from its own tab,
   // signs it, and that is the only second prompt it ever sees.
-  await page.getByRole("tab", { name: "Connect wallet" }).click();
+  await page.getByRole("tab", { name: copy("Connect wallet") }).click();
   await expect(page.getByTestId("active-signer")).toContainText(master.publicKey().slice(-4));
   await expect(add).toBeEnabled();
   await add.click();
@@ -281,19 +286,19 @@ test("pre-authorized close: the pasted transaction is decoded, confirmed by a se
   // The master key alone (weight 1 of 2) pauses the close on the pre-auth signer.
   await enterSecretKey(page, master.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign .* execute close/i }).click();
-  await expect(page.getByText(/more signing weight/i)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: copy(/Sign .* execute close/i) }).click();
+  await expect(page.getByText(copy(/more signing weight/i))).toBeVisible({ timeout: 30_000 });
 
-  await page.getByLabel("Pre-authorized transaction XDR").fill(preAuthXdr);
-  const submit = page.getByRole("button", { name: "Submit pre-authorized transaction" });
+  await page.getByLabel(copy("Pre-authorized transaction XDR")).fill(preAuthXdr);
+  const submit = page.getByRole("button", { name: copy("Submit pre-authorized transaction") });
   await expect(submit).toHaveCount(0);
-  await page.getByRole("button", { name: "Review transaction" }).click();
+  await page.getByRole("button", { name: copy("Review transaction") }).click();
 
-  const summary = page.getByRole("region", { name: "What this transaction does" });
+  const summary = page.getByRole("region", { name: copy("What this transaction does") });
   await expect(summary).toContainText(`Source account: ${master.publicKey()}`);
-  await expect(page.getByRole("list", { name: "Operations" }).getByRole("listitem")).toHaveText([
-    `Merge account ${master.publicKey()} into ${destination.publicKey()}`,
-  ]);
+  await expect(
+    page.getByRole("list", { name: copy("Operations") }).getByRole("listitem")
+  ).toHaveText([`Merge account ${master.publicKey()} into ${destination.publicKey()}`]);
   await expect(summary).toContainText(`Merge destination: ${destination.publicKey()}`);
 
   await submit.click();

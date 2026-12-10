@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_BROWSER_LOCALE } from "./tests/e2e/helpers/copy";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -18,6 +19,9 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3000",
     trace: "on-first-retry",
+    // The browser asks for `E2E_LOCALE` (English unless set), so the app opens in it; the nightly
+    // alternates it, and each spec finds the page by its copy in that language (helpers/copy.ts).
+    locale: E2E_BROWSER_LOCALE,
   },
   projects: [
     {

@@ -60,12 +60,6 @@ const en = {
   },
   depositAddress: (exchange: string): string =>
     `This is a ${exchange} deposit address. A transfer in a close carries no deposit memo, so ${exchange} could not credit it. Send it to a wallet you control.`,
-  rulesUnconfirmed:
-    "The rules for this destination could not be confirmed. Refresh the page and try again. If it keeps happening, close to a personal Stellar wallet you control and send to the exchange from there.",
-  relayUnavailable:
-    "Sending your balance straight to this exchange isn't available right now. Instead, merge to a personal Stellar wallet you control, then send it to the exchange from there - remember to include the exchange's deposit memo, or it won't be credited.",
-  accountNeedsMemo:
-    "This account says every payment to it needs a memo. Add the memo it gave you, such as an exchange deposit memo, before continuing.",
 };
 
 export type DestinationCopy = typeof en;
@@ -122,12 +116,6 @@ const es: DestinationCopy = {
   },
   depositAddress: (exchange) =>
     `Esta es una dirección de depósito de ${exchange}. Una transferencia dentro de un cierre no lleva memo de depósito, así que ${exchange} no podría acreditarla. Envíala a una billetera que controles.`,
-  rulesUnconfirmed:
-    "No se pudieron confirmar las reglas de este destino. Actualiza la página e inténtalo de nuevo. Si sigue pasando, cierra hacia una billetera personal de Stellar que controles y envía al exchange desde ahí.",
-  relayUnavailable:
-    "Enviar tu saldo directo a este exchange no está disponible ahora. En su lugar, haz el merge hacia una billetera personal de Stellar que controles y luego envía al exchange desde ahí. Recuerda incluir el memo de depósito del exchange, o no se acreditará.",
-  accountNeedsMemo:
-    "Esta cuenta indica que cada pago que recibe necesita un memo. Agrega el memo que te dio, como el memo de depósito de un exchange, antes de continuar.",
 };
 
 /** The destination of the close and its memo, and why a destination cannot be used. */

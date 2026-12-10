@@ -19,6 +19,19 @@ const en = {
   fileUnreadable: "This file could not be read.",
   preAuthUnreadable: "This transaction could not be read. Check that you pasted the whole XDR.",
   preimageNotApplied: "Could not apply this preimage.",
+  analyzeStateChanged:
+    "This account changed while the plan was being prepared, so that plan was not used. Refresh the plan to try again.",
+  planStateChanged:
+    "This account changed while the plan was being prepared, so that plan was not used. The plan is being refreshed - review it, then continue.",
+  planNewDecision:
+    "This account changed while you were deciding: something new needs an answer. The plan has been refreshed - review the cards above.",
+  destinationRulesUnconfirmed:
+    "The rules for this destination could not be confirmed. Refresh the page and try again. If it keeps happening, close to a personal Stellar wallet you control and send to the exchange from there.",
+  destinationRelayUnavailable:
+    "Sending your balance straight to this exchange isn't available right now. Instead, merge to a personal Stellar wallet you control, then send it to the exchange from there - remember to include the exchange's deposit memo, or it won't be credited.",
+  destinationNeedsMemo:
+    "This account says every payment to it needs a memo. Add the memo it gave you, such as an exchange deposit memo, before continuing.",
+  keysSessionEnded: "Your session ended. Sign in again to manage your keys.",
 };
 
 type CloseNoticeCopy = typeof en;
@@ -41,6 +54,19 @@ const es: CloseNoticeCopy = {
   fileUnreadable: "No se pudo leer este archivo.",
   preAuthUnreadable: "No se pudo leer esta transacción. Comprueba que pegaste el XDR completo.",
   preimageNotApplied: "No se pudo aplicar esta preimagen.",
+  analyzeStateChanged:
+    "Esta cuenta cambió mientras se preparaba el plan, así que ese plan no se usó. Actualiza el plan para intentarlo de nuevo.",
+  planStateChanged:
+    "Esta cuenta cambió mientras se preparaba el plan, así que ese plan no se usó. El plan se está actualizando; revísalo y luego continúa.",
+  planNewDecision:
+    "Esta cuenta cambió mientras decidías: hay algo nuevo que necesita respuesta. El plan se actualizó; revisa las tarjetas de arriba.",
+  destinationRulesUnconfirmed:
+    "No se pudieron confirmar las reglas de este destino. Actualiza la página e inténtalo de nuevo. Si sigue pasando, cierra hacia una billetera personal de Stellar que controles y envía al exchange desde ahí.",
+  destinationRelayUnavailable:
+    "Enviar tu saldo directo a este exchange no está disponible ahora. En su lugar, haz el merge hacia una billetera personal de Stellar que controles y luego envía al exchange desde ahí. Recuerda incluir el memo de depósito del exchange, o no se acreditará.",
+  destinationNeedsMemo:
+    "Esta cuenta indica que cada pago que recibe necesita un memo. Agrega el memo que te dio, como el memo de depósito de un exchange, antes de continuar.",
+  keysSessionEnded: "Tu sesión terminó. Vuelve a iniciar sesión para gestionar tus claves.",
 };
 
 export type NoticeCopy = CloseNoticeCopy & ErrorCopy;

@@ -48,7 +48,7 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
 
   return (
     <Card className="flex flex-col gap-2 p-3">
-      <p className="font-mono-address text-xs text-fg-muted">
+      <p translate="no" className="font-mono-address text-xs text-fg-muted">
         {shortAddr(signer.key)} <span className="text-fg-subtle">{T.weight(signer.weight)}</span>
       </p>
       <p className="flex items-start gap-1.5 text-xs text-fg-muted">

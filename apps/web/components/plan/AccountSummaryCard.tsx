@@ -28,7 +28,10 @@ export default function AccountSummaryCard({
     <Card className="overflow-hidden">
       <CardHeader className="flex items-center justify-between">
         <CardTitle>{T.title}</CardTitle>
-        <span className="font-mono-address text-fg-muted text-xs truncate max-w-[200px]">
+        <span
+          translate="no"
+          className="font-mono-address text-fg-muted text-xs truncate max-w-[200px]"
+        >
           {account.address.slice(0, 8)}...{account.address.slice(-8)}
         </span>
       </CardHeader>

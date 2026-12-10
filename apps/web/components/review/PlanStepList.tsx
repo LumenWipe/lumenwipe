@@ -42,7 +42,7 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
     const fee = stepFeeStroops(s);
     return (
       <li key={position.get(s)} className="flex gap-3 py-3" data-testid="plan-step">
-        <span className="mkt-mono w-6 shrink-0 text-right text-xs text-fg-subtle">
+        <span translate="no" className="mkt-mono w-6 shrink-0 text-right text-xs text-fg-subtle">
           {position.get(s)}.
         </span>
         <StepTypeIcon type={s.type} className="mt-0.5 h-4 w-4 shrink-0 text-accent/70" />

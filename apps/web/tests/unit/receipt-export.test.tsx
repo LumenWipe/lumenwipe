@@ -39,6 +39,7 @@ function record(over: Partial<ReceiptRecord> = {}): ReceiptRecord {
       { txHash: OFFERS, label: "Cancel offers", stepTypes: ["CANCEL_OFFERS"], stepTitles: [] },
       { txHash: MERGE, label: "Merge", stepTypes: ["MERGE"], stepTitles: ["Merge"] },
     ],
+    titlesLocale: "en",
     groups: [{ type: "MERGE", title: "Account merged", summary: "to the destination", items: [] }],
     feeLumens: "0.0000200",
     receivedLumens: "1234.5000000",
@@ -252,6 +253,7 @@ test("nothing but the documented fields reaches any output", () => {
   const seeded = {
     ...record({
       memo: { text: "4242", type: "id", secret: SECRET } as unknown as ReceiptRecord["memo"],
+      titlesLocale: "en",
       groups: [
         {
           type: "NORMALIZE_SIGNERS",

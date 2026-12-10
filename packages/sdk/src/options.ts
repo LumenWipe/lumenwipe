@@ -12,6 +12,12 @@ export interface RetryOptions {
 export interface RequestOptions {
   /** Aborts the request. Rejects with `LumenWipeAbortError`, distinct from a timeout. */
   signal?: AbortSignal;
+  /**
+   * The language the API words its text in for this call, sent as `Accept-Language`, such as
+   * `"es"` or `"es-CO"`. The API answers in English or Spanish, and in English for anything it does
+   * not support. Omitted, no `Accept-Language` is sent and the API answers in English.
+   */
+  locale?: string;
 }
 
 export interface LumenWipeClientOptions {

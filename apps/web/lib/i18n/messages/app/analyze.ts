@@ -13,8 +13,6 @@ const formEs = (count: number, one: string, other: string): string =>
 
 const en = {
   page: {
-    stateChanged:
-      "This account changed while the plan was being prepared, so that plan was not used. Refresh the plan to try again.",
     status: {
       updating: "Updating plan",
       analyzed: "Account analyzed",
@@ -43,10 +41,6 @@ const en = {
     jump: (left: number): string =>
       left === 1 ? "1 decision left, jump to it" : `${left} decisions left, jump to next`,
     reasonsLabel: "Before you can review",
-    newDecision:
-      "This account changed while you were deciding: something new needs an answer. The plan has been refreshed - review the cards above.",
-    stateChanged:
-      "This account changed while the plan was being prepared, so that plan was not used. The plan is being refreshed - review it, then continue.",
     undo: {
       restored: (count: number): string =>
         `Restored the earlier answer for ${n(count, "balance", "balances")}.`,
@@ -174,7 +168,7 @@ const en = {
     none: "This browser recorded no confirmed transaction for it.",
     reread: "The account was read again just now, so the plan below lists only what is left on it.",
     otherTitle: "A close of another account is saved in this browser",
-    otherAccount: (account: string): string => `Account: ${account}`,
+    otherAccount: "Account:",
     continueThat: "Continue that close",
     recentTitle: "This account may be partly closed",
     recentActivity: (transactions: number, lastAt: string): string =>
@@ -186,8 +180,6 @@ export type AnalyzeCopy = typeof en;
 
 const es: AnalyzeCopy = {
   page: {
-    stateChanged:
-      "Esta cuenta cambió mientras se preparaba el plan, así que ese plan no se usó. Actualiza el plan para intentarlo de nuevo.",
     status: {
       updating: "Actualizando el plan",
       analyzed: "Cuenta analizada",
@@ -216,10 +208,6 @@ const es: AnalyzeCopy = {
     jump: (left) =>
       left === 1 ? "Falta 1 decisión, ir a ella" : `Faltan ${left} decisiones, ir a la siguiente`,
     reasonsLabel: "Antes de poder revisar",
-    newDecision:
-      "Esta cuenta cambió mientras decidías: hay algo nuevo que necesita respuesta. El plan se actualizó; revisa las tarjetas de arriba.",
-    stateChanged:
-      "Esta cuenta cambió mientras se preparaba el plan, así que ese plan no se usó. El plan se está actualizando; revísalo y luego continúa.",
     undo: {
       restored: (count) => `Se restauró la respuesta anterior de ${nEs(count, "saldo", "saldos")}.`,
       cleared: (count) =>
@@ -348,7 +336,7 @@ const es: AnalyzeCopy = {
     reread:
       "La cuenta se volvió a leer ahora mismo, así que el plan de abajo lista solo lo que queda en ella.",
     otherTitle: "Hay un cierre de otra cuenta guardado en este navegador",
-    otherAccount: (account) => `Cuenta: ${account}`,
+    otherAccount: "Cuenta:",
     continueThat: "Continuar ese cierre",
     recentTitle: "Puede que esta cuenta esté cerrada en parte",
     recentActivity: (transactions, lastAt) =>

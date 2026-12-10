@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { copy } from "./copy";
 
 /**
  * Ticks the "this is a wallet I control" confirmation that appears for a destination the
@@ -17,7 +18,7 @@ import { expect, type Page } from "@playwright/test";
  */
 export async function confirmDestinationControl(page: Page): Promise<void> {
   const checkbox = page.getByRole("checkbox", {
-    name: /wallet I control, not an exchange or custodial account/i,
+    name: copy(/wallet I control, not an exchange or custodial account/i),
   });
   await expect(checkbox).toBeVisible({ timeout: 15_000 });
   await checkbox.check();

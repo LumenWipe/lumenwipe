@@ -26,6 +26,7 @@ function record(over: Partial<ReceiptRecord> = {}): ReceiptRecord {
     completedAt: "2026-11-07T10:30:00.000Z",
     memo: null,
     transactions: [tx(C, ["CANCEL_OFFERS"]), tx(A, ["MERGE"])],
+    titlesLocale: "en",
     groups: null,
     feeLumens: null,
     receivedLumens: null,

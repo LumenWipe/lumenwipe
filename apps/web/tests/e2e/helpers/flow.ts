@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { noticeText } from "../../../lib/i18n/notice";
 import { PLAN_REFRESH_FAILED } from "../../../lib/utils/user-error";
 import { confirmDestinationControl } from "./destination";
+import { copy, E2E_LOCALE } from "./copy";
 
 /**
  * Steps every spec needs to reach the analyze flow, in one place.
@@ -22,7 +23,7 @@ import { confirmDestinationControl } from "./destination";
  * closes the same race on the way out.
  */
 export async function dismissRiskModal(page: Page): Promise<void> {
-  const notice = page.getByRole("heading", { name: /Beta Software/i });
+  const notice = page.getByRole("heading", { name: copy(/Beta Software/i) });
 
   // Absence is legitimate: the notice is decided from sessionStorage after hydration, so a
   // second navigation inside the same test never shows it. Only this wait is allowed to fail
@@ -35,7 +36,7 @@ export async function dismissRiskModal(page: Page): Promise<void> {
   // the spec fail later on an unrelated locator. Anchoring on the heading rather than the
   // button means a renamed button fails as "cannot click accept", not as a mystery timeout
   // three steps downstream.
-  await page.getByRole("button", { name: /I understand, continue/i }).click();
+  await page.getByRole("button", { name: copy(/I understand, continue/i) }).click();
   await notice.waitFor({ state: "detached", timeout: 10_000 });
 }
 
@@ -46,10 +47,10 @@ export async function dismissRiskModal(page: Page): Promise<void> {
  * These specs drive an address only - they never connect a wallet.
  */
 export async function enterSourceAddress(page: Page, address: string): Promise<void> {
-  const pasteAddress = page.getByRole("tab", { name: /Paste address/i });
+  const pasteAddress = page.getByRole("tab", { name: copy(/Paste address/i) });
   await expect(pasteAddress).toBeVisible({ timeout: 15_000 });
   await pasteAddress.click();
-  await page.getByPlaceholder(/G\.\.\. \(the account to merge\)/).fill(address);
+  await page.getByPlaceholder(copy(/G\.\.\. \(the account to merge\)/)).fill(address);
 }
 
 /** Opens the testnet home page and clears the risk notice. */
@@ -115,7 +116,7 @@ export const CLOSE_FINISHED_URL = /\/testnet\/(?:complete|receipt\/[^/?#]+)$/;
  * directly stopped finding it. These specs sign with a throwaway testnet key, never a wallet.
  */
 export async function enterSecretKey(page: Page, secret: string): Promise<void> {
-  const useSecretKey = page.getByRole("tab", { name: /Use secret key \(advanced\)/i });
+  const useSecretKey = page.getByRole("tab", { name: copy(/Use secret key \(advanced\)/i) });
   await expect(useSecretKey).toBeVisible({ timeout: TESTNET_STEP_TIMEOUT });
   await useSecretKey.click();
   await page.getByPlaceholder("S...").fill(secret);
@@ -131,7 +132,7 @@ export async function enterSecretKey(page: Page, secret: string): Promise<void> 
  * on the page that means what every call site here assumes.
  */
 export async function expectSigningPanel(page: Page): Promise<void> {
-  await expect(page.getByRole("tab", { name: /Use secret key \(advanced\)/i })).toBeVisible({
+  await expect(page.getByRole("tab", { name: copy(/Use secret key \(advanced\)/i) })).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 }
@@ -143,14 +144,14 @@ export async function enterSourceAndAnalyze(page: Page, source: string): Promise
 
   await enterSourceAddress(page, source);
 
-  const analyzeButton = page.getByRole("button", { name: /Analyze account/i });
+  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
 
   // The analyze page does the account read after this navigation, and that read hits
   // stellar.expert + RPC (and Horizon for open offers), which can take a while on testnet.
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: 30_000 });
-  await expect(page.getByText("Analyzing account...")).toHaveCount(0, {
+  await expect(page.getByText(copy("Analyzing account..."))).toHaveCount(0, {
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
 }
@@ -194,13 +195,13 @@ export async function untilDoneWithOneRetry(opts: {
 
 // Destination step: fills the destination, then "Review the full plan" -> /review -> /execute.
 export async function enterDestinationAndBegin(page: Page, destination: string): Promise<void> {
-  const beginButton = page.getByRole("button", { name: /Review the full plan/i });
+  const beginButton = page.getByRole("button", { name: copy(/Review the full plan/i) });
   // The destination field is on screen from the start; the button unlocks once every item is decided.
-  await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toBeVisible({
+  await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toBeVisible({
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
 
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(destination);
+  await page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/)).fill(destination);
   await confirmDestinationControl(page);
 
   await expect(beginButton).toBeEnabled({ timeout: TESTNET_PLAN_TIMEOUT });
@@ -209,7 +210,7 @@ export async function enterDestinationAndBegin(page: Page, destination: string):
   // Whole-plan review gate: the user must explicitly confirm before anything is built.
   await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_PLAN_TIMEOUT });
   const proceedButton = page.getByRole("button", {
-    name: /Continue to signing/i,
+    name: copy(/Continue to signing/i),
   });
   await expect(proceedButton).toBeDisabled({ timeout: TESTNET_STEP_TIMEOUT });
 
@@ -222,12 +223,12 @@ export async function enterDestinationAndBegin(page: Page, destination: string):
   // the page says so and offers "Try again", which re-runs the confirm with the consent given.
   const refusal = page
     .getByRole("alert")
-    .filter({ hasText: noticeText(PLAN_REFRESH_FAILED, "en") });
+    .filter({ hasText: noticeText(PLAN_REFRESH_FAILED, E2E_LOCALE) });
   await untilDoneWithOneRetry({
     step: "review -> execute",
     done: () => /\/testnet\/execute/.test(page.url()),
     refusal,
-    retry: refusal.getByRole("button", { name: "Try again" }),
+    retry: refusal.getByRole("button", { name: copy("Try again") }),
     timeout: TESTNET_PLAN_TIMEOUT,
   });
 }

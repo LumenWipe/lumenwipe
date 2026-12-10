@@ -79,6 +79,7 @@ export default function SigningProgress({
         <ul aria-label={T.signed} className="space-y-1">
           {contributed.map((s) => (
             <li
+              translate="no"
               key={s.key}
               className="flex items-center gap-1.5 font-mono-address text-xs text-fg-muted"
             >

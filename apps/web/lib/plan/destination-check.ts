@@ -4,8 +4,8 @@ import { missingRequiredMemoError } from "@/lib/plan/memo-requirement";
 import { readApiError } from "@/lib/utils/user-error";
 import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
 import type { MediatorCheckResult } from "@/types/account";
-import type { Locale } from "@/lib/i18n/locale";
-import { DESTINATION } from "@/lib/i18n/messages/app/destination";
+import type { Notice } from "@/lib/i18n/notice";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 /**
  * Why a close may not go ahead to this destination, or null when nothing stops it.
@@ -17,11 +17,12 @@ export async function destinationRefusal(
   network: Network,
   destination: string,
   memo: string,
-  locale: Locale,
   busy?: BusyRetryOptions
-): Promise<string | null> {
+): Promise<Notice | null> {
   const once = async (): Promise<MediatorCheckResult> => {
-    const res = await fetch(`/api/${network}/mediator/check/${destination}`);
+    const res = await fetch(`/api/${network}/mediator/check/${destination}`, {
+      headers: appLocaleHeaders(),
+    });
     if (!res.ok) throw await readApiError(res);
     return (await res.json()) as MediatorCheckResult;
   };
@@ -31,15 +32,15 @@ export async function destinationRefusal(
   // The browser decides the hand-off from its own bundled registry; an answer that disagrees
   // stops here rather than at signing.
   if (needsMediator !== mediatorAllowedFor(destination, network)) {
-    return DESTINATION[locale].rulesUnconfirmed;
+    return { key: "destinationRulesUnconfirmed" };
   }
 
   // Exchange destinations go through the shared mediator. If the API can't co-sign it (no
   // mediator configured), stop here - before the user enters a key or signs - rather than
   // failing at execution time.
   if (needsMediator && check.available === false) {
-    return DESTINATION[locale].relayUnavailable;
+    return { key: "destinationRelayUnavailable" };
   }
 
-  return missingRequiredMemoError(check, memo, locale);
+  return missingRequiredMemoError(check, memo);
 }

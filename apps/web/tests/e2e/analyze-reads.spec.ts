@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { enterSourceAndAnalyze, TESTNET_STEP_TIMEOUT } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 // Reads a throwaway friendbot account and submits nothing.
 const FRIENDBOT = "https://friendbot.stellar.org";
@@ -23,7 +24,7 @@ test("one analysis reads the account exactly once", async ({ page }) => {
   const planRequests = countRequests(page, "/api/v1/testnet/close/plan");
 
   await enterSourceAndAnalyze(page, source.publicKey());
-  await expect(page.getByRole("button", { name: /Review the full plan/i })).toBeVisible({
+  await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 

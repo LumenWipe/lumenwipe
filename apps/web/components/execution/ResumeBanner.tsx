@@ -72,16 +72,24 @@ export default function ResumeBanner({
       </h2>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-fg-muted">
         <dt>{T.account}</dt>
-        <dd className="font-mono text-xs leading-5">{short(session.sourceAddress)}</dd>
+        <dd translate="no" className="font-mono text-xs leading-5">
+          {short(session.sourceAddress)}
+        </dd>
         <dt>{T.destination}</dt>
         <dd className="min-w-0">
           <details>
             <summary className="cursor-pointer font-mono text-xs leading-5">
-              {short(session.destinationAddress)}
+              <span translate="no">{short(session.destinationAddress)}</span>
               <span className="ml-2 font-sans text-accent">{T.showFull}</span>
             </summary>
-            <p className="mt-1 break-all font-mono text-xs">{session.destinationAddress}</p>
-            {session.memo && <p className="mt-1 text-xs">{T.memo(session.memo)}</p>}
+            <p translate="no" className="mt-1 break-all font-mono text-xs">
+              {session.destinationAddress}
+            </p>
+            {session.memo && (
+              <p className="mt-1 text-xs">
+                {T.memo} <span translate="no">{session.memo}</span>
+              </p>
+            )}
           </details>
         </dd>
         <dt>{T.network}</dt>

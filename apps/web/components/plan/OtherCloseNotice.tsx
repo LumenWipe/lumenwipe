@@ -57,7 +57,9 @@ export default function OtherCloseNotice({
         </Button>
       }
     >
-      <p>{T.otherAccount(shortAddr(other.sourceAddress))}</p>
+      <p>
+        {T.otherAccount} <span translate="no">{shortAddr(other.sourceAddress)}</span>
+      </p>
       <p>{recordedProgress(other, locale).text}</p>
     </Callout>
   );

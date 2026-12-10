@@ -138,6 +138,10 @@ const WORDED: Record<string, Record<string, number>> = {
   "lib/plan/refresh-plan.ts": { "{ text: blocked }": 1 },
   // The close verifier's refusal of a cosign request, worded by verify.ts.
   "lib/cosign/station-checks.ts": { "{ text: err.message }": 1 },
+  // The final plan's hard blockers, the API's own messages.
+  "components/plan/PlanView.tsx": { "{ text: proceedBlockersError }": 1 },
+  // The API's own message for an API keys request, in either of its envelope shapes.
+  "lib/integrator/client.ts": { "{ text: error }": 1, "{ text: message }": 1 },
 };
 
 function sourceFiles(dir: string): string[] {
