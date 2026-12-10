@@ -626,6 +626,7 @@ const MATRIX: Surface[] = [
       receipt("partial", ["still-open", "receipt-saved"]),
       receipt("complete", ["account-closed", "receipt-saved"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "leave dialog",
@@ -828,19 +829,11 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   "lib/i18n/messages/not-found.ts": {
     "account-closed": { count: 1, shownBy: OUTSIDE.notFound },
   },
-  "components/complete/CompletionReceipt.tsx": {
-    "account-closed": { count: 3, shownBy: "receipt banner" },
+  "lib/i18n/messages/app/receipt.ts": {
+    "account-closed": { count: 6, shownBy: `receipt banner; ${OUTSIDE.savedReceipt}` },
+    "amount-received": { count: 1, shownBy: `receipt banner; ${OUTSIDE.savedReceipt}` },
     "receipt-saved": { count: 1, shownBy: "receipt banner" },
     "still-open": { count: 1, shownBy: "receipt banner" },
-  },
-  "components/receipt/ReceiptHeadline.tsx": {
-    "amount-received": { count: 1, shownBy: `receipt banner; ${OUTSIDE.savedReceipt}` },
-  },
-  "components/receipt/SavedReceipt.tsx": {
-    "account-closed": { count: 3, shownBy: OUTSIDE.savedReceipt },
-  },
-  "lib/receipt/build-record.ts": {
-    "account-closed": { count: 2, shownBy: `receipt banner; ${OUTSIDE.savedReceipt}` },
   },
   "lib/i18n/messages/app/entry.ts": {
     "key-stays-in-browser": { count: 2, shownBy: "execute secret key field" },

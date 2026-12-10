@@ -36,6 +36,116 @@ export function formatPositionAmount(amount: string): string {
   return `${grouped}.${kept.padEnd(2, "0")}`;
 }
 
+/** What a position's line shows, as data: every value already as it is shown, so the line can be
+ *  worded in any language later, as the receipt does when it is reopened. */
+export type PositionLine = { protocol: string } & (
+  | {
+      form: "display";
+      pool: string;
+      kind: DefiPosition["positionType"] | "backstop";
+      /** The underlying amount and its asset, or the asset alone. */
+      held: { amount: string | null; asset: string | null; collateral: string | null } | null;
+      apy: { pct: string; paid: boolean } | null;
+      detail: string | null;
+    }
+  | { form: "supply"; symbol: string; backstop: boolean }
+  | { form: "borrow"; symbol: string }
+  | { form: "lp"; shares: string }
+  | { form: "stake"; amount: string }
+  | { form: "cdp"; denomination: string; collateral: string; debt: string }
+);
+
+/** The values a position's line shows. */
+export function positionLine(
+  position: DefiPosition,
+  enrichment: AccountState["defiPositions"]["enrichment"]
+): PositionLine {
+  const protocol = PROTOCOL_LABELS[position.protocol];
+  const display = position.display;
+  if (display) {
+    const amount = display.amount === null ? null : formatPositionAmount(display.amount);
+    const collateral =
+      display.amount !== null &&
+      display.collateralAmount !== null &&
+      display.collateralAmount !== "0"
+        ? formatPositionAmount(display.collateralAmount)
+        : null;
+    return {
+      protocol,
+      form: "display",
+      pool: display.pool ?? shortAddr(position.contractAddress),
+      kind:
+        position.positionType === "supply" && position.isBackstop
+          ? "backstop"
+          : position.positionType,
+      held:
+        amount === null && !display.asset
+          ? null
+          : { amount, asset: display.asset ?? null, collateral },
+      apy:
+        display.yieldPct === null
+          ? null
+          : { pct: display.yieldPct, paid: display.yieldKind === "paid" },
+      detail: display.detail ?? null,
+    };
+  }
+  switch (position.positionType) {
+    case "supply":
+      return {
+        protocol,
+        form: "supply",
+        symbol: symbolFor(position.assetAddress, enrichment),
+        backstop: position.isBackstop === true,
+      };
+    case "borrow":
+      return { protocol, form: "borrow", symbol: symbolFor(position.assetAddress, enrichment) };
+    case "lp":
+      return { protocol, form: "lp", shares: position.shareAmount };
+    case "stake":
+      return { protocol, form: "stake", amount: position.stakedAmount };
+    case "cdp":
+      return {
+        protocol,
+        form: "cdp",
+        denomination: position.denomination,
+        collateral: position.collateralAmount,
+        debt: position.debtAmount,
+      };
+  }
+}
+
+/** A position's line, worded for `locale`. */
+export function describePositionLine(line: PositionLine, locale: Locale): string {
+  const T = PLAN[locale].positions;
+  switch (line.form) {
+    case "display": {
+      const kind = line.kind === "backstop" ? T.backstop : T.kinds[line.kind];
+      const parts = [line.protocol, line.pool, kind];
+      if (line.held && line.held.amount !== null) {
+        let held = line.held.amount;
+        if (line.held.asset) held += ` ${line.held.asset}`;
+        if (line.held.collateral !== null) held += T.asCollateral(line.held.collateral);
+        parts.push(held);
+      } else if (line.held?.asset) {
+        parts.push(line.held.asset);
+      }
+      if (line.apy !== null) parts.push(T.apy(line.apy.pct, line.apy.paid));
+      if (line.detail) parts.push(line.detail);
+      return parts.join(" · ");
+    }
+    case "supply":
+      return T.supply(line.protocol, line.symbol, line.backstop);
+    case "borrow":
+      return T.borrow(line.protocol, line.symbol);
+    case "lp":
+      return T.lp(line.protocol, line.shares);
+    case "stake":
+      return T.stake(line.protocol, line.amount);
+    case "cdp":
+      return T.cdp(line.protocol, line.denomination, line.collateral, line.debt);
+  }
+}
+
 /**
  * One line per detected position, shared by the plan preview and the completion receipt so both
  * name a position the same way.
@@ -51,47 +161,7 @@ export function describeDefiPosition(
   enrichment: AccountState["defiPositions"]["enrichment"],
   locale: Locale
 ): string {
-  const T = PLAN[locale].positions;
-  const protocol = PROTOCOL_LABELS[position.protocol];
-  const display = position.display;
-  if (display) {
-    const kind =
-      position.positionType === "supply" && position.isBackstop
-        ? T.backstop
-        : T.kinds[position.positionType];
-    const parts = [protocol, display.pool ?? shortAddr(position.contractAddress), kind];
-    if (display.amount !== null) {
-      let held = formatPositionAmount(display.amount);
-      if (display.asset) held += ` ${display.asset}`;
-      if (display.collateralAmount !== null && display.collateralAmount !== "0") {
-        held += T.asCollateral(formatPositionAmount(display.collateralAmount));
-      }
-      parts.push(held);
-    } else if (display.asset) {
-      parts.push(display.asset);
-    }
-    if (display.yieldPct !== null) {
-      parts.push(T.apy(display.yieldPct, display.yieldKind === "paid"));
-    }
-    if (display.detail) parts.push(display.detail);
-    return parts.join(" · ");
-  }
-  switch (position.positionType) {
-    case "supply":
-      return T.supply(
-        protocol,
-        symbolFor(position.assetAddress, enrichment),
-        position.isBackstop === true
-      );
-    case "borrow":
-      return T.borrow(protocol, symbolFor(position.assetAddress, enrichment));
-    case "lp":
-      return T.lp(protocol, position.shareAmount);
-    case "stake":
-      return T.stake(protocol, position.stakedAmount);
-    case "cdp":
-      return T.cdp(protocol, position.denomination, position.collateralAmount, position.debtAmount);
-  }
+  return describePositionLine(positionLine(position, enrichment), locale);
 }
 
 /** The contracts (pools, pairs, vaults) the positions live in, in first-seen order. */

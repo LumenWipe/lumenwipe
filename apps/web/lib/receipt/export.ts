@@ -1,5 +1,8 @@
 import { explorerTxUrl, isValidNetwork } from "@/config/networks";
 import type { ReceiptRecord } from "@/types/history";
+import type { Locale } from "@/lib/i18n/locale";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
+import { transactionLabel } from "@/lib/receipt/groups";
 
 /** Names the file's shape, so a reader can tell a receipt from any other JSON. */
 export const RECEIPT_EXPORT_FORMAT = "lumenwipe.receipt";
@@ -139,32 +142,35 @@ export function receiptCsv(record: ReceiptRecord): string {
   return `${BOM}${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
 
-function withUnit(xlm: string): string {
-  return xlm === NOT_RECORDED ? xlm : `${xlm} XLM`;
-}
-
-/** The receipt as plain text, for the clipboard: the same fields as the files. */
-export function receiptText(record: ReceiptRecord): string {
+/** The receipt as plain text, for the clipboard: the same fields as the files, worded for a reader
+ *  of `locale`. The files keep their documented English values. */
+export function receiptText(record: ReceiptRecord, locale: Locale): string {
+  const T = RECEIPT[locale].text;
   const data = receiptExport(record);
+  const recorded = (value: string): string => (value === NOT_RECORDED ? T.notRecorded : value);
+  const withUnit = (xlm: string): string => (xlm === NOT_RECORDED ? T.notRecorded : `${xlm} XLM`);
   const memo =
     data.memo === NOT_RECORDED
-      ? NOT_RECORDED
+      ? T.notRecorded
       : data.memo.text === null
-        ? "none"
-        : `${data.memo.text} (${data.memo.type ?? "unknown type"})`;
+        ? T.none
+        : `${data.memo.text} (${data.memo.type ?? T.unknownType})`;
   return [
-    "LumenWipe receipt",
-    `Outcome: ${data.outcome}`,
-    `Network: ${data.network}`,
-    `Completed (UTC): ${data.completedAt}`,
-    `Source account: ${data.sourceAccount}`,
-    `Destination account: ${data.destinationAccount}`,
-    `Via relay account: ${data.viaRelayAccount ? "yes" : "no"}`,
-    `Memo: ${memo}`,
-    `XLM received: ${withUnit(data.receivedXlm)}`,
-    `Fees: ${withUnit(data.feesXlm)}`,
-    "Transactions:",
-    ...data.transactions.flatMap((tx) => [`- ${tx.phase}: ${tx.hash}`, `  ${tx.explorerUrl}`]),
+    T.heading,
+    `${T.outcome}: ${T.outcomes[data.outcome]}`,
+    `${T.network}: ${data.network}`,
+    `${T.completed}: ${recorded(data.completedAt)}`,
+    `${T.source}: ${data.sourceAccount}`,
+    `${T.destination}: ${data.destinationAccount}`,
+    `${T.viaRelay}: ${data.viaRelayAccount ? T.yes : T.no}`,
+    `${T.memo}: ${memo}`,
+    `${T.received}: ${withUnit(data.receivedXlm)}`,
+    `${T.fees}: ${withUnit(data.feesXlm)}`,
+    T.transactions,
+    ...data.transactions.flatMap((tx, i) => [
+      `- ${transactionLabel(record.transactions[i]!, locale)}: ${tx.hash}`,
+      `  ${recorded(tx.explorerUrl)}`,
+    ]),
     "",
   ].join("\n");
 }

@@ -4,19 +4,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { Keypair } from "@stellar/stellar-sdk";
 import * as navigation from "next/navigation";
 import AnalyzePage from "@/app/(app)/[network]/analyze/page";
+import CompletionReceipt from "@/components/complete/CompletionReceipt";
 import CosignExchange from "@/components/execution/CosignExchange";
 import ExecutionWizard from "@/components/execution/ExecutionWizard";
+import HistoryPanel from "@/components/history/HistoryPanel";
 import { LeaveGuardProvider } from "@/components/layout/LeaveGuard";
+import SavedReceipt from "@/components/receipt/SavedReceipt";
 import ReviewView from "@/components/review/ReviewView";
 import * as closeExecution from "@/hooks/useCloseExecution";
 import type { SignatureStatus } from "@/hooks/useCloseExecution";
 import * as walletKit from "@/hooks/useWalletKitConnection";
 import type { Locale } from "@/lib/i18n/locale";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
+import { buildReceiptRecord } from "@/lib/receipt/build-record";
+import { receiptCsv, receiptJson } from "@/lib/receipt/export";
 import * as closeRecord from "@/lib/session/close-record";
+import * as history from "@/lib/session/history";
 import * as recovery from "@/lib/session/recovery";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
+import type { ReceiptRecord } from "@/types/history";
 import type { PlannedStep, StepStatus, StepType } from "@/types/plan";
 import { freshAccount } from "./fixtures/account";
 import { fakeFetch } from "./fixtures/fetch";
@@ -46,6 +53,7 @@ function step(index: number, type: StepType, status: StepStatus): PlannedStep {
 }
 
 const PENDING = [step(0, "CANCEL_OFFERS", "pending"), step(1, "MERGE", "pending")];
+const MERGED = [step(0, "CANCEL_OFFERS", "confirmed"), step(1, "MERGE", "confirmed")];
 
 const account = freshAccount(SOURCE, {
   dataEntries: [{ key: "k1", value: "v" }],
@@ -110,7 +118,9 @@ beforeEach(() => {
     walletConnection({ status: "connected", network: "yes", verified: true })
   );
   spyOn(recovery, "readUnresolved").mockResolvedValue(null);
+  spyOn(recovery, "cleanupSession").mockResolvedValue(undefined);
   spyOn(closeRecord, "saveCloseSession").mockResolvedValue("s");
+  spyOn(history, "saveHistory").mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -256,4 +266,92 @@ test("signing on another device reads in Spanish", async () => {
   const text = expectSpanish();
   expect(text).toContain("No se pudo leer esta respuesta");
   expect(text).toContain("Ya hay firmas suficientes para continuar.");
+});
+
+test("the finished close and its receipt read in Spanish", async () => {
+  seed({ phase: "COMPLETE", executionPlan: MERGED });
+  await show(<CompletionReceipt network="testnet" />, "es");
+  const text = expectSpanish();
+  expect(text).toContain("Cuenta cerrada");
+  expect(text).toContain("NORT → devuelto al emisor");
+  expect(text).toContain("Se hizo el merge de la cuenta");
+  expect(text).toContain("Cancelar las offers");
+  expect(text).toContain("Hacer el merge de la cuenta");
+});
+
+test("a close that did not finish reads in Spanish", async () => {
+  seed({ phase: "STEP_FAILED", executionPlan: [MERGED[0]!, step(1, "MERGE", "failed")] });
+  await show(<CompletionReceipt network="testnet" />, "es");
+  expect(expectSpanish()).toContain("La cuenta todavía existe.");
+});
+
+function savedRecord(): ReceiptRecord {
+  seed({ phase: "COMPLETE", executionPlan: MERGED });
+  const record = buildReceiptRecord(useDemolishStore.getState(), {
+    id: "r1",
+    network: "testnet",
+    completedAt: "2026-11-01T09:30:00.000Z",
+  })!;
+  useDemolishStore.getState().reset();
+  return record;
+}
+
+test("a receipt reopened from the history, and the history, read in Spanish", async () => {
+  const record = savedRecord();
+  spyOn(history, "getHistory").mockResolvedValue(record);
+  spyOn(history, "listHistory").mockResolvedValue([record]);
+  await show(<SavedReceipt network="testnet" id="r1" />, "es");
+  expect(expectSpanish()).toContain("Signers quitados");
+  cleanup();
+
+  await show(<HistoryPanel onClose={() => {}} />, "es");
+  const text = expectSpanish();
+  expect(text).toContain("Historial de cierres");
+  expect(text).toContain("1 nov 2026");
+});
+
+test("a receipt saved before groups carried a key shows the English it was saved with", async () => {
+  const record = savedRecord();
+  const old: ReceiptRecord = {
+    ...record,
+    groups: record.groups!.map(({ key: _key, ...group }) => group),
+    transactions: [
+      {
+        txHash: "e".repeat(64),
+        label: "Merge account into GDEST",
+        stepTypes: ["MERGE"],
+        stepTitles: [],
+      },
+    ],
+  };
+  spyOn(history, "getHistory").mockResolvedValue(old);
+  await show(<SavedReceipt network="testnet" id="r1" />, "es");
+  const text = shownText();
+  expect(text).toContain("Signers removed");
+  expect(text).toContain("NORT → returned to issuer");
+  expect(text).toContain("Merge account into GDEST");
+  expect(text).toContain("Cuenta cerrada");
+});
+
+test("the downloaded files are the same whatever language the receipt is shown in", async () => {
+  const record = savedRecord();
+  spyOn(history, "getHistory").mockResolvedValue(record);
+  const files: Blob[] = [];
+  spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    files.push(blob as Blob);
+    return "blob:receipt";
+  });
+  const revoke = spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+  await show(<SavedReceipt network="testnet" id="r1" />, "es");
+  fireEvent.click(screen.getByRole("button", { name: "Descargar JSON" }));
+  fireEvent.click(screen.getByRole("button", { name: "Descargar CSV" }));
+
+  const [json, csv] = await Promise.all(files.map((file) => file.text()));
+  expect(json).toBe(receiptJson(record));
+  expect(csv).toBe(receiptCsv(record));
+  expect(json).toContain('"phase": "Merge account"');
+  // The blob URLs are released after a moment: that happens here, not in a later test.
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2_000 });
 });

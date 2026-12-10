@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FullAddress } from "@/components/ui/full-address";
 import type { ReceiptRecord } from "@/types/history";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 interface ReceiptHeadlineProps {
   record: ReceiptRecord;
@@ -16,6 +18,7 @@ interface ReceiptHeadlineProps {
 
 /** What a closed receipt leads with: the XLM the destination received, and where it went. */
 export default function ReceiptHeadline({ record, received, onRetry }: ReceiptHeadlineProps) {
+  const T = RECEIPT[useLocale()].headline;
   return (
     <Card className="space-y-4 p-4">
       <div aria-live="polite">
@@ -23,12 +26,12 @@ export default function ReceiptHeadline({ record, received, onRetry }: ReceiptHe
       </div>
       <div className="space-y-1.5">
         <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-          Destination
-          {record.mediatorRequired && <Badge>via relay account</Badge>}
+          {T.destination}
+          {record.mediatorRequired && <Badge>{T.viaRelay}</Badge>}
         </p>
         <FullAddress
           value={record.destinationAddress}
-          label="destination address"
+          label={T.destinationAddress}
           className="text-sm text-white/85"
         />
       </div>
@@ -37,15 +40,14 @@ export default function ReceiptHeadline({ record, received, onRetry }: ReceiptHe
 }
 
 function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
+  const T = RECEIPT[useLocale()].headline;
   if (received.state === "loading") {
-    return <p className="text-sm text-fg-muted">Reading the amount received…</p>;
+    return <p className="text-sm text-fg-muted">{T.reading}</p>;
   }
   if (received.state === "unavailable" || received.state === "failed") {
     return (
       <div className="space-y-2">
-        <p className="text-sm font-medium text-white/85">
-          Amount not available - check the transaction on the explorer
-        </p>
+        <p className="text-sm font-medium text-white/85">{T.unavailable}</p>
         <ul className="space-y-1">
           {received.hashes.map((hash) => (
             <li key={hash}>
@@ -59,7 +61,7 @@ function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
                 >
                   {hash}
                   <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                  <span className="sr-only">(opens in a new tab)</span>
+                  <span className="sr-only">{T.newTab}</span>
                 </a>
               ) : (
                 <span className="break-all font-mono-address text-xs text-white/85">{hash}</span>
@@ -69,7 +71,7 @@ function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
         </ul>
         {received.state === "failed" && (
           <Button size="sm" variant="secondary" onClick={onRetry}>
-            Try again
+            {T.tryAgain}
           </Button>
         )}
       </div>
@@ -77,7 +79,7 @@ function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
   }
   const amount = received.state === "recorded" ? formatLumensExact(received.lumens) : null;
   if (amount === null) {
-    return <p className="text-sm text-fg-muted">Amount received: not recorded</p>;
+    return <p className="text-sm text-fg-muted">{T.notRecorded}</p>;
   }
-  return <p className="mkt-display text-2xl font-bold text-value">Received {amount} XLM</p>;
+  return <p className="mkt-display text-2xl font-bold text-value">{T.received(amount)}</p>;
 }

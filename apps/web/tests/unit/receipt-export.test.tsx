@@ -182,7 +182,7 @@ test("a record with no stored amount says not recorded, never zero, in every out
   const row = parseCsv(receiptCsv(old).slice(1))[1];
   expect(row.slice(6, 10)).toEqual([NOT_RECORDED, NOT_RECORDED, NOT_RECORDED, NOT_RECORDED]);
 
-  const lines = receiptText(old).split("\n");
+  const lines = receiptText(old, "en").split("\n");
   expect(lines).toContain("XLM received: not recorded");
   expect(lines).toContain("Fees: not recorded");
   expect(lines).toContain("Memo: not recorded");
@@ -193,7 +193,7 @@ test("a record with no stored amount says not recorded, never zero, in every out
 });
 
 test("the summary holds every receipt field and each transaction with its URL", () => {
-  expect(receiptText(record()).split("\n")).toEqual([
+  expect(receiptText(record(), "en").split("\n")).toEqual([
     "LumenWipe receipt",
     "Outcome: closed",
     "Network: testnet",
@@ -227,7 +227,7 @@ test("a close without a memo, or with no transaction, still exports", () => {
   expect(rows).toHaveLength(2);
   expect(rows[1].slice(6, 8)).toEqual(["none", ""]);
   expect(rows[1].slice(10)).toEqual(["", "", ""]);
-  expect(receiptText(none)).toContain("Memo: none");
+  expect(receiptText(none, "en")).toContain("Memo: none");
 });
 
 test("a record naming no known network gets no explorer URL", () => {
@@ -274,7 +274,11 @@ test("nothing but the documented fields reaches any output", () => {
     stepTitles: [SECRET],
   })) as ReceiptRecord["transactions"];
 
-  const outputs = { json: receiptJson(seeded), csv: receiptCsv(seeded), text: receiptText(seeded) };
+  const outputs = {
+    json: receiptJson(seeded),
+    csv: receiptCsv(seeded),
+    text: receiptText(seeded, "en"),
+  };
   for (const [kind, output] of Object.entries(outputs)) {
     for (const leak of leaks) {
       expect(`${kind}: ${output.includes(leak) ? leak : "clean"}`).toBe(`${kind}: clean`);
@@ -308,7 +312,7 @@ test("the summary copy says whether it worked", async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy summary" }));
   });
-  expect(writeText).toHaveBeenCalledWith(receiptText(record()));
+  expect(writeText).toHaveBeenCalledWith(receiptText(record(), "en"));
   expect(screen.getByRole("status").textContent).toBe("Summary copied.");
 
   writeText.mockRejectedValue(new Error("denied"));
