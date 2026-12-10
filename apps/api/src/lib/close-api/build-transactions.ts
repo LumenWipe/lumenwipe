@@ -1,6 +1,6 @@
 import type { ErrorCode } from "@lumenwipe/types";
 import { isErrorCode } from "@/common/error-codes";
-import { english } from "@/i18n/text";
+import { english, localized, text, textsOf, Text } from "@/i18n/text";
 import { DEFI_POSITION_LEFT_BEHIND_CODE } from "@/lib/defi-exits/plan-exits";
 import { Account, Memo, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
@@ -20,7 +20,7 @@ import {
   accountPaysFee,
   claimTrustlineCostStroops,
   claimReserveShortMessage,
-  closeFeeShortMessage,
+  closeFeeShortText,
   exitRoundsFeeStroops,
   feeFloorStroops,
   laterOwnFeesStroops,
@@ -35,7 +35,7 @@ import {
 } from "@/lib/stellar/claim-reserve";
 import { actsForOneAccount, isAllowedWindDownOperation } from "@/fee-bump/fee-bump-validation";
 import {
-  CLAIM_ANSWER_STALE_MESSAGE,
+  CLAIM_ANSWER_STALE,
   claimStatus,
   parseLedgerCloseTime,
 } from "@/lib/stellar/claim-predicates";
@@ -69,6 +69,7 @@ import {
 } from "@/lib/stellar/tx-builder/close-operations";
 import { buildMediatorMergePaymentTx, ForwardBelowFeeError } from "@/lib/stellar/tx-builder/merge";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
+import { withSummary } from "@/lib/stellar/intent/summary";
 import { AssetRouteLostError } from "@/lib/utils/errors";
 import type {
   AccountState,
@@ -117,24 +118,31 @@ import { packFees, projectClassicFees } from "@/lib/close-api/sponsored-fees";
 export class CloseBuildError extends Error {
   constructor(
     public readonly code: ErrorCode,
-    message: string,
+    message: string | Text,
     public readonly status = 422
   ) {
-    super(message);
+    super(message instanceof Text ? english(message) : message);
+    if (message instanceof Text) localized(this, { message });
     this.name = "CloseBuildError";
   }
 }
 
-function buildSummary(input: CloseOperationsInput): string {
-  const parts: string[] = [];
+/** A message as its holder keeps it: the localized text when there is one, else the English. */
+function said(holder: { message: string }): string | Text {
+  return textsOf(holder)?.message ?? holder.message;
+}
+
+/** "a, b, c": each part in the response's language, joined the same way in every one. */
+function joined(parts: readonly Text[]): Text {
+  return parts.reduceRight((tail, head) => text("summary.join", { head, tail }));
+}
+
+function buildSummary(input: CloseOperationsInput): Text {
+  const parts: Text[] = [];
   if (input.revokeSponsorshipEntries.length > 0)
-    parts.push(
-      `revoke ${input.revokeSponsorshipEntries.length} sponsorship${input.revokeSponsorshipEntries.length === 1 ? "" : "s"}`
-    );
+    parts.push(text("summary.revoke", { count: input.revokeSponsorshipEntries.length }));
   if (input.claimableBalances.length > 0)
-    parts.push(
-      `claim ${input.claimableBalances.length} balance${input.claimableBalances.length === 1 ? "" : "s"}`
-    );
+    parts.push(text("summary.claim", { count: input.claimableBalances.length }));
   const converts = input.assetActions.filter((a) => a.action === "convert").length;
   const issuerReturns = input.assetActions.filter((a) => a.action === "issuer").length;
   // Named, not just counted. This summary is what the caller is shown before an irreversible
@@ -142,30 +150,28 @@ function buildSummary(input: CloseOperationsInput): string {
   // - "transfer 1 asset to another account" gives them nothing to check the address against.
   const transferred = input.assetActions.filter((a) => a.action === "transfer");
   const transfers = transferred.length;
-  if (converts > 0) parts.push(`convert ${converts} asset${converts === 1 ? "" : "s"} to XLM`);
-  if (issuerReturns > 0)
-    parts.push(`return ${issuerReturns} asset${issuerReturns === 1 ? "" : "s"} to the issuer`);
+  if (converts > 0) parts.push(text("summary.convert", { count: converts }));
+  if (issuerReturns > 0) parts.push(text("summary.issuer", { count: issuerReturns }));
   if (transfers > 0) {
-    const named = transferred
-      .map((a) => `${a.trustline.code} to ${a.action === "transfer" ? a.destination : ""}`)
-      .join(", ");
-    parts.push(`transfer ${named}`);
+    const named = joined(
+      transferred.map((a) =>
+        text("summary.transferItem", {
+          code: a.trustline.code,
+          destination: a.action === "transfer" ? a.destination : "",
+        })
+      )
+    );
+    parts.push(text("summary.transfer", { named }));
   }
   if (input.trustlines.length > 0)
-    parts.push(
-      `remove ${input.trustlines.length} trustline${input.trustlines.length === 1 ? "" : "s"}`
-    );
-  if (input.includeMerge) parts.push("merge the account into the destination");
-  const joined = parts.length > 0 ? parts.join(", ") : "close the account";
-  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+    parts.push(text("summary.remove", { count: input.trustlines.length }));
+  if (input.includeMerge) parts.push(text("summary.merge"));
+  const list = parts.length > 0 ? joined(parts) : text("summary.closeAccount");
+  return text("summary.sentence", { list });
 }
 
-function trustlineCannotBeLeftMessage(code: string): string {
-  return (
-    `${code} is a classic asset held in a trustline; a trustline with a balance cannot be ` +
-    "left behind, or the account cannot be merged. Convert it, send it to another account, " +
-    "or return it to its issuer."
-  );
+function trustlineCannotBeLeftMessage(code: string): Text {
+  return text("tx.trustlineCannotBeLeft", { code });
 }
 
 /**
@@ -202,11 +208,11 @@ export function planRefusal(blockers: readonly PlanBlocker[]): CloseBuildError |
   if (!blocker) return null;
   const mapped = blocker.code === undefined ? undefined : PLAN_BLOCKER_ERROR_CODES[blocker.code];
   const code = mapped ?? (isErrorCode(blocker.code) ? blocker.code : "unprocessable_entity");
-  return new CloseBuildError(code, blocker.message, 422);
+  return new CloseBuildError(code, said(blocker), 422);
 }
 
 function feeBalanceShortError(shortStroops: bigint): CloseBuildError {
-  return new CloseBuildError("close_fee_balance_short", closeFeeShortMessage(shortStroops), 422);
+  return new CloseBuildError("close_fee_balance_short", closeFeeShortText(shortStroops), 422);
 }
 
 function feeOf(tx: CloseTransaction): bigint {
@@ -241,7 +247,7 @@ function poolRoundsAhead(state: AccountState): number {
 function assertTransfersFit(problems: TransferDestinationProblem[]): void {
   const first = problems[0];
   if (first) {
-    throw new CloseBuildError("transfer_destination_unusable", first.message, 422);
+    throw new CloseBuildError("transfer_destination_unusable", said(first), 422);
   }
 }
 
@@ -307,12 +313,12 @@ export async function buildCloseTransactions(
   if (computeNeedsSignerNormalization(accountState)) {
     const signerBlockers = assessSignerNormalizationSafety(accountState);
     if (signerBlockers.length > 0) {
-      throw new CloseBuildError("signer_normalization_unsafe", signerBlockers[0]!.message, 422);
+      throw new CloseBuildError("signer_normalization_unsafe", said(signerBlockers[0]!), 422);
     }
   }
   const trustlineBlockers = assessTrustlineAuthorizationBlockers(accountState.trustlines);
   if (trustlineBlockers.length > 0) {
-    throw new CloseBuildError(trustlineBlockers[0]!.code, trustlineBlockers[0]!.message, 422);
+    throw new CloseBuildError(trustlineBlockers[0]!.code, said(trustlineBlockers[0]!), 422);
   }
   // The plan's DeFi gate, re-applied for the same reason: an SDK caller never asked for a plan,
   // and a web session's plan may be minutes old. Positions that could not be confirmed (an
@@ -332,7 +338,7 @@ export async function buildCloseTransactions(
     const first = defiBlockers[0]!;
     throw new CloseBuildError(
       isErrorCode(first.code) ? first.code : "defi_positions_blocked",
-      first.message,
+      said(first),
       422
     );
   }
@@ -350,7 +356,7 @@ export async function buildCloseTransactions(
     conversionProviders,
     claimableBalanceSelections,
   })[0];
-  if (killed) throw new CloseBuildError(killed.code, killed.message, killed.status);
+  if (killed) throw new CloseBuildError(killed.code, said(killed), killed.status);
 
   // Settled here because `blendSdkNetwork` reads the pin synchronously during the exit round.
   await pinRpcProvider(network);
@@ -370,7 +376,7 @@ export async function buildCloseTransactions(
   ]);
   const issuanceBlockers = assessIssuanceBlockers(issuance, issuer.acknowledged ?? false);
   if (issuanceBlockers.length > 0) {
-    throw new CloseBuildError(issuanceBlockers[0]!.code, issuanceBlockers[0]!.message, 422);
+    throw new CloseBuildError(issuanceBlockers[0]!.code, said(issuanceBlockers[0]!), 422);
   }
 
   // The plan, rebuilt from this request's state and answers, refuses the close before any round
@@ -434,8 +440,7 @@ export async function buildCloseTransactions(
       try {
         assertTokenDestination(accountState, token.contract, transferDestinations);
       } catch (e) {
-        if (e instanceof TokenTransferBlockedError)
-          throw new CloseBuildError(e.code, e.message, 422);
+        if (e instanceof TokenTransferBlockedError) throw new CloseBuildError(e.code, said(e), 422);
         throw e;
       }
     }
@@ -482,12 +487,7 @@ export async function buildCloseTransactions(
       transactions: [
         {
           ...normalization,
-          intent: {
-            ...normalization.intent,
-            summary:
-              `Remove ${removed} other signer${removed === 1 ? "" : "s"} and reset the thresholds, ` +
-              "so the master key alone signs the rest of the close. This does not close the account.",
-          },
+          intent: withSummary(normalization.intent, text("summary.normalize", { count: removed })),
         },
       ],
       requiresAnotherCall: true,
@@ -528,7 +528,7 @@ export async function buildCloseTransactions(
       };
     }
   } catch (e) {
-    if (e instanceof ExitRoundBlockedError) throw new CloseBuildError(e.code, e.message, 422);
+    if (e instanceof ExitRoundBlockedError) throw new CloseBuildError(e.code, said(e), 422);
     throw e;
   }
 
@@ -604,7 +604,7 @@ export async function buildCloseTransactions(
   } catch (e) {
     // 409 for a drifted quote, like the classic route: the plan is stale, not the request wrong.
     if (e instanceof TokenTransferBlockedError) {
-      throw new CloseBuildError(e.code, e.message, e.code === "quote_drifted" ? 409 : 422);
+      throw new CloseBuildError(e.code, said(e), e.code === "quote_drifted" ? 409 : 422);
     }
     throw e;
   }
@@ -629,7 +629,7 @@ export async function buildCloseTransactions(
     // read would fail every round built from them.
     const unwithdrawable = withdrawals.flatMap((w) => poolSideBlockers(w, accountState))[0];
     if (unwithdrawable) {
-      throw new CloseBuildError("liquidity_pool_shares_held", unwithdrawable.message, 422);
+      throw new CloseBuildError("liquidity_pool_shares_held", said(unwithdrawable), 422);
     }
     // Answers the close can never honour are refused before the first share is withdrawn, as the
     // token round does: what arrives must have somewhere to go, or the account is left half closed.
@@ -716,11 +716,7 @@ export async function buildCloseTransactions(
       (b) => !dueIds.has(b.id) && claimableBalanceSelections[b.id] !== "forfeit"
     );
     if ((await firstExistingBatch(unaccounted, server)).length > 0) {
-      throw new CloseBuildError(
-        "claimable_balance_not_claimable_now",
-        CLAIM_ANSWER_STALE_MESSAGE,
-        422
-      );
+      throw new CloseBuildError("claimable_balance_not_claimable_now", CLAIM_ANSWER_STALE, 422);
     }
     const claimRoundBalances = await firstExistingBatch(due, server);
     const toAddTrustlineThenClaim = claimRoundBalances.filter(
@@ -737,16 +733,12 @@ export async function buildCloseTransactions(
     if (reserveShortfall > 0n) {
       throw new CloseBuildError(
         "claimable_balance_reserve_short",
-        english(claimReserveShortMessage(reserveShortfall)),
+        claimReserveShortMessage(reserveShortfall),
         422
       );
     }
     if (claimRoundBalances.length === 0 && accountState.claimableBalancesMore) {
-      throw new CloseBuildError(
-        "claimable_balances_too_many",
-        english(TOO_MANY_CLAIMABLE_BALANCES),
-        422
-      );
+      throw new CloseBuildError("claimable_balances_too_many", TOO_MANY_CLAIMABLE_BALANCES, 422);
     }
     if (claimRoundBalances.length > 0) {
       // The claims raise what a later transfer moves, and the plan-time check never saw that.
@@ -842,9 +834,11 @@ export async function buildCloseTransactions(
       if (agreed !== undefined && BigInt(xlmToStroops(path.destMin)) < agreed) {
         throw new CloseBuildError(
           "quote_drifted",
-          `The market moved: converting ${tl.code} now delivers at least ${path.destMin} XLM, ` +
-            `below the ${stroopsToFixedXlm(agreed)} XLM you agreed to. Review the plan again to ` +
-            "accept the new rate.",
+          text("tx.classicDrifted", {
+            code: tl.code,
+            destMin: path.destMin,
+            agreed: stroopsToFixedXlm(agreed),
+          }),
           409
         );
       }
@@ -948,11 +942,7 @@ export async function buildCloseTransactions(
 
   const mediatorPublicKey = getMediatorPublicKey(network);
   if (!mediatorPublicKey) {
-    throw new CloseBuildError(
-      "mediator_not_configured",
-      "The exchange (mediator) flow is not configured on this server.",
-      503
-    );
+    throw new CloseBuildError("mediator_not_configured", text("tx.relayNotConfigured"), 503);
   }
 
   const balance = BigInt(xlmToStroops(accountState.nativeBalanceLumens));
@@ -977,7 +967,7 @@ export async function buildCloseTransactions(
     );
   } catch (e) {
     if (e instanceof ForwardBelowFeeError) {
-      throw new CloseBuildError("unprocessable_entity", e.message, 422);
+      throw new CloseBuildError("unprocessable_entity", said(e), 422);
     }
     throw e;
   }
@@ -993,11 +983,7 @@ export async function buildCloseTransactions(
         sourceSequence,
         validUntilLedger,
         covers: ["MERGE"],
-        intent: {
-          ...intentFromXdr(xdr, networkPassphrase),
-          summary:
-            "Merge the account through the mediator and forward the balance to the destination.",
-        },
+        intent: withSummary(intentFromXdr(xdr, networkPassphrase), text("summary.relayMerge")),
       },
     ],
     requiresAnotherCall: false,
@@ -1124,15 +1110,14 @@ export function packCloseTransactions(
       validUntilLedger,
       covers: [...new Set(chunk.map((t) => t.step))],
       ...(needsSponsoredFee ? { needsSponsoredFee: true } : {}),
-      intent: {
-        ...intentFromXdr(xdr, networkPassphrase),
+      intent: withSummary(
+        intentFromXdr(xdr, networkPassphrase),
         // A split close describes each transaction by position; the whole-close summary
         // would wrongly claim actions (e.g. the merge) that this transaction does not do.
-        summary:
-          chunks.length === 1
-            ? fullSummary
-            : `Transaction ${i + 1} of ${chunks.length} of the account close.`,
-      },
+        chunks.length === 1
+          ? fullSummary
+          : text("summary.part", { index: i + 1, total: chunks.length })
+      ),
     };
   });
 }

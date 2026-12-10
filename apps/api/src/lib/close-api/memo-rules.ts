@@ -1,5 +1,6 @@
 import type { Memo, MemoType as EnvelopeMemoType } from "@stellar/stellar-sdk";
 import type { RegistryEntry } from "@/lib/exchange-registry";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 export type MemoType = RegistryEntry["memoType"];
 
@@ -16,6 +17,17 @@ export interface MemoProblem {
   code: "memo_required" | "unsupported_memo_type" | "invalid_memo";
   message: string;
   details?: Record<string, unknown>;
+}
+
+/** A problem whose message is kept beside it for the response's language. */
+function problem(
+  code: MemoProblem["code"],
+  message: Text,
+  details?: Record<string, unknown>
+): MemoProblem {
+  const out: MemoProblem = { code, message: english(message) };
+  if (details !== undefined) out.details = details;
+  return localized(out, { message });
 }
 
 const UINT64_MAX = 18446744073709551615n;
@@ -38,37 +50,26 @@ export function memoRuleFor(
 
 function missing(rule: MemoRule): MemoProblem {
   if (rule.source === "account") {
-    return {
-      code: "memo_required",
-      message:
-        "This destination account states on the network that every payment to it needs a " +
-        "memo. Add the memo it gave you, such as an exchange deposit memo, and retry.",
-      details: { memoType: rule.memoType },
-    };
+    return problem("memo_required", text("memo.requiredByAccount"), {
+      memoType: rule.memoType,
+    });
   }
-  return {
-    code: "memo_required",
-    message: "This exchange destination requires a deposit memo.",
-    details: { memoType: rule.memoType },
-  };
+  return problem("memo_required", text("memo.requiredByExchange"), { memoType: rule.memoType });
 }
 
 function valueProblem(memo: string, memoType: MemoType): MemoProblem | null {
   if (memoType === "hash") {
-    return { code: "unsupported_memo_type", message: "Hash memos are not supported." };
+    return problem("unsupported_memo_type", text("memo.hashUnsupported"));
   }
   if (memoType === "id" && !(/^\d+$/.test(memo) && BigInt(memo) <= UINT64_MAX)) {
-    return {
-      code: "invalid_memo",
-      message: "This destination requires a numeric id memo within the uint64 range.",
-    };
+    return problem("invalid_memo", text("memo.idRange"));
   }
   // The network keeps the number, so "007" would be sent as 7 and no longer be the memo given.
   if (memoType === "id" && memo.length > 1 && memo.startsWith("0")) {
-    return { code: "invalid_memo", message: "An id memo cannot start with 0." };
+    return problem("invalid_memo", text("memo.idLeadingZero"));
   }
   if (memoType === "text" && Buffer.byteLength(memo, "utf8") > TEXT_MEMO_MAX_BYTES) {
-    return { code: "invalid_memo", message: "A text memo must be at most 28 bytes." };
+    return problem("invalid_memo", text("memo.textTooLong"));
   }
   return null;
 }
@@ -99,14 +100,12 @@ export function requestMemoTypeProblem(
 ): MemoProblem | null {
   if (memo === null || requested === null) return null;
   if (requested === "hash") {
-    return { code: "unsupported_memo_type", message: "Hash memos are not supported." };
+    return problem("unsupported_memo_type", text("memo.hashUnsupported"));
   }
   if (exchange !== null && requested !== exchange.memoType) {
-    return {
-      code: "invalid_memo",
-      message: `This destination requires ${exchange.memoType === "id" ? "an id" : `a ${exchange.memoType}`} memo.`,
-      details: { memoType: exchange.memoType },
-    };
+    return problem("invalid_memo", text("memo.typeForExchange", { memoType: exchange.memoType }), {
+      memoType: exchange.memoType,
+    });
   }
   return null;
 }
@@ -143,22 +142,17 @@ export function envelopeMemoProblem(
   if (envelopeMemoIsEmpty(memo)) return rule.required ? missing(rule) : null;
   if (rule.fixedType) {
     if (rule.memoType === "hash" || memo.type === "hash" || memo.type === "return") {
-      return { code: "unsupported_memo_type", message: "Hash memos are not supported." };
+      return problem("unsupported_memo_type", text("memo.hashUnsupported"));
     }
     if (memo.type !== rule.memoType) {
-      return {
-        code: "invalid_memo",
-        message: `This destination requires a ${rule.memoType} memo.`,
-        details: { memoType: rule.memoType },
-      };
+      return problem("invalid_memo", text("memo.typeRequired", { memoType: rule.memoType }), {
+        memoType: rule.memoType,
+      });
     }
     return null;
   }
   if (rule.required && memo.type !== "text" && memo.type !== "id") {
-    return {
-      code: "unsupported_memo_type",
-      message: "This destination needs a text or id memo.",
-    };
+    return problem("unsupported_memo_type", text("memo.textOrId"));
   }
   return null;
 }

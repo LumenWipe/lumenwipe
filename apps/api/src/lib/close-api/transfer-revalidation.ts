@@ -6,6 +6,7 @@ import {
   assessLiveTransferDestination,
   type TransferDestinationProblem,
 } from "@/lib/close-api/transfer-destinations";
+import { text } from "@/i18n/text";
 
 type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
 
@@ -42,7 +43,7 @@ export async function findTransferProblems(
             server,
             c.destination,
             new Asset(code!, issuer!),
-            `The ${code} trustline of ${c.destination}`
+            text("live.destinationTrustline", { code: code!, destination: c.destination })
           );
         } catch (e) {
           if (e instanceof LiveReadError) throw new DestinationReadError(c.destination);

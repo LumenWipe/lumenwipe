@@ -1,6 +1,7 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { RPC_LEDGER_KEY_LIMIT, poolShareTrustlineKey } from "@/lib/stellar/live-ledger";
+import { text } from "@/i18n/text";
 
 /**
  * The raw `getLedgerEntries` call. Only the raw answer carries `extXdr`, where the ledger keeps an
@@ -11,7 +12,7 @@ export interface RawLedgerReader {
   _getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<unknown>;
 }
 
-export const POOL_SHARE_SPONSORS_LABEL = "The sponsors of the pool share trustlines";
+export const POOL_SHARE_SPONSORS_LABEL = text("live.poolShareSponsors");
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
