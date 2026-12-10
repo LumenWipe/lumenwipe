@@ -94,8 +94,8 @@ const FEATURE_STATES: readonly FeatureState[] = [
           ? "testnet-only"
           : "soon",
   },
-  { id: "exchange-close", status: "testnet-only" },
-  { id: "sponsored-fees", status: "testnet-only" },
+  { id: "exchange-close", status: "live" },
+  { id: "sponsored-fees", status: "live" },
   { id: "allowance-inspector", status: "live", href: "/mainnet/allowances" },
   { id: "resumable-sessions", status: "live" },
   { id: "deterministic-plan", status: "live" },

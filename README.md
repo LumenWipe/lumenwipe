@@ -33,7 +33,7 @@ LumenWipe is an open-source, non-custodial web app that walks you through closin
 
 **The API builds every unsigned transaction; the browser verifies it against your own choices and signs it. Your private keys never leave your device.** The API holds no user keys. Its two service keys, the exchange relay account and the fee sponsor, cannot sign for your account: the relay co-signs only the forwarding payment of an exchange close, which the browser checks goes to the address you typed, and the sponsor signs only the fee-bump envelope around a transaction you already signed.
 
-> **Status:** the classic account wind-down, Soroban & DeFi protocol exits, Soroban token conversion and the allowance inspector are built for testnet and mainnet, and each protocol exit is exercised against testnet by integration tests. Exchange (mediator) closes and sponsored fees are available on testnet; mainnet availability follows the deployment status in the [monitoring plan](docs/monitoring-plan.md). FxDAO exits are testnet only. The public REST API, the `@lumenwipe/sdk` client and the testnet playground are live. See the [roadmap](#roadmap) for what remains.
+> **Status:** the classic account wind-down, Soroban & DeFi protocol exits, Soroban token conversion and the allowance inspector are built for testnet and mainnet, and each protocol exit is exercised against testnet by integration tests. Exchange (mediator) closes and sponsored fees are available on mainnet and testnet. FxDAO exits are testnet only. The public REST API, the `@lumenwipe/sdk` client and the testnet playground are live. See the [roadmap](#roadmap) for what remains.
 
 ---
 
@@ -116,7 +116,7 @@ Exchanges don't support `ACCOUNT_MERGE`. LumenWipe routes the merge through a sh
 
 The mediator is a persistent account funded once by the operator and reused for every close. You recover essentially all of your XLM; only standard network fees apply. The API builds the transaction, `verify()` confirms the merge goes to the shared mediator, and your browser signs the merge half. The API co-signs only the mediator's forward payment, after validating the exact transaction shape, and cannot alter the destination or amount. Known exchange destinations are validated against a registry that enforces the correct memo type - a missing memo blocks submission.
 
-Availability by network (as of 2026-11-14): the mediator flow is available on testnet; mainnet availability follows the deployment status in the [monitoring plan](docs/monitoring-plan.md).
+Availability by network (as of 2026-12-10): the mediator flow is available on mainnet and testnet; the accounts are listed in the [monitoring plan](docs/monitoring-plan.md).
 
 ---
 
@@ -258,9 +258,9 @@ The project is built in three cumulative phases, each independently verifiable:
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
 | **Phase 1 - Classic wind-down**    | Signer normalization, sponsorship revocation, data entries, offer cancellation, claimable balances, classic liquidity pool withdrawal, per-asset conversion or return, trustline removal, merge, mediator flow, multisig, session recovery | **Complete**    |
 | **Phase 2 - Soroban & DeFi**       | DeFi position detection via OctoPos; Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only) exits; Soroban token conversion; allowance inspector; Soroban step simulation; sponsored fees for reserve-locked accounts (testnet)      | **Complete**    |
-| **Phase 3 - Production hardening** | Public REST API and TypeScript SDK, standalone `verify()` package, monitoring, complete public documentation, testnet playground; security review and remediation, mainnet mediator and sponsor, final UX from user testing                | **In progress** |
+| **Phase 3 - Production hardening** | Public REST API and TypeScript SDK, standalone `verify()` package, monitoring, complete public documentation, testnet playground, mainnet mediator and sponsor; security review and remediation, final UX from user testing                | **In progress** |
 
-> Shipped in Phase 3 so far: the public REST API with self-serve API keys, `@lumenwipe/sdk` and `@lumenwipe/verify` on npm, on-ledger monitors, the documentation site with API and SDK guides, and the testnet playground. Still open: the security review and its remediation, the mainnet mediator and fee sponsor, a recorded mainnet close that includes a DeFi exit, and UX changes from moderated user testing. Live status is in the [Phase 3 milestone](https://github.com/LumenWipe/lumenwipe/milestone/3).
+> Shipped in Phase 3 so far: the public REST API with self-serve API keys, `@lumenwipe/sdk` and `@lumenwipe/verify` on npm, on-ledger monitors, the documentation site with API and SDK guides, the testnet playground, and the mainnet mediator and fee sponsor. Still open: the security review and its remediation, a recorded mainnet close that includes a DeFi exit, and UX changes from moderated user testing. Live status is in the [Phase 3 milestone](https://github.com/LumenWipe/lumenwipe/milestone/3).
 
 ---
 

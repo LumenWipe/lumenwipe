@@ -18,18 +18,13 @@
 VERSION = "2.0.0"
 NETWORK_PASSPHRASE = "Public Global Stellar Network ; September 2015"
 
+# The shared intermediary for mainnet exchange closes. It must match MEDIATOR_ADDRESS_MAINNET and
+# the mainnet mediator row of docs/monitoring-plan.md: the on-chain monitors fail until all three
+# agree, and a rotation updates them together.
+ACCOUNTS = ["GBFJ7OLZPPDURGTB6W53E4BQHC64CLHBDRR27CR4NXOEWBYFUKPDRHL6"]
+
 [DOCUMENTATION]
 ORG_NAME = "LumenWipe"
 ORG_URL = "https://lumenwipe.com"
 ORG_DESCRIPTION = "Non-custodial tool for closing Stellar accounts and recovering their reserves."
 ORG_GITHUB = "https://github.com/LumenWipe/lumenwipe"
-
-# The intermediary account is intentionally NOT listed yet: mainnet exchange closes are not
-# enabled, so there is no mainnet intermediary to attest to. Publishing a placeholder would be
-# worse than publishing nothing - a reader checking our behaviour against it would be checking
-# against a value that means nothing. Add the SEP-1 ACCOUNTS list in the same change that
-# configures MEDIATOR_SECRET_MAINNET, so the published attestation and the live account come
-# into existence together. The on-chain monitors fail until it matches MEDIATOR_ADDRESS_MAINNET
-# and docs/monitoring-plan.md. It goes above [DOCUMENTATION], as a top-level key.
-#
-# ACCOUNTS = ["G..."]   # the shared intermediary for exchange closes

@@ -19,9 +19,9 @@ What LumenWipe does have on the ledger is **two service accounts that hold a sig
 | Component                          | On-chain address                                            | Notes                                                                                                                                                                                                                                      |
 | ---------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Mediator account (testnet)         | `GC74GMMLV3TEZEDPECBJFJHJAZECEK7AYALUO3WNL4ZDJFLMTVJF6LC5`  | Co-signs the forwarding payment of the exchange-mediator flow. Holds friendbot XLM; the no-surplus funding policy (base reserve only, nothing spendable) is for the mainnet account.                                                       |
-| Mediator account (mainnet)         | not yet deployed                                            | Exchange closes are testnet-only today. This row exists so the inventory shows the gap rather than hiding it.                                                                                                                              |
+| Mediator account (mainnet)         | `GBFJ7OLZPPDURGTB6W53E4BQHC64CLHBDRR27CR4NXOEWBYFUKPDRHL6`  | Co-signs the forwarding payment of the exchange-mediator flow. Funded to the base reserve only (1 XLM), so nothing is spendable. Listed in `ACCOUNTS` of the published `stellar.toml`.                                                     |
 | Fee-bump sponsor (testnet)         | `GD6VXLZZPNRO4J2PNM4AUPS6OYMLPAE3XPSNCV2NSGEWN5FC2A7DCK5E`  | Pays the network fee for accounts sitting at their minimum balance, via CAP-15. Verifiable as `fee_account` on [`52cb1ed3…`](https://stellar.expert/explorer/testnet/tx/52cb1ed3f18d1a43e4c2abcf3813edabfc802fcd95141bb96f1f21add4f537d0). |
-| Fee-bump sponsor (mainnet)         | not yet deployed                                            | Sponsored fees are testnet-only today.                                                                                                                                                                                                     |
+| Fee-bump sponsor (mainnet)         | `GCVVHPHNCI3UAFAZMU6JAXXEEH2YGCMSOB4ZCHS6O42YDRD7R6OLSD7H`  | Pays the network fee for accounts sitting at their minimum balance, via CAP-15. Funded with 100 XLM; the balance floor alerts below 50 XLM (§4) and the API sponsors at most 20 XLM of fees a day (`FEE_BUMP_DAILY_BUDGET_TOTAL_STROOPS`). |
 | Rotation operator (testnet)        | `GD7VZL7FUZP4MZY2ROW4L7TQ4D2N47NRWWO2B4TJJWOFUV74AZZGYAHQ`  | Holds no key the API uses. Funds a new service account in a key rotation and receives the old one's balance when the rotation drains it; the forward check reads that drain by this address (§4).                                          |
 | Rotation operator (mainnet)        | not yet deployed                                            | Set before the first mainnet rotation.                                                                                                                                                                                                     |
 | Protocol contracts read and exited | The entries in `apps/api/src/config/contract-registry.json` | Third-party contracts (Blend, Aquarius, Soroswap, Phoenix, FxDAO, and the xBull swap router), not ours. We do not control them; we verify their code hash before building anything against them.                                           |
@@ -486,10 +486,9 @@ check found something. Open the workflow's run list: no run in that hour means t
 GitHub dropped it, and a red or cancelled run says which job stopped it. Start a run from the Actions tab;
 until one completes, nothing the monitors watch is known to be clean for that window.
 
-The live service-account checks watch testnet accounts, because those are the only service accounts that
-exist. Adding the mainnet mediator and sponsor, once they are deployed, is setting their two repository
-variables and filling their rows in §1 (and, for the mediator, `stellar.toml`); the config step fails until
-all three agree.
+The live service-account checks watch the testnet and mainnet mediator and sponsor listed in §1, each through
+its repository variable. The config step fails until the variables, the rows in §1 and, for the mainnet
+mediator, `stellar.toml` agree.
 
 ## 6. Did we do a good job?
 
@@ -517,5 +516,4 @@ all three agree.
 
 Revisit whenever the contracts, the addresses or the threat model change, and at every release milestone. The
 concrete triggers: a new entry or a bumped `validUntil` in `contract-registry.json`, a mediator or sponsor
-key rotation, a new signing key of any kind, and the deployment of the mainnet mediator and sponsor accounts,
-which is when the live checks gain their mainnet addresses and the remaining Planned rows become meaningful.
+key rotation, a new signing key of any kind, and the deployment of the mainnet rotation operator.

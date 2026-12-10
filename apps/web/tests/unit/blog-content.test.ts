@@ -11,6 +11,11 @@ const APP_ROUTES = ["/mainnet/analyze", "/mainnet/review", "/mainnet/allowances"
 const EM_DASH = String.fromCharCode(0x2014);
 const posts = getAllPostMetas().map((meta) => getPost(meta.slug));
 
+/** Something the status registry does not list as live, for the guards' own fixtures. */
+const NOT_LIVE =
+  FEATURES.find((f) => f.status !== "live")?.title ??
+  PROTOCOLS.find((p) => p.status !== "live")?.name;
+
 /** Every site-relative link target in an MDX body, without its fragment. */
 function internalLinks(content: string): string[] {
   const targets = [
@@ -58,9 +63,10 @@ function signerSubEntryClaims(content: string, negation: RegExp = NEGATION.en): 
 }
 
 describe("blog content", () => {
-  test("flags a row marking a testnet-only feature as available", () => {
-    expect(availableButNotLive("| Sponsored fees (fee-bump) | ✓ Available |")).toHaveLength(1);
-    expect(availableButNotLive("| Sponsored fees (fee-bump) | Testnet only |")).toEqual([]);
+  test("flags a row marking something not live as available", () => {
+    expect(NOT_LIVE).toBeDefined();
+    expect(availableButNotLive(`| ${NOT_LIVE} | ✓ Available |`)).toHaveLength(1);
+    expect(availableButNotLive(`| ${NOT_LIVE} | Testnet only |`)).toEqual([]);
     expect(availableButNotLive("| Account merge | ✓ Available |")).toEqual([]);
   });
 
@@ -255,9 +261,7 @@ describe("translated posts", () => {
   }
 
   test("the Spanish guards flag what the English ones flag", () => {
-    expect(
-      availableButNotLive("| Sponsored fees (fee-bump) | ✓ Disponible |", "Disponible")
-    ).toHaveLength(1);
+    expect(availableButNotLive(`| ${NOT_LIVE} | ✓ Disponible |`, "Disponible")).toHaveLength(1);
     expect(
       signerSubEntryClaims(
         "`op_has_sub_entries` significa que quedan firmantes en la cuenta.",
