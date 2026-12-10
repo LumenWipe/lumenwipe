@@ -40,14 +40,6 @@
     "expires": "2027-02-14"
   },
   {
-    "advisory": "CVE-2026-84243",
-    "package": "libc6",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u4: vulnerable, no-dsa (Minor issue). gettext accepts LANGUAGE entries containing '/' or '..'. From the base image; exploiting it needs control of the process environment, which on Cloud Run is set only by the deploy.",
-    "added": "2026-11-14",
-    "expires": "2027-02-14"
-  },
-  {
     "advisory": "CVE-2026-95619",
     "package": "gcc-14-base",
     "severity": "high",
@@ -102,13 +94,5 @@
     "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0036). MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb and wcsrtombs can overflow a buffer sized by it; only the yi_US locale uses CP1255. Exploiting it needs that locale active; the API's environment is set only by the deploy and selects no such locale. Accepted on Debian's rating until a trixie update lands.",
     "added": "2026-12-09",
     "expires": "2027-01-09"
-  },
-  {
-    "advisory": "CVE-2026-136270",
-    "package": "libc6",
-    "severity": "high",
-    "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5: vulnerable; fixed in trixie-security 2.41-12+deb13u6 (DSA-6693-1), which the current distroless nodejs26-debian13 digest does not ship yet. OUTPUT_CHARSET is passed unsanitized to AT_SECURE (setuid) programs. Exploiting it needs a setuid program run with an attacker-controlled environment; the API runs as nonroot and its environment on Cloud Run is set only by the deploy. Short expiry: move the base to a digest with deb13u6 once distroless publishes one.",
-    "added": "2026-12-09",
-    "expires": "2026-12-23"
   }
 ]
