@@ -15,6 +15,7 @@ const ASK: MergeConfirmation = {
   account: ACCOUNT,
   destination: DESTINATION,
   memo: memoLine({ memo: MEMO, memoType: "id" }),
+  action: "sign",
 };
 
 afterEach(() => {
@@ -22,13 +23,13 @@ afterEach(() => {
   mock.restore();
 });
 
-async function show(locale: Locale = "en") {
+async function show(locale: Locale = "en", ask: MergeConfirmation = ASK) {
   const onConfirm = mock(() => {});
   const onCancel = mock(() => {});
   await act(async () => {
     render(
       <LocaleProvider locale={locale}>
-        <MergeConfirmDialog confirmation={ASK} onConfirm={onConfirm} onCancel={onCancel} />
+        <MergeConfirmDialog confirmation={ask} onConfirm={onConfirm} onCancel={onCancel} />
       </LocaleProvider>
     );
   });
@@ -85,4 +86,13 @@ describe("the merge confirmation", () => {
     fireEvent.click(buttons[1]);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  for (const locale of ["en", "es"] as const) {
+    test(`what is already signed is closed and sent, not signed (${locale})`, async () => {
+      const { dialog } = await show(locale, { ...ASK, action: "send" });
+      const T = EXECUTE[locale].mergeConfirm;
+      expect(within(dialog).getByRole("button", { name: T.confirmSend })).toBeDefined();
+      expect(within(dialog).queryByRole("button", { name: T.confirm })).toBeNull();
+    });
+  }
 });

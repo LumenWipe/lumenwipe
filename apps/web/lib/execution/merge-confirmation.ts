@@ -6,6 +6,8 @@ export interface MergeConfirmation {
   account: string;
   destination: string;
   memo: MemoLine;
+  /** "sign" when this device signs it next; "send" when it goes to the network already signed. */
+  action: "sign" | "send";
 }
 
 /** The person cancelled the merge confirmation: nothing was signed or sent for that transaction. */

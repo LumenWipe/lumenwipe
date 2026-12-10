@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import { autoConfirmMerges } from "./fixtures/auto-confirm-merge";
 import {
   answerMergeConfirmation,
+  MergeConfirmationCancelled,
   pendingMergeConfirmation,
   subscribeMergeConfirmation,
 } from "@/lib/execution/merge-confirmation";
@@ -4418,6 +4419,7 @@ describe("useCloseExecution › the merge confirmation", () => {
       account: sourceKeypair.publicKey(),
       destination: useDemolishStore.getState().destinationAddress!,
       memo: { label: "none", value: null, bytes: null },
+      action: "sign",
     });
     await act(async () => {
       answerMergeConfirmation(true);
@@ -4532,6 +4534,109 @@ describe("useCloseExecution › the merge confirmation", () => {
       answerMergeConfirmation(false);
       await done;
     });
+  });
+
+  test("a pre-authorized merge is confirmed before it is sent, and a cancel sends nothing", async () => {
+    const destination = Keypair.random().publicKey();
+    const { preAuthXdr, signer } = preAuthSetup(
+      [Operation.accountMerge({ destination })],
+      [planStep(0, "MERGE", "pending")]
+    );
+    const sent: unknown[] = [];
+    stubSubmitViaApi(async (xdr) => {
+      sent.push(xdr);
+      return {};
+    });
+    const { result } = renderHook(() => useCloseExecution());
+
+    let refused: unknown = null;
+    let first: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.submitPreAuthTransaction(signer, preAuthXdr).catch((e) => {
+        refused = e;
+      });
+    });
+    await asked();
+    expect(pendingMergeConfirmation()?.action).toBe("send");
+    expect(sent).toHaveLength(0);
+    await act(async () => {
+      answerMergeConfirmation(false);
+      await first;
+    });
+    expect(refused).toBeInstanceOf(MergeConfirmationCancelled);
+    expect(sent).toHaveLength(0);
+    expect(useDemolishStore.getState().signingRun).toBe(false);
+
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      second = result.current.submitPreAuthTransaction(signer, preAuthXdr).catch(() => null);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await second;
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a memo changed after the confirmation asks again", async () => {
+    const { sourceKeypair } = mergeSetup();
+    refusedSubmits();
+    spyOn(verifyModule, "verifyCloseTransaction").mockImplementation(() => undefined as never);
+    const { signer } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    expect(asks).toBe(1);
+    act(() => {
+      useDemolishStore.setState({ memo: "changed", memoType: "text" });
+    });
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(false);
+      await done;
+    });
+    expect(asks).toBe(2);
+  });
+
+  test("cancelling on a kept round keeps its signatures panel and its export", async () => {
+    const { sourceKeypair } = mergeSetup();
+    refusedSubmits();
+    const { signer, signs } = counted(sourceKeypair);
+    const { result } = renderHook(() => useCloseExecution());
+    await act(async () => {
+      await result.current.run(null);
+    });
+    const status = result.current.signatureStatus;
+    const cosign = result.current.cosign;
+    expect(status).not.toBeNull();
+    expect(cosign).not.toBeNull();
+    const error = useDemolishStore.getState().lastError;
+
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(false);
+      await done;
+    });
+    expect(signs).toHaveLength(0);
+    expect(result.current.signatureStatus).toEqual(status);
+    expect(result.current.cosign).toEqual(cosign);
+    expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
+    expect(useDemolishStore.getState().lastError).toEqual(error);
   });
 
   test("a confirmation that ran the transaction close to its time limit is not signed", async () => {

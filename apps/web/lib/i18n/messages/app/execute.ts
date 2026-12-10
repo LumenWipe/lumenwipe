@@ -48,6 +48,7 @@ const en = {
     sendingTo: "Sending to",
     cancel: "Cancel",
     confirm: "Close the account and sign",
+    confirmSend: "Close the account and send",
   },
   wizard: {
     signerKinds: {
@@ -337,6 +338,7 @@ const es: ExecuteCopy = {
     sendingTo: "Vas a enviar a",
     cancel: "Cancelar",
     confirm: "Cerrar la cuenta y firmar",
+    confirmSend: "Cerrar la cuenta y enviar",
   },
   wizard: {
     signerKinds: {

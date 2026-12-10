@@ -429,7 +429,12 @@ function mergeConfirmation(state: "signing" | "partial"): Cell {
       seed({ ...STORE[state], signingRun: true });
       spyOn(closeExecution, "useCloseExecution").mockImplementation(() =>
         closeExecutionState({
-          mergeConfirmation: { account: SOURCE, destination: DEST, memo: memoLine(null) },
+          mergeConfirmation: {
+            account: SOURCE,
+            destination: DEST,
+            memo: memoLine(null),
+            action: "sign",
+          },
         })
       );
       spyOn(walletKit, "useWalletKitConnection").mockImplementation(() =>

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { MemoValue } from "@/components/ui/close-targets";
+import { MergeConfirmationCancelled } from "@/lib/execution/merge-confirmation";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
@@ -70,6 +71,8 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
       await onSubmit(signer, value.trim());
       setSubmitted(true);
     } catch (err) {
+      // Cancelled at the merge confirmation: nothing was sent, and nothing went wrong.
+      if (err instanceof MergeConfirmationCancelled) return;
       setError(toUserMessage(err, "execute"));
     } finally {
       setSubmitting(false);

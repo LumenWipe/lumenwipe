@@ -573,6 +573,14 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
   return (
     <div className="flex gap-5">
+      {/* Asked by a run, a cosigned resume or a pre-authorized submission alike. */}
+      {mergeConfirmation && (
+        <MergeConfirmDialog
+          confirmation={mergeConfirmation}
+          onConfirm={confirmMerge}
+          onCancel={cancelMerge}
+        />
+      )}
       {/* Sidebar */}
       <div className="w-52 shrink-0 hidden md:block">
         <div className="sticky top-20">
@@ -664,13 +672,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 showTimer={progress?.wait === "wallet-app"}
               />
               {signingPrompt && <PreSignPanel prompt={signingPrompt} />}
-              {mergeConfirmation && (
-                <MergeConfirmDialog
-                  confirmation={mergeConfirmation}
-                  onConfirm={confirmMerge}
-                  onCancel={cancelMerge}
-                />
-              )}
             </>
           ) : unconfirmed ? (
             <UnconfirmedPanel

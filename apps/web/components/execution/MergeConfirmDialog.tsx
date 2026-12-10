@@ -54,7 +54,7 @@ export default function MergeConfirmDialog({
           {T.cancel}
         </Button>
         <Button type="button" variant="danger" onClick={onConfirm} data-testid="merge-confirm">
-          {T.confirm}
+          {confirmation.action === "send" ? T.confirmSend : T.confirm}
         </Button>
       </DialogFooter>
     </Dialog>
