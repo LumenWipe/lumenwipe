@@ -19,6 +19,7 @@ import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { shownText, type Shown } from "@/lib/i18n/notice";
+import { ALLOWANCES } from "@/lib/i18n/messages/app/allowances";
 
 const RevokeAllowanceModal = dynamic(() => import("@/components/allowances/RevokeAllowanceModal"), {
   ssr: false,
@@ -50,23 +51,28 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
   const note = result ? coverageNote(result.coverage) : null;
   const [loading, setLoading] = useState(false);
   const locale = useLocale();
+  const A = ALLOWANCES[locale];
+  const T = A.page;
+  const sourceNames = unconfirmed.map(
+    (source) => (A.sources as Partial<Record<string, string>>)[source] ?? A.otherSource(source)
+  );
   const [error, setError] = useState<Shown | null>(null);
   const [revoking, setRevoking] = useState<Allowance | null>(null);
 
   const status = loading
-    ? "Looking up allowances"
+    ? T.lookingUp
     : error || !result
       ? ""
       : result.allowances.length > 0
-        ? `${result.allowances.length} outstanding ${result.allowances.length === 1 ? "allowance" : "allowances"} found`
+        ? T.found(result.allowances.length)
         : unconfirmed.length > 0
-          ? "Could not confirm this account"
-          : "No outstanding allowances";
+          ? T.unconfirmed
+          : T.none;
 
   const lookup = useCallback(
     async (addr: string) => {
       if (!isValidGAddress(addr)) {
-        setError("Enter a valid Stellar account address (G...).");
+        setError({ key: "allowancesAddressInvalid" });
         return;
       }
       setLoading(true);
@@ -83,7 +89,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
         setAddress(addr);
         router.replace(`/${network}/allowances?address=${encodeURIComponent(addr)}`);
       } catch {
-        setError("Failed to read allowances. Please check your connection and try again.");
+        setError({ key: "allowancesOffline" });
         setResult(null);
       } finally {
         setLoading(false);
@@ -117,19 +123,15 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
     <div className="max-w-2xl mx-auto px-4 py-8">
       <div className="flex items-center gap-2 mb-6">
         <Button asChild variant="ghost" size="icon">
-          <Link href={`/${network}`} aria-label="Back to account entry">
+          <Link href={`/${network}`} aria-label={T.back}>
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        <h1 className="mkt-display text-xl font-bold text-white">Allowance inspector</h1>
+        <h1 className="mkt-display text-xl font-bold text-white">{T.title}</h1>
       </div>
 
       <Card className="mb-6 p-5">
-        <p className="text-sm text-white/60 leading-relaxed mb-4">
-          Every live token approval a Stellar account has granted to a contract - a DeFi protocol,
-          or anywhere else. Nothing here is part of closing an account; revoking an allowance only
-          protects your balance from that spender, it never moves your funds.
-        </p>
+        <p className="text-sm text-white/60 leading-relaxed mb-4">{T.intro}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -139,11 +141,11 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
         >
           <div className="min-w-0 flex-1">
             <AddressField
-              label="Account to inspect"
+              label={T.field}
               hideLabel
               value={input}
               onChange={setInput}
-              placeholder="G... (the account to inspect)"
+              placeholder={T.placeholder}
             />
           </div>
           <Button
@@ -152,7 +154,7 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
             loading={loading}
             icon={<Search className="h-4 w-4" />}
           >
-            Inspect
+            {T.inspect}
           </Button>
         </form>
       </Card>
@@ -174,19 +176,14 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
               // the green shield would be this page making a safety claim it did not verify.
               <Card className="p-8 text-center">
                 <AlertTriangle className="h-8 w-8 text-warning mx-auto mb-2" />
-                <p className="text-sm font-medium text-white">Could not confirm this account</p>
-                <p className="mt-1 text-xs text-fg-subtle">
-                  Nothing outstanding was found, but {unconfirmed.join(" and ")} did not cover
-                  everything it looks at. This is not a confirmation that the account is clear.
-                </p>
+                <p className="text-sm font-medium text-white">{T.unconfirmed}</p>
+                <p className="mt-1 text-xs text-fg-subtle">{T.unconfirmedBody(sourceNames)}</p>
               </Card>
             ) : (
               <Card className="p-8 text-center">
                 <ShieldCheck className="h-8 w-8 text-success mx-auto mb-2" />
-                <p className="text-sm font-medium text-white">No outstanding allowances</p>
-                <p className="mt-1 text-xs text-fg-subtle">
-                  This account has not approved any spender that is currently live.
-                </p>
+                <p className="text-sm font-medium text-white">{T.none}</p>
+                <p className="mt-1 text-xs text-fg-subtle">{T.noneBody}</p>
                 {note && <p className="mt-2 text-caption text-fg-subtle">{note}.</p>}
               </Card>
             )

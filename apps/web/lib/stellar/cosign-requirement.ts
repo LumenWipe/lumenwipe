@@ -1,6 +1,8 @@
 import type { AccountSigner, AccountThresholds } from "@/types/account";
 import type { ExecutionTxBreakdown } from "@/types/close-api";
 import type { ThresholdCategory } from "@/lib/stellar/thresholds";
+import type { Locale } from "@/lib/i18n/locale";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 
 export interface CosignInput {
   /** The account being closed, which is also its master key. */
@@ -147,93 +149,48 @@ export function cosignRequirement(input: CosignInput): CosignRequirement | null 
   };
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 function shortKey(key: string): string {
   return `${key.slice(0, 8)}…${key.slice(-8)}`;
 }
 
 /** The statement, as sentences, for the review screen and the signing step's multisig notice. */
-export function cosignStatement(r: CosignRequirement): string[] {
+export function cosignStatement(r: CosignRequirement, locale: Locale): string[] {
+  const T = REVIEW[locale].multisig;
   const sentences: string[] = [];
   if (r.needed === null) {
-    sentences.push(
-      "This account's keys alone cannot reach the signing weight this close needs. It also needs its hash(x) or pre-authorized transaction signers, used in this browser.",
-      "Its keys must also sign here, in this browser, during this close."
-    );
+    sentences.push(T.unreachable, T.keysHereToo);
   } else {
-    const who =
-      r.needed === r.keys
-        ? `all ${r.keys} of its keys`
-        : `at least ${r.needed} of its ${plural(r.keys, "key", "keys")}`;
-    const where =
-      r.transactions === null
-        ? " for this close"
-        : `, on ${plural(r.transactions, "transaction", "transactions")} of this close`;
+    const who = r.needed === r.keys ? T.all(r.keys) : T.atLeast(r.needed, r.keys);
+    const where = r.transactions === null ? T.forClose : T.onTransactions(r.transactions);
     sentences.push(
-      `This account needs signatures from ${who}${where}.`,
-      r.crossDevice === "none"
-        ? `These ${r.needed} must sign here, in this browser, during this close.`
-        : `These ${r.needed} sign during this close.`
+      T.needs(who, where),
+      r.crossDevice === "none" ? T.hereOnly(r.needed) : T.during(r.needed)
     );
   }
   if (r.master === "required") {
     sentences.push(
       r.needed === null
-        ? `One transaction removes the other signers without closing the account, so the master key, ${shortKey(r.masterKey)}, must sign it. After it, the master key alone completes the close.`
-        : `One transaction removes the other signers without closing the account, so the master key, ${shortKey(r.masterKey)}, must be one of these ${r.needed}. After it, the master key alone completes the close.`
+        ? T.masterSigns(shortKey(r.masterKey))
+        : T.masterOneOf(shortKey(r.masterKey), r.needed)
     );
   } else if (r.master === "unknown") {
-    sentences.push(
-      `If a transaction removes the other signers before the final transaction, the master key, ${shortKey(r.masterKey)}, must sign it as well.`
-    );
+    sentences.push(T.masterIf(shortKey(r.masterKey)));
   }
-  sentences.push(...whereOthersSign(r));
-  if (r.hashX > 0) {
-    sentences.push(
-      `It also has ${plural(r.hashX, "hash(x) signer", "hash(x) signers")}. A preimage is entered in this browser, and only on the step that removes its own signer.`
-    );
-  }
-  if (r.preAuth > 0) {
-    sentences.push(
-      `It also has ${plural(r.preAuth, "pre-authorized transaction signer", "pre-authorized transaction signers")}. ${r.preAuth === 1 ? "It is" : "Each is"} used by submitting that exact transaction in this browser, not by signing.`
-    );
-  }
-  if (r.signedPayload > 0) {
-    sentences.push(
-      `It also has ${plural(r.signedPayload, "signed-payload signer", "signed-payload signers")}, which cannot sign in LumenWipe.`
-    );
-  }
+  sentences.push(...whereOthersSign(r, locale));
+  if (r.hashX > 0) sentences.push(T.hashX(r.hashX));
+  if (r.preAuth > 0) sentences.push(T.preAuth(r.preAuth));
+  if (r.signedPayload > 0) sentences.push(T.signedPayload(r.signedPayload));
   return sentences;
 }
 
 /** What "Sign on another device" can do for this close, under the conditions `cosignExport`
  *  offers it on. */
-function whereOthersSign(r: CosignRequirement): string[] {
-  if (r.needed === null) {
-    return [
-      "Another device cannot add the missing weight: it signs only with keys, and this account's keys alone do not reach it.",
-    ];
-  }
-  if (r.crossDevice === "none") {
-    return [
-      "Another device can sign only a transaction that just removes the other signers, and this close has none.",
-    ];
-  }
-  if (r.crossDevice === "unknown") {
-    return [
-      "If a transaction of this close only removes the other signers, the other keys can sign it on another device after the master key signs it here; every other transaction is signed here, in this browser.",
-    ];
-  }
-  const sentences = [
-    'On that transaction the master key signs here first, and the other keys can sign here or on another device, under "Sign on another device".',
-  ];
-  if (r.transactions !== null && r.transactions > 1) {
-    sentences.push(
-      "Its other transactions that need several keys are signed here, in this browser."
-    );
-  }
+function whereOthersSign(r: CosignRequirement, locale: Locale): string[] {
+  const T = REVIEW[locale].multisig;
+  if (r.needed === null) return [T.deviceCannotAdd];
+  if (r.crossDevice === "none") return [T.deviceNone];
+  if (r.crossDevice === "unknown") return [T.deviceUnknown];
+  const sentences = [T.deviceRemoval];
+  if (r.transactions !== null && r.transactions > 1) sentences.push(T.othersHere);
   return sentences;
 }

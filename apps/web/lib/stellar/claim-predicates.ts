@@ -1,4 +1,6 @@
 import type { ClaimPredicate } from "@/types/account";
+import type { Locale } from "@/lib/i18n/locale";
+import { DECISIONS } from "@/lib/i18n/messages/app/decisions";
 
 /**
  * Evaluates whether `claimant` could submit ClaimClaimableBalance right now under `predicate`.
@@ -29,23 +31,24 @@ export function isClaimableNow(predicate: ClaimPredicate, claimant: string, now:
  * Plain-language description of a claim predicate, for surfacing next to a claimable-balance
  * decision. Returns null for the unconditional case (nothing worth saying).
  */
-export function describeClaimPredicate(predicate: ClaimPredicate): string | null {
+export function describeClaimPredicate(predicate: ClaimPredicate, locale: Locale): string | null {
+  const T = DECISIONS[locale].claim.condition;
   switch (predicate.type) {
     case "unconditional":
       return null;
     case "before_absolute_time":
-      return `Claimable until ${new Date(Number(predicate.absBeforeEpoch) * 1000).toLocaleDateString()}.`;
+      return T.until(new Date(Number(predicate.absBeforeEpoch) * 1000).toLocaleDateString());
     case "before_relative_time":
-      return `Claimable until ${new Date(Number(predicate.deadlineEpoch) * 1000).toLocaleDateString()}.`;
+      return T.until(new Date(Number(predicate.deadlineEpoch) * 1000).toLocaleDateString());
     case "and":
     case "or": {
       const parts = predicate.predicates
-        .map(describeClaimPredicate)
+        .map((p) => describeClaimPredicate(p, locale))
         .filter((p): p is string => p !== null);
       if (parts.length === 0) return null;
-      return parts.join(predicate.type === "and" ? " and " : " or ");
+      return parts.join(predicate.type === "and" ? T.and : T.or);
     }
     case "not":
-      return "This balance has a claim condition beyond a simple deadline; verify it before proceeding.";
+      return T.beyondDeadline;
   }
 }

@@ -31,8 +31,9 @@ export default function ClaimableBalanceCard({
   selection,
   onSelect,
 }: ClaimableBalanceCardProps) {
-  const T = DECISIONS[useLocale()].claim;
-  const predicateNote = describeClaimPredicate(item.predicate);
+  const locale = useLocale();
+  const T = DECISIONS[locale].claim;
+  const predicateNote = describeClaimPredicate(item.predicate, locale);
   const issuer = item.asset === "native" ? null : (item.asset.split(":")[1] ?? null);
   const legend = T.legend(item.amount, item.code, issuer ? shortenAddress(issuer) : null);
   const choose = (next: ClaimableBalanceSelection): void => onSelect(item.balanceId, next);

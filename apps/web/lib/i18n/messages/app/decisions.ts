@@ -134,6 +134,13 @@ const en = {
       `This account is a claimant for this balance but holds no ${code} trustline. Add one to claim it, or leave it behind - it becomes permanently inaccessible once the account is merged.`,
     unclaimableBody:
       "This account cannot claim this balance in this close. Leaving it behind is the only answer, and it becomes permanently inaccessible once the account is merged.",
+    condition: {
+      until: (date: string): string => `Claimable until ${date}.`,
+      and: " and ",
+      or: " or ",
+      beyondDeadline:
+        "This balance has a claim condition beyond a simple deadline; verify it before proceeding.",
+    },
   },
   claims: {
     bulkResult: (count: number, code: string, claim: boolean): string =>
@@ -256,6 +263,13 @@ const es: DecisionsCopy = {
       `Esta cuenta puede reclamar este saldo, pero no tiene una trustline de ${code}. Agrega una para reclamarlo o déjalo atrás: queda inaccesible para siempre una vez que se haga el merge de la cuenta.`,
     unclaimableBody:
       "Esta cuenta no puede reclamar este saldo en este cierre. Dejarlo atrás es la única respuesta, y queda inaccesible para siempre una vez que se haga el merge de la cuenta.",
+    condition: {
+      until: (date) => `Reclamable hasta el ${date}.`,
+      and: " y ",
+      or: " o ",
+      beyondDeadline:
+        "Este saldo tiene una condición de reclamo que va más allá de un simple plazo; verifícala antes de continuar.",
+    },
   },
   claims: {
     bulkResult: (count, code, claim) =>

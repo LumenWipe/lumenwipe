@@ -14,7 +14,7 @@ const SIGNERS: AccountSigner[] = [
 
 test("signer-standing › a listed key with weight is a signer with that weight", () => {
   expect(signerStanding(cosigner, SIGNERS)).toEqual({ kind: "signer", weight: 2 });
-  expect(signerStandingText(signerStanding(cosigner, SIGNERS))).toBe(
+  expect(signerStandingText(signerStanding(cosigner, SIGNERS), "en")).toBe(
     "Signer on this account, weight 2"
   );
 });
@@ -23,12 +23,12 @@ test("signer-standing › a key the account does not list is not a signer", () =
   const stranger = Keypair.random().publicKey();
   expect(signerStanding(stranger, SIGNERS)).toEqual({ kind: "not-signer" });
   expect(signerStanding(stranger, [])).toEqual({ kind: "not-signer" });
-  expect(signerStandingText({ kind: "not-signer" })).toBe("Not a signer on this account");
+  expect(signerStandingText({ kind: "not-signer" }, "en")).toBe("Not a signer on this account");
 });
 
 test("signer-standing › a key listed with weight 0 cannot sign", () => {
   expect(signerStanding(dormant, SIGNERS)).toEqual({ kind: "zero-weight" });
-  expect(signerStandingText({ kind: "zero-weight" })).toBe(
+  expect(signerStandingText({ kind: "zero-weight" }, "en")).toBe(
     "Not a signer on this account: its weight is 0"
   );
 });

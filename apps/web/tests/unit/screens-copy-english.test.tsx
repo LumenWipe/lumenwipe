@@ -1451,13 +1451,10 @@ describe("the key form and row in English", () => {
     await click("Create key");
     const long = copy();
     await type(/Label/, "ok");
-    outcome = { field: "networks", message: "Choose all networks, mainnet only or testnet only." };
+    outcome = { field: "networks", problem: "networks" };
     await click("Create key");
     const networks = copy();
-    outcome = {
-      field: "form",
-      message: "You already have 5 active keys. Revoke one to create another.",
-    };
+    outcome = { field: "form", problem: "limit" };
     await click("Create key");
     expect([atLimit, full, long, networks, copy()]).toMatchInlineSnapshot(`
       [

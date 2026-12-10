@@ -17,6 +17,9 @@ export type StepStatusName =
   | "sentNotConfirmed"
   | "waiting";
 
+/** The kinds of ledger entry a sponsorship revoke names. */
+export type SponsoredEntryKind = "account" | "trustline" | "offer" | "data_entry" | "signer";
+
 type ProgressAction = Exclude<ProgressWait, "preparing" | "checking">;
 
 const n = (count: number, one: string, other: string): string =>
@@ -237,6 +240,70 @@ const en = {
     interruptedNothing:
       "The page was reloaded while this close was running. This browser recorded no confirmed step, but a transaction may have been in flight. Resuming reads the account again first, so it shows what actually happened before anything is signed.",
   },
+  standing: {
+    signer: (weight: number): string => `Signer on this account, weight ${weight}`,
+    zeroWeight: "Not a signer on this account: its weight is 0",
+    notSigner: "Not a signer on this account",
+  },
+  operations: {
+    convert: (
+      amount: string,
+      asset: string,
+      min: string,
+      to: string,
+      destination: string
+    ): string => `Convert ${amount} ${asset} into at least ${min} ${to}, sent to ${destination}`,
+    pay: (amount: string, asset: string, destination: string): string =>
+      `Pay ${amount} ${asset} to ${destination}`,
+    poolShare: (assetA: string, assetB: string): string => `${assetA}/${assetB} pool share`,
+    removeTrustline: (line: string): string => `Remove the ${line} trustline`,
+    trustlineLimit: (line: string, limit: string): string =>
+      `Set the ${line} trustline limit to ${limit}`,
+    withdraw: (amount: string, pool: string, minA: string, minB: string): string =>
+      `Withdraw ${amount} shares from liquidity pool ${pool}, receiving at least ${minA} of its first asset and ${minB} of its second`,
+    merge: (source: string, destination: string): string =>
+      `Merge account ${source} into ${destination}`,
+    cancelOffer: (offer: string): string => `Cancel offer ${offer}`,
+    changeOffer: (offer: string, amount: string): string =>
+      `Change offer ${offer} to sell ${amount}`,
+    deleteData: (name: string): string => `Delete data entry "${name}"`,
+    setData: (name: string): string => `Set data entry "${name}"`,
+    claim: (balance: string): string => `Claim balance ${balance}`,
+    sponsored: {
+      account: "a account",
+      trustline: "a trustline",
+      offer: "a offer",
+      data_entry: "a data entry",
+      signer: "a signer",
+    } satisfies Record<SponsoredEntryKind, string>,
+    revokeSponsorship: (entry: string, owner: string): string =>
+      `Revoke the sponsorship of ${entry} of ${owner}`,
+    revokePoolSponsorship: (pool: string, owner: string): string =>
+      `Revoke the sponsorship of the share trustline for liquidity pool ${pool} of ${owner}`,
+    unrecognized: (type: string): string => `Unrecognized operation (${type})`,
+    call: (fn: string, contract: string): string => `Call ${fn} on contract ${contract}`,
+    noArguments: (call: string): string => `${call}, with no arguments`,
+    arguments: (list: string): string => `arguments ${list}`,
+    transfer: (from: string, to: string, amount: string): string =>
+      `from ${from} to ${to}, amount ${amount} in the token's smallest unit`,
+    approve: (from: string, spender: string, amount: string, ledger: string): string =>
+      `from ${from} for spender ${spender}, amount ${amount} in the token's smallest unit, until ledger ${ledger}`,
+    removeSigner: (key: string): string => `remove signer ${key}`,
+    setSigner: (key: string, weight: number): string => `set signer ${key} to weight ${weight}`,
+    masterWeight: (weight: number): string => `set the master key weight to ${weight}`,
+    threshold: { low: "low", medium: "medium", high: "high" },
+    thresholds: (list: string): string => `set thresholds ${list}`,
+    homeDomain: (domain: string): string => `set the home domain to "${domain}"`,
+    setFlags: (flags: number): string => `set flags ${flags}`,
+    clearFlags: (flags: number): string => `clear flags ${flags}`,
+    inflation: (destination: string): string => `set the inflation destination to ${destination}`,
+    setOptions: (parts: string): string => `Set options: ${parts}`,
+    setNothing: "Set options, changing nothing",
+    noTimeLimit: "no time limit",
+    window: (from: string, until: string): string => `from ${from} until ${until}`,
+    from: (from: string): string => `from ${from}, with no end`,
+    until: (until: string): string => `until ${until}`,
+  },
 };
 
 export type ExecuteCopy = typeof en;
@@ -453,6 +520,60 @@ const es: ExecuteCopy = {
       `La página se recargó mientras este cierre estaba en curso: ${progress}. Lo confirmado sigue confirmado en la red, y puedes continuar abajo: al reanudar se vuelve a leer la cuenta primero.`,
     interruptedNothing:
       "La página se recargó mientras este cierre estaba en curso. Este navegador no registró ningún paso confirmado, pero puede que haya estado en curso una transacción. Al reanudar se vuelve a leer la cuenta primero, así que muestra lo que de verdad pasó antes de que se firme nada.",
+  },
+  standing: {
+    signer: (weight) => `Signer de esta cuenta, peso ${weight}`,
+    zeroWeight: "No es signer de esta cuenta: su peso es 0",
+    notSigner: "No es signer de esta cuenta",
+  },
+  operations: {
+    convert: (amount, asset, min, to, destination) =>
+      `Convertir ${amount} ${asset} en al menos ${min} ${to}, enviados a ${destination}`,
+    pay: (amount, asset, destination) => `Pagar ${amount} ${asset} a ${destination}`,
+    poolShare: (assetA, assetB) => `participación del pool ${assetA}/${assetB}`,
+    removeTrustline: (line) => `Quitar la trustline de ${line}`,
+    trustlineLimit: (line, limit) => `Fijar el límite de la trustline de ${line} en ${limit}`,
+    withdraw: (amount, pool, minA, minB) =>
+      `Retirar ${amount} participaciones del pool de liquidez ${pool}, recibiendo al menos ${minA} de su primer activo y ${minB} del segundo`,
+    merge: (source, destination) => `Hacer el merge de la cuenta ${source} en ${destination}`,
+    cancelOffer: (offer) => `Cancelar la offer ${offer}`,
+    changeOffer: (offer, amount) => `Cambiar la offer ${offer} para vender ${amount}`,
+    deleteData: (name) => `Borrar el data entry "${name}"`,
+    setData: (name) => `Fijar el data entry "${name}"`,
+    claim: (balance) => `Reclamar el saldo ${balance}`,
+    sponsored: {
+      account: "una cuenta",
+      trustline: "una trustline",
+      offer: "una offer",
+      data_entry: "un data entry",
+      signer: "un signer",
+    },
+    revokeSponsorship: (entry, owner) => `Revocar el patrocinio de ${entry} de ${owner}`,
+    revokePoolSponsorship: (pool, owner) =>
+      `Revocar el patrocinio de la trustline de participaciones del pool de liquidez ${pool} de ${owner}`,
+    unrecognized: (type) => `Operación no reconocida (${type})`,
+    call: (fn, contract) => `Llamar a ${fn} en el contrato ${contract}`,
+    noArguments: (call) => `${call}, sin argumentos`,
+    arguments: (list) => `argumentos ${list}`,
+    transfer: (from, to, amount) =>
+      `de ${from} a ${to}, monto ${amount} en la unidad mínima del token`,
+    approve: (from, spender, amount, ledger) =>
+      `de ${from} para el gastador ${spender}, monto ${amount} en la unidad mínima del token, hasta el ledger ${ledger}`,
+    removeSigner: (key) => `quitar el signer ${key}`,
+    setSigner: (key, weight) => `fijar el signer ${key} con peso ${weight}`,
+    masterWeight: (weight) => `fijar el peso de la clave maestra en ${weight}`,
+    threshold: { low: "bajo", medium: "medio", high: "alto" },
+    thresholds: (list) => `fijar los umbrales ${list}`,
+    homeDomain: (domain) => `fijar el dominio principal en "${domain}"`,
+    setFlags: (flags) => `activar los flags ${flags}`,
+    clearFlags: (flags) => `desactivar los flags ${flags}`,
+    inflation: (destination) => `fijar el destino de inflación en ${destination}`,
+    setOptions: (parts) => `Opciones: ${parts}`,
+    setNothing: "Opciones, sin cambiar nada",
+    noTimeLimit: "sin límite de tiempo",
+    window: (from, until) => `desde ${from} hasta ${until}`,
+    from: (from) => `desde ${from}, sin fecha de fin`,
+    until: (until) => `hasta ${until}`,
   },
 };
 

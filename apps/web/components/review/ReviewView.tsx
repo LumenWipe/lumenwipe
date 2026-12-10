@@ -294,7 +294,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
       )}
       {cosign && (
         <Callout tone="warning" announce={false} data-testid="multisig-statement">
-          {cosignStatement(cosign).join(" ")}
+          {cosignStatement(cosign, locale).join(" ")}
         </Callout>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

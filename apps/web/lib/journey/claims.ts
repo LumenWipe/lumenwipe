@@ -192,7 +192,7 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
       /clave(?: secreta)? nunca sale de (?:tu navegador|este dispositivo)|se mantiene solo en memoria/i,
     "receipt-saved": /recibo (?:se )?(?:guardó|guardado|está guardado) en/i,
     "amount-received": /\brecibió (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
-    "same-browser-signing": /(?:también )?debes firmar aquí, en este navegador/i,
+    "same-browser-signing": /(?:también )?deb(?:es|en) firmar aquí, en este navegador/i,
   },
 };
 

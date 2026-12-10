@@ -12,7 +12,12 @@ import {
 import { cosignStatement, type CosignRequirement } from "@/lib/stellar/cosign-requirement";
 import { signerStandingText } from "@/lib/stellar/signer-standing";
 import { describeClaimPredicate } from "@/lib/stellar/claim-predicates";
-import { describeOperation, summarizeTransaction } from "@/lib/stellar/intent/describe";
+import {
+  describeOperation,
+  operationLabel,
+  summarizeTransaction,
+  validityText,
+} from "@/lib/stellar/intent/describe";
 import type { IntentOperation } from "@/types/close-api";
 
 // What the multisig statements, the signer standing, the claim conditions and the pre-authorized
@@ -47,8 +52,10 @@ describe("the multisig statement in English", () => {
         for (const crossDevice of ["removal", "none", "unknown"] as const)
           for (const master of ["required", "unknown", "not-required"] as const) {
             const r = requirement({ needed, transactions, crossDevice, master });
-            statements[`${needed}/${transactions}/${crossDevice}/${master}`] =
-              cosignStatement(r).join(" ");
+            statements[`${needed}/${transactions}/${crossDevice}/${master}`] = cosignStatement(
+              r,
+              "en"
+            ).join(" ");
           }
     expect(statements).toMatchInlineSnapshot(`
       {
@@ -140,10 +147,11 @@ describe("the multisig statement in English", () => {
   test("one key, and the other signer types, one and several", () => {
     const shown = [1, 2].map((n) =>
       cosignStatement(
-        requirement({ needed: 2, keys: 2, hashX: n, preAuth: n, signedPayload: n })
+        requirement({ needed: 2, keys: 2, hashX: n, preAuth: n, signedPayload: n }),
+        "en"
       ).join(" ")
     );
-    shown.push(cosignStatement(requirement({ needed: 1, keys: 1 })).join(" "));
+    shown.push(cosignStatement(requirement({ needed: 1, keys: 1 }), "en").join(" "));
     expect(shown).toMatchInlineSnapshot(`
       [
         "This account needs signatures from all 2 of its keys, on 1 transaction of this close. These 2 sign during this close. On that transaction the master key signs here first, and the other keys can sign here or on another device, under "Sign on another device". It also has 1 hash(x) signer. A preimage is entered in this browser, and only on the step that removes its own signer. It also has 1 pre-authorized transaction signer. It is used by submitting that exact transaction in this browser, not by signing. It also has 1 signed-payload signer, which cannot sign in LumenWipe.",
@@ -156,9 +164,9 @@ describe("the multisig statement in English", () => {
 
 test("the signer standing in English", () => {
   expect([
-    signerStandingText({ kind: "signer", weight: 2 }),
-    signerStandingText({ kind: "zero-weight" }),
-    signerStandingText({ kind: "not-signer" }),
+    signerStandingText({ kind: "signer", weight: 2 }, "en"),
+    signerStandingText({ kind: "zero-weight" }, "en"),
+    signerStandingText({ kind: "not-signer" }, "en"),
   ]).toMatchInlineSnapshot(`
     [
       "Signer on this account, weight 2",
@@ -182,13 +190,13 @@ test("the claim conditions in English", () => {
   } as const;
   expect(
     [
-      describeClaimPredicate({ type: "unconditional" }),
-      describeClaimPredicate(until),
-      describeClaimPredicate(relative),
-      describeClaimPredicate({ type: "and", predicates: [until, relative] }),
-      describeClaimPredicate({ type: "or", predicates: [until, relative] }),
-      describeClaimPredicate({ type: "or", predicates: [{ type: "unconditional" }] }),
-      describeClaimPredicate({ type: "not", predicate: until }),
+      describeClaimPredicate({ type: "unconditional" }, "en"),
+      describeClaimPredicate(until, "en"),
+      describeClaimPredicate(relative, "en"),
+      describeClaimPredicate({ type: "and", predicates: [until, relative] }, "en"),
+      describeClaimPredicate({ type: "or", predicates: [until, relative] }, "en"),
+      describeClaimPredicate({ type: "or", predicates: [{ type: "unconditional" }] }, "en"),
+      describeClaimPredicate({ type: "not", predicate: until }, "en"),
     ].map(read)
   ).toMatchInlineSnapshot(`
     [
@@ -273,7 +281,7 @@ test("every operation of a pre-authorized transaction in English", () => {
     op({ type: "revoke_sponsorship", entryKind: "trustline", owner: OTHER, poolId: "cd" }),
     op({ type: "unknown" }),
   ];
-  expect(operations.map((o) => describeOperation(o, undefined))).toMatchInlineSnapshot(`
+  expect(operations.map((o) => describeOperation(o, undefined, "en"))).toMatchInlineSnapshot(`
     [
       "Convert 5 USDC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC into at least 1.5 XLM, sent to GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
       "Pay 2 XLM to GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
@@ -316,7 +324,10 @@ const address = (a: string): xdr.ScVal => nativeToScVal(a, { type: "address" });
 test("contract calls and validity windows of a pre-authorized transaction in English", () => {
   const read = (xdrText: string) => {
     const summary = summarizeTransaction(xdrText, Networks.TESTNET);
-    return [...summary.operations.map((o) => o.label), summary.validity];
+    return [
+      ...summary.operations.map((o) => operationLabel(o, "en")),
+      validityText(summary.validity, "en"),
+    ];
   };
   expect([
     read(

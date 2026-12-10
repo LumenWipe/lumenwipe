@@ -90,10 +90,10 @@ test("a withdrawal round decodes, reads in words, counts as medium and covers it
     type: "change_trust",
     pool: { assetA: "native", assetB: USDC, fee: 30 },
   });
-  expect(describeOperation(withdraw!, undefined)).toBe(
+  expect(describeOperation(withdraw!, undefined, "en")).toBe(
     `Withdraw 70.0000000 shares from liquidity pool ${"ab".repeat(32)}, receiving at least 99.0000000 of its first asset and 49.5000000 of its second`
   );
-  expect(describeOperation(removal!, undefined)).toBe(
+  expect(describeOperation(removal!, undefined, "en")).toBe(
     `Remove the XLM/${USDC} pool share trustline`
   );
   expect(operationThresholdCategory(withdraw!)).toBe("med");

@@ -2,29 +2,30 @@
 
 import ApiKeysPanel, { API_DOCS_URL, QUICKSTART_URL } from "./ApiKeysPanel";
 import PollarOption from "./PollarOption";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { API_KEYS } from "@/lib/i18n/messages/app/api-keys";
 
 const POLLAR_CONFIGURED = !!process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
 
 export default function ApiKeysClient() {
+  const T = API_KEYS[useLocale()].page;
   return (
     <div className="mx-auto max-w-3xl px-5 pb-24 pt-12 lg:px-8">
       <span className="mkt-eyebrow inline-flex items-center gap-2 text-fg-muted">
         <span className="h-px w-6 bg-line-strong" />
-        Developers
+        {T.eyebrow}
       </span>
-      <h1 className="mkt-display mt-3 text-3xl font-bold text-white sm:text-4xl">API keys</h1>
+      <h1 className="mkt-display mt-3 text-3xl font-bold text-white sm:text-4xl">{T.title}</h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/65">
-        Sign in with a Stellar wallet, create a key, and start calling the LumenWipe API or SDK
-        right away. Your key is shown once when you create it, so store it somewhere safe. New here?
-        Start with the{" "}
+        {T.introLead}{" "}
         <a className="underline" href={QUICKSTART_URL}>
-          SDK quickstart
+          {T.quickstart}
         </a>{" "}
-        or the{" "}
+        {T.introOr}{" "}
         <a className="underline" href={API_DOCS_URL}>
-          API reference
+          {T.apiReference}
         </a>
-        .
+        {T.end}
       </p>
 
       <div className="mt-8">

@@ -543,7 +543,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
               {standing && (
                 <p data-testid="key-standing" className="text-xs">
                   {T.key} <span className="font-mono-address">{keyEnds(activeSigner.id)}</span>:{" "}
-                  {signerStandingText(standing)}
+                  {signerStandingText(standing, locale)}
                 </p>
               )}
             </div>
@@ -757,7 +757,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                   {multisigNotice.cosign ? (
                     <>
                       <p data-testid="multisig-statement" className="text-sm text-white/70">
-                        {cosignStatement(multisigNotice.cosign).join(" ")}
+                        {cosignStatement(multisigNotice.cosign, locale).join(" ")}
                       </p>
                       <p className="text-sm text-white/70">
                         {T.multisigWeight(multisigNotice.requiredWeight)}

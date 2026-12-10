@@ -5,11 +5,8 @@ import { Address, Keypair, Networks, StrKey, authorizeEntry, xdr } from "@stella
 import { ALBEDO_ID } from "@creit-tech/stellar-wallets-kit/modules/albedo";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
 import * as walletKitClient from "@/lib/wallet-kit/client";
-import ApiKeysPanel, {
-  MAX_ACTIVE_KEYS,
-  SESSION_ENDED,
-  SIGNED_OUT,
-} from "@/components/api-keys/ApiKeysPanel";
+import ApiKeysPanel, { MAX_ACTIVE_KEYS } from "@/components/api-keys/ApiKeysPanel";
+import { API_KEYS } from "@/lib/i18n/messages/app/api-keys";
 import type { PollarAccount, PollarSignInProps } from "@/components/api-keys/PollarSignIn";
 import { fakeFetch } from "./fixtures/fetch";
 import { expectFocused } from "./fixtures/focus";
@@ -215,7 +212,7 @@ describe("the API keys panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await expectFocused(await signInButton(), "sign in after sign out");
     expect(requests).toContain("DELETE auth/session");
-    expect(status().textContent).toBe(SIGNED_OUT);
+    expect(status().textContent).toBe(API_KEYS.en.panel.announce.signedOut);
     expect(screen.getByText(NEW_KEY)).toBeTruthy();
   });
 
@@ -249,7 +246,7 @@ describe("the API keys panel", () => {
     render(<ApiKeysPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Create key" }));
     await expectFocused(await signInButton(), "sign in after 401");
-    expect(status().textContent).toBe(SESSION_ENDED);
+    expect(status().textContent).toBe(API_KEYS.en.panel.announce.sessionEnded);
   });
 
   test("the session's end returns to signed-out", async () => {
@@ -257,7 +254,7 @@ describe("the API keys panel", () => {
     render(<ApiKeysPanel />);
     await screen.findByText(`Signed in as ${owner.publicKey()}`);
     await expectFocused(await signInButton(), "sign in after expiry", 2_000);
-    expect(status().textContent).toBe(SESSION_ENDED);
+    expect(status().textContent).toBe(API_KEYS.en.panel.announce.sessionEnded);
   });
 
   test("names the wallet as the next step when Google, GitHub and email are not set up", async () => {

@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { AuthState, PollarLoginOptions } from "@pollar/core";
 import EmailSignIn, {
-  EMAIL_SIGN_IN_ERRORS,
   RESEND_SECONDS,
   type EmailCodeClient,
 } from "@/components/api-keys/EmailSignIn";
+import { API_KEYS } from "@/lib/i18n/messages/app/api-keys";
+
+const EMAIL_SIGN_IN_ERRORS = API_KEYS.en.email.problems;
 
 const EMAIL = "owner@example.test";
 

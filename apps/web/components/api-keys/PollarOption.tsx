@@ -13,6 +13,7 @@ import {
 import type { PollarSignInProps } from "./PollarSignIn";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText } from "@/lib/i18n/notice";
+import { API_KEYS } from "@/lib/i18n/messages/app/api-keys";
 
 export interface PollarOptionProps extends PollarSignInProps {
   load?: () => Promise<PollarSignInComponent>;
@@ -27,6 +28,7 @@ export default function PollarOption({
   ...props
 }: PollarOptionProps): ReactElement | null {
   const locale = useLocale();
+  const T = API_KEYS[locale].accounts;
   const [SignIn, setSignIn] = useState<PollarSignInComponent | null>(null);
   const [chosen, setChosen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -71,7 +73,7 @@ export default function PollarOption({
   return (
     <Card>
       <CardBody className="space-y-3">
-        <h2 className="text-base font-semibold text-white">Or continue with an account</h2>
+        <h2 className="text-base font-semibold text-white">{T.title}</h2>
         <Button
           variant="secondary"
           loading={loading}
@@ -80,7 +82,7 @@ export default function PollarOption({
           onFocus={prefetch}
           onClick={choose}
         >
-          Continue with Google, GitHub or email
+          {T.choose}
         </Button>
         {failed && <Callout tone="danger">{noticeText(POLLAR_LOAD_FAILED, locale)}</Callout>}
       </CardBody>

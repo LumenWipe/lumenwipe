@@ -5,7 +5,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field, Input, Textarea } from "@/components/ui/field";
-import type { Network } from "@/config/networks";
+import { NETWORK_LABELS, type Network } from "@/config/networks";
 import {
   IntegratorRequestError,
   requestContractChallenge,
@@ -13,15 +13,11 @@ import {
 } from "@/lib/integrator/client";
 import { accountEntryXdr, withSignedEntry } from "@/lib/integrator/contract-sign-in";
 import { WalletSignInError } from "@/lib/integrator/wallet-sign-in";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { API_KEYS, type ContractSignInProblem } from "@/lib/i18n/messages/app/api-keys";
 
-export const CONTRACT_SIGN_IN_ERRORS = {
-  address: "Enter a contract account address. It starts with C.",
-  unavailable:
-    "Contract-account sign-in is not available on this network yet. Sign in with a regular account (its address starts with G) instead.",
-  mismatch:
-    "That is not this challenge's entry signed for this account. Paste the signed entry, or the whole signed list.",
-  other: "Something went wrong. Please try again.",
-} as const;
+/** A refusal this form words, or the API's own message, shown as it arrived. */
+type Refusal = { problem: ContractSignInProblem } | { api: string };
 
 export interface ContractSignInProps {
   disabled: boolean;
@@ -30,14 +26,14 @@ export interface ContractSignInProps {
   onSignIn: (network: Network, address: string, authorizationEntries: string) => Promise<void>;
 }
 
-function messageOf(e: unknown): string {
-  if (e instanceof WalletSignInError) return CONTRACT_SIGN_IN_ERRORS.mismatch;
+function refusalOf(e: unknown): Refusal {
+  if (e instanceof WalletSignInError) return { problem: "mismatch" };
   if (e instanceof IntegratorRequestError) {
     return e.code === "contract_sign_in_unavailable"
-      ? CONTRACT_SIGN_IN_ERRORS.unavailable
-      : e.message;
+      ? { problem: "unavailable" }
+      : { api: e.message };
   }
-  return CONTRACT_SIGN_IN_ERRORS.other;
+  return { problem: "other" };
 }
 
 /**
@@ -49,22 +45,24 @@ export default function ContractSignIn({
   initial,
   onSignIn,
 }: ContractSignInProps): ReactElement {
+  const T = API_KEYS[useLocale()].contract;
   const [address, setAddress] = useState(initial?.address ?? "");
   const [network, setNetwork] = useState<Network>(initial?.network ?? "mainnet");
   const [challenge, setChallenge] = useState<ContractChallenge | null>(null);
   const [signed, setSigned] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const error = refusal && ("api" in refusal ? refusal.api : T.problems[refusal.problem]);
   const [busy, setBusy] = useState(false);
 
   const account = address.trim();
 
   async function run(action: () => Promise<void>): Promise<void> {
     setBusy(true);
-    setError(null);
+    setRefusal(null);
     try {
       await action();
     } catch (e) {
-      setError(messageOf(e));
+      setRefusal(refusalOf(e));
     } finally {
       setBusy(false);
     }
@@ -73,7 +71,7 @@ export default function ContractSignIn({
   const getChallenge = (event: FormEvent) => {
     event.preventDefault();
     if (!StrKey.isValidContract(account)) {
-      setError(CONTRACT_SIGN_IN_ERRORS.address);
+      setRefusal({ problem: "address" });
       return;
     }
     void run(async () => {
@@ -92,21 +90,15 @@ export default function ContractSignIn({
     return (
       <form noValidate className="space-y-3" onSubmit={submit}>
         <p className="text-sm text-white/65">
-          Sign this authorization entry for {account} with what controls the account, on {network},
-          valid until ledger {challenge.validUntilLedger} at the latest. It authorizes only the
-          sign-in check: it moves no funds and costs no fee.
+          {T.instructions(account, network, challenge.validUntilLedger)}
         </p>
         <div className="flex items-start gap-2">
           <code className="mkt-mono block max-h-32 min-w-0 flex-1 overflow-y-auto break-all rounded-control bg-black/30 p-3 text-xs text-white/90">
             {accountEntryXdr(challenge, account)}
           </code>
-          <CopyButton value={accountEntryXdr(challenge, account)} label="authorization entry" />
+          <CopyButton value={accountEntryXdr(challenge, account)} label={T.entry} />
         </div>
-        <Field
-          label="Signed entry"
-          helper="Paste the signed entry, or the whole signed list, as base64 XDR."
-          error={error ?? undefined}
-        >
+        <Field label={T.signed} helper={T.signedHelper} error={error ?? undefined}>
           <Textarea
             rows={4}
             spellCheck={false}
@@ -121,7 +113,7 @@ export default function ContractSignIn({
             loading={busy}
             disabled={disabled || busy || !signed.trim()}
           >
-            {busy ? "Checking the signature..." : "Sign in"}
+            {busy ? T.checking : T.signIn}
           </Button>
           <Button
             type="button"
@@ -129,10 +121,10 @@ export default function ContractSignIn({
             disabled={disabled || busy}
             onClick={() => {
               setChallenge(null);
-              setError(null);
+              setRefusal(null);
             }}
           >
-            Start over
+            {T.startOver}
           </Button>
         </div>
       </form>
@@ -141,11 +133,7 @@ export default function ContractSignIn({
 
   return (
     <form noValidate className="space-y-3" onSubmit={getChallenge}>
-      <Field
-        label="Contract account"
-        helper="The C... address of your smart wallet."
-        error={error ?? undefined}
-      >
+      <Field label={T.account} helper={T.accountHelper} error={error ?? undefined}>
         <Input
           spellCheck={false}
           autoComplete="off"
@@ -154,7 +142,7 @@ export default function ContractSignIn({
         />
       </Field>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-fg">Network</legend>
+        <legend className="text-sm font-medium text-fg">{T.network}</legend>
         <div className="flex flex-wrap gap-4">
           {(["mainnet", "testnet"] as const).map((value) => (
             <label key={value} className="flex items-center gap-2 text-sm text-white/80">
@@ -165,13 +153,13 @@ export default function ContractSignIn({
                 checked={network === value}
                 onChange={() => setNetwork(value)}
               />
-              {value === "mainnet" ? "Mainnet" : "Testnet"}
+              {NETWORK_LABELS[value]}
             </label>
           ))}
         </div>
       </fieldset>
       <Button type="submit" variant="secondary" loading={busy} disabled={disabled || busy}>
-        {busy ? "Getting the challenge..." : "Get the sign-in challenge"}
+        {busy ? T.getting : T.getChallenge}
       </Button>
     </form>
   );

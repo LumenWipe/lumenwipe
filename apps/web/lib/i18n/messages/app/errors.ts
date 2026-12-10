@@ -328,6 +328,8 @@ const en = {
   noTransactionToSign: "The server returned no transaction to sign.",
   signerAddedNothing: "The signer did not add a signature.",
   allowancesReadFailed: "Failed to read allowances for this account.",
+  allowancesAddressInvalid: "Enter a valid Stellar account address (G...).",
+  allowancesOffline: "Failed to read allowances. Please check your connection and try again.",
   cosignRefused: ({ reason }: { reason: CosignRefusal }): string => COSIGN_REFUSED[reason],
   cosignUnavailable: ({ reason }: { reason: CosignUnavailable }): string =>
     COSIGN_UNAVAILABLE[reason],
@@ -655,6 +657,8 @@ const es: ErrorCopy = {
   noTransactionToSign: "El servidor no devolvió ninguna transacción para firmar.",
   signerAddedNothing: "El firmante no agregó ninguna firma.",
   allowancesReadFailed: "No se pudieron leer los permisos de esta cuenta.",
+  allowancesAddressInvalid: "Ingresa una dirección válida de cuenta de Stellar (G...).",
+  allowancesOffline: "No se pudieron leer los permisos. Revisa tu conexión y vuelve a intentarlo.",
   cosignRefused: ({ reason }) => COSIGN_REFUSED_ES[reason],
   cosignUnavailable: ({ reason }) => COSIGN_UNAVAILABLE_ES[reason],
   stationRefused: ({ reason }) => STATION_REFUSED_ES[reason],

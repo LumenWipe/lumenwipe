@@ -46,6 +46,19 @@ const en = {
     accept: "I understand, continue",
     oncePerSession: "This notice appears once per browser session.",
   },
+  error: {
+    title: "Something went wrong",
+    maySent:
+      "An unexpected error occurred. Some transactions may already be confirmed. Check the account on the explorer before retrying. You can resume the close from the home page, which re-reads the account first.",
+    nothingSent: "An unexpected error occurred. Nothing has been signed or sent.",
+    reference: "ref:",
+    copyReference: "Copy error reference",
+    copied: "Copied",
+    tryAgain: "Try again",
+    resume: "Resume the close",
+    viewAccount: "View the account",
+    home: "Go home",
+  },
 };
 
 export type ShellCopy = typeof en;
@@ -92,7 +105,21 @@ const es: ShellCopy = {
     accept: "Entiendo, continuar",
     oncePerSession: "Este aviso aparece una vez por sesión del navegador.",
   },
+  error: {
+    title: "Algo salió mal",
+    maySent:
+      "Ocurrió un error inesperado. Puede que ya estén confirmadas algunas transacciones. Revisa la cuenta en el explorador antes de reintentar. Puedes reanudar el cierre desde la página de inicio, que primero vuelve a leer la cuenta.",
+    nothingSent: "Ocurrió un error inesperado. No se ha firmado ni enviado nada.",
+    reference: "ref.:",
+    copyReference: "Copiar la referencia del error",
+    copied: "Copiada",
+    tryAgain: "Intentar de nuevo",
+    resume: "Reanudar el cierre",
+    viewAccount: "Ver la cuenta",
+    home: "Ir al inicio",
+  },
 };
 
-/** The app's frame: the header, the network badge, the live stats and the risk notice. */
+/** The app's frame: the header, the network badge, the live stats, the risk notice and the route
+ *  error page. */
 export const SHELL: Record<Locale, ShellCopy> = { en, es };

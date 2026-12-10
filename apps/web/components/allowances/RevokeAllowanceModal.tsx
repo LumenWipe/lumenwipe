@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { ALLOWANCES } from "@/lib/i18n/messages/app/allowances";
 
 interface RevokeAllowanceModalProps {
   network: Network;
@@ -78,6 +79,7 @@ export default function RevokeAllowanceModal({
   const [keyValid, setKeyValid] = useState(false);
   const [step, setStep] = useState<Step>("confirm");
   const locale = useLocale();
+  const T = ALLOWANCES[locale].revoke;
   const [error, setError] = useState<Notice | null>(null);
   const walletConnection = useWalletKitConnection(network);
 
@@ -184,7 +186,7 @@ export default function RevokeAllowanceModal({
         </div>
         <div className="min-w-0 flex-1">
           <DialogTitle className="text-base font-semibold text-white">
-            {step === "done" ? "Allowance revoked" : "Revoke this allowance"}
+            {step === "done" ? T.done : T.title}
           </DialogTitle>
           <DialogDescription className="mt-0.5 text-xs text-fg-subtle">
             {tokenLabel} · {amountLabel}
@@ -194,7 +196,7 @@ export default function RevokeAllowanceModal({
           <button
             onClick={onClose}
             className="text-fg-subtle hover:text-white transition-colors"
-            aria-label="Close"
+            aria-label={T.close}
           >
             <X className="h-4 w-4" />
           </button>
@@ -205,18 +207,18 @@ export default function RevokeAllowanceModal({
         {step !== "done" && (
           <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 space-y-1.5 text-xs">
             <div className="flex justify-between gap-3">
-              <span className="text-fg-subtle">Token</span>
+              <span className="text-fg-subtle">{T.token}</span>
               <span className="font-mono-address text-white/80">{tokenLabel}</span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-fg-subtle">Spender</span>
+              <span className="text-fg-subtle">{T.spender}</span>
               <span className="font-mono-address text-white/80">
                 {shortAddress(allowance.spender)}
                 {spenderLabel && <span className="ml-1 text-fg-muted">({spenderLabel})</span>}
               </span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-fg-subtle">Amount</span>
+              <span className="text-fg-subtle">{T.amount}</span>
               <span className="text-white/80">{amountLabel}</span>
             </div>
           </div>
@@ -224,24 +226,21 @@ export default function RevokeAllowanceModal({
 
         {pickerShown ? (
           <>
-            <p className="leading-relaxed text-white/65">
-              This sets the allowance to zero. The spender will no longer be able to move any of
-              your {tokenLabel} - this does not affect your balance.
-            </p>
+            <p className="leading-relaxed text-white/65">{T.explain(tokenLabel)}</p>
 
             <Tabs
-              label="How to sign"
+              label={T.howToSign}
               size="sm"
               items={[
                 {
                   value: "wallet",
-                  label: "Wallet",
+                  label: T.wallet,
                   icon: <Wallet className="h-3.5 w-3.5" />,
                   disabled: busy,
                 },
                 {
                   value: "secret-key",
-                  label: "Secret key",
+                  label: T.secretKey,
                   icon: <KeyRound className="h-3.5 w-3.5" />,
                   disabled: busy,
                 },
@@ -262,7 +261,7 @@ export default function RevokeAllowanceModal({
                   signingNetwork={network}
                   mismatchWarning={
                     walletConnection.address && !walletMatches
-                      ? `Connected wallet doesn't match this account (${shortAddress(owner)}).`
+                      ? T.walletMismatch(shortAddress(owner))
                       : undefined
                   }
                 />
@@ -277,16 +276,14 @@ export default function RevokeAllowanceModal({
             )}
           </>
         ) : (
-          <p className="text-white/65">
-            The allowance for {shortAddress(allowance.spender)} on {tokenLabel} is gone.
-          </p>
+          <p className="text-white/65">{T.gone(shortAddress(allowance.spender), tokenLabel)}</p>
         )}
       </DialogBody>
 
       <DialogFooter className="border-t border-white/10 px-5 py-4">
         {step === "done" ? (
           <Button onClick={onClose} className="w-full">
-            Done
+            {T.finish}
           </Button>
         ) : (
           <Button
@@ -296,7 +293,7 @@ export default function RevokeAllowanceModal({
             loading={busy}
             className="w-full"
           >
-            {busy ? "Revoking…" : "Revoke allowance"}
+            {busy ? T.revoking : T.confirm}
           </Button>
         )}
       </DialogFooter>

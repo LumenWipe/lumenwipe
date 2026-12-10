@@ -11,7 +11,7 @@ import {
   nativeToScVal,
   type xdr,
 } from "@stellar/stellar-sdk";
-import { summarizeTransaction } from "@/lib/stellar/intent/describe";
+import { operationLabel, summarizeTransaction, validityText } from "@/lib/stellar/intent/describe";
 import { consumesSequenceOf } from "@/lib/stellar/submission";
 import { stepsCoveredBy } from "@/lib/stellar/covered-steps";
 
@@ -51,7 +51,7 @@ test("pre-auth summary › lists every operation in order, unrecognized ones by 
   const summary = summarizeTransaction(xdr, Networks.TESTNET);
 
   expect(summary.source).toBe(source.publicKey());
-  expect(summary.operations.map((op) => op.label)).toEqual([
+  expect(summary.operations.map((op) => operationLabel(op, "en"))).toEqual([
     `Remove the USDC:${other} trustline`,
     `Set options: remove signer ${other}`,
     "Set options: set thresholds low 0, medium 1, high 1",
@@ -73,7 +73,7 @@ test("pre-auth summary › a transaction with no merge and no memo says so", () 
     build("7", [Operation.manageData({ name: "a", value: "b" })]),
     Networks.TESTNET
   );
-  expect(summary.operations.map((op) => op.label)).toEqual(['Set data entry "a"']);
+  expect(summary.operations.map((op) => operationLabel(op, "en"))).toEqual(['Set data entry "a"']);
   expect(summary.mergeDestination).toBeNull();
   expect(summary.memo).toEqual({ label: "none", value: null, bytes: null });
 });
@@ -157,7 +157,7 @@ test("pre-auth summary › a token transfer reads with both addresses in full an
     ]),
     Networks.TESTNET
   );
-  expect(summary.operations[0]?.label).toBe(
+  expect(operationLabel(summary.operations[0]!, "en")).toBe(
     `Call transfer on contract ${token}: from ${source.publicKey()} to ${other}, amount 12,345,670 in the token's smallest unit`
   );
 });
@@ -172,7 +172,7 @@ test("pre-auth summary › a token approve reads with its spender, amount and ex
     ]),
     Networks.TESTNET
   );
-  expect(summary.operations[0]?.label).toBe(
+  expect(operationLabel(summary.operations[0]!, "en")).toBe(
     `Call approve on contract ${token}: from ${source.publicKey()} for spender ${other}, amount 0 in the token's smallest unit, until ledger 500`
   );
 });
@@ -186,7 +186,7 @@ test("pre-auth summary › any other call lists every argument with its type", (
     ]),
     Networks.TESTNET
   );
-  expect(summary.operations[0]?.label).toBe(
+  expect(operationLabel(summary.operations[0]!, "en")).toBe(
     `Call withdraw on contract ${token}: arguments address ${source.publicKey()}; u32 5; symbol all`
   );
 });
@@ -199,7 +199,7 @@ test("pre-auth summary › a transfer of another shape is not read as a transfer
     ]),
     Networks.TESTNET
   );
-  expect(summary.operations[0]?.label).toBe(
+  expect(operationLabel(summary.operations[0]!, "en")).toBe(
     `Call transfer on contract ${token}: arguments address ${source.publicKey()}; u32 5`
   );
 });
@@ -216,7 +216,9 @@ test("pre-auth summary › the fee, sequence and validity window are listed", ()
   const summary = summarizeTransaction(xdrWindow, Networks.TESTNET);
   expect(summary.feeXlm).toBe("0.0000250");
   expect(summary.sequence).toBe("10");
-  expect(summary.validity).toBe("from 2027-01-15 08:00:00 UTC until 2027-01-15 08:10:00 UTC");
+  expect(validityText(summary.validity, "en")).toBe(
+    "from 2027-01-15 08:00:00 UTC until 2027-01-15 08:10:00 UTC"
+  );
 });
 
 test("covered steps › each operation maps to its step, assets and contracts by target, once", () => {
@@ -275,7 +277,7 @@ test("pre-auth summary › a transfer with an extra argument is not read as a to
     ]),
     Networks.TESTNET
   );
-  expect(summary.operations[0]?.label).toBe(
+  expect(operationLabel(summary.operations[0]!, "en")).toBe(
     `Call transfer on contract ${token}: arguments address ${source.publicKey()}; address ${other}; i128 10; u32 1`
   );
 });
