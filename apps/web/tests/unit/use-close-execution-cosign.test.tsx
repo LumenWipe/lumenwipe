@@ -17,6 +17,12 @@ import { useNetworkStore } from "@/store/network";
 import type { AccountSigner, AccountState } from "@/types/account";
 import { closeTransaction } from "./fixtures/close-transactions";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+/** A stored notice as an English reader sees it. */
+function errorText(notice: Notice | null): string | null {
+  return notice && noticeText(notice, "en");
+}
 
 // A 3-of-3 account: no key reaches the thresholds alone, so normalization is its own transaction
 // and the two cosigners sign it on their own devices.
@@ -171,11 +177,11 @@ test("a merged round is never submitted by a run that did not ask to resume it",
 
 test("a response refused by the merge says why and changes nothing", async () => {
   const { hook, request } = await pausedOnMaster();
-  let refusal = null as string | null;
+  let refusal = null as Notice | null;
   act(() => {
     refusal = hook.current.importCosignResponse(responseFrom(request, Keypair.random()));
   });
-  expect(refusal).toBe(COSIGN_REFUSED.unknownKey);
+  expect(errorText(refusal)).toBe(COSIGN_REFUSED.unknownKey);
   expect(hook.current.cosign).toMatchObject({ collectedWeight: 1, ready: false });
 });
 
@@ -195,7 +201,7 @@ test("signers that changed since the build stop the cosigned round before anythi
   await resumeCosigned(hook);
 
   expect(submitted).toHaveLength(0);
-  expect(useDemolishStore.getState().lastError).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
 });
 
 test("a cosigned round already confirmed elsewhere is found by its inner hash", async () => {
@@ -215,7 +221,7 @@ test("a cosigned round already confirmed elsewhere is found by its inner hash", 
 
   expect(lookup).toHaveBeenCalledWith(INNER_HASH, "testnet");
   expect(useDemolishStore.getState().phase).toBe("STEP_EXECUTING");
-  expect(useDemolishStore.getState().lastError).toBeNull();
+  expect(errorText(useDemolishStore.getState().lastError)).toBeNull();
 });
 
 test("a refused cosigned round not found by its inner hash is reported as failed", async () => {
@@ -251,11 +257,11 @@ test("discarding the round clears what was collected for it", async () => {
   });
   expect(hook.current.cosign).toBeNull();
   expect(hook.current.signatureStatus).toBeNull();
-  let refusal = null as string | null;
+  let refusal = null as Notice | null;
   act(() => {
     refusal = hook.current.importCosignResponse(responseFrom(request, c));
   });
-  expect(refusal).toMatch(/no paused step/);
+  expect(errorText(refusal)).toMatch(/no paused step/);
 });
 
 test("a run with the master key on a merged round still re-reads the signers before sending", async () => {
@@ -279,7 +285,7 @@ test("a run with the master key on a merged round still re-reads the signers bef
   expect(signer.calls()).toBe(0);
   expect(readLive).toHaveBeenCalledTimes(1);
   expect(submitted).toHaveLength(0);
-  expect(useDemolishStore.getState().lastError).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
 });
 
 test("a merged round whose sequence was used is looked up by its inner hash before reporting", async () => {
@@ -322,17 +328,17 @@ test("a merged round refused by the live read and not found by its hash says the
   await resumeCosigned(hook);
 
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
-  expect(useDemolishStore.getState().lastError).toContain(COSIGN_REFUSED.signersChanged);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(COSIGN_REFUSED.signersChanged);
 });
 
 test("a response is not added while a run is in progress", async () => {
   const { hook, request } = await pausedOnMaster();
   useDemolishStore.getState().setSigningRun(true);
-  let refusal = null as string | null;
+  let refusal = null as Notice | null;
   act(() => {
     refusal = hook.current.importCosignResponse(responseFrom(request, b));
   });
   useDemolishStore.getState().setSigningRun(false);
-  expect(refusal).toMatch(/Wait for the current step to finish/);
+  expect(errorText(refusal)).toMatch(/Wait for the current step to finish/);
   expect(hook.current.cosign).toMatchObject({ collectedWeight: 1 });
 });

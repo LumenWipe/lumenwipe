@@ -56,13 +56,13 @@ test("a discarded plan sends /execute back to /analyze for a fresh plan", async 
   await act(async () => {
     render(<ExecutePage params={settled({ network: "testnet" as const })} />);
   });
-  act(() => useDemolishStore.getState().discardPlan("changed"));
+  act(() => useDemolishStore.getState().discardPlan({ key: "planChanged" }));
   await waitFor(() => expect(calls).toContain("replace /testnet/analyze"));
 });
 
 test("landing on /execute with a discarded plan goes only to /analyze, keeping the notice", async () => {
   const calls = stubRouter();
-  useDemolishStore.getState().discardPlan("changed");
+  useDemolishStore.getState().discardPlan({ key: "planChanged" });
   let container!: HTMLElement;
   await act(async () => {
     ({ container } = render(<ExecutePage params={settled({ network: "testnet" as const })} />));
@@ -70,13 +70,13 @@ test("landing on /execute with a discarded plan goes only to /analyze, keeping t
   expect(calls).toEqual(["replace /testnet/analyze"]);
   const state = useDemolishStore.getState();
   expect(state.executeInterrupted).toBe(false);
-  expect(state.planChangedNotice).toBe("changed");
+  expect(state.planChangedNotice).toEqual({ key: "planChanged" });
   expect(container.innerHTML).toBe("");
 });
 
 test("a discarded plan cannot be confirmed again on /review", async () => {
   const calls = stubRouter();
-  useDemolishStore.getState().discardPlan("changed");
+  useDemolishStore.getState().discardPlan({ key: "planChanged" });
   await act(async () => {
     render(<ReviewPage params={settled({ network: "testnet" as const })} />);
   });
@@ -87,7 +87,7 @@ test("a discarded plan cannot be confirmed again on /review", async () => {
 
 test("resuming the saved close record re-plans from /analyze, never the discarded plan", async () => {
   const calls = stubRouter();
-  useDemolishStore.getState().discardPlan("changed");
+  useDemolishStore.getState().discardPlan({ key: "planChanged" });
   const record: SessionRecord = {
     version: 1,
     id: "session-1",

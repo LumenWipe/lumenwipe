@@ -33,36 +33,38 @@ const step = (index: number, status: PlannedStep["status"], txHash: string | nul
 
 describe("progressLine", () => {
   test("names the transaction, the count and what is waited on", () => {
-    expect(progressLine(at(2, 3))).toBe("Transaction 2 of 3: approve in your wallet");
-    expect(progressLine(at(2, 3, false, "network"))).toBe(
+    expect(progressLine(at(2, 3), "en")).toBe("Transaction 2 of 3: approve in your wallet");
+    expect(progressLine(at(2, 3, false, "network"), "en")).toBe(
       "Transaction 2 of 3: confirming on Stellar (usually under 10 seconds)"
     );
-    expect(progressLine(at(1, 1, false, "key"))).toBe("Transaction 1 of 1: signing with your key");
-    expect(progressLine(at(1, 2, false, "relay"))).toBe(
+    expect(progressLine(at(1, 1, false, "key"), "en")).toBe(
+      "Transaction 1 of 1: signing with your key"
+    );
+    expect(progressLine(at(1, 2, false, "relay"), "en")).toBe(
       "Transaction 1 of 2: getting the relay account's signature"
     );
-    expect(progressLine(at(1, 2, false, "sponsor"))).toBe(
+    expect(progressLine(at(1, 2, false, "sponsor"), "en")).toBe(
       "Transaction 1 of 2: requesting a sponsored fee"
     );
-    expect(progressLine(at(1, 2, false, "verifying"))).toBe(
+    expect(progressLine(at(1, 2, false, "verifying"), "en")).toBe(
       "Transaction 1 of 2: checking it matches your choices"
     );
   });
 
   test("says 'at least' when more rounds are expected", () => {
-    expect(progressLine(at(2, 3, true))).toBe(
+    expect(progressLine(at(2, 3, true), "en")).toBe(
       "Transaction 2 of at least 3: approve in your wallet"
     );
   });
 
   test("a wait with no transaction yet reads on its own", () => {
-    expect(progressLine({ wait: "preparing", position: null, since: 0 })).toBe(
+    expect(progressLine({ wait: "preparing", position: null, since: 0 }, "en")).toBe(
       "Preparing transactions…"
     );
-    expect(progressLine({ wait: "checking", position: null, since: 0 })).toBe(
+    expect(progressLine({ wait: "checking", position: null, since: 0 }, "en")).toBe(
       "Checking the network…"
     );
-    expect(progressLine({ wait: "wallet", position: null, since: 0 })).toBe(
+    expect(progressLine({ wait: "wallet", position: null, since: 0 }, "en")).toBe(
       "Approve in your wallet"
     );
   });

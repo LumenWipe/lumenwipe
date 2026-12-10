@@ -5,6 +5,9 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils/cn";
 import { shortHash } from "@/lib/utils/short-id";
 import { StepTypeIcon } from "@/lib/utils/stepIcons";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXECUTE, type StepStatusName } from "@/lib/i18n/messages/app/execute";
 
 interface PlanSidebarProps {
   steps: PlannedStep[];
@@ -17,47 +20,51 @@ interface PlanSidebarProps {
 }
 
 /** The status a row reads out, in words, so it never depends on its icon or colour. */
-export function stepStatusText(step: PlannedStep, running: boolean): string {
+export function stepStatusText(step: PlannedStep, running: boolean, locale: Locale): string {
+  return EXECUTE[locale].sidebar.status[stepStatusName(step, running)];
+}
+
+function stepStatusName(step: PlannedStep, running: boolean): StepStatusName {
   switch (step.status) {
     case "confirmed":
-      return "Confirmed";
     case "failed":
-      return "Failed";
     case "skipped":
-      return "Skipped";
+      return step.status;
     case "signing":
-      return running ? "Signing" : "Not signed";
+      return running ? "signing" : "notSigned";
     case "submitted":
       // Sent and not settled: it may still land, so it is never called failed.
-      return running ? "Confirming" : "Sent, not confirmed";
+      return running ? "confirming" : "sentNotConfirmed";
     default:
-      return "Waiting";
+      return "waiting";
   }
 }
 
 /** A confirmed transaction's hash, to check on the network independently of this screen. */
 function ConfirmedHash({ hash, network }: { hash: string; network: Network }) {
   const short = shortHash(hash);
+  const T = EXECUTE[useLocale()].sidebar;
   return (
     <span className="flex items-center gap-1 text-caption">
       <a
         href={explorerTxUrl(network, hash)}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`View transaction ${short} on Stellar Expert (opens in a new tab)`}
+        aria-label={T.viewTransaction(short)}
         className="flex items-center gap-1 font-mono-address text-accent hover:underline"
       >
         {short}
         <ExternalLink aria-hidden="true" className="h-3 w-3" />
       </a>
-      <CopyButton value={hash} label={`transaction hash ${short}`} visibleFeedback />
+      <CopyButton value={hash} label={T.transactionHash(short)} visibleFeedback />
     </span>
   );
 }
 
 export default function PlanSidebar({ steps, currentIndex, running, network }: PlanSidebarProps) {
+  const locale = useLocale();
   return (
-    <ol aria-label="Plan steps" className="space-y-1">
+    <ol aria-label={EXECUTE[locale].sidebar.label} className="space-y-1">
       {steps.map((step) => {
         const isActive = step.index === currentIndex;
         const inFlight = running && (step.status === "signing" || step.status === "submitted");
@@ -92,7 +99,9 @@ export default function PlanSidebar({ steps, currentIndex, running, network }: P
                 <StepTypeIcon type={step.type} className="h-3 w-3 shrink-0 opacity-60" />
                 {step.title}
               </span>
-              <span className="text-caption text-fg-subtle">{stepStatusText(step, running)}</span>
+              <span className="text-caption text-fg-subtle">
+                {stepStatusText(step, running, locale)}
+              </span>
               {/* Kept whatever happens later in the close: a confirmed transaction stays on the
                   ledger, and this is where it can be checked from. */}
               {step.status === "confirmed" && step.txHash && (

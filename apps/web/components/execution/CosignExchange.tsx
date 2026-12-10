@@ -10,18 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/field";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 interface Props {
   status: CosignStatus;
   requiredWeight: number;
   /** Adds a response's signatures; resolves to why it was refused, or null. */
-  onImport: (text: string) => string | null;
+  onImport: (text: string) => Notice | null;
   onContinue: () => void;
   onRebuild: () => void;
   /** Rebuilding signs the new step again here, so it needs a signer. */
   canRebuild: boolean;
   disabled: boolean;
 }
+
+/** Where the cosigner opens the station, on this same origin. */
+const COSIGN_PATH = "/cosign";
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -50,9 +56,11 @@ export default function CosignExchange({
   canRebuild,
   disabled,
 }: Props): ReactElement | null {
+  const locale = useLocale();
+  const T = EXECUTE[locale].cosign;
   const [now, setNow] = useState(nowSeconds);
   const [responseText, setResponseText] = useState("");
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<Notice | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
   const [origin, setOrigin] = useState("");
 
@@ -80,7 +88,7 @@ export default function CosignExchange({
     try {
       importResponse(await readCosignFile(file));
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : "This file could not be read.");
+      setImportError(err instanceof Error ? { text: err.message } : { key: "fileUnreadable" });
     }
   };
 
@@ -95,39 +103,39 @@ export default function CosignExchange({
 
   return (
     <Card className="flex flex-col gap-4 p-4" data-testid="cosign-exchange">
-      <h3 className="text-base font-semibold text-fg">Sign on another device</h3>
+      <h3 className="text-base font-semibold text-fg">{T.title}</h3>
       {exported.available && exportable ? (
         <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-fg-subtle">Characters to read out</dt>
+            <dt className="text-fg-subtle">{T.fingerprint}</dt>
             <dd data-testid="cosign-fingerprint" className="font-mono text-fg">
               {fingerprint.slice(0, 8)} {fingerprint.slice(8)}
             </dd>
-            <dt className="text-fg-subtle">Time left</dt>
-            <dd className="text-fg">{secondsLeft} seconds</dd>
+            <dt className="text-fg-subtle">{T.timeLeft}</dt>
+            <dd className="text-fg">{T.seconds(secondsLeft)}</dd>
           </dl>
           <p className="text-sm text-fg-muted">
-            Send the request to the cosigner, then read them the characters above by voice or
-            another channel. Tell them: open{" "}
-            <span className="font-mono-address break-all text-fg">{origin}/cosign</span> yourself,
-            in a browser, by typing it. Do not open a link you were sent. Type this account address,
-            then import the request. Before you sign, type the 16 characters I read to you. This
-            request expires in {secondsLeft} seconds.
+            {T.tellLead}{" "}
+            <span className="font-mono-address break-all text-fg">
+              {origin}
+              {COSIGN_PATH}
+            </span>{" "}
+            {T.tellTail(secondsLeft)}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => saveRequest(exported.request)}>
-              Save request file
+              {T.save}
             </Button>
             <Button variant="secondary" onClick={() => void copyRequest(exported.request)}>
-              Copy request
+              {T.copy}
             </Button>
           </div>
           {copied !== null && (
             <p role="status" className="text-sm text-fg-muted">
-              {copied ? "Request copied." : "Could not copy. Save the file instead."}
+              {copied ? T.copied : T.copyFailed}
             </p>
           )}
-          <Field label="Response file">
+          <Field label={T.responseFile}>
             <Input
               type="file"
               accept="application/json,.json"
@@ -135,7 +143,7 @@ export default function CosignExchange({
               onChange={(e) => void importFile(e.target.files?.[0])}
             />
           </Field>
-          <Field label="Or paste a response">
+          <Field label={T.paste}>
             <Textarea
               rows={3}
               value={responseText}
@@ -150,38 +158,34 @@ export default function CosignExchange({
             disabled={disabled || responseText.trim() === ""}
             onClick={() => importResponse(responseText)}
           >
-            Add response
+            {T.add}
           </Button>
         </>
       ) : (
         <>
           <p className="text-sm text-fg-muted">
-            {exported.available
-              ? "This request is about to expire, so another device would refuse it."
-              : exported.reason}
+            {exported.available ? T.expiring : exported.reason}
           </p>
           <Button variant="secondary" disabled={disabled || !canRebuild} onClick={onRebuild}>
-            Rebuild and re-export
+            {T.rebuild}
           </Button>
-          {!canRebuild && (
-            <p className="text-xs text-fg-subtle">Connect the master key to rebuild this step.</p>
-          )}
+          {!canRebuild && <p className="text-xs text-fg-subtle">{T.connectMaster}</p>}
         </>
       )}
       {importError && (
         <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-          {importError}
+          {noticeText(importError, locale)}
         </Callout>
       )}
       <p role="status" className="text-sm text-fg">
-        {status.collectedWeight} of {requiredWeight} signing weight collected.
+        {T.collected(status.collectedWeight, requiredWeight)}
       </p>
       {status.ready && (
         <Callout tone="success" icon={<CheckCircle className="h-4 w-4" />}>
           <div className="flex flex-col gap-3">
-            <span>Enough signatures are collected to continue.</span>
+            <span>{T.enough}</span>
             <Button disabled={disabled} onClick={onContinue}>
-              Continue the close
+              {T.continue}
             </Button>
           </div>
         </Callout>

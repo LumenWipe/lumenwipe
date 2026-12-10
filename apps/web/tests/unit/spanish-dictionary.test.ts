@@ -19,7 +19,10 @@ import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { DECISIONS, type Holding } from "@/lib/i18n/messages/app/decisions";
 import { DESTINATION } from "@/lib/i18n/messages/app/destination";
 import { ENTRY } from "@/lib/i18n/messages/app/entry";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
+import { NOTICES } from "@/lib/i18n/messages/app/notices";
 import { PLAN } from "@/lib/i18n/messages/app/plan";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { SHELL } from "@/lib/i18n/messages/app/shell";
 import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 import { UI } from "@/lib/i18n/messages/app/ui";
@@ -32,7 +35,10 @@ const SECTIONS: Record<string, { en: unknown; es: unknown }> = {
   "app-decisions": DECISIONS,
   "app-destination": DESTINATION,
   "app-entry": ENTRY,
+  "app-execute": EXECUTE,
+  "app-notices": NOTICES,
   "app-plan": PLAN,
+  "app-review": REVIEW,
   "app-shell": SHELL,
   "app-steps": STEP_LABELS,
   "app-ui": UI,
@@ -85,13 +91,15 @@ const SAME_IN_SPANISH = new Set([
   "Vault",
   "APY",
   "bytes",
+  "byte",
+  "Memo",
 ]);
 
 /** Whether `value` holds nothing but those names, numbers and separators. */
 function onlyNames(value: string): boolean {
   const names = [...SAME_IN_SPANISH].sort((a, b) => b.length - a.length);
   const rest = names.reduce((left, name) => left.split(name).join(" "), value);
-  return /^[\s\d.,·-]*$/.test(rest);
+  return /^[\s\d.,·:()-]*$/.test(rest);
 }
 
 // Terminal output and code identifiers in the 404 console, which stay as a program prints them, the
@@ -341,6 +349,72 @@ const APP_CALLS: Record<string, unknown[][]> = {
     [{ kind: "required" }],
   ],
   "app-destination.depositAddress": [["Example"]],
+  "app-review.page.ready": ONE_OR_MORE,
+  "app-review.view.amountAbout": [["12.5"]],
+  "app-review.view.consent": [["GABC…WXYZ", "Testnet", "about 12.5 XLM", "GDEF…WXYZ"]],
+  "app-review.hero.explorerOf": [["destination"]],
+  "app-review.hero.bytes": ONE_OR_MORE,
+  "app-review.hero.exchangeRefused": [["Coinbase"]],
+  "app-review.hero.exchange": [["Coinbase"]],
+  "app-review.hero.lastChecked": [["2026-11-01"]],
+  "app-review.steps.operations": ONE_OR_MORE,
+  "app-review.steps.feeAbout": [["0.00001"]],
+  "app-review.outcomes.convert": [["9.5"]],
+  "app-review.outcomes.transferDestination": [["AQUA"]],
+  "app-review.outcomes.issuer": [["10 AQUA"]],
+  "app-review.outcomes.leave": [["10 AQUA"]],
+  "app-review.outcomes.claimed": [["5"]],
+  "app-review.outcomes.forfeit": [["10 AQUA"]],
+  "app-review.outcomes.claimable": [["10 AQUA"]],
+  "app-review.outcomes.issuerAddress": [["AQUA"]],
+  "app-review.outcomes.contractAddress": [["TKN"]],
+  "app-review.changes.stepCount": [
+    [1, 2],
+    [3, 2],
+  ],
+  "app-review.changes.transactions": [
+    [1, 2],
+    [3, 2],
+  ],
+  "app-review.changes.xlm": [["12.5"]],
+  "app-review.changes.net": [["about 9 XLM", "about 10 XLM"]],
+  "app-review.changes.newDecision": ONE_OR_MORE,
+  "app-review.prepared.minutes": [[3]],
+  "app-review.transactionCount.about": ONE_OR_MORE,
+  "app-execute.wizard.moreSignatures": [[1, 2]],
+  "app-execute.wizard.walletMismatch": [["GABC…WXYZ"]],
+  "app-execute.wizard.multisigWeight": [[2]],
+  "app-execute.wizard.perTransaction": [[1], [3], [null]],
+  "app-execute.wizard.weight": [[1]],
+  "app-execute.sidebar.viewTransaction": [["abcd…wxyz"]],
+  "app-execute.sidebar.transactionHash": [["abcd…wxyz"]],
+  "app-execute.progress.transaction": [
+    [1, 2, false, "signing with your key"],
+    [2, 3, true, "confirmed"],
+  ],
+  "app-execute.signing.needs": [[1, 1, 2]],
+  "app-execute.signing.collected": [[1, 2]],
+  "app-execute.signing.signedWeight": [[1]],
+  "app-execute.signing.needMore": [[1]],
+  "app-execute.signing.signerWeight": [["GABC…WXYZ", 1]],
+  "app-execute.signing.unsatisfiable": [
+    [1, false],
+    [2, true],
+  ],
+  "app-execute.hashX.weight": [[1]],
+  "app-execute.preAuth.weight": [[1]],
+  "app-execute.preAuth.operations": ONE_OR_MORE,
+  "app-execute.preAuth.actingAs": [["GABC…WXYZ"]],
+  "app-execute.preAuth.fee": [["0.00001"]],
+  "app-execute.preAuth.sequence": [["123"]],
+  "app-execute.preAuth.valid": [["until 1 Nov 2026"]],
+  "app-execute.cosign.seconds": [[90]],
+  "app-execute.cosign.tellTail": [[90]],
+  "app-execute.cosign.collected": [[1, 2]],
+  "app-execute.recorded.steps": [[1, 3]],
+  "app-execute.recorded.transactions": ONE_OR_MORE,
+  "app-execute.recorded.interrupted": [["1 of 3 steps confirmed, as recorded in this browser"]],
+  "app-notices.weightNeeded": [[{ weight: 1 }]],
 };
 Object.assign(CALLS, APP_CALLS);
 

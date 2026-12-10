@@ -6,6 +6,8 @@ import type { AccountSigner } from "@/types/account";
 import HashXPreimageInput from "./HashXPreimageInput";
 import PreAuthTxInput from "./PreAuthTxInput";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 function shortAddr(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-8)}`;
@@ -32,6 +34,7 @@ export default function SigningProgress({
   network,
   disabled,
 }: Props) {
+  const T = EXECUTE[useLocale()].signing;
   const { requiredWeight, accumulatedWeight, contributed, remainingSigners } = status;
   const remaining = Math.max(0, requiredWeight - accumulatedWeight);
   const pct = Math.min(100, Math.round((accumulatedWeight / requiredWeight) * 100));
@@ -52,18 +55,17 @@ export default function SigningProgress({
   );
   const blockedByUnsatisfiable = satisfiableWeight < remaining;
   const stillNeeded = [...satisfiable, ...hashXSigners, ...preAuthTxSigners];
-  const collected = `${accumulatedWeight} of ${requiredWeight} signature weight collected`;
+  const collected = T.collected(accumulatedWeight, requiredWeight);
 
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div>
         <p className="text-sm text-white/70">
-          This account needs {remaining} more signing weight before it can be submitted (
-          {accumulatedWeight} of {requiredWeight} collected).
+          {T.needs(remaining, accumulatedWeight, requiredWeight)}
         </p>
         <div
           role="progressbar"
-          aria-label="Signature weight"
+          aria-label={T.weightLabel}
           aria-valuemin={0}
           aria-valuemax={requiredWeight}
           aria-valuenow={Math.min(accumulatedWeight, requiredWeight)}
@@ -74,23 +76,23 @@ export default function SigningProgress({
         </div>
       </div>
       {contributed.length > 0 && (
-        <ul aria-label="Signed" className="space-y-1">
+        <ul aria-label={T.signed} className="space-y-1">
           {contributed.map((s) => (
             <li
               key={s.key}
               className="flex items-center gap-1.5 font-mono-address text-xs text-fg-muted"
             >
               <CheckCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-success" />
-              {shortAddr(s.key)} <span className="text-fg-subtle">· signed, weight {s.weight}</span>
+              {shortAddr(s.key)} <span className="text-fg-subtle">{T.signedWeight(s.weight)}</span>
             </li>
           ))}
         </ul>
       )}
       {stillNeeded.length > 0 && (
         <p className="text-xs text-fg-muted">
-          Need {remaining} more of:{" "}
+          {T.needMore(remaining)}{" "}
           <span className="font-mono-address">
-            {stillNeeded.map((s) => `${shortAddr(s.key)} (weight ${s.weight})`).join(", ")}
+            {stillNeeded.map((s) => T.signerWeight(shortAddr(s.key), s.weight)).join(", ")}
           </span>
         </p>
       )}
@@ -124,11 +126,7 @@ export default function SigningProgress({
       )}
       {unsatisfiable.length > 0 && (
         <p className="text-xs text-fg-subtle">
-          {unsatisfiable.length} signer{unsatisfiable.length === 1 ? "" : "s"} on this account use a
-          signature method LumenWipe can&apos;t yet contribute automatically
-          {blockedByUnsatisfiable
-            ? " - this close cannot complete until manual support for them ships."
-            : "."}
+          {T.unsatisfiable(unsatisfiable.length, blockedByUnsatisfiable)}
         </p>
       )}
     </Card>

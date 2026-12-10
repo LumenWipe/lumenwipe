@@ -11,6 +11,8 @@ import {
 import { isTokenContract } from "@/lib/api/close-decisions";
 import { expectedReceive, type ExpectedReceive } from "@/lib/plan/expected-receive";
 import { totalFeeStroops } from "@/lib/plan/review-fees";
+import type { Locale } from "@/lib/i18n/locale";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 
 /** The answers a plan's material content depends on, as the store holds them. */
 export interface SignatureAnswers {
@@ -251,38 +253,36 @@ export function comparePlans(reviewed: PlanSignature, fresh: ComparableSignature
   return changes;
 }
 
-function xlm(stroops: string): string {
-  return `about ${stroops.startsWith("-") ? "0" : formatStroops(stroops)} XLM`;
-}
-
 /** How a change is said to the user. */
-export function describeChange(change: PlanChange): string {
+export function describeChange(change: PlanChange, locale: Locale): string {
+  const T = REVIEW[locale].changes;
+  const xlm = (stroops: string): string =>
+    T.xlm(stroops.startsWith("-") ? "0" : formatStroops(stroops));
   switch (change.kind) {
     case "step-count":
-      return `The plan now has ${change.after} ${change.after === 1 ? "step" : "steps"} instead of ${change.before}.`;
+      return T.stepCount(change.after, change.before);
     case "steps":
-      return "The steps of the plan or their network fees changed.";
+      return T.steps;
     case "transaction-count":
       return change.after === null || change.before === null
-        ? "The number of transactions to sign changed."
-        : `You will now sign about ${change.after} ${change.after === 1 ? "transaction" : "transactions"} instead of ${change.before}.`;
+        ? T.transactionsUnknown
+        : T.transactions(change.after, change.before);
     case "net":
-      return `The least you will receive is now ${xlm(change.after)}, where it was ${change.before === null ? "an amount that could not be estimated" : xlm(change.before)}.`;
+      return T.net(xlm(change.after), change.before === null ? T.unestimated : xlm(change.before));
     case "amounts":
-      return "The amount of an asset or a claimable balance on the account changed.";
+      return T.amounts;
     case "authority":
-      return "The account's signers, thresholds or sponsorships changed.";
+      return T.authority;
     case "new-decision":
-      return change.count === 1
-        ? "The plan now includes a choice it did not have before, with its default answer."
-        : `The plan now includes ${change.count} choices it did not have before, with their default answers.`;
+      return T.newDecision(change.count);
   }
 }
 
 /** "Plan prepared ..." for an age in milliseconds. */
-export function preparedAgo(ageMs: number): string {
+export function preparedAgo(ageMs: number, locale: Locale): string {
+  const T = REVIEW[locale].prepared;
   const minutes = Math.floor(Math.max(0, ageMs) / 60_000);
-  if (minutes < 1) return "Plan prepared just now";
-  if (minutes < 60) return `Plan prepared ${minutes} min ago`;
-  return "Plan prepared over an hour ago";
+  if (minutes < 1) return T.now;
+  if (minutes < 60) return T.minutes(minutes);
+  return T.hour;
 }

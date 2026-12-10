@@ -16,6 +16,7 @@ import type { ExecutionTxBreakdown } from "@/types/close-api";
 import type { CompletedStepRecord } from "@/types/session";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import type { PlanSignature } from "@/lib/plan/plan-freshness";
+import type { Notice } from "@/lib/i18n/notice";
 
 /** What a "convert" disposition is pinned to: the floor the plan quoted, which provider quoted
  *  it, and - only for an xBull-routed token - the live route `verify()` needs to hold its
@@ -101,10 +102,10 @@ interface DemolishState {
   // Error
   /** A transaction handed to the network whose outcome is not settled yet. */
   unconfirmedSubmission: UnresolvedSubmission | null;
-  lastError: string | null;
+  lastError: Notice | null;
   lastErrorReference: string | null;
   /** Why the reviewed plan was discarded mid-close; shown on /analyze until a new plan is set. */
-  planChangedNotice: string | null;
+  planChangedNotice: Notice | null;
   /** The hash of the plan the user reviewed, sent with the build until a transaction confirms.
    *  Null once the account has changed on purpose, or when no reviewed plan is installed. */
   planHash: string | null;
@@ -123,7 +124,7 @@ interface DemolishState {
    *  signing. Display only: never sent to the API and never part of verify(). */
   planSignature: PlanSignature | null;
   /** Why the inputs were restored or reset after a reload, for the next page to show once. */
-  reloadNotice: string | null;
+  reloadNotice: Notice | null;
   /** The execute page lost its plan to a reload and sent the user to the start page. */
   executeInterrupted: boolean;
   /** Set only by the resume banner, for what analyze and review say about the close being
@@ -177,7 +178,7 @@ interface DemolishState {
   clearPlanHash: () => void;
   /** Drops a plan the account no longer matches, so neither /review nor /execute can act on it
    *  again: the only way on is a fresh plan through the review gate. */
-  discardPlan: (notice: string) => void;
+  discardPlan: (notice: Notice) => void;
   setAssetDisposition: (asset: string, action: AssetDisposition) => void;
   /** Applies a freshly fetched plan's blockers to the stored answers: when the route lookup
    *  failed, every return-to-issuer choice is forgotten (the blocker names no asset) and convert
@@ -229,8 +230,8 @@ interface DemolishState {
   /** Puts every step left signing or failed by an earlier attempt back to pending. A step left
    *  submitted keeps its status: that transaction may be on the ledger. */
   resetUnsettledSteps: () => void;
-  setLastError: (error: string | null, reference?: string) => void;
-  setReloadNotice: (notice: string | null) => void;
+  setLastError: (error: Notice | null, reference?: string) => void;
+  setReloadNotice: (notice: Notice | null) => void;
   setExecuteInterrupted: (interrupted: boolean) => void;
   setResumedClose: (resumed: ResumedClose | null) => void;
   initSession: () => void;

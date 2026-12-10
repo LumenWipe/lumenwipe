@@ -25,6 +25,12 @@ import type { AccountSigner } from "@/types/account";
 import type { StepType } from "@/types/plan";
 import { closeTransaction } from "./fixtures/close-transactions";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+/** A stored notice as an English reader sees it. */
+function errorText(notice: Notice | null): string | null {
+  return notice && noticeText(notice, "en");
+}
 
 const master = Keypair.random();
 const cosigner = Keypair.random();
@@ -138,8 +144,8 @@ test("a preimage is never attached to a claim round, whatever the round says it 
   expect(signed()).toBe(false);
   expect(submit).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
-  expect(useDemolishStore.getState().lastError).toContain("This preimage can't be used");
-  expect(useDemolishStore.getState().lastError).toContain(
+  expect(errorText(useDemolishStore.getState().lastError)).toContain("This preimage can't be used");
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
     "This transaction was not signed or sent"
   );
 });
@@ -200,7 +206,7 @@ test("a preimage is accepted on the normalization that removes its own signer", 
 
   expect(signed()).toBe(true);
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(useDemolishStore.getState().lastError).toBe(NO_MERGE_CONFIRMED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(NO_MERGE_CONFIRMED);
 });
 
 test("a removal of signers with no merge, signed by co-signers alone, is not submitted", async () => {
@@ -214,8 +220,12 @@ test("a removal of signers with no merge, signed by co-signers alone, is not sub
 
   expect(submit).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
-  expect(useDemolishStore.getState().lastError).toContain("must include the account's master key");
-  expect(useDemolishStore.getState().lastError).toContain("your funds stay where they are");
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
+    "must include the account's master key"
+  );
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
+    "your funds stay where they are"
+  );
 });
 
 test("a removal with no merge and no threshold reset is not submitted, even signed by the master key", async () => {
@@ -230,7 +240,7 @@ test("a removal with no merge and no threshold reset is not submitted, even sign
 
   expect(submit).not.toHaveBeenCalled();
   expect(useDemolishStore.getState().phase).toBe("STEP_FAILED");
-  expect(useDemolishStore.getState().lastError).toContain(
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(
     "without resetting the account's thresholds"
   );
 });
@@ -286,7 +296,7 @@ test("the same removal is submitted once the master key has signed it", async ()
   await runWith(hook, keySigner(cosigner));
 
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(useDemolishStore.getState().lastError).toBe(NO_MERGE_CONFIRMED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(NO_MERGE_CONFIRMED);
 });
 
 test("a close that merges in the same transaction still works with co-signers alone", async () => {
@@ -311,7 +321,7 @@ test("a round that removes no signer needs no master key", async () => {
   await runWith(hook, keySigner(cosigner));
 
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(useDemolishStore.getState().lastError).toBe(NO_MERGE_CONFIRMED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(NO_MERGE_CONFIRMED);
 });
 
 test("a multisig round short of its weight stays resumable, and no check fires before it is met", async () => {
@@ -324,12 +334,12 @@ test("a multisig round short of its weight stays resumable, and no check fires b
   await runWith(hook, keySigner(cosigner));
 
   expect(hook.current.signatureStatus?.accumulatedWeight).toBe(2);
-  expect(useDemolishStore.getState().lastError).toContain("more signing weight");
+  expect(errorText(useDemolishStore.getState().lastError)).toContain("more signing weight");
   expect(submit).not.toHaveBeenCalled();
 
   await runWith(hook, keySigner(master));
 
   expect(closeClient.fetchCloseTransactions).toHaveBeenCalledTimes(1);
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(useDemolishStore.getState().lastError).toBe(NO_MERGE_CONFIRMED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(NO_MERGE_CONFIRMED);
 });

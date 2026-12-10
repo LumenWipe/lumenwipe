@@ -13,12 +13,8 @@ import {
   StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
-import ExecutionWizard, {
-  ALREADY_SIGNED,
-  NOT_A_SIGNER,
-  NOT_STILL_NEEDED,
-  STALE_PROMPT_HOLD_MS,
-} from "@/components/execution/ExecutionWizard";
+import ExecutionWizard, { STALE_PROMPT_HOLD_MS } from "@/components/execution/ExecutionWizard";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 import { useDemolishStore } from "@/store/demolish";
 import { InvalidPreAuthTxError } from "@/lib/stellar/pre-auth-tx";
 import * as navigation from "next/navigation";
@@ -52,6 +48,12 @@ import { closeExecution as closeExecutionState } from "./fixtures/close-executio
 import { expectFocused, expectFocusedNow, expectSameElement } from "./fixtures/focus";
 import { fakeRouter } from "./fixtures/navigation";
 import { walletConnection } from "./fixtures/wallet-connection";
+
+const {
+  alreadySigned: ALREADY_SIGNED,
+  notASigner: NOT_A_SIGNER,
+  notStillNeeded: NOT_STILL_NEEDED,
+} = EXECUTE.en.wizard;
 
 const WAITING_LINE = "Transaction 1 of 1: approve in your wallet";
 
@@ -341,7 +343,10 @@ test("execution-wizard › an incorrect hash(x) preimage shows an inline error a
 
 test("execution-wizard › normal (non-multisig) failure still shows the retry branch, not signing progress", async () => {
   currentSignatureStatus = null;
-  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: "The close failed." } as never);
+  useDemolishStore.setState({
+    phase: "STEP_FAILED",
+    lastError: { text: "The close failed." },
+  } as never);
   runImpl = async () => {};
 
   render(<ExecutionWizard network="testnet" />);
@@ -353,7 +358,10 @@ test("execution-wizard › normal (non-multisig) failure still shows the retry b
 
 test("execution-wizard › the failed state says under Retry that retrying is safe", async () => {
   currentSignatureStatus = null;
-  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: "The close failed." } as never);
+  useDemolishStore.setState({
+    phase: "STEP_FAILED",
+    lastError: { text: "The close failed." },
+  } as never);
   runImpl = async () => {};
 
   render(<ExecutionWizard network="testnet" />);
@@ -367,7 +375,10 @@ test("execution-wizard › the failed state says under Retry that retrying is sa
 
 test("execution-wizard › a failure whose retry safety is unknown makes no safe-to-retry claim", async () => {
   currentRetrySafe = null;
-  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: "The close failed." } as never);
+  useDemolishStore.setState({
+    phase: "STEP_FAILED",
+    lastError: { text: "The close failed." },
+  } as never);
   runImpl = async () => {};
 
   render(<ExecutionWizard network="testnet" />);
@@ -404,7 +415,10 @@ test("execution-wizard › a run this mount did not start shows as busy, with no
 // #102: pre-auth-tx signer support.
 test("execution-wizard › a retry that is not safe drops the note under Retry", async () => {
   currentRetrySafe = false;
-  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: "It carried a preimage." } as never);
+  useDemolishStore.setState({
+    phase: "STEP_FAILED",
+    lastError: { text: "It carried a preimage." },
+  } as never);
   runImpl = async () => {};
 
   render(<ExecutionWizard network="testnet" />);
@@ -619,7 +633,7 @@ test("execution-wizard › a failed continuation shows the failure and Retry con
   const runSpy = mock(async (_signer: { publicKey: string } | null) => {
     // The continuation fails: no pause, a plain failure.
     currentSignatureStatus = null;
-    useDemolishStore.setState({ phase: "STEP_FAILED", lastError: failure } as never);
+    useDemolishStore.setState({ phase: "STEP_FAILED", lastError: { text: failure } } as never);
   });
   runImpl = runSpy;
 
@@ -743,7 +757,7 @@ test("execution-wizard › does not move focus on first render of the setup view
 
 test("execution-wizard › focus moves to the heading when signing starts and to Retry after a failure", async () => {
   currentWalletAddress = source;
-  useDemolishStore.setState({ lastError: "The close failed." } as never);
+  useDemolishStore.setState({ lastError: { text: "The close failed." } } as never);
   const { rerender } = render(<ExecutionWizard network="testnet" />);
   const heading = screen.getByRole("heading", { name: /sign & execute the close/i });
 
@@ -758,7 +772,7 @@ test("execution-wizard › focus moves to the heading when signing starts and to
 });
 
 test("execution-wizard › a failure with no usable signer focuses the alert instead of a disabled Retry", async () => {
-  useDemolishStore.setState({ lastError: "The close failed." } as never);
+  useDemolishStore.setState({ lastError: { text: "The close failed." } } as never);
   const { rerender } = render(<ExecutionWizard network="testnet" />);
 
   swapView(rerender, { progress: progressAt("network"), phase: "STEP_EXECUTING" });
@@ -884,7 +898,7 @@ test("execution-wizard › a failure in a later round leaves the earlier confirm
       wizardStep(1, "Merge account", "failed"),
     ],
     phase: "STEP_FAILED",
-    lastError: "You declined the request in your wallet.",
+    lastError: { text: "You declined the request in your wallet." },
   } as never);
   render(<ExecutionWizard network="mainnet" />);
 
@@ -936,11 +950,13 @@ test("execution-wizard › a wallet that timed out offers Retry and changing the
   currentWalletAddress = source;
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: closeFailureMessage(
-      new WalletSigningTimeoutError("freighter", 120_000),
-      "before-submit",
-      []
-    ),
+    lastError: {
+      text: closeFailureMessage(
+        new WalletSigningTimeoutError("freighter", 120_000),
+        "before-submit",
+        []
+      ),
+    },
   } as never);
   render(<ExecutionWizard network="testnet" />);
   expect(screen.getByText(/Your wallet didn't respond in time/)).toBeDefined();
@@ -966,11 +982,9 @@ function timedOutWallet(stale: Promise<void> | null): void {
   currentWalletAddress = source;
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: closeFailureMessage(
-      new WalletSigningTimeoutError(null, 120_000),
-      "before-submit",
-      []
-    ),
+    lastError: {
+      text: closeFailureMessage(new WalletSigningTimeoutError(null, 120_000), "before-submit", []),
+    },
   } as never);
 }
 
@@ -1015,9 +1029,9 @@ function keptAfterTimeout(stale: Promise<void> | null): void {
     accumulatedWeight: 1,
     contributed: [{ key: cosigner, weight: 1, type: "ed25519_public_key" }],
     remainingSigners: [{ key: source, weight: 1, type: "ed25519_public_key" }],
-    notice: KEPT_ROUND_TIMED_OUT,
+    notice: { text: KEPT_ROUND_TIMED_OUT },
   };
-  useDemolishStore.setState({ lastError: KEPT_ROUND_TIMED_OUT } as never);
+  useDemolishStore.setState({ lastError: { text: KEPT_ROUND_TIMED_OUT } } as never);
 }
 
 test("execution-wizard › a round kept after a wallet timeout says why it paused beside the signing progress", () => {
@@ -1394,7 +1408,7 @@ test("execution-wizard › a wallet that signed with another account offers a on
   currentWalletState = { disconnect, connect };
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: walletAccountMismatch(wrong.publicKey(), source),
+    lastError: { text: walletAccountMismatch(wrong.publicKey(), source) },
   } as never);
   runImpl = async () => {};
 
@@ -1532,11 +1546,13 @@ test("execution-wizard › after a wallet left the network mid-run, Retry comes 
   currentWalletState = { network: "no", verified: false };
   useDemolishStore.setState({
     phase: "STEP_FAILED",
-    lastError: closeFailureMessage(
-      new WalletNotUsableError("network", "testnet"),
-      "before-submit",
-      []
-    ),
+    lastError: {
+      text: closeFailureMessage(
+        new WalletNotUsableError("network", "testnet"),
+        "before-submit",
+        []
+      ),
+    },
   } as never);
   runImpl = async () => {};
 
@@ -2161,7 +2177,7 @@ test("execution-wizard › Retry is held, with the reason, for a signer that can
     { key: cosigner, weight: 0 },
   ]);
   currentWalletAddress = cosigner;
-  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: "boom" } as never);
+  useDemolishStore.setState({ phase: "STEP_FAILED", lastError: { text: "boom" } } as never);
   const runSpy = mock(async (_signer: { publicKey: string }) => {});
   runImpl = runSpy;
 

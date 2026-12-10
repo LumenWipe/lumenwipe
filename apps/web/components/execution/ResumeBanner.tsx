@@ -79,7 +79,7 @@ export default function ResumeBanner({
           <time dateTime={session.createdAt}>{formatStartedAt(session.createdAt, locale)}</time>
         </dd>
         <dt>Progress</dt>
-        <dd>{recordedProgress(session).text}</dd>
+        <dd>{recordedProgress(session, locale).text}</dd>
       </dl>
       {!unconfirmed && <p className="mt-2 text-fg-muted">{RESUME_EXPLAINED}</p>}
       <div className="mt-3 flex flex-wrap gap-2">

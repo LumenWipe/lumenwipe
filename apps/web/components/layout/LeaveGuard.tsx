@@ -17,10 +17,8 @@ import { useJourneyState } from "@/lib/journey/use-journey-state";
 import { useDemolishStore } from "@/store/demolish";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-
-export const LEAVE_CLOSE = "A close is in progress. Leaving stops signing; you can resume later.";
-export const LEAVE_CLOSE_IN_FLIGHT =
-  "A transaction of this close may still be on its way to the network. Leaving signs nothing more, and the start page checks its outcome when you come back.";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 interface LeaveRequest {
   leave: () => void;
@@ -56,6 +54,7 @@ function warnBeforeUnload(event: BeforeUnloadEvent): void {
  *  execute page's back control, a network change and the tab closing. */
 export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const T = EXECUTE[useLocale()].leave;
   const journey = useJourneyState();
   const signingRun = useDemolishStore((s) => s.signingRun);
   const reset = useDemolishStore((s) => s.reset);
@@ -112,19 +111,17 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
       {asking && (
         <Dialog onClose={stay}>
           <div className="space-y-2 px-5 pt-5">
-            <DialogTitle className="text-base font-semibold text-white">
-              Leave this close?
-            </DialogTitle>
+            <DialogTitle className="text-base font-semibold text-white">{T.title}</DialogTitle>
             <DialogDescription className="text-sm text-fg-muted">
-              {rule.inFlight ? LEAVE_CLOSE_IN_FLIGHT : LEAVE_CLOSE}
+              {rule.inFlight ? T.inFlight : T.close}
             </DialogDescription>
           </div>
           <DialogFooter className="px-5 py-4 sm:justify-end">
             <Button variant="secondary" onClick={stay}>
-              Stay
+              {T.stay}
             </Button>
             <Button variant="danger" onClick={confirm}>
-              Leave
+              {T.leave}
             </Button>
           </DialogFooter>
         </Dialog>

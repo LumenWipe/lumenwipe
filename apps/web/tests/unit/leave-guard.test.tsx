@@ -5,11 +5,8 @@ import { Keypair } from "@stellar/stellar-sdk";
 import * as navigation from "next/navigation";
 import NetworkLayout from "@/app/(app)/[network]/layout";
 import ExecutePage from "@/app/(app)/[network]/execute/page";
-import {
-  LEAVE_CLOSE,
-  LEAVE_CLOSE_IN_FLIGHT,
-  LeaveGuardProvider,
-} from "@/components/layout/LeaveGuard";
+import { LeaveGuardProvider } from "@/components/layout/LeaveGuard";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 import NavBar from "@/components/layout/NavBar";
 import * as closeExecution from "@/hooks/useCloseExecution";
 import * as statsHook from "@/hooks/useStats";
@@ -27,6 +24,9 @@ import { closeExecution as closeExecutionState } from "./fixtures/close-executio
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
 import { fakeRouter } from "./fixtures/navigation";
 import { walletConnection } from "./fixtures/wallet-connection";
+
+const LEAVE_CLOSE = EXECUTE.en.leave.close;
+const LEAVE_CLOSE_IN_FLIGHT = EXECUTE.en.leave.inFlight;
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();

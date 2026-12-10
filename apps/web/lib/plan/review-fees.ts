@@ -1,5 +1,7 @@
 import type { PlannedStep } from "@/types/plan";
 import { xlmToStroops } from "@/lib/utils/amounts";
+import type { Locale } from "@/lib/i18n/locale";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 
 const LUMENS = /^\d+(?:\.\d{1,7})?$/;
 
@@ -26,8 +28,7 @@ export function totalFeeStroops(
 
 /** How many wallet approvals to expect. The builder may add a transaction at build time, so the
  *  count is only ever "about", and "at least 1" when the plan cannot know it yet. */
-export function transactionCountLine(count: number | null): string {
-  if (count === null)
-    return "At least 1 transaction to sign. The exact number is known once signing starts.";
-  return `About ${count} ${count === 1 ? "transaction" : "transactions"} to sign (this can change if your account changes).`;
+export function transactionCountLine(count: number | null, locale: Locale): string {
+  const T = REVIEW[locale].transactionCount;
+  return count === null ? T.unknown : T.about(count);
 }

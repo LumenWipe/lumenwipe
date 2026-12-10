@@ -23,6 +23,7 @@ import { Callout } from "@/components/ui/callout";
 import { Card, CardTitle, cardVariants } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText } from "@/lib/i18n/notice";
 import { ENTRY, type EntryFeature } from "@/lib/i18n/messages/app/entry";
 
 const FEATURES: { icon: LucideIcon; feature: EntryFeature }[] = [
@@ -43,7 +44,8 @@ const RECORDED_NOTICES = {
 export default function HomePage({ params }: { params: Promise<{ network: Network }> }) {
   const { network } = use(params);
   const router = useRouter();
-  const T = ENTRY[useLocale()].home;
+  const locale = useLocale();
+  const T = ENTRY[locale].home;
   const { session, checked, clearSession, reload } = useSessionRecovery(network);
   const { setAddresses, setMediatorRequired, restoreSession, setResumedClose } = useDemolishStore();
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
@@ -112,12 +114,12 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {reloadNotice && (
         <p role="status" className="mb-6 text-sm text-white/70">
-          {reloadNotice}
+          {noticeText(reloadNotice, locale)}
         </p>
       )}
       {checked && session && interrupted && (
         <p role="status" className="mb-2 text-sm text-white/70">
-          {interruptedCloseNotice(session)}
+          {interruptedCloseNotice(session, locale)}
         </p>
       )}
       {/* Session recovery banner */}

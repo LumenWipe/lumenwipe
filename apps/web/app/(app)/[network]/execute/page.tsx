@@ -10,10 +10,13 @@ import { routeForPhase } from "@/lib/journey/route-for-phase";
 import ExecutionWizard from "@/components/execution/ExecutionWizard";
 import { useLeaveGuard } from "@/components/layout/LeaveGuard";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 export default function ExecutePage({ params }: { params: Promise<{ network: Network }> }) {
   const { network } = use(params);
   const router = useRouter();
+  const T = EXECUTE[useLocale()].page;
   const { executionPlan, sourceAddress, phase, planChangedNotice } = useDemolishStore();
   const { rule, requestLeaveTo } = useLeaveGuard();
 
@@ -45,24 +48,24 @@ export default function ExecutePage({ params }: { params: Promise<{ network: Net
       <div className="flex items-center gap-2 mb-6">
         {rule.back === "leave" ? (
           <Button variant="ghost" size="sm" onClick={() => requestLeaveTo(`/${network}`)}>
-            Leave and resume later
+            {T.leave}
           </Button>
         ) : rule.back === "disabled" ? (
           <Button
             variant="ghost"
             size="icon"
             disabled
-            aria-label="Back to analyze"
+            aria-label={T.back}
             icon={<ArrowLeft className="h-4 w-4" />}
           />
         ) : (
           <Button asChild variant="ghost" size="icon">
-            <Link href={`/${network}/analyze`} aria-label="Back to analyze">
+            <Link href={`/${network}/analyze`} aria-label={T.back}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
         )}
-        <h1 className="mkt-display text-xl font-bold text-white">Executing plan</h1>
+        <h1 className="mkt-display text-xl font-bold text-white">{T.heading}</h1>
         <span className="text-xs text-fg-subtle ml-auto mkt-mono">
           {sourceAddress.slice(0, 8)}...{sourceAddress.slice(-8)}
         </span>

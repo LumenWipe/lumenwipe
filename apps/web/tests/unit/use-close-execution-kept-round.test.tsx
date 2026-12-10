@@ -22,6 +22,12 @@ import { useNetworkStore } from "@/store/network";
 import type { StepType } from "@/types/plan";
 import { closeTransaction } from "./fixtures/close-transactions";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+/** A stored notice as an English reader sees it. */
+function errorText(notice: Notice | null): string | null {
+  return notice && noticeText(notice, "en");
+}
 
 // A 2-of-3 account: the master key signs first and the round pauses at weight 1 of 2. The tests
 // then stop the next signer in different ways and check whether that partly signed envelope is
@@ -225,10 +231,10 @@ test.each([
     expect(status?.accumulatedWeight).toBe(1);
     expect(status?.requiredWeight).toBe(2);
     expect(status?.contributed.map((s) => s.key)).toEqual([SOURCE]);
-    expect(status?.notice).toBe(notice);
+    expect(status?.notice).toEqual({ text: notice });
     const state = useDemolishStore.getState();
     expect(state.phase).toBe("STEP_FAILED");
-    expect(state.lastError).toBe(notice);
+    expect(errorText(state.lastError)).toBe(notice);
     expect(state.signingRun).toBe(false);
     expect(state.executionPlan[0].status).toBe("pending");
     expect(hook.result.current.retrySafe).toBe(true);
@@ -329,7 +335,7 @@ test("useCloseExecution › a refusal of what the wallet returned on a resumed r
     hook,
     wallet(cosigner, async () => ({ signedTxXdr: signWith(cosigner, mergeXdr("200")) }))
   );
-  expect(useDemolishStore.getState().lastError).toContain(SIGNED_NOT_APPROVED);
+  expect(errorText(useDemolishStore.getState().lastError)).toContain(SIGNED_NOT_APPROVED);
   expect(hook.result.current.signatureStatus).toBeNull();
 });
 
@@ -380,8 +386,8 @@ test.each([
     await run(hook, stopper);
 
     expect(hook.result.current.signatureStatus).toBeNull();
-    expect(useDemolishStore.getState().lastError).not.toBe(KEPT_ROUND_DECLINED);
-    expect(useDemolishStore.getState().lastError).not.toBe(KEPT_ROUND_TIMED_OUT);
+    expect(errorText(useDemolishStore.getState().lastError)).not.toBe(KEPT_ROUND_DECLINED);
+    expect(errorText(useDemolishStore.getState().lastError)).not.toBe(KEPT_ROUND_TIMED_OUT);
     expect(useDemolishStore.getState().executionPlan[0].status).toBe("failed");
 
     clock = null;
@@ -408,7 +414,7 @@ test.each(nextRuns)(
     await run(hook, signer);
 
     const state = useDemolishStore.getState();
-    expect(state.lastError).toBe(PENDING_ROUND_EXPIRED);
+    expect(errorText(state.lastError)).toBe(PENDING_ROUND_EXPIRED);
     expect(state.phase).toBe("STEP_FAILED");
     expect(state.signingRun).toBe(false);
     expect(hook.result.current.signatureStatus).toBeNull();
@@ -441,7 +447,7 @@ test("useCloseExecution › a paused round with no upper time bound is never res
   const next = keySigner(cosigner);
   await run(hook, next);
 
-  expect(useDemolishStore.getState().lastError).toBe(PENDING_ROUND_EXPIRED);
+  expect(errorText(useDemolishStore.getState().lastError)).toBe(PENDING_ROUND_EXPIRED);
   expect(next.calls()).toBe(0);
   expect(fetches()).toBe(1);
   expect(submitted).toHaveLength(0);
