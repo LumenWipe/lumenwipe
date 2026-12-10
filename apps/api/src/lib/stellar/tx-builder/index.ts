@@ -1,4 +1,5 @@
-import { formatTokenAmount } from "@/lib/utils/token-amounts";
+import { tokenAmountText } from "@/lib/utils/token-amounts";
+import { english, localized, text, type Text } from "@/i18n/text";
 import type {
   AccountState,
   AssetDisposition,
@@ -89,11 +90,12 @@ function assetStepLabels(
   tl: Trustline,
   disposition: AssetDisposition | undefined,
   destination: string | undefined
-): { title: string; description: string } {
+): { title: Text; description: Text } {
+  const amount = { amount: tl.balance, asset: tl.code };
   if (disposition === "issuer") {
     return {
-      title: `Return ${tl.code} to issuer`,
-      description: `Send ${tl.balance} ${tl.code} back to its issuer. You give up these tokens.`,
+      title: text("step.asset.issuer.title", { asset: tl.code }),
+      description: text("step.asset.issuer.description", amount),
     };
   }
   if (disposition === "transfer") {
@@ -102,18 +104,19 @@ function assetStepLabels(
     // only honest thing to say here, and it beats interpolating `undefined` into the copy.
     if (destination === undefined) {
       return {
-        title: `Send ${tl.code} to another account`,
-        description: `Send ${tl.balance} ${tl.code} to another account that already holds the trustline.`,
+        title: text("step.transfer.title", { asset: tl.code }),
+        description: text("step.asset.transfer.description", amount),
       };
     }
+    const to = { destination: shortAddr(destination) };
     return {
-      title: `Send ${tl.code} to ${shortAddr(destination)}`,
-      description: `Send ${tl.balance} ${tl.code} to ${shortAddr(destination)}, which already holds the trustline.`,
+      title: text("step.transferTo.title", { asset: tl.code, ...to }),
+      description: text("step.asset.transferTo.description", { ...amount, ...to }),
     };
   }
   return {
-    title: `Convert ${tl.code} to XLM`,
-    description: `Exchange ${tl.balance} ${tl.code} for XLM via the Stellar DEX.`,
+    title: text("step.convert.title", { asset: tl.code }),
+    description: text("step.asset.convert.description", amount),
   };
 }
 
@@ -130,35 +133,34 @@ function tokenStepLabels(
   token: { contract: string; symbol: string | null; decimals: number | null; balance: string },
   disposition: AssetDisposition | undefined,
   destination: string | undefined
-): { title: string; description: string; operationCount: number } {
-  const name = token.symbol ?? `token ${shortAddr(token.contract)}`;
-  const amount = formatTokenAmount(token.balance, token.decimals);
+): { title: Text; description: Text; operationCount: number } {
+  const asset = token.symbol ?? text("step.token.unnamed", { contract: shortAddr(token.contract) });
+  const amount = { amount: tokenAmountText(token.balance, token.decimals), asset };
   if (disposition === "leave") {
     return {
-      title: `Leave ${name} with this address`,
-      description:
-        `${amount} ${name} stays bound to this account's key after the close. It can only be ` +
-        "reached by funding this address again; LumenWipe will not move it.",
+      title: text("step.token.leave.title", { asset }),
+      description: text("step.token.leave.description", amount),
       operationCount: 0,
     };
   }
   if (disposition === "convert") {
     return {
-      title: `Convert ${name} to XLM`,
-      description: `Exchange ${amount} ${name} for XLM through the Soroswap aggregator.`,
+      title: text("step.convert.title", { asset }),
+      description: text("step.token.convert.description", amount),
       operationCount: 1,
     };
   }
   if (destination === undefined) {
     return {
-      title: `Send ${name} to another account`,
-      description: `Send ${amount} ${name}, as the token, to an account you name.`,
+      title: text("step.transfer.title", { asset }),
+      description: text("step.token.transfer.description", amount),
       operationCount: 1,
     };
   }
+  const to = { destination: shortAddr(destination) };
   return {
-    title: `Send ${name} to ${shortAddr(destination)}`,
-    description: `Send ${amount} ${name}, as the token, to ${shortAddr(destination)}.`,
+    title: text("step.transferTo.title", { asset, ...to }),
+    description: text("step.token.transferTo.description", { ...amount, ...to }),
     operationCount: 1,
   };
 }
@@ -166,24 +168,27 @@ function tokenStepLabels(
 function step(
   index: number,
   type: StepType,
-  title: string,
-  description: string,
+  title: Text,
+  description: Text,
   operationCount: number,
   extra?: Partial<PlannedStep>
 ): PlannedStep {
-  return {
-    index,
-    type,
-    title,
-    description,
-    operationCount,
-    estimatedFeeLumens: estimateFeeLumens(operationCount),
-    txXdr: null,
-    status: "pending",
-    txHash: null,
-    error: null,
-    ...extra,
-  };
+  return localized(
+    {
+      index,
+      type,
+      title: english(title),
+      description: english(description),
+      operationCount,
+      estimatedFeeLumens: estimateFeeLumens(operationCount),
+      txXdr: null,
+      status: "pending" as const,
+      txHash: null,
+      error: null,
+      ...extra,
+    },
+    { title, description }
+  );
 }
 
 /**
@@ -634,10 +639,8 @@ export function buildPlan(
       step(
         idx++,
         "CLOSE_ACCOUNT",
-        mediatorRequired ? "Clean up account" : "Close account",
-        mediatorRequired
-          ? "Remove signers, data, offers, and trustlines, and convert balances to XLM, in one transaction. The merge to your exchange address follows as a co-signed transfer."
-          : "Remove signers, data, offers, and trustlines, convert balances to XLM, and merge the account, all in one transaction.",
+        text(mediatorRequired ? "step.cleanup.title" : "step.close.title"),
+        text(mediatorRequired ? "step.cleanup.description" : "step.close.description"),
         mediatorRequired ? cleanupOps : singleTxOpCount
       )
     );
@@ -649,8 +652,8 @@ export function buildPlan(
           // same value here, and nothing reads `idx` again afterward to see the difference.
           idx++,
           "MERGE",
-          "Merge and forward to exchange",
-          "Close this account and forward the full balance to your exchange deposit address in one atomic transaction, routed through a shared intermediary.",
+          text("step.forward.title"),
+          text("step.forward.fusedDescription"),
           2
         )
       );
@@ -661,11 +664,18 @@ export function buildPlan(
   // ─── Step generation ────────────────────────────────────────────────────────
 
   const pushNormalizeStep = (): void => {
-    const description = normalizeFirst
-      ? `Remove ${extraSigners.length} additional signer(s) and reset authorization thresholds, in a transaction of its own before every other step. It leaves this key as the account's only signer, and it does not close the account: if a later step of the close is refused, the account stays open under this key alone.`
-      : `Remove ${extraSigners.length} additional signer(s) and reset authorization thresholds so this key alone can authorize transactions.`;
+    const description = text(
+      normalizeFirst ? "step.normalize.firstDescription" : "step.normalize.description",
+      { count: extraSigners.length }
+    );
     steps.push(
-      step(idx++, "NORMALIZE_SIGNERS", "Remove extra signers", description, extraSigners.length + 1)
+      step(
+        idx++,
+        "NORMALIZE_SIGNERS",
+        text("step.normalize.title"),
+        description,
+        extraSigners.length + 1
+      )
     );
   };
 
@@ -711,9 +721,9 @@ export function buildPlan(
           idx++,
           "ADD_TRUSTLINE_FOR_CLAIM",
           batches.length > 1
-            ? `Add trustlines to claim (batch ${i + 1}/${batches.length})`
-            : "Add trustlines to claim",
-          `Establish ${batch.length} trustline${batch.length === 1 ? "" : "s"} so the following claimable balance${batch.length === 1 ? "" : "s"} can be claimed.`,
+            ? text("step.addTrustlines.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.addTrustlines.title"),
+          text("step.addTrustlines.description", { count: batch.length }),
           batch.length
         )
       );
@@ -732,20 +742,18 @@ export function buildPlan(
       const batch = batches[i];
       const xlmCount = batch.filter((b) => b.asset === "native").length;
       const tokenCount = batch.length - xlmCount;
-      let detail = "";
-      if (xlmCount > 0 && tokenCount > 0) {
-        detail = ` (${xlmCount} XLM, ${tokenCount} token${tokenCount === 1 ? "" : "s"})`;
-      } else if (tokenCount > 0) {
-        detail = ` (${tokenCount} token${tokenCount === 1 ? "" : "s"})`;
-      }
       steps.push(
         step(
           idx++,
           "CLAIM_BALANCES",
           batches.length > 1
-            ? `Claim balances (batch ${i + 1}/${batches.length})`
-            : "Claim claimable balances",
-          `Claim ${batch.length} claimable balance${batch.length === 1 ? "" : "s"}${detail} and add the proceeds to this account.`,
+            ? text("step.claim.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.claim.title"),
+          text("step.claim.description", {
+            count: batch.length,
+            xlm: xlmCount,
+            tokens: tokenCount,
+          }),
           batch.length
         )
       );
@@ -766,9 +774,9 @@ export function buildPlan(
           idx++,
           "REVOKE_SPONSORSHIP",
           batches.length > 1
-            ? `Revoke sponsorships (batch ${i + 1}/${batches.length})`
-            : "Revoke sponsorships",
-          `Transfer reserve responsibility for ${batch.length} sponsored entr${batch.length === 1 ? "y" : "ies"} back to their own accounts.`,
+            ? text("step.revoke.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.revoke.title"),
+          text("step.revoke.description", { count: batch.length }),
           batch.length
         )
       );
@@ -786,9 +794,9 @@ export function buildPlan(
           idx++,
           "REMOVE_DATA_ENTRIES",
           batches.length > 1
-            ? `Remove data entries (batch ${i + 1}/${batches.length})`
-            : "Remove data entries",
-          `Clear ${batch.length} data entr${batch.length === 1 ? "y" : "ies"} stored on this account.`,
+            ? text("step.data.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.data.title"),
+          text("step.data.description", { count: batch.length }),
           batch.length
         )
       );
@@ -806,9 +814,9 @@ export function buildPlan(
           idx++,
           "CANCEL_OFFERS",
           batches.length > 1
-            ? `Cancel DEX offers (batch ${i + 1}/${batches.length})`
-            : "Cancel open DEX offers",
-          `Cancel ${batch.length} open offer${batch.length === 1 ? "" : "s"} on the Stellar DEX.`,
+            ? text("step.offers.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.offers.title"),
+          text("step.offers.description", { count: batch.length }),
           batch.length
         )
       );
@@ -901,9 +909,9 @@ export function buildPlan(
           idx++,
           "REMOVE_TRUSTLINES",
           batches.length > 1
-            ? `Remove trustlines (batch ${i + 1}/${batches.length})`
-            : "Remove trustlines",
-          `Remove ${batch.length} trustline${batch.length === 1 ? "" : "s"} to recover the base reserve.`,
+            ? text("step.trustlines.batchTitle", { batch: i + 1, total: batches.length })
+            : text("step.trustlines.title"),
+          text("step.trustlines.description", { count: batch.length }),
           batch.length
         )
       );
@@ -916,10 +924,8 @@ export function buildPlan(
       // follows immediately) - post-increment and post-decrement both yield the same value here.
       idx++,
       "MERGE",
-      mediatorRequired ? "Merge and forward to exchange" : "Merge account",
-      mediatorRequired
-        ? "Close this account and forward the full balance to your exchange deposit address in one atomic transaction, routed through a shared intermediary. You recover essentially all of your XLM; only standard network fees apply."
-        : "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+      text(mediatorRequired ? "step.forward.title" : "step.merge.title"),
+      text(mediatorRequired ? "step.forward.description" : "step.merge.description"),
       mediatorRequired ? 2 : 1
     )
   );

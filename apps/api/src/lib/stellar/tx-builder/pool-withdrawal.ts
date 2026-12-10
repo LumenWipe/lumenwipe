@@ -8,6 +8,7 @@ import type {
 import { OP_BATCH_LIMIT } from "@/config/constants";
 import { assetToSdkAsset, formatAsset } from "@/lib/utils/assets";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
+import { text, type Text } from "@/i18n/text";
 
 /** How far below the amount the reserves give a withdrawal's minimum sits. */
 export const POOL_WITHDRAW_SLIPPAGE_BPS = 100n;
@@ -120,33 +121,33 @@ export function poolPairName(pool: LiquidityPoolState): string {
   return `${formatAsset(pool.assetA)}/${formatAsset(pool.assetB)}`;
 }
 
-function sideOutcome(asset: string, min: bigint, address: string): string {
-  const code = formatAsset(asset);
-  return isIssuedBy(asset, address)
-    ? `${stroopsToFixedXlm(min)} ${code} returned to you as its issuer, which retires it`
-    : `at least ${stroopsToFixedXlm(min)} ${code}`;
+function sideOutcome(asset: string, min: bigint, address: string): Text {
+  const side = { amount: stroopsToFixedXlm(min), asset: formatAsset(asset) };
+  return text(isIssuedBy(asset, address) ? "step.pool.sideRetired" : "step.pool.side", side);
 }
 
 /** The plan's wording for one pool: the pool, the shares and the least of each side. */
 export function poolWithdrawalLabels(
   w: PoolWithdrawal,
   address: string
-): { title: string; description: string } {
+): { title: Text; description: Text } {
   const pair = poolPairName(w.pool);
-  const title = `Withdraw from the ${pair} pool`;
+  const title = text("step.pool.title", { pair });
   if (w.shares === 0n) {
     return {
       title,
-      description: `Remove the empty share trustline of the ${pair} pool (${shortPoolId(w.poolId)}).`,
+      description: text("step.pool.emptyDescription", { pair, pool: shortPoolId(w.poolId) }),
     };
   }
   return {
     title,
-    description:
-      `Withdraw all ${stroopsToFixedXlm(w.shares)} shares of the ${pair} pool ` +
-      `(${shortPoolId(w.poolId)}) and remove its share trustline. You receive ` +
-      `${sideOutcome(w.pool.assetA, w.minA, address)} and ` +
-      `${sideOutcome(w.pool.assetB, w.minB, address)}.`,
+    description: text("step.pool.description", {
+      shares: stroopsToFixedXlm(w.shares),
+      pair,
+      pool: shortPoolId(w.poolId),
+      sideA: sideOutcome(w.pool.assetA, w.minA, address),
+      sideB: sideOutcome(w.pool.assetB, w.minB, address),
+    }),
   };
 }
 

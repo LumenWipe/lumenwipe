@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, Param, Post, UseFilters } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Param,
+  Post,
+  UseFilters,
+  UseInterceptors,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -20,6 +28,7 @@ import { ApiErrorResponse, ApiBodyErrorResponses } from "@/common/api-error-resp
 import type { Network } from "@/config/networks";
 import { NetworkPipe } from "@/common/pipes/network.pipe";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { LocalizedTextInterceptor } from "@/i18n/localized-text.interceptor";
 import { PlanErrorFilter, TransactionErrorFilter } from "./domain-error.filters";
 import { CloseService } from "./close.service";
 
@@ -62,6 +71,7 @@ export class CloseController {
   )
   @ApiBodyErrorResponses()
   @ApiLocaleHeader()
+  @UseInterceptors(LocalizedTextInterceptor)
   @UseFilters(PlanErrorFilter)
   @Post("close/plan")
   @HttpCode(200)
@@ -89,6 +99,7 @@ export class CloseController {
   ])
   @ApiBodyErrorResponses()
   @ApiLocaleHeader()
+  @UseInterceptors(LocalizedTextInterceptor)
   @Post("close/batch-plan")
   @HttpCode(200)
   @ApiOperation({
