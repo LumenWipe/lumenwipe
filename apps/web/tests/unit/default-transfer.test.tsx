@@ -7,7 +7,11 @@ import PlanView from "@/components/plan/PlanView";
 import { activeRegistry } from "@/lib/exchange-registry";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
 import { assetResolved } from "@/lib/plan/asset-resolution";
-import { defaultRefusals, defaultTransferAssets } from "@/lib/plan/default-transfer";
+import {
+  defaultRefusals,
+  defaultTransferAssets,
+  settleDefaultsFrom,
+} from "@/lib/plan/default-transfer";
 import { DECISIONS_VERSION, type DecisionSnapshot } from "@/lib/session/decision-snapshot";
 import { restoreAssetDecisions, snapshotOf } from "@/lib/session/restore-decisions";
 import { useDemolishStore } from "@/store/demolish";
@@ -120,6 +124,20 @@ describe("which assets default to a transfer to the merge destination", () => {
     expect(
       defaultTransferAssets({ ...base, destination: SOURCE, acknowledgedFor: SOURCE })
     ).toEqual([]);
+  });
+
+  test("never to the asset's own issuer, where a payment would burn it", () => {
+    const own = defaultTransferAssets({ ...base, destination: ISSUER, acknowledgedFor: ISSUER });
+    expect(own).toEqual([]);
+    const otherIssuer = { ...noRoute("ELSE"), asset: `ELSE:${OTHER}`, issuer: OTHER };
+    expect(
+      defaultTransferAssets({
+        ...base,
+        conversions: [NORT, otherIssuer],
+        destination: ISSUER,
+        acknowledgedFor: ISSUER,
+      })
+    ).toEqual([otherIssuer.asset]);
   });
 
   test("never an answered asset, and not where a check refused it until asked again", () => {
@@ -332,7 +350,7 @@ describe("each card opens with the outcome, and a refused default says why", () 
   });
 });
 
-describe("the plan page checks the defaults against the destination", () => {
+describe("the plan page sets the defaults and the page's plan settles them", () => {
   function planAnswer(blockers: unknown[]): Response {
     return new Response(JSON.stringify({ blockers, steps: [], decisionPoints: [] }), {
       status: 200,
@@ -355,27 +373,12 @@ describe("the plan page checks the defaults against the destination", () => {
     });
   }
 
-  test("a destination without one asset's trustline takes back only that default, with the ways out", async () => {
-    const asked: unknown[] = [];
-    spyOn(globalThis, "fetch").mockImplementation((async (url: string, init?: RequestInit) => {
-      if (String(url).includes("/close/plan")) {
-        asked.push(JSON.parse(String(init?.body)));
-        return planAnswer([
-          {
-            code: "destination_lacks_trustline",
-            message: "raw API wording",
-            asset: AQUA.asset,
-            destination: WALLET,
-          },
-        ]);
-      }
-      return new Response("{}", { status: 404 });
-    }) as unknown as typeof fetch);
-    await act(async () => {
+  function renderPlan(conversions: AssetConvertibility[]) {
+    return act(async () => {
       render(
         <PlanView
           account={account}
-          conversions={[NORT, AQUA]}
+          conversions={conversions}
           claimableBalanceDecisions={[]}
           blockers={[]}
           planFeeStroops={null}
@@ -385,48 +388,42 @@ describe("the plan page checks the defaults against the destination", () => {
         />
       );
     });
+  }
+
+  test("entering the wallet sets the defaults, asks no plan of its own, and shows a refusal by code", async () => {
+    const requests: string[] = [];
+    spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+      requests.push(String(url));
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch);
+    await renderPlan([NORT, AQUA]);
     await enterWallet();
-    await waitFor(() => expect(screen.queryByTestId("default-refused")).not.toBeNull(), {
-      timeout: 3000,
+    await act(() => Bun.sleep(1000));
+    expect(requests.filter((url) => url.includes("/close/plan"))).toEqual([]);
+    expect(store().transferDefaults).toEqual({
+      [NORT.asset]: { destination: WALLET, check: "pending" },
+      [AQUA.asset]: { destination: WALLET, check: "pending" },
     });
-    expect(asked).toHaveLength(1);
+
+    await act(async () => {
+      settleDefaultsFrom(
+        [
+          {
+            code: "destination_lacks_trustline",
+            asset: AQUA.asset,
+            destination: WALLET,
+          },
+        ],
+        store().transferDefaults
+      );
+    });
     expect(store().transferDefaults[NORT.asset]?.check).toBe("ok");
     expect(store().assetDispositions[AQUA.asset]).toBeUndefined();
     const notice = screen.getByTestId("default-refused");
     expect(notice.textContent).toContain("has no AQUA trustline");
-    expect(notice.textContent).not.toContain("raw API wording");
     expect(screen.getAllByTestId("asset-card-outcome").map((p) => p.textContent)).toContain(
       "Goes to the account you are merging into, as NORT."
     );
-  });
-
-  test("a check that fails takes the defaults back rather than counting them as answered", async () => {
-    spyOn(globalThis, "fetch").mockImplementation(
-      (async () =>
-        new Response(JSON.stringify({ code: "plan_superseded" }), {
-          status: 429,
-        })) as unknown as typeof fetch
-    );
-    await act(async () => {
-      render(
-        <PlanView
-          account={account}
-          conversions={[NORT]}
-          claimableBalanceDecisions={[]}
-          blockers={[]}
-          planFeeStroops={null}
-          network="testnet"
-          onRefresh={() => {}}
-          loading={false}
-        />
-      );
-    });
-    await enterWallet();
-    await waitFor(() => expect(store().refusedDefaults[NORT.asset]).toBeDefined(), {
-      timeout: 3000,
-    });
-    expect(store().assetDispositions[NORT.asset]).toBeUndefined();
-    expect(screen.getByTestId("default-refused").textContent).toContain("could not check");
   });
 
   test("a default the final plan refuses on proceed goes back to needing an answer", async () => {
@@ -440,7 +437,7 @@ describe("the plan page checks the defaults against the destination", () => {
       if (String(url).includes("/close/plan")) {
         plans++;
         return planAnswer(
-          plans === 1
+          plans === 0
             ? []
             : [
                 {
@@ -469,9 +466,8 @@ describe("the plan page checks the defaults against the destination", () => {
       );
     });
     await enterWallet();
-    await waitFor(() => expect(store().transferDefaults[NORT.asset]?.check).toBe("ok"), {
-      timeout: 3000,
-    });
+    await act(async () => settleDefaultsFrom([], store().transferDefaults));
+    expect(store().transferDefaults[NORT.asset]?.check).toBe("ok");
     const proceed = screen.getByRole("button", { name: /^Review the full plan/ });
     await waitFor(() => expect((proceed as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {

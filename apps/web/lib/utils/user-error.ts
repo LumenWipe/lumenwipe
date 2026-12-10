@@ -54,6 +54,12 @@ export class ApiRequestError extends Error {
 }
 
 /** The API refused a request because the account moved under its read; nothing was built. */
+/** The API ran a newer plan request for the same account in place of this one: the newer one
+ *  answers, so this one is neither an error nor retried. */
+export function isPlanSuperseded(err: unknown): boolean {
+  return err instanceof ApiRequestError && err.status === 429 && err.code === "plan_superseded";
+}
+
 export function isStateChanged(err: unknown): boolean {
   return err instanceof ApiRequestError && err.code === "state_changed";
 }

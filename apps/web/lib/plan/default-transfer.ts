@@ -2,6 +2,9 @@ import type { Network } from "@/config/networks";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
 import { isUsableTransferDestination } from "@/lib/plan/transfer-destination";
 import type { AssetDisposition } from "@/types/plan";
+import type { DecisionAnswer } from "@lumenwipe/types";
+import { dispositionsToDecisions } from "@/lib/api/close-decisions";
+import { useDemolishStore, type DefaultTransfer } from "@/store/demolish";
 
 /** What the default transfer is read against: the plan's assets, the answers so far and the
  *  destination as the user has typed and confirmed it. */
@@ -26,8 +29,9 @@ export interface DefaultTransferInput {
 /**
  * The classic assets with no swap route that default to a transfer to the merge destination:
  * unanswered ones only, never a Soroban token or an asset only an exit pays in, and only for a
- * personal wallet the user confirmed, with no memo, that is not the account being closed. An
- * exchange the registry lists is never one: a transfer to it carries no deposit memo.
+ * personal wallet the user confirmed, with no memo, that is neither the account being closed nor
+ * the asset's issuer. An exchange the registry lists is never one: a transfer to it carries no
+ * deposit memo.
  */
 export function defaultTransferAssets(input: DefaultTransferInput): string[] {
   const { destination, network } = input;
@@ -41,6 +45,9 @@ export function defaultTransferAssets(input: DefaultTransferInput): string[] {
         !c.token &&
         !c.convertible &&
         c.arrivesFromExit !== true &&
+        // Paying an asset to its own issuer burns it, and the plan does not check that
+        // transfer, so a merge into the issuer never takes the asset with it by default.
+        (c.issuer ?? c.asset.split(":")[1]) !== destination &&
         input.dispositions[c.asset] === undefined &&
         input.refusedFor[c.asset] !== destination
     )
@@ -71,4 +78,47 @@ export function defaultRefusals(
     refused[b.asset] ??= b.code ?? "plan_blocker";
   }
   return refused;
+}
+
+/** The defaults as the page's plan asks for them: a transfer answer per defaulted asset, so the
+ *  plan's own transfer blockers say whether each destination can receive it. */
+export function defaultTransferDecisions(
+  defaults: Readonly<Record<string, { destination: string }>>
+): DecisionAnswer[] {
+  const assets = Object.keys(defaults).sort();
+  return dispositionsToDecisions(
+    Object.fromEntries(assets.map((asset) => [asset, "transfer" as const])),
+    Object.fromEntries(assets.map((asset) => [asset, defaults[asset]!.destination]))
+  );
+}
+
+/** What changes the page's plan request for the defaults: each asset and its destination. */
+export function defaultTransfersKey(
+  defaults: Readonly<Record<string, { destination: string }>>
+): string {
+  return Object.keys(defaults)
+    .sort()
+    .map((asset) => `${asset}=${defaults[asset]!.destination}`)
+    .join(",");
+}
+
+/** Settles the pending defaults a plan asked with them answers for: per destination, the ones it
+ *  names no transfer problem for pass, and the ones it refuses go back to needing an answer. */
+export function settleDefaultsFrom(
+  blockers: readonly CodedBlocker[],
+  defaults: Readonly<Record<string, DefaultTransfer>>
+): void {
+  const byDestination = new Map<string, string[]>();
+  for (const [asset, d] of Object.entries(defaults)) {
+    if (d.check !== "pending") continue;
+    byDestination.set(d.destination, [...(byDestination.get(d.destination) ?? []), asset]);
+  }
+  for (const [destination, asked] of byDestination) {
+    const refused = defaultRefusals(blockers, destination, asked);
+    useDemolishStore.getState().settleDefaultChecks(
+      destination,
+      asked.filter((asset) => !(asset in refused)),
+      refused
+    );
+  }
 }

@@ -113,9 +113,6 @@ import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 
-/** How long the destination field must rest before its defaults are checked. */
-const DEFAULT_CHECK_DELAY_MS = 600;
-
 interface PlanViewProps {
   account: AccountState;
   conversions: AssetConvertibility[];
@@ -492,58 +489,9 @@ export default function PlanView({
   });
   const eligibleKey = eligibleDefaults.join("\n");
   useEffect(() => {
-    reconcileDefaultTransfers(eligibleDefaults.length > 0 ? destination : null, eligibleDefaults);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destination, eligibleKey]);
-
-  // Each default is an answer only once the plan, asked with it, names no transfer problem for
-  // it at that destination. One check at a time, after the typing settles; a newer one aborts it.
-  const pendingDefaults = Object.entries(transferDefaults)
-    .filter(([, d]) => d.check === "pending")
-    .map(([asset]) => asset);
-  const checkAt =
-    pendingDefaults.length > 0 ? transferDefaults[pendingDefaults[0]!]!.destination : null;
-  const pendingKey = pendingDefaults.join("\n");
-  useEffect(() => {
-    if (checkAt === null) return;
-    const asked = pendingKey.split("\n");
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      const state = useDemolishStore.getState();
-      fetchClosePlan(
-        {
-          source: account.address,
-          destination: checkAt,
-          decisions: closeDecisions(
-            state,
-            account.address,
-            checkAt,
-            (account.sorobanTokens?.tokens ?? []).map((tk) => tk.contract)
-          ),
-        },
-        network,
-        controller.signal
-      ).then(
-        (plan) => {
-          if (controller.signal.aborted) return;
-          const refused = defaultRefusals(plan.blockers, checkAt, asked);
-          settleDefaultChecks(
-            checkAt,
-            asked.filter((asset) => !(asset in refused)),
-            refused
-          );
-        },
-        () => {
-          if (controller.signal.aborted) return;
-          settleDefaultChecks(checkAt, [], Object.fromEntries(asked.map((asset) => [asset, null])));
-        }
-      );
-    }, DEFAULT_CHECK_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [network, account, checkAt, pendingKey, settleDefaultChecks]);
+    const eligible = eligibleKey === "" ? [] : eligibleKey.split("\n");
+    reconcileDefaultTransfers(eligible.length > 0 ? destination : null, eligible);
+  }, [destination, eligibleKey, reconcileDefaultTransfers]);
 
   // Preview: derive mediator requirement from the registry synchronously so the
   // plan accordion shows the correct step titles before the user clicks proceed.
