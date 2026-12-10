@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { StrKey } from "@stellar/stellar-sdk";
 import { MAX_SIGNED_VALIDITY_SECONDS } from "@/config/constants";
 import { localize } from "@/i18n/localize";
-import { codedMessage, text } from "@/i18n/text";
+import { carryTexts, codedMessage, text } from "@/i18n/text";
+import { readAccountSequence } from "@/lib/stellar/account-sequence";
+import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { readMemoRequired } from "@/lib/stellar/memo-required";
 import { RELAY_TEXT_SCENARIOS } from "../support/response-text/relay";
 import { respondIn } from "../support/request-context";
 
@@ -12,16 +16,10 @@ const LOCALIZED = /^(?:message|reason)$/;
 /** Words that would only be there if an English fragment slipped into a Spanish sentence. */
 const ENGLISH = /\b(?:the|of|and|with|your|this|that|to|is|not)\b/i;
 
-/**
- * Text another area writes and these routes pass through unchanged: the memo rules and the live
- * ledger read. Each is read in Spanish where it is written.
- */
-const PASSED_THROUGH = new Set([
-  "relay.sign.memoRequiredByRegistry",
-  "relay.sign.memoRequiredByAccount",
-  "relay.sign.hashMemoToExchange",
-  "relay.sign.wrongMemoType",
-  "relay.sign.hashMemoToAccount",
+/** Built with the recording's own English strings; the route's own refusals are read end to end,
+ *  and the live reads below. */
+const RECORDED_STRINGS = new Set([
+  "relay.check.invalidParams",
   "relay.sign.memoReadFailed",
   "relay.check.memoReadFailed",
   "relay.sponsor.sequenceReadFailed",
@@ -37,12 +35,12 @@ function textFields(value: unknown, path = ""): Field[] {
   );
 }
 
-const SIGNING = Object.entries(RELAY_TEXT_SCENARIOS).filter(
-  ([name]) => !name.startsWith("relay.check.") && !PASSED_THROUGH.has(name)
+const WRITTEN_HERE = Object.entries(RELAY_TEXT_SCENARIOS).filter(
+  ([name]) => !RECORDED_STRINGS.has(name)
 );
 
-describe("the relay co-signature and the fee sponsor refuse in Spanish", () => {
-  for (const [name, run] of SIGNING) {
+describe("the relay co-signature, its check and the fee sponsor answer in Spanish", () => {
+  for (const [name, run] of WRITTEN_HERE) {
     test(name, async () => {
       const english = textFields(await respondIn("en", run));
       const spanish = new Map(textFields(await respondIn("es", run)).map((f) => [f.path, f.text]));
@@ -123,4 +121,36 @@ describe("what the relay signs is the same in every language", () => {
       expect(await respondIn("es", run)).toEqual(english);
     });
   }
+});
+
+describe("a live read these routes make fails in Spanish", () => {
+  const unreadable = {
+    getLedgerEntries: () => Promise.reject(new Error("rpc down")),
+  } as unknown as Parameters<typeof readMemoRequired>[0];
+  const account = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
+
+  test.each([
+    [
+      "the memo requirement",
+      () => readMemoRequired(unreadable, account),
+      "el requisito de memo del destino",
+    ],
+    [
+      "the account to sponsor",
+      () => readAccountSequence(unreadable, account),
+      "la cuenta que se va a patrocinar",
+    ],
+  ])("%s", async (_name, read, label) => {
+    const err = await read().then(
+      () => null,
+      (e: unknown) => e as Error
+    );
+    expect(err).toBeInstanceOf(LiveReadError);
+    const written = (await respondIn("es", () => carryTexts(err!, { message: err!.message }))) as {
+      message: string;
+    };
+    expect(written.message).toBe(
+      `No fue posible leer ${label} desde la red. Vuelve a intentarlo en un momento.`
+    );
+  });
 });

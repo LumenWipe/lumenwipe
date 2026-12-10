@@ -70,3 +70,21 @@ test("the fee sponsor refuses in Spanish, with the same status and code", async 
     "El XDR de la transacción no es válido"
   );
 });
+
+test("the relay check refuses an invalid address in Spanish, with the same status and code", async () => {
+  const get = (language?: string) => {
+    const req = request(app.getHttpServer()).get("/v1/testnet/mediator/check/nope").set(auth);
+    return language ? req.set("Accept-Language", language) : req;
+  };
+  const en = await get();
+  const es = await get("es");
+  expect(en.status).toBe(400);
+  expect(es.status).toBe(400);
+  expect(en.body.error).toMatchObject({ code: "invalid_address", message: "Invalid address" });
+  expect(es.body.error).toMatchObject({
+    code: "invalid_address",
+    message: "La dirección no es válida",
+  });
+  expect(es.body.error.requestId).toBe(es.headers["x-request-id"]);
+  expect(es.headers["vary"]).toBe("Accept-Language");
+});

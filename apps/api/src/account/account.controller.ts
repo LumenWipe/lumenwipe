@@ -40,7 +40,7 @@ import { AllowancesResultDto } from "./dto/allowance-responses.dto";
 import { AccountStateDto } from "./dto/account-state-response.dto";
 import { analyzeAccount } from "./analyze-account";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
-import { text } from "@/i18n/text";
+import { text, textsOf } from "@/i18n/text";
 
 @ApiTags("account")
 @ApiBearerAuth("api-key")
@@ -91,7 +91,7 @@ export class AccountController {
   // parameter schema from the generated OpenAPI spec.
   async account(
     @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
-    @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
+    @Param("address", new GAddressPipe("invalid_address", text("account.invalidAddress")))
     address: string,
     @Query("tokens") tokens?: string
   ) {
@@ -127,7 +127,7 @@ export class AccountController {
   })
   async allowances(
     @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
-    @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
+    @Param("address", new GAddressPipe("invalid_address", text("account.invalidAddress")))
     address: string
   ) {
     try {
@@ -137,7 +137,7 @@ export class AccountController {
         "allowance discovery failed",
         err instanceof Error ? err.stack : String(err)
       );
-      fail("allowances_read_failed", "Failed to read allowances", 500);
+      fail("allowances_read_failed", text("account.allowancesReadFailed"), 500);
     }
   }
 
@@ -199,20 +199,21 @@ export class AccountController {
       return { transaction: built.xdr };
     } catch (err) {
       if (err instanceof RevokeAllowanceBlockedError) {
-        fail(err.code, err.message, 422);
+        fail(err.code, textsOf(err)?.message ?? err.message, 422);
       }
-      if (err instanceof SorobanFeeSurgeError) fail("revoke_build_failed", err.message, 500);
+      if (err instanceof SorobanFeeSurgeError)
+        fail("revoke_build_failed", textsOf(err)?.message ?? err.message, 500);
       // The SDK's own not-found error for a nonexistent owner account, thrown by getAccount()
       // before this function ever reaches its own error handling - surfaced by name rather than
       // as a generic failure, the same reasoning as account.controller.ts's own account() handler.
       if (err instanceof Error && err.message.startsWith("Account not found")) {
-        fail("owner_not_found", "The owner account does not exist on this network", 404);
+        fail("owner_not_found", text("account.revoke.ownerNotFound"), 404);
       }
       this.logger.error(
         "revoke allowance build failed",
         err instanceof Error ? err.stack : String(err)
       );
-      fail("revoke_build_failed", "Failed to build the revocation transaction", 500);
+      fail("revoke_build_failed", text("account.revoke.buildFailed"), 500);
     }
   }
 
@@ -246,13 +247,13 @@ export class AccountController {
       const result = await fetchConversionPath(fromAsset, amount, network);
       if (result.kind === "unavailable") {
         this.logger.warn({ message: "path lookup unavailable", kind: result.error.kind });
-        fail("service_unavailable", result.error.message, 503);
+        fail("service_unavailable", textsOf(result.error)?.message ?? result.error.message, 503);
       }
       return { path: result.kind === "route" ? result.path : null };
     } catch (err) {
       if (err instanceof HttpException) throw err;
       this.logger.error("path fetch failed", err instanceof Error ? err.stack : String(err));
-      fail("path_lookup_failed", "Failed to fetch conversion path", 500);
+      fail("path_lookup_failed", text("account.pathLookupFailed"), 500);
     }
   }
 }

@@ -36,6 +36,7 @@ import { getRpcServer, pinRpcProvider, readLatestLedger, rpcReferenceLedger } fr
 import { MEMO_REQUIRED_DATA_NAME } from "./memo-required";
 import { readLiquidityPools } from "./liquidity-pools";
 import { Logger } from "@nestjs/common";
+import { codedMessage, text } from "@/i18n/text";
 
 // Nest's logger, not console: these lines are how an operator learns the reader silently
 // degraded, and console output does not carry the context prefix or respect log levels.
@@ -505,13 +506,12 @@ export async function readAccountStateFrom(
         coverage: [],
         eventsScanned: null,
         warnings: [
-          {
-            code: "soroban_tokens_partial",
-            message:
-              "Soroban token balances could not be read for this account " +
-              `(${err instanceof Error ? err.message : String(err)}); a token it holds may be ` +
-              "missing here. Add any you know of by contract address.",
-          },
+          codedMessage(
+            "soroban_tokens_partial",
+            text("account.tokens.scanFailed", {
+              reason: err instanceof Error ? err.message : String(err),
+            })
+          ),
         ],
       })),
   ]);

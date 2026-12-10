@@ -7,6 +7,8 @@ import type {
   SorobanTokenSource,
   SorobanTokensResult,
 } from "@lumenwipe/types";
+import { codedMessage, text } from "@/i18n/text";
+import type { IgnoredTokenContract } from "@/i18n/messages/account";
 import {
   Account,
   Address,
@@ -692,12 +694,15 @@ export async function discoverSorobanTokens(
   const ordered = candidates.ordered();
   const kept = ordered.slice(0, MAX_CANDIDATES);
   if (ordered.length > kept.length) {
-    warnings.push({
-      code: "soroban_tokens_capped",
-      message:
-        `${ordered.length - kept.length} possible token contract(s) were not checked: at most ` +
-        `${MAX_CANDIDATES} are read per analysis. Add any you know you hold by contract address.`,
-    });
+    warnings.push(
+      codedMessage(
+        "soroban_tokens_capped",
+        text("account.tokens.capped", {
+          skipped: ordered.length - kept.length,
+          max: MAX_CANDIDATES,
+        })
+      )
+    );
   }
 
   const tokens: SorobanTokenBalance[] = [];
@@ -715,12 +720,15 @@ export async function discoverSorobanTokens(
       );
     } catch (err) {
       // Without the instances nothing below can be trusted; say so rather than guess.
-      warnings.push({
-        code: "soroban_tokens_unreadable",
-        message:
-          `The ${kept.length} possible Soroban token contract(s) could not be checked on the ` +
-          `ledger (${reason(err)}). Retry the analysis; any balance they hold is not shown here.`,
-      });
+      warnings.push(
+        codedMessage(
+          "soroban_tokens_unreadable",
+          text("account.tokens.instancesUnreadable", {
+            candidates: kept.length,
+            reason: reason(err),
+          })
+        )
+      );
       return {
         tokens,
         unreadable: kept.map(([c]) => c),
@@ -739,17 +747,17 @@ export async function discoverSorobanTokens(
     // a typo, the wrong network, or a classic asset's contract (that balance is the trustline).
     const manualIgnored = kept
       .filter(([c, sources]) => sources.includes("manual") && !readable.some(([r]) => r === c))
-      .map(([c]) => {
-        const instance = instances.get(c);
-        return instance === undefined
-          ? `${shortContract(c)} is not a contract on ${network}`
-          : `${shortContract(c)} is a Stellar asset's contract; that balance is its trustline`;
-      });
+      .map(([c]): IgnoredTokenContract => ({
+        contract: shortContract(c),
+        reason: instances.get(c) === undefined ? "not_a_contract" : "stellar_asset",
+      }));
     if (manualIgnored.length > 0) {
-      warnings.push({
-        code: "soroban_tokens_manual_ignored",
-        message: `Not checked as a Soroban token: ${manualIgnored.join("; ")}.`,
-      });
+      warnings.push(
+        codedMessage(
+          "soroban_tokens_manual_ignored",
+          text("account.tokens.manualIgnored", { ignored: manualIgnored, network })
+        )
+      );
     }
     const probes = await mapConcurrent(readable, BALANCE_CONCURRENCY, ([contract, sources]) =>
       probe(contract, address, network, deps.rpc, deps.now, deadline, sources.includes("positions"))
@@ -781,26 +789,26 @@ export async function discoverSorobanTokens(
   }
 
   if (unreadable.length > 0) {
-    warnings.push({
-      code: "soroban_tokens_unreadable",
-      message:
-        `${unreadable.length} token contract(s) credited this account but would not report a ` +
-        `balance (${unreadable.map(shortContract).join(", ")}). They may be broken or hostile; ` +
-        "anything they hold cannot be moved by this close and stays with the address.",
-    });
+    warnings.push(
+      codedMessage(
+        "soroban_tokens_unreadable",
+        text("account.tokens.balanceUnreadable", {
+          unreadable: unreadable.length,
+          contracts: unreadable.map(shortContract).join(", "),
+        })
+      )
+    );
   }
   // The indexer only adds to what the other sources find, so its outage leaves the read as it was
   // without it rather than marking it short, which would block a close round.
   const failed = coverage.filter((c) => c.status === "failed" && c.source !== "indexer");
   if (failed.length > 0) {
-    warnings.push({
-      code: "soroban_tokens_partial",
-      message:
-        `Not every source of Soroban token balances answered (${failed
-          .map((c) => c.source)
-          .join(", ")}), so a token this account holds may be missing here. ` +
-        "Add any you know of by contract address.",
-    });
+    warnings.push(
+      codedMessage(
+        "soroban_tokens_partial",
+        text("account.tokens.sourcesFailed", { sources: failed.map((c) => c.source).join(", ") })
+      )
+    );
   }
   tokens.sort((a, b) => a.contract.localeCompare(b.contract));
   return { tokens, unreadable: unreadable.sort(), coverage, eventsScanned, warnings };

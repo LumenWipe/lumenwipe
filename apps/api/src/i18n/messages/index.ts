@@ -1,3 +1,4 @@
+import { ACCOUNT_MESSAGES } from "./account";
 import { BLOCKER_MESSAGES } from "./blockers";
 import { CHECK_MESSAGES } from "./checks";
 import { ENVELOPE_MESSAGES } from "./envelope";
@@ -6,8 +7,8 @@ import { EXIT_MESSAGES } from "./exits";
 import { NOTE_MESSAGES } from "./notes";
 import { RELAY_MESSAGES } from "./relay";
 import { STEP_MESSAGES } from "./steps";
-import { TRANSACTION_MESSAGES } from "./transactions";
 import { SUBMIT_MESSAGES } from "./submit";
+import { TRANSACTION_MESSAGES } from "./transactions";
 
 export const MESSAGES = {
   ...STEP_MESSAGES,
@@ -20,4 +21,5 @@ export const MESSAGES = {
   ...CHECK_MESSAGES,
   ...SUBMIT_MESSAGES,
   ...RELAY_MESSAGES,
+  ...ACCOUNT_MESSAGES,
 };

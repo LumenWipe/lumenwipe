@@ -89,7 +89,8 @@ export class MediatorController {
   })
   async check(
     @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
-    @Param("address", new GAddressPipe("invalid_address", "Invalid address")) address: string
+    @Param("address", new GAddressPipe("invalid_address", text("relay.check.invalidAddress")))
+    address: string
   ) {
     return this.signing.checkDestination(network, address);
   }

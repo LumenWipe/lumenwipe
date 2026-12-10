@@ -94,4 +94,24 @@ export const RELAY_MESSAGES = {
       "Las comisiones patrocinadas para esta solicitud llegaron al límite de hoy. Vuelve a " +
       "intentarlo mañana, o fondea la cuenta para que pueda pagar su propia comisión."
   ),
+  "relay.check.invalidAddress": message(
+    () => "Invalid address",
+    () => "La dirección no es válida"
+  ),
+  "relay.check.exchange": message(
+    ({ name }: { name: string }) => `${name} does not support direct account merges.`,
+    ({ name }) => `${name} no acepta el merge directo de una cuenta.`
+  ),
+  "relay.check.missing": message(
+    () => "Destination account does not exist yet. Merging into it will create it.",
+    () => "La cuenta de destino todavía no existe. Hacer el merge hacia ella la va a crear."
+  ),
+  "relay.check.memoRequired": message(
+    () => "Destination account exists and states that payments to it need a memo.",
+    () => "La cuenta de destino existe e indica que los pagos que recibe necesitan un memo."
+  ),
+  "relay.check.mergeable": message(
+    () => "Destination account exists and supports account merges.",
+    () => "La cuenta de destino existe y acepta account merges."
+  ),
 };

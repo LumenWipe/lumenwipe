@@ -13,7 +13,7 @@ import {
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { relayKey } from "@/lib/stellar/mediator-server";
 import { fail } from "@/common/fail";
-import { text, textsOf } from "@/i18n/text";
+import { english, localized, text, textsOf } from "@/i18n/text";
 import { readKillSwitches } from "@/config/kill-switches";
 import { MIN_MEDIATOR_FORWARD_STROOPS } from "@/config/constants";
 import { xlmToStroops } from "@/lib/utils/amounts";
@@ -165,44 +165,54 @@ export class MediatorSigningService {
 
     const exchange = this.registry.lookup(address, network);
     if (exchange) {
-      return {
-        requiresMediator: exchange.requiresMediator,
-        reason: `${exchange.name} does not support direct account merges.`,
-        requiresMemo: exchange.requiresMemo,
-        memoType: exchange.memoType,
-        exchangeName: exchange.name,
-        available,
-        registryFresh,
-      };
+      const reason = text("relay.check.exchange", { name: exchange.name });
+      return localized(
+        {
+          requiresMediator: exchange.requiresMediator,
+          reason: english(reason),
+          requiresMemo: exchange.requiresMemo,
+          memoType: exchange.memoType,
+          exchangeName: exchange.name,
+          available,
+          registryFresh,
+        },
+        { reason }
+      );
     }
 
     try {
       await this.accounts.readNativeBalance(address, network);
     } catch (err) {
       if (err instanceof AccountNotFoundError) {
-        return {
-          requiresMediator: false,
-          reason: "Destination account does not exist yet. Merging into it will create it.",
-          requiresMemo: false,
-          memoType: null,
-          exchangeName: null,
-          available,
-          registryFresh,
-        };
+        const reason = text("relay.check.missing");
+        return localized(
+          {
+            requiresMediator: false,
+            reason: english(reason),
+            requiresMemo: false,
+            memoType: null,
+            exchangeName: null,
+            available,
+            registryFresh,
+          },
+          { reason }
+        );
       }
       throw err;
     }
     const requiresMemo = await this.memoRequiredOnChain(address, network);
-    return {
-      requiresMediator: false,
-      reason: requiresMemo
-        ? "Destination account exists and states that payments to it need a memo."
-        : "Destination account exists and supports account merges.",
-      requiresMemo,
-      memoType: requiresMemo ? ("text" as const) : null,
-      exchangeName: null,
-      available,
-      registryFresh,
-    };
+    const reason = text(requiresMemo ? "relay.check.memoRequired" : "relay.check.mergeable");
+    return localized(
+      {
+        requiresMediator: false,
+        reason: english(reason),
+        requiresMemo,
+        memoType: requiresMemo ? ("text" as const) : null,
+        exchangeName: null,
+        available,
+        registryFresh,
+      },
+      { reason }
+    );
   }
 }
