@@ -8,6 +8,8 @@ import { useJourneyState } from "@/lib/journey/use-journey-state";
 import { receiptPath } from "@/lib/receipt/href";
 import CompletionReceipt from "@/components/complete/CompletionReceipt";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 export default function CompletePage({ params }: { params: Promise<{ network: Network }> }) {
   const { network } = use(params);
@@ -32,16 +34,13 @@ export default function CompletePage({ params }: { params: Promise<{ network: Ne
 
 /** This page shows only the close this tab holds, which a refresh or a new tab does not have. */
 function NoCloseOpen({ network }: { network: Network }) {
+  const T = RECEIPT[useLocale()].noClose;
   return (
     <div className="space-y-4 text-center">
-      <h1 className="mkt-display text-2xl font-bold text-white">No close to show here</h1>
-      <p className="text-sm text-fg-muted">
-        This page shows a close only while the tab that ran it is open, so a refresh or a new tab
-        leaves it empty. When a close finishes, its receipt is kept in this browser: open it from
-        the history icon in the navigation bar.
-      </p>
+      <h1 className="mkt-display text-2xl font-bold text-white">{T.title}</h1>
+      <p className="text-sm text-fg-muted">{T.body}</p>
       <Button asChild variant="secondary">
-        <Link href={`/${network}`}>Back to the start</Link>
+        <Link href={`/${network}`}>{T.back}</Link>
       </Button>
     </div>
   );

@@ -20,6 +20,8 @@ import { Callout } from "@/components/ui/callout";
 import Receipt from "@/components/receipt/Receipt";
 import ReceiptActions from "@/components/receipt/ReceiptActions";
 import ReceiptExportActions from "@/components/receipt/ReceiptExportActions";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 interface CompletionReceiptProps {
   network: Network;
@@ -31,6 +33,7 @@ interface CompletionReceiptProps {
 export type SaveState = "saving" | "saved" | "failed";
 
 export default function CompletionReceipt({ network, onSaved }: CompletionReceiptProps) {
+  const T = RECEIPT[useLocale()].completion;
   const store = useDemolishStore();
   const { sourceAddress, sessionId } = store;
 
@@ -51,8 +54,8 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
   const attempted = useRef<string | null>(null);
 
   useEffect(() => {
-    document.title = closed ? "Account closed | LumenWipe" : "Close incomplete | LumenWipe";
-  }, [closed]);
+    document.title = closed ? T.titleClosed : T.titleIncomplete;
+  }, [closed, T]);
 
   useEffect(() => {
     if (!record || record.transactions.length === 0) return;
@@ -98,12 +101,12 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
           tabIndex={-1}
           className="mkt-display text-2xl font-bold text-white outline-none"
         >
-          Account closed
+          {T.closed}
         </h1>
       }
       className="flex-col items-center gap-3 p-6 text-center"
     >
-      All assets have been transferred and the account has been removed from the Stellar ledger.
+      {T.closedBody}
     </Callout>
   ) : (
     <Callout
@@ -116,18 +119,17 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
           tabIndex={-1}
           className="mkt-display text-2xl font-bold text-white outline-none"
         >
-          Close not finished
+          {T.notFinished}
         </h1>
       }
       className="flex-col items-center gap-3 p-6 text-center"
       action={
         <Button asChild>
-          <Link href={`/${network}`}>Resume</Link>
+          <Link href={`/${network}`}>{T.resume}</Link>
         </Button>
       }
     >
-      {journey.confirmed} of {journey.total} transactions confirmed. The account still exists.
-      Resume the close to finish it.
+      {T.incomplete(journey.confirmed, journey.total)}
     </Callout>
   );
 
@@ -136,7 +138,7 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
   return (
     <Receipt record={shown} banner={banner} received={received} onRetryReceived={retry}>
       <div aria-live="polite">
-        {save === "saving" && <p className="text-xs text-fg-muted">Saving the receipt…</p>}
+        {save === "saving" && <p className="text-xs text-fg-muted">{T.saving}</p>}
         {save === "saved" && allows(journey, "receipt-saved") && (
           <Callout
             tone="info"
@@ -144,8 +146,7 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
             icon={<History className="h-4 w-4" />}
             className="p-3 text-xs"
           >
-            Receipt saved to this browser. You can open it again from the history icon in the
-            navigation bar.
+            {T.saved}
           </Callout>
         )}
       </div>
@@ -161,12 +162,11 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
           action={
             <Button size="sm" variant="secondary" onClick={() => downloadReceipt(shown, "json")}>
               <Download className="h-3.5 w-3.5" />
-              Download receipt
+              {T.download}
             </Button>
           }
         >
-          This browser could not keep the receipt, so it will not be in your history. Storage may be
-          blocked or full, as in a private window. Download it now to keep a copy.
+          {T.saveFailed}
         </Callout>
       )}
 
@@ -177,8 +177,8 @@ export default function CompletionReceipt({ network, onSaved }: CompletionReceip
             target="_blank"
             rel="noopener noreferrer"
           >
-            View the account on Stellar Expert
-            <span className="sr-only"> (opens in a new tab)</span>
+            {T.viewAccount}
+            <span className="sr-only">{T.newTab}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden />
           </Link>
         </Button>

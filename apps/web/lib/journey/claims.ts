@@ -158,8 +158,8 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     // That this browser holds the receipt: true only after its write resolved.
     "receipt-saved": /receipt (?:is |was )?saved (?:to|in)/i,
     // The XLM the destination received, as the ledger's result for the merge reports it. Only a
-    // finished close has one; in the source the figure is an expression.
-    "amount-received": /\breceived (?:[\d,]+(?:\.\d+)?|\{[^}]*\}) XLM\b/i,
+    // finished close has one; in the source the figure is an expression or a template's slot.
+    "amount-received": /\breceived (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
     // Where signatures are given: in this browser, said only of a close another device cannot sign.
     "same-browser-signing": /must (?:also )?sign here, in this browser/i,
   },
@@ -191,7 +191,7 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     "key-stays-in-browser":
       /clave(?: secreta)? nunca sale de (?:tu navegador|este dispositivo)|se mantiene solo en memoria/i,
     "receipt-saved": /recibo (?:se )?(?:guardó|guardado|está guardado) en/i,
-    "amount-received": /\brecibió (?:[\d,]+(?:\.\d+)?|\{[^}]*\}) XLM\b/i,
+    "amount-received": /\brecibió (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
     "same-browser-signing": /(?:también )?debes firmar aquí, en este navegador/i,
   },
 };

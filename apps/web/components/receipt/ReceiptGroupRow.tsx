@@ -4,11 +4,11 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { StepTypeIcon } from "@/lib/utils/stepIcons";
-import type { ReceiptGroup } from "@/types/history";
+import type { ReceiptGroupText } from "@/lib/receipt/groups";
 
 /** One "what was done" group: its title, count and summary, with its details collapsed until
  *  asked for. A native button, so Enter and Space open and close it. */
-export default function ReceiptGroupRow({ group }: { group: ReceiptGroup }) {
+export default function ReceiptGroupRow({ group }: { group: ReceiptGroupText }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const count = group.items.length;
@@ -58,7 +58,7 @@ export default function ReceiptGroupRow({ group }: { group: ReceiptGroup }) {
   );
 }
 
-function GroupHeading({ group, count }: { group: ReceiptGroup; count: number }) {
+function GroupHeading({ group, count }: { group: ReceiptGroupText; count: number }) {
   return (
     <>
       <span className="block text-sm font-medium text-white/85">
