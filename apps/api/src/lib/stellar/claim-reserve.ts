@@ -7,6 +7,7 @@ import {
   SOROBAN_SWAP_FEE_ESTIMATE_STROOPS,
 } from "@/config/constants";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
+import { english, text, type Text } from "@/i18n/text";
 import { normalizesSignersFirst } from "@/lib/stellar/tx-builder/signers";
 
 /** The account state a fee is judged against: balance, reserve and the XLM held by open offers. */
@@ -187,12 +188,12 @@ export function claimTrustlineCostStroops(
   return perTrustline * BigInt(claimTrustlinesToOpen(state, claimSelections));
 }
 
+export function closeFeeShortText(shortStroops: bigint): Text {
+  return text("blocker.closeFeeShort", { xlm: stroopsToFixedXlm(shortStroops) });
+}
+
 export function closeFeeShortMessage(shortStroops: bigint): string {
-  return (
-    `This account needs at least ${stroopsToFixedXlm(shortStroops)} XLM more than it has to ` +
-    "spare above its reserve to pay the network fees of the remaining steps, which no sponsor " +
-    "can cover. Add that much XLM to the account, then continue the close."
-  );
+  return english(closeFeeShortText(shortStroops));
 }
 
 /**
@@ -215,16 +216,13 @@ export function trustlineReserveShortfallStroops(
   return needed > balance ? needed - balance : 0n;
 }
 
-export function trustlineShortfallNote(code: string, shortfallStroops: bigint): string {
-  return (
-    `Adding a ${code} trustline needs ${stroopsToFixedXlm(shortfallStroops)} XLM more than this ` +
-    `account has to spare above its reserve.`
-  );
+export function trustlineShortfallNote(code: string, shortfallStroops: bigint): Text {
+  return text("claim.trustlineShortfall", {
+    asset: code,
+    xlm: stroopsToFixedXlm(shortfallStroops),
+  });
 }
 
-export function claimReserveShortMessage(shortfallStroops: bigint): string {
-  return (
-    `Adding the trustlines needed to claim these balances takes ${stroopsToFixedXlm(shortfallStroops)} ` +
-    `XLM more than this account has to spare above its reserve, so the claim would fail.`
-  );
+export function claimReserveShortMessage(shortfallStroops: bigint): Text {
+  return text("claim.reserveShort", { xlm: stroopsToFixedXlm(shortfallStroops) });
 }

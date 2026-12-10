@@ -64,7 +64,7 @@ import {
   isIssuerSupplyAcknowledged,
   deriveLeavePositionDecisionPoints,
   positionsLeftBehind,
-  PRICE_SOURCE_UNAVAILABLE,
+  PRICE_SOURCE_UNAVAILABLE_TEXT,
   ROUTE_LOOKUP_UNAVAILABLE_CODE,
   TOKEN_DISCOVERED_CHOICE,
   tokenConversionProviders,
@@ -90,6 +90,7 @@ import type {
   TokenUnquotedReason,
 } from "@lumenwipe/types";
 import { mapConcurrent } from "@/lib/utils/concurrency";
+import { carryTexts, codedMessage } from "@/i18n/text";
 
 /** How many conversion-path lookups one plan runs at once. */
 export const PATH_FINDING_CONCURRENCY = 8;
@@ -490,7 +491,7 @@ export async function buildAccountPlan(
   if (transferProblems.length > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      ...transferProblems.map((p) => ({ code: p.code, message: p.message })),
+      ...transferProblems.map((p) => carryTexts(p, { code: p.code, message: p.message })),
     ];
   }
 
@@ -503,7 +504,7 @@ export async function buildAccountPlan(
   if (priceSourceUnavailable.size > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      { code: ROUTE_LOOKUP_UNAVAILABLE_CODE, message: PRICE_SOURCE_UNAVAILABLE },
+      codedMessage(ROUTE_LOOKUP_UNAVAILABLE_CODE, PRICE_SOURCE_UNAVAILABLE_TEXT),
     ];
   }
 
@@ -514,7 +515,7 @@ export async function buildAccountPlan(
   if (mergeProblems.length > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      ...mergeProblems.map((p) => ({ code: p.code, message: p.message })),
+      ...mergeProblems.map((p) => carryTexts(p, { code: p.code, message: p.message })),
     ];
   }
 

@@ -2,7 +2,7 @@ import type { AccountState, ErrorCode } from "@lumenwipe/types";
 import type { KillSwitches } from "@/config/kill-switches";
 import {
   claimTrustlineCostStroops,
-  closeFeeShortMessage,
+  closeFeeShortText,
   exitRoundsFeeStroops,
   laterOwnFeesStroops,
   ownFeeShortfallStroops,
@@ -13,6 +13,7 @@ import { stroopsToFixedXlm } from "@/lib/utils/amounts";
 import { groupExitTargets, PROTOCOL_LABEL, shortContract } from "@/lib/defi-exits/plan-exits";
 import { isTokenContract } from "@/lib/close-api/decisions";
 import { projectClassicFees } from "@/lib/close-api/sponsored-fees";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 export type ConversionProvider = "soroswap" | "xbull";
 
@@ -33,24 +34,16 @@ export interface KillSwitchContext {
   claimableBalanceSelections: Readonly<Record<string, string>>;
 }
 
+function switchBlocker(code: ErrorCode, message: Text, status: 422 | 503): KillSwitchBlocker {
+  return localized({ code, message: english(message), status }, { message });
+}
+
 function forwardBlocker(switches: KillSwitches): KillSwitchBlocker | null {
   if (!switches.mediatorConfigured) {
-    return {
-      code: "mediator_not_configured",
-      message:
-        "Closing into an exchange is not available on this network. Choose a wallet you control " +
-        "as the destination.",
-      status: 503,
-    };
+    return switchBlocker("mediator_not_configured", text("blocker.relayMissing"), 503);
   }
   if (!switches.mediatorForward) {
-    return {
-      code: "exchange_forward_paused",
-      message:
-        "Closing into an exchange is paused right now. Choose a wallet you control as the " +
-        "destination, or try again later.",
-      status: 503,
-    };
+    return switchBlocker("exchange_forward_paused", text("blocker.forwardPaused"), 503);
   }
   return null;
 }
@@ -60,16 +53,12 @@ function exitBlockers(state: AccountState, switches: KillSwitches): KillSwitchBl
   return groupExitTargets(state.defiPositions.positions)
     .filter((target) => switches.pausedExits.has(target.protocol))
     .map((target) => {
-      const label = PROTOCOL_LABEL[target.protocol];
-      const one = target.positions.length === 1;
-      return {
-        code: "defi_exit_paused",
-        message:
-          `Exits from ${label} are paused right now, so the ${label} position${one ? "" : "s"} ` +
-          `in ${shortContract(target.contract)} cannot be closed, and the account cannot be ` +
-          "merged while it stays open. Try again later.",
-        status: 503,
-      };
+      const message = text("blocker.exitPaused", {
+        protocol: PROTOCOL_LABEL[target.protocol],
+        count: target.positions.length,
+        contract: shortContract(target.contract),
+      });
+      return switchBlocker("defi_exit_paused", message, 503);
     });
 }
 
@@ -91,13 +80,12 @@ function conversionBlockers(
     )
     .map(([contract]) => {
       const symbol = state.sorobanTokens?.tokens.find((t) => t.contract === contract)?.symbol;
-      return {
-        code: "soroban_token_conversion_unavailable",
-        message:
-          `Converting ${symbol ?? `the ${shortContract(contract)} token`} to XLM is paused ` +
-          "right now. Send it to another account, leave it on record, or try again later.",
-        status: 422,
-      };
+      const asset = symbol ?? text("token.the", { contract: shortContract(contract) });
+      return switchBlocker(
+        "soroban_token_conversion_unavailable",
+        text("blocker.conversionPaused", { asset }),
+        422
+      );
     });
 }
 
@@ -119,11 +107,7 @@ function sponsorshipBlocker(
       true
     );
     if (!projected.closeRoundRefused || projected.shortStroops <= 0n) return null;
-    return {
-      code: "close_fee_balance_short",
-      message: closeFeeShortMessage(projected.shortStroops),
-      status: 422,
-    };
+    return switchBlocker("close_fee_balance_short", closeFeeShortText(projected.shortStroops), 422);
   }
   const short = ownFeeShortfallStroops(
     state,
@@ -136,15 +120,13 @@ function sponsorshipBlocker(
   );
   if (short <= 0n) return null;
   if (!switches.feeSponsorConfigured) {
-    return { code: "close_fee_balance_short", message: closeFeeShortMessage(short), status: 422 };
+    return switchBlocker("close_fee_balance_short", closeFeeShortText(short), 422);
   }
-  return {
-    code: "fee_sponsorship_paused",
-    message:
-      `Fee sponsorship is paused right now. This account needs ${stroopsToFixedXlm(short)} XLM ` +
-      "more above its reserve to pay its own network fees. Add that much XLM, or try again later.",
-    status: 503,
-  };
+  return switchBlocker(
+    "fee_sponsorship_paused",
+    text("blocker.feeSponsorshipPaused", { xlm: stroopsToFixedXlm(short) }),
+    503
+  );
 }
 
 /**

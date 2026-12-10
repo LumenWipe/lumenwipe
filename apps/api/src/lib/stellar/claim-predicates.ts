@@ -1,5 +1,6 @@
 import type { AccountState, ClaimableBalance, ClaimPredicate } from "@lumenwipe/types";
 import { CLAIM_PREDICATE_MARGIN_SECONDS } from "@/config/constants";
+import { text, type Text } from "@/i18n/text";
 
 /**
  * Evaluates whether `claimant` could submit ClaimClaimableBalance right now under `predicate`.
@@ -119,15 +120,11 @@ export function isCurrentlyClaimable(
 export function predicateBlockedNote(
   evalEpoch: number | null | undefined,
   claimableFrom: number | null
-): string {
-  if (evalEpoch === null || evalEpoch === undefined) {
-    return "Whether this balance can be claimed could not be confirmed right now; try again.";
-  }
-  if (claimableFrom === null) {
-    return "This balance can no longer be claimed by this account.";
-  }
+): Text {
+  if (evalEpoch === null || evalEpoch === undefined) return text("claim.timeUnknown");
+  if (claimableFrom === null) return text("claim.expired");
   const when = new Date(claimableFrom * 1000).toISOString().slice(0, 16).replace("T", " ");
-  return `This balance becomes claimable from ${when} UTC, so it cannot be claimed in this close.`;
+  return text("claim.notYet", { when });
 }
 
 export const CLAIM_ANSWER_STALE_MESSAGE =

@@ -68,3 +68,11 @@ export function carryTexts<T extends object>(from: object, to: T): T {
   const kept = Object.fromEntries(Object.entries(texts).filter(([field]) => field in to));
   return localized(to, kept as { [F in keyof T]?: Text });
 }
+
+/** `{ code, message }`, the message kept for the response boundary to write in its language. */
+export function codedMessage<C extends string>(
+  code: C,
+  message: Text
+): { code: C; message: string } {
+  return localized({ code, message: english(message) }, { message });
+}

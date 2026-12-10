@@ -1,5 +1,6 @@
 import type { ErrorCode } from "@lumenwipe/types";
 import { isErrorCode } from "@/common/error-codes";
+import { english } from "@/i18n/text";
 import { DEFI_POSITION_LEFT_BEHIND_CODE } from "@/lib/defi-exits/plan-exits";
 import { Account, Memo, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
@@ -14,7 +15,7 @@ import {
   type Network,
 } from "@/config/networks";
 import { BASE_FEE_STROOPS, CLAIM_ROUND_BATCH_SIZE, TX_TIMEOUT_SECONDS } from "@/config/constants";
-import { TOO_MANY_CLAIMABLE_BALANCES_MESSAGE } from "@/lib/stellar/tx-builder/claimable-balances";
+import { TOO_MANY_CLAIMABLE_BALANCES } from "@/lib/stellar/tx-builder/claimable-balances";
 import {
   accountPaysFee,
   claimTrustlineCostStroops,
@@ -736,14 +737,14 @@ export async function buildCloseTransactions(
     if (reserveShortfall > 0n) {
       throw new CloseBuildError(
         "claimable_balance_reserve_short",
-        claimReserveShortMessage(reserveShortfall),
+        english(claimReserveShortMessage(reserveShortfall)),
         422
       );
     }
     if (claimRoundBalances.length === 0 && accountState.claimableBalancesMore) {
       throw new CloseBuildError(
         "claimable_balances_too_many",
-        TOO_MANY_CLAIMABLE_BALANCES_MESSAGE,
+        english(TOO_MANY_CLAIMABLE_BALANCES),
         422
       );
     }

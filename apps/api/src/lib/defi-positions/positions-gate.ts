@@ -17,6 +17,7 @@ import { DEFI_POSITIONS_STALENESS_THRESHOLD_SECONDS } from "@/config/constants";
 import { SE_EXPLORER_BASE } from "@/config/networks";
 import { DEGRADED_SOURCE_CONFIRMED } from "./resolve-defi-positions";
 import type { DefiPositionsResult, PlanBlocker } from "@lumenwipe/types";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 /** Non-trapping: OctoPos couldn't confirm this account, but a direct on-chain sweep of every
  *  registered protocol actually ran and found nothing, and the account holds zero trustlines -
@@ -73,6 +74,10 @@ function explorerUrl(result: DefiPositionsResult): string {
   return `${SE_EXPLORER_BASE[result.network]}/account/${result.address}`;
 }
 
+function gateBlocker(code: string, message: Text, result: DefiPositionsResult): PlanBlocker {
+  return localized({ code, message: english(message), helpUrl: explorerUrl(result) }, { message });
+}
+
 function isCompletedEmptySweep(result: DefiPositionsResult): boolean {
   return result.source === DEGRADED_SOURCE_CONFIRMED && result.positions.length === 0;
 }
@@ -86,17 +91,13 @@ function isCompletedEmptySweep(result: DefiPositionsResult): boolean {
  * same treatment as any other missing or unparseable timestamp.
  */
 function unavailableBlocker(result: DefiPositionsResult): PlanBlocker {
-  return {
-    code: DEFI_POSITIONS_UNAVAILABLE_CODE,
-    message: isCompletedEmptySweep(result)
-      ? "A direct on-chain check found no open DeFi positions in the protocols LumenWipe " +
-        "recognizes, but this account holds trustlines that check cannot rule out. Confirm " +
-        "that they are for other assets, not open DeFi positions, before proceeding."
-      : "DeFi position data for this account could not be confirmed. This account may hold " +
-        "open DeFi positions that have not been detected - verify manually on an explorer " +
-        "before proceeding.",
-    helpUrl: explorerUrl(result),
-  };
+  return gateBlocker(
+    DEFI_POSITIONS_UNAVAILABLE_CODE,
+    text(
+      isCompletedEmptySweep(result) ? "blocker.defiUnavailableSweep" : "blocker.defiUnavailable"
+    ),
+    result
+  );
 }
 
 /** The acknowledged counterpart to `unavailableBlocker`: same underlying uncertainty, but a
@@ -104,52 +105,35 @@ function unavailableBlocker(result: DefiPositionsResult): PlanBlocker {
  *  positions. Still surfaced as a visible warning (the acknowledgement is an audit trail of a
  *  choice, not a reason to go quiet about it), just no longer trapping. */
 function userVerifiedBlocker(result: DefiPositionsResult): PlanBlocker {
-  return {
-    code: DEFI_POSITIONS_UNCONFIRMED_USER_VERIFIED_CODE,
-    message: isCompletedEmptySweep(result)
-      ? "A direct on-chain check found no open DeFi positions in the protocols LumenWipe " +
-        "recognizes, and you confirmed manually that this account's trustlines are for other " +
-        "assets, not open DeFi positions."
-      : "DeFi position data for this account could not be confirmed, but you confirmed " +
-        "manually that its trustlines are for other assets, not open DeFi positions. This " +
-        "check only covers protocols LumenWipe recognizes today.",
-    helpUrl: explorerUrl(result),
-  };
+  return gateBlocker(
+    DEFI_POSITIONS_UNCONFIRMED_USER_VERIFIED_CODE,
+    text(isCompletedEmptySweep(result) ? "blocker.defiVerifiedSweep" : "blocker.defiVerified"),
+    result
+  );
 }
 
 function confirmedEmptyNoTrustlinesBlocker(result: DefiPositionsResult): PlanBlocker {
-  return {
-    code: DEFI_POSITIONS_UNCONFIRMED_NO_TRUSTLINES_CODE,
-    message:
-      "A direct on-chain check found no open DeFi positions in the protocols LumenWipe " +
-      "recognizes, and this account holds no trustlines, which rules out every classic " +
-      "liquidity pool position.",
-    helpUrl: explorerUrl(result),
-  };
+  return gateBlocker(
+    DEFI_POSITIONS_UNCONFIRMED_NO_TRUSTLINES_CODE,
+    text("blocker.defiNoTrustlines"),
+    result
+  );
 }
 
 function detectedWithTrustlinesBlocker(result: DefiPositionsResult): PlanBlocker {
-  const n = result.positions.length;
-  return {
-    code: DEFI_POSITIONS_UNAVAILABLE_CODE,
-    message:
-      `A direct on-chain check found ${n} DeFi position${n === 1 ? "" : "s"} (shown below), ` +
-      `and this close includes ${n === 1 ? "its" : "their"} exit, but this account also holds ` +
-      "trustlines that check cannot rule out. Confirm that they are for other assets, not open " +
-      "DeFi positions, before proceeding.",
-    helpUrl: explorerUrl(result),
-  };
+  return gateBlocker(
+    DEFI_POSITIONS_UNAVAILABLE_CODE,
+    text("blocker.defiDetectedWithTrustlines", { count: result.positions.length }),
+    result
+  );
 }
 
 function confirmedButDetectedBlocker(result: DefiPositionsResult): PlanBlocker {
-  const n = result.positions.length;
-  return {
-    code: DEFI_POSITIONS_UNCONFIRMED_BUT_DETECTED_CODE,
-    message:
-      `A direct on-chain check found ${n} DeFi position${n === 1 ? "" : "s"} (shown below), ` +
-      `and this close includes ${n === 1 ? "its" : "their"} exit.`,
-    helpUrl: explorerUrl(result),
-  };
+  return gateBlocker(
+    DEFI_POSITIONS_UNCONFIRMED_BUT_DETECTED_CODE,
+    text("blocker.defiDetected", { count: result.positions.length }),
+    result
+  );
 }
 
 /**
@@ -191,28 +175,21 @@ export function assessDefiPositionsGate(
     } else {
       const ageSeconds = (now.getTime() - timestampMs) / 1000;
       if (ageSeconds > DEFI_POSITIONS_STALENESS_THRESHOLD_SECONDS) {
-        blockers.push({
-          code: "defi_positions_stale",
-          message:
-            `DeFi position data for this account is ${Math.round(ageSeconds)} seconds old, ` +
-            `older than the ${DEFI_POSITIONS_STALENESS_THRESHOLD_SECONDS}-second freshness ` +
-            `threshold. Refresh the analysis before proceeding so the plan is built from a ` +
-            `current view of this account's positions.`,
-          helpUrl: explorerUrl(result),
+        const message = text("blocker.defiStale", {
+          age: Math.round(ageSeconds),
+          threshold: DEFI_POSITIONS_STALENESS_THRESHOLD_SECONDS,
         });
+        blockers.push(gateBlocker("defi_positions_stale", message, result));
       }
     }
   }
 
   for (const unrecognized of result.unrecognizedPositions) {
-    blockers.push({
-      code: "defi_position_unrecognized",
-      message:
-        `A ${unrecognized.protocol} position for this account could not be safely read ` +
-        `(${unrecognized.reason}). This position is not reflected in the plan - verify it ` +
-        `manually on an explorer before proceeding.`,
-      helpUrl: explorerUrl(result),
+    const message = text("blocker.defiUnrecognized", {
+      protocol: unrecognized.protocol,
+      reason: unrecognized.reason,
     });
+    blockers.push(gateBlocker("defi_position_unrecognized", message, result));
   }
 
   return blockers;

@@ -1,5 +1,5 @@
 import { tokenAmountText } from "@/lib/utils/token-amounts";
-import { english, localized, text, type Text } from "@/i18n/text";
+import { carryTexts, codedMessage, english, localized, text, type Text } from "@/i18n/text";
 import type {
   AccountState,
   AssetDisposition,
@@ -25,11 +25,11 @@ import {
   predicateBlockedNote,
   type ClaimStatus,
 } from "@/lib/stellar/claim-predicates";
-import { TOO_MANY_CLAIMABLE_BALANCES_MESSAGE } from "./claimable-balances";
+import { TOO_MANY_CLAIMABLE_BALANCES } from "./claimable-balances";
 import {
   claimReserveShortMessage,
   claimTrustlineCostStroops,
-  closeFeeShortMessage,
+  closeFeeShortText,
   exitRoundsFeeStroops,
   laterOwnFeesStroops,
   ownFeeShortfallStroops,
@@ -58,22 +58,22 @@ function shortAddr(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-8)}`;
 }
 
-function describeSponsoredEntry(entry: SponsoredEntry): string {
+function describeSponsoredEntry(entry: SponsoredEntry): Text {
   switch (entry.kind) {
     case "account":
-      return "an account creation";
+      return text("sponsored.account");
     case "trustline":
-      return `a trustline for ${entry.asset.split(":")[0]}`;
+      return text("sponsored.trustline", { asset: entry.asset.split(":")[0] ?? entry.asset });
     case "pool_share_trustline":
-      return `a share trustline for liquidity pool ${entry.poolId.slice(0, 8)}…`;
+      return text("sponsored.poolShare", { pool: entry.poolId.slice(0, 8) });
     case "offer":
-      return `offer ${entry.offerId}`;
+      return text("sponsored.offer", { offer: entry.offerId });
     case "data_entry":
-      return `data entry "${entry.name}"`;
+      return text("sponsored.dataEntry", { name: entry.name });
     case "signer":
-      return "a signer";
+      return text("sponsored.signer");
     case "claimable_balance":
-      return "a claimable balance";
+      return text("sponsored.claimableBalance");
   }
 }
 
@@ -211,13 +211,7 @@ export function assessSignerNormalizationSafety(accountState: AccountState): Pla
   // much weight the co-signers carry.
   const masterWeight = signers.find((s) => s.key === masterKey)?.weight ?? 0;
   if (masterWeight < 1) {
-    blockers.push({
-      code: "signer_normalization_unsafe",
-      message:
-        "The master key on this account has weight 0. Removing the account's other signers " +
-        "would leave no key able to authorize any further changes to this account, so this " +
-        "flow cannot safely proceed.",
-    });
+    blockers.push(codedMessage("signer_normalization_unsafe", text("blocker.masterWeightZero")));
   }
 
   // Combined weight, not the master key's alone: the signature-accumulation engine
@@ -234,16 +228,13 @@ export function assessSignerNormalizationSafety(accountState: AccountState): Pla
     .reduce((sum, s) => sum + s.weight, 0);
   if (satisfiableWeight < thresholds.high) {
     const totalWeight = signers.reduce((sum, s) => sum + s.weight, 0);
-    const message =
+    const message = text(
       satisfiableWeight === totalWeight
-        ? `This account's signers can contribute at most weight ${satisfiableWeight} toward removing ` +
-          `signers or changing thresholds, but that requires weight ${thresholds.high} (the current ` +
-          `high threshold).`
-        : `This account's signers can contribute at most weight ${satisfiableWeight} toward removing ` +
-          `signers or changing thresholds, but that requires weight ${thresholds.high} (the current ` +
-          `high threshold). At least one of its signers cannot be authorized through this flow, so this ` +
-          `change can never be fully authorized.`;
-    blockers.push({ code: "signer_normalization_unsafe", message });
+        ? "blocker.signerWeightShort"
+        : "blocker.signerWeightUnreachable",
+      { satisfiable: satisfiableWeight, high: thresholds.high }
+    );
+    blockers.push(codedMessage("signer_normalization_unsafe", message));
   }
 
   return blockers;
@@ -269,22 +260,17 @@ export function assessTrustlineAuthorizationBlockers(
   const blockers: TrustlineAuthorizationBlocker[] = [];
   for (const tl of trustlines) {
     if (tl.authorization === "authorized" || !(parseFloat(tl.balance) > 0)) continue;
+    const amount = { amount: tl.balance, asset: tl.code };
     blockers.push(
       tl.authorization === "maintain_liabilities"
-        ? {
-            code: "trustline_maintain_liabilities_with_balance",
-            message:
-              `The issuer of ${tl.code} has limited this trustline to keeping existing offers ` +
-              `only. The ${tl.balance} ${tl.code} balance cannot be sold, sent or removed until ` +
-              `the issuer restores full authorization. Ask the issuer, then plan again.`,
-          }
-        : {
-            code: "trustline_deauthorized_with_balance",
-            message:
-              `Trustline for ${tl.code} has a non-zero balance (${tl.balance}) but is deauthorized ` +
-              `by the issuer. The issuer must re-authorize this trustline before it can be ` +
-              `converted or removed.`,
-          }
+        ? codedMessage(
+            "trustline_maintain_liabilities_with_balance",
+            text("blocker.trustlineMaintainLiabilities", amount)
+          )
+        : codedMessage(
+            "trustline_deauthorized_with_balance",
+            text("blocker.trustlineDeauthorized", amount)
+          )
     );
   }
   return blockers;
@@ -333,12 +319,7 @@ export function buildPlan(
   // SetOptions is also disabled, so NORMALIZE_SIGNERS would fail too. Surface this
   // as the first blocker so users don't read past a plan that can never execute.
   if (authImmutable) {
-    blockers.push({
-      code: "account_auth_immutable",
-      message:
-        "This account has the AUTH_IMMUTABLE flag set. ACCOUNT_MERGE is permanently disabled " +
-        "for AUTH_IMMUTABLE accounts - the flag cannot be cleared once set.",
-    });
+    blockers.push(codedMessage("account_auth_immutable", text("blocker.authImmutable")));
   }
 
   // Sponsoring: numSponsoring > 0 means this account is the reserve sponsor for entries on
@@ -356,43 +337,46 @@ export function buildPlan(
     accountState.numSponsoring > 0 &&
     (accountState.sponsorshipEnumerationIncomplete || noEntriesFound);
   if (sponsorshipUsesBlanketBlocker) {
-    blockers.push({
-      code: "sponsorship_unenumerated",
-      message:
-        `This account is sponsoring ${accountState.numSponsoring} entr${accountState.numSponsoring === 1 ? "y" : "ies"} ` +
-        `on other accounts. All sponsorships must be revoked before the account can be merged.`,
-    });
+    blockers.push(
+      codedMessage(
+        "sponsorship_unenumerated",
+        text("blocker.sponsorshipUnenumerated", { count: accountState.numSponsoring })
+      )
+    );
   } else {
     // Claimable balances can never be self-revoked (CAP-33 requires a cooperating new
     // sponsor this close flow cannot arrange) - always a permanent blocker, independent of
     // affordability.
     for (const entry of accountState.sponsoredEntries) {
       if (entry.kind !== "claimable_balance") continue;
-      blockers.push({
-        code: "sponsorship_claimable_balance_unrevocable",
-        message:
-          "This account sponsors a claimable balance, which cannot be revoked without a " +
-          "cooperating new sponsor. It resolves automatically once a claimant claims the " +
-          "balance - there is no self-service action to take here.",
-      });
+      blockers.push(
+        codedMessage(
+          "sponsorship_claimable_balance_unrevocable",
+          text("blocker.sponsorshipClaimableBalance")
+        )
+      );
     }
     for (const [owner, info] of sponsorshipAffordability.unaffordableOwners) {
       for (const entry of info.entries) {
-        blockers.push({
-          code: "sponsorship_unaffordable",
-          message:
-            `Revoking sponsorship of ${describeSponsoredEntry(entry)} on ${shortAddr(owner)} would ` +
-            `leave that account below its minimum balance - it needs ${info.shortfallXlm} more XLM first.`,
-        });
+        blockers.push(
+          codedMessage(
+            "sponsorship_unaffordable",
+            text("blocker.sponsorshipUnaffordable", {
+              entry: describeSponsoredEntry(entry),
+              owner: shortAddr(owner),
+              xlm: info.shortfallXlm,
+            })
+          )
+        );
       }
     }
     for (const owner of sponsorshipAffordability.unverifiedOwners) {
-      blockers.push({
-        code: "sponsorship_unverified",
-        message:
-          `${shortAddr(owner)}, an account this one sponsors entries on, could not be read, so ` +
-          "whether those sponsorships can be revoked is unknown. Retry in a moment.",
-      });
+      blockers.push(
+        codedMessage(
+          "sponsorship_unverified",
+          text("blocker.sponsorshipUnverified", { owner: shortAddr(owner) })
+        )
+      );
     }
   }
 
@@ -402,12 +386,7 @@ export function buildPlan(
   // Sub-entry mismatch blocker: we enumerated fewer sub-entries than the ledger reports.
   // Proceeding would leave unknown entries behind - block rather than build an incomplete plan.
   if (accountState.subEntryMismatch) {
-    blockers.push({
-      code: "subentries_unenumerated",
-      message:
-        "This account has entries that could not be enumerated. " +
-        "The analysis may be incomplete - do not proceed until the discrepancy is resolved.",
-    });
+    blockers.push(codedMessage("subentries_unenumerated", text("blocker.subentriesUnenumerated")));
   }
 
   // DeFi position freshness/confidence gate (issue #147): same "don't guess" treatment as the
@@ -436,7 +415,7 @@ export function buildPlan(
       dispositions,
       conversionProviders,
       claimableBalanceSelections,
-    }).map(({ code, message }) => ({ code, message }))
+    }).map((b) => carryTexts(b, { code: b.code, message: b.message }))
   );
 
   // Threshold gating: SetOptions is a HIGH-threshold operation. If no combination of
@@ -469,10 +448,12 @@ export function buildPlan(
     const selection = claimableBalanceSelections[b.id];
     if (status === "needs_trustline" && selection === "add_trustline_then_claim") continue;
     if (selection === "forfeit") {
-      blockers.push({
-        code: "claimable_balance_forfeited",
-        message: `You chose to forfeit ${b.amount} ${code}; it will be permanently inaccessible once the account is merged.`,
-      });
+      blockers.push(
+        codedMessage(
+          "claimable_balance_forfeited",
+          text("blocker.claimForfeited", { amount: b.amount, asset: code })
+        )
+      );
       continue;
     }
     if (status === "predicate_blocked") {
@@ -483,26 +464,31 @@ export function buildPlan(
               ownClaimPredicate(b, accountState.address) ?? { type: "unconditional" },
               evalEpoch
             );
-      blockers.push({
-        code: "claimable_balance_unclaimable",
-        message:
-          `${predicateBlockedNote(evalEpoch, claimableFrom)} Closing the account now would make ` +
-          `${b.amount} ${code} permanently inaccessible.`,
-      });
+      blockers.push(
+        codedMessage(
+          "claimable_balance_unclaimable",
+          text("blocker.claimPredicateBlocked", {
+            note: predicateBlockedNote(evalEpoch, claimableFrom),
+            amount: b.amount,
+            asset: code,
+          })
+        )
+      );
       continue;
     }
     const trustlineShortfall = trustlineReserveShortfallStroops(accountState, 1, 1);
-    blockers.push({
-      code: "claimable_balance_unclaimable",
-      message:
+    const amount = { amount: b.amount, asset: code };
+    blockers.push(
+      codedMessage(
+        "claimable_balance_unclaimable",
         trustlineShortfall > 0n
-          ? `This account is a claimant for ${b.amount} ${code}. ` +
-            `${trustlineShortfallNote(code, trustlineShortfall)} Add XLM to claim it, or leave it - ` +
-            `it becomes permanently inaccessible once the account is merged.`
-          : `This account is a claimant for ${b.amount} ${code} but has no authorized trustline ` +
-            `for it. Establish a ${code} trustline and claim the balance manually before proceeding ` +
-            `- these funds will be permanently inaccessible once the account is merged.`,
-    });
+          ? text("blocker.claimTrustlineShort", {
+              ...amount,
+              note: trustlineShortfallNote(code, trustlineShortfall),
+            })
+          : text("blocker.claimNoTrustline", amount)
+      )
+    );
   }
 
   // Balances that will actually need an operation: currently-claimable ones not explicitly
@@ -531,16 +517,15 @@ export function buildPlan(
           Math.min(balancesNeedingClaimStep.length, CLAIM_ROUND_BATCH_SIZE)
         );
   if (reserveShortfall > 0n) {
-    blockers.push({
-      code: "claimable_balance_reserve_short",
-      message: `${claimReserveShortMessage(reserveShortfall)} Leave a balance or add XLM first.`,
-    });
+    blockers.push(
+      codedMessage(
+        "claimable_balance_reserve_short",
+        text("blocker.claimReserveShort", { shortage: claimReserveShortMessage(reserveShortfall) })
+      )
+    );
   }
   if (accountState.claimableBalancesMore && balancesNeedingClaimStep.length === 0) {
-    blockers.push({
-      code: "claimable_balances_too_many",
-      message: TOO_MANY_CLAIMABLE_BALANCES_MESSAGE,
-    });
+    blockers.push(codedMessage("claimable_balances_too_many", TOO_MANY_CLAIMABLE_BALANCES));
   }
 
   // The same budget the build holds each Soroban round to, with every such round at the estimate.
@@ -558,7 +543,7 @@ export function buildPlan(
           ) + claimTrustlineCostStroops(accountState, claimableBalanceSelections)
         );
   if (ownFeeShort > 0n) {
-    blockers.push({ code: "close_fee_balance_short", message: closeFeeShortMessage(ownFeeShort) });
+    blockers.push(codedMessage("close_fee_balance_short", closeFeeShortText(ownFeeShort)));
   }
 
   // ─── Fused close: fuse the whole close into one transaction when eligible ──────

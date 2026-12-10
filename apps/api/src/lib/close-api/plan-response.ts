@@ -12,6 +12,7 @@ import type {
 } from "@lumenwipe/types";
 import { isTokenContract } from "@/lib/close-api/decisions";
 import { splitCloseOps } from "@/lib/stellar/tx-builder/close-operations";
+import { carryTexts } from "@/i18n/text";
 
 function canonicalDecision(d: DecisionAnswer): DecisionAnswer {
   if (d.params === undefined) return { id: d.id, choice: d.choice };
@@ -149,11 +150,9 @@ export function assemblePlanResponse(args: {
     decisionPoints,
     // A blocker with no code of its own reads as the generic one. Whether a blocker traps is
     // decided by its code, never by whether it has one.
-    blockers: buildResult.blockers.map((b) => ({
-      code: b.code ?? "plan_blocker",
-      message: b.message,
-      helpUrl: b.helpUrl,
-    })),
+    blockers: buildResult.blockers.map((b) =>
+      carryTexts(b, { code: b.code ?? "plan_blocker", message: b.message, helpUrl: b.helpUrl })
+    ),
     estimate,
     execution: toExecutionBreakdown(buildResult.steps, args.execution),
   };

@@ -33,6 +33,7 @@ import type { Network } from "@/config/networks";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { addAmounts, poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
+import { codedMessage, english, text, type Text } from "@/i18n/text";
 import {
   describeLeavableTarget,
   describeUsdValue,
@@ -613,14 +614,10 @@ export function isConversionImpactAcknowledged(
 }
 
 /** Why converting this token needs confirming, in the words the blocker uses. */
-function impactReason(flags: TokenQuoteFlag[]): string {
-  if (flags.includes("high_impact")) {
-    return "it delivers much less than the current market price suggests";
-  }
-  if (flags.includes("provider_disagreement")) {
-    return "the two swap providers' quotes differ by more than 10%";
-  }
-  return "its price impact could not be measured";
+function impactReason(flags: TokenQuoteFlag[]): Text {
+  if (flags.includes("high_impact")) return text("impact.high");
+  if (flags.includes("provider_disagreement")) return text("impact.disagreement");
+  return text("impact.unknown");
 }
 
 /**
@@ -639,12 +636,13 @@ export function conversionImpactBlockers(
     .filter((c) => dispositions[c] === "convert" && !isConversionImpactAcknowledged(answers, c))
     .map((c) => {
       const t = account.sorobanTokens!.tokens.find((tk) => tk.contract === c)!;
-      return {
-        code: CONVERSION_IMPACT_BLOCKER_CODE,
-        message:
-          `Converting ${t.symbol} needs your confirmation: ${impactReason(quotes[c]!.flags)}. ` +
-          "Confirm it on the token's card, or choose another option.",
-      };
+      return codedMessage(
+        CONVERSION_IMPACT_BLOCKER_CODE,
+        text("blocker.conversionImpact", {
+          asset: t.symbol ?? "",
+          reason: impactReason(quotes[c]!.flags),
+        })
+      );
     });
 }
 
@@ -694,8 +692,9 @@ export const ROUTE_LOOKUP_UNAVAILABLE_CODE = "route_lookup_unavailable";
 
 export const DUST_REASON = "dust_below_minimum";
 
-export const PRICE_SOURCE_UNAVAILABLE =
-  "The price source is unavailable right now, so some assets cannot be priced. Try again in a moment.";
+export const PRICE_SOURCE_UNAVAILABLE_TEXT = text("blocker.priceSourceUnavailable");
+
+export const PRICE_SOURCE_UNAVAILABLE = english(PRICE_SOURCE_UNAVAILABLE_TEXT);
 
 // Derives the per-asset disposition decisions the caller must resolve before a close
 // can be built. `convertibility[asset]` is the best-effort result of path finding:
@@ -979,11 +978,11 @@ export function deriveClaimableBalanceDecisionPoints(account: AccountState): Dec
           : [
               {
                 id: "forfeit",
-                note: `${
+                note: `${english(
                   status === "needs_trustline"
                     ? trustlineShortfallNote(code, trustlineShortfall)
                     : predicateBlockedNote(evalEpoch, claimableFrom)
-                } ${forfeitNote}`,
+                )} ${forfeitNote}`,
               },
             ];
     return {
