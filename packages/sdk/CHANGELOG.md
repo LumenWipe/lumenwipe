@@ -13,6 +13,9 @@ version number before 0.4.0. Neither has a git tag.
 
 ### Added
 
+- `AccountState` gains an optional `recentCloseActivity` (`RecentCloseActivity`: `transactions`
+  and `lastAt`, or null): how many transactions in the last 7 days removed the account's own
+  entries the way a close does. Informational only; it never changes a plan.
 - Every API route now writes its plain-language text in the language `Accept-Language` asks for,
   `en` or `es`: plan text as before, and now transaction summaries, DeFi exit steps, network
   result messages, relay and fee-sponsor refusals, account and allowance warnings, and every error
