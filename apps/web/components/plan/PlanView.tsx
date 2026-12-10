@@ -595,7 +595,8 @@ export default function PlanView({
         { source: account.address, destination, decisions },
         network,
         undefined,
-        { stop, onWait: busyWait.reporter() }
+        { stop, onWait: busyWait.reporter() },
+        asked
       );
       // Blockers on THIS plan, not the one fetched on page load. The load-time plan is
       // requested with no decisions at all, so it structurally cannot contain a transfer

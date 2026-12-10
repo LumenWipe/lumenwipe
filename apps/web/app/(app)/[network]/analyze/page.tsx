@@ -183,7 +183,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     ): Promise<PlanResponse> => {
       const state = useDemolishStore.getState();
       plannedAnswers.current = planAnswersKey(state);
-      askedLocale.current = appLocale();
+      const locale = appLocale();
+      askedLocale.current = locale;
       const planSource = effectiveSource as string;
       return fetchClosePlan(
         {
@@ -204,7 +205,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         },
         routeNetwork,
         busy?.signal,
-        busy
+        busy,
+        locale
       );
     },
     [effectiveSource, routeNetwork]

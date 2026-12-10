@@ -52,7 +52,10 @@ export function appLocale(): Locale {
   return current ?? (typeof window === "undefined" ? null : storedAppLocale()) ?? documentLocale();
 }
 
-/** The header a browser call to one of the app's localized API routes carries. */
-export function appLocaleHeaders(): Record<typeof APP_LOCALE_HEADER, Locale> {
-  return { [APP_LOCALE_HEADER]: appLocale() };
+/** The header a browser call to one of the app's localized API routes carries: the tab's
+ *  language, or `locale` when the caller fixed it for every attempt of one call. */
+export function appLocaleHeaders(
+  locale: Locale = appLocale()
+): Record<typeof APP_LOCALE_HEADER, Locale> {
+  return { [APP_LOCALE_HEADER]: locale };
 }

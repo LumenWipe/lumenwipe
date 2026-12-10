@@ -102,7 +102,8 @@ export async function refreshReviewedPlan(
         { source, destination, decisions: closeDecisions(start, source, destination, tokens) },
         network,
         both.signal,
-        retry()
+        retry(),
+        locale
       ),
     ]).catch((err: unknown) => {
       both.abort();

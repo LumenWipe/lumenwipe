@@ -14,6 +14,7 @@ import type { DemolishPhase } from "@/types/plan";
 import { buildReceiptRecord } from "@/lib/receipt/build-record";
 import { normaliseHistory } from "@/lib/session/history";
 import { relocalizesOnSwitch } from "@/lib/plan/relocalize";
+import { refreshReviewedPlan } from "@/lib/plan/refresh-plan";
 import { signatureOf } from "@/lib/plan/plan-freshness";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
@@ -184,6 +185,45 @@ describe("the review page on a switch", () => {
       expect(readAccount).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("a plan asked for during a busy wait", () => {
+  test("is recorded in the language it was asked in, even when the tab switched meanwhile", async () => {
+    useNetworkStore.setState({ network: "testnet" });
+    useDemolishStore.getState().reset();
+    useDemolishStore.getState().setAddresses(SOURCE, DEST);
+    const account = freshAccount(SOURCE);
+    const plan = freshPlan([MERGE]);
+    useDemolishStore
+      .getState()
+      .setPlan(
+        [MERGE],
+        "f".repeat(64),
+        1,
+        signatureOf(plan, account, useDemolishStore.getState(), "en")
+      );
+    useDemolishStore.getState().setPhase("PREFLIGHT_COMPLETE");
+    setAppLocale("en");
+    const asked: (string | undefined)[] = [];
+    spyOn(globalThis, "fetch").mockImplementation(
+      fakeFetch(async (url, init) => {
+        if (url.includes("/account/")) return Response.json(account);
+        asked.push((init?.headers as Record<string, string>)[APP_LOCALE_HEADER]);
+        if (asked.length > 1) return Response.json(plan);
+        // The tab switches while the service is busy and the page waits to ask again.
+        setAppLocale("es");
+        return Response.json(
+          { error: { code: "service_unavailable", message: "Busy." } },
+          { status: 503, headers: { "Retry-After": "0" } }
+        );
+      })
+    );
+
+    const outcome = await refreshReviewedPlan("testnet", undefined, {});
+    expect(outcome.kind).toBe("unchanged");
+    expect(asked).toEqual(["en", "en"]);
+    expect(useDemolishStore.getState().planSignature?.locale).toBe(asked.at(-1) as "en");
+  });
 });
 
 describe("the app header", () => {
