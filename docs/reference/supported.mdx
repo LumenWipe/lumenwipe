@@ -4,17 +4,17 @@ description: "What LumenWipe supports today, by network: protocols, assets, dest
 icon: "table-list"
 ---
 
-Every table below states the network it applies to and the date it was last checked against the code or registry that enforces it. Tables marked generated are rebuilt from the repository, and a test fails when this page drifts from them. The availability table and the destinations rows were last checked on 2026-11-14; rows dated 2026-10-10 were read against the code on that date.
+Every table below states the network it applies to and the date it was last checked against the code or registry that enforces it. Tables marked generated are rebuilt from the repository, and a test fails when this page drifts from them. The availability table and the exchange destination row were last checked on 2026-12-10, the other destination rows on 2026-11-14; rows dated 2026-10-10 were read against the code on that date.
 
 ## Availability by network
 
-As of 2026-11-14:
+As of 2026-12-10:
 
-| Capability                                              | Mainnet                                                                                                                                                                                                                  | Testnet   |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| Exchange close through the mediator (the relay account) | Follows the deployment status in the [monitoring plan](/monitoring-plan); unless a mainnet mediator key is configured, the plan blocks a mainnet exchange close with a "not configured" blocker before anything is built | Available |
-| Sponsored fees for accounts at their minimum balance    | Follows the deployment status in the [monitoring plan](/monitoring-plan)                                                                                                                                                 | Available |
-| FxDAO exit                                              | Blocked: see the protocols table                                                                                                                                                                                         | Available |
+| Capability                                              | Mainnet                          | Testnet   |
+| ------------------------------------------------------- | -------------------------------- | --------- |
+| Exchange close through the mediator (the relay account) | Available                        | Available |
+| Sponsored fees for accounts at their minimum balance    | Available                        | Available |
+| FxDAO exit                                              | Blocked: see the protocols table | Available |
 
 ## Protocols
 
@@ -72,11 +72,11 @@ The list is a discovery aid. Generated from `soroban-token-lists.json`.
 
 ## Destinations
 
-| Destination | How it is closed to                                                                                                        | Network                                                     | Verified   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------- |
-| Wallet      | A single `ACCOUNT_MERGE` into the destination account                                                                      | Mainnet and testnet                                         | 2026-11-14 |
-| Exchange    | A merge into the mediator (the relay account), then a payment from it to the exchange address you typed, with the memo     | Testnet today, see [availability](#availability-by-network) | 2026-11-14 |
-| Anchor      | Not a distinct destination type. There is no anchor-specific handling: an anchor address is treated as an ordinary account | Mainnet and testnet                                         | 2026-11-14 |
+| Destination | How it is closed to                                                                                                        | Network             | Verified   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------- |
+| Wallet      | A single `ACCOUNT_MERGE` into the destination account                                                                      | Mainnet and testnet | 2026-11-14 |
+| Exchange    | A merge into the mediator (the relay account), then a payment from it to the exchange address you typed, with the memo     | Mainnet and testnet | 2026-12-10 |
+| Anchor      | Not a distinct destination type. There is no anchor-specific handling: an anchor address is treated as an ordinary account | Mainnet and testnet | 2026-11-14 |
 
 {/* generated:destinations:start */}
 

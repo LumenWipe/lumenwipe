@@ -42,7 +42,7 @@ Analyze the account, generate a deterministic ordered plan, execute it step by s
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | Phase 1 - Classic wind-down    | Full classic wind-down, the mediator flow, multisig, session recovery.                                                                                                                             | Complete    |
 | Phase 2 - Soroban and DeFi     | Position detection via OctoPos; Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only) exits; Soroban conversion; allowance inspector; sponsored fees for reserve-locked accounts (testnet). | Complete    |
-| Phase 3 - Production hardening | Public REST API and TypeScript SDK, monitoring, complete documentation (shipped); security review and remediation, mainnet mediator and sponsor, final UX from user testing (open).                | In progress |
+| Phase 3 - Production hardening | Public REST API and TypeScript SDK, monitoring, complete documentation, mainnet mediator and sponsor (shipped); security review and remediation, final UX from user testing (open).                | In progress |
 
 ## Read more
 
