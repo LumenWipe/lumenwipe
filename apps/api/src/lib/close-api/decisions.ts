@@ -33,12 +33,8 @@ import type { Network } from "@/config/networks";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { addAmounts, poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
-import { codedMessage, english, text, type Text } from "@/i18n/text";
-import {
-  describeLeavableTarget,
-  describeUsdValue,
-  type LeavableExitTarget,
-} from "@/lib/defi-exits/plan-exits";
+import { codedMessage, english, optionNote, text, type Text } from "@/i18n/text";
+import { shortContract, type LeavableExitTarget } from "@/lib/defi-exits/plan-exits";
 
 /**
  * Stable id for the unrecognized-destination acknowledgement, scoped to the address it is
@@ -80,15 +76,7 @@ export function deriveDestinationDecisionPoints(
       id: destinationDecisionId(destination),
       type: "confirmation" as const,
       subject: { kind: "destination", address: destination },
-      options: [
-        {
-          id: DESTINATION_ACK_CHOICE,
-          note:
-            "This address is a wallet you control. Closing directly into an exchange or custodial " +
-            "deposit address loses the funds: exchanges credit deposits from payments carrying a " +
-            "memo, and cannot credit an account merge.",
-        },
-      ],
+      options: [optionNote(DESTINATION_ACK_CHOICE, text("note.destinationWallet"))],
       default: "",
       required: true,
     },
@@ -128,15 +116,7 @@ export function deriveDefiPositionsDecisionPoints(
       id: defiPositionsDecisionId(address),
       type: "confirmation" as const,
       subject: { kind: "defi_positions", address },
-      options: [
-        {
-          id: DEFI_POSITIONS_ACK_CHOICE,
-          note:
-            "I checked this account's trustlines myself (e.g. on an explorer) and confirmed " +
-            "they are for other assets, not open DeFi positions in a protocol LumenWipe " +
-            "recognizes.",
-        },
-      ],
+      options: [optionNote(DEFI_POSITIONS_ACK_CHOICE, text("note.defiChecked"))],
       default: "",
       required: true,
     },
@@ -160,14 +140,7 @@ export function deriveIssuerSupplyDecisionPoints(
       id: issuerSupplyDecisionId(address),
       type: "confirmation" as const,
       subject: { kind: "issuer_supply", address, ...issuance },
-      options: [
-        {
-          id: ISSUER_SUPPLY_ACK_CHOICE,
-          note:
-            "I understand that merging this account leaves the holders of the assets it issued " +
-            "unable to redeem them.",
-        },
-      ],
+      options: [optionNote(ISSUER_SUPPLY_ACK_CHOICE, text("note.issuerSupply"))],
       default: "",
       required: true,
     },
@@ -208,13 +181,15 @@ export function deriveLeavePositionDecisionPoints(
       reason: target.reason,
     },
     options: [
-      {
-        id: LEAVE_POSITION_CHOICE,
-        note:
-          `I choose to close this account without withdrawing ${describeLeavableTarget(target)} ` +
-          `(${describeUsdValue(target.usdValue)}). It stays tied to this address after the ` +
-          "merge, and this close does not recover it.",
-      },
+      optionNote(
+        LEAVE_POSITION_CHOICE,
+        text("note.leavePosition", {
+          count: target.positionCount,
+          label: target.label,
+          contract: shortContract(target.contract),
+          usdValue: target.usdValue,
+        })
+      ),
     ],
     default: "",
     required: true,
@@ -471,14 +446,10 @@ export interface TokenQuoteSummary {
 }
 
 /** The convert option's note on a flagged token: why it is not the recommended choice. */
-function flaggedConvertNote(flags: TokenQuoteFlag[]): string {
-  if (flags.includes("high_impact")) {
-    return "This swap delivers much less than the current market price suggests. Converting needs your confirmation.";
-  }
-  if (flags.includes("provider_disagreement")) {
-    return "The two swap providers' quotes differ by more than 10%, so this one may not hold. Converting needs your confirmation.";
-  }
-  return "The price impact of this swap could not be measured. Converting needs your confirmation.";
+function flaggedConvertNote(flags: TokenQuoteFlag[]): Text {
+  if (flags.includes("high_impact")) return text("note.convertHighImpact");
+  if (flags.includes("provider_disagreement")) return text("note.convertDisagreement");
+  return text("note.convertImpactUnknown");
 }
 
 export function deriveTokenDecisionPoints(
@@ -511,20 +482,12 @@ export function deriveTokenDecisionPoints(
           ...(convertible
             ? [
                 flagged
-                  ? { id: "convert_to_xlm" as const, note: flaggedConvertNote(quote.flags) }
+                  ? optionNote("convert_to_xlm" as const, flaggedConvertNote(quote.flags))
                   : { id: "convert_to_xlm" as const, recommended: true },
               ]
             : []),
-          {
-            id: TRANSFER_CHOICE,
-            note: "Sends the balance, as this token, to an account you name. No trustline is needed.",
-          },
-          {
-            id: LEAVE_CHOICE,
-            note:
-              "Leaves the balance with this address. The account closes; the tokens stay bound to " +
-              "the same key and can only be reached by funding this address again.",
-          },
+          optionNote(TRANSFER_CHOICE, text("note.tokenTransfer")),
+          optionNote(LEAVE_CHOICE, text("note.tokenLeave")),
         ];
         return {
           id: tokenDecisionId(t.contract),
@@ -763,26 +726,18 @@ export function deriveDecisionPoints(
     // convertible - for an asset with no market it is the only option that does not destroy
     // the balance. It is never the default: it is the one choice that cannot be resolved
     // without an address the caller has to supply.
-    const transferOption = {
-      id: TRANSFER_CHOICE,
-      note: "Sends the balance, as this asset, to an account that already holds its trustline.",
-    };
+    const transferOption = optionNote(TRANSFER_CHOICE, text("note.assetTransfer"));
     const options = convertible
       ? [
           { id: "convert_to_xlm", recommended: true },
-          {
-            id: "return_to_issuer",
-            note: "Sends the balance back to the issuer; you receive no XLM.",
-          },
+          optionNote("return_to_issuer", text("note.returnToIssuer")),
           transferOption,
         ]
       : [
-          {
-            id: "return_to_issuer",
-            note: dustAssets.has(tl.asset)
-              ? "The balance is too small to swap; it is returned to the issuer."
-              : "No conversion route exists; the balance is returned to the issuer.",
-          },
+          optionNote(
+            "return_to_issuer",
+            text(dustAssets.has(tl.asset) ? "note.dust" : "note.noRoute")
+          ),
           transferOption,
         ];
     return {
@@ -951,7 +906,7 @@ export function deriveClaimableBalanceDecisionPoints(account: AccountState): Dec
     const code = b.asset === "native" ? "XLM" : b.asset.split(":")[0];
     const status = claimStatus(b, account, evalEpoch);
     const currentlyClaimable = status === "claimable";
-    const forfeitNote = `Leaves ${b.amount} ${code} unclaimed; permanently inaccessible once the account is merged.`;
+    const forfeitNote = text("note.forfeit", { amount: b.amount, asset: code });
     const ownPredicate = ownClaimPredicate(b, account.address) ?? {
       type: "unconditional" as const,
     };
@@ -963,27 +918,23 @@ export function deriveClaimableBalanceDecisionPoints(account: AccountState): Dec
       status === "needs_trustline" ? trustlineReserveShortfallStroops(account, 1, 1) : 0n;
     const options =
       status === "claimable"
-        ? [
-            { id: "claim", recommended: true },
-            { id: "forfeit", note: forfeitNote },
-          ]
+        ? [{ id: "claim", recommended: true }, optionNote("forfeit", forfeitNote)]
         : status === "needs_trustline" && trustlineShortfall === 0n
           ? [
-              {
-                id: "add_trustline_then_claim",
-                note: `Adds a ${code} trustline, then claims the balance.`,
-              },
-              { id: "forfeit", note: forfeitNote },
+              optionNote("add_trustline_then_claim", text("note.addTrustline", { asset: code })),
+              optionNote("forfeit", forfeitNote),
             ]
           : [
-              {
-                id: "forfeit",
-                note: `${english(
-                  status === "needs_trustline"
-                    ? trustlineShortfallNote(code, trustlineShortfall)
-                    : predicateBlockedNote(evalEpoch, claimableFrom)
-                )} ${forfeitNote}`,
-              },
+              optionNote(
+                "forfeit",
+                text("note.forfeitBecause", {
+                  reason:
+                    status === "needs_trustline"
+                      ? trustlineShortfallNote(code, trustlineShortfall)
+                      : predicateBlockedNote(evalEpoch, claimableFrom),
+                  forfeit: forfeitNote,
+                })
+              ),
             ];
     return {
       id: claimableBalanceDecisionId(b.id),
@@ -1029,10 +980,7 @@ export function deriveBulkClaimDecisionPoints(account: AccountState): DecisionPo
       type: "choice",
       subject: { kind: "claimable_balance_bulk", count: blocked.length },
       options: [
-        {
-          id: BULK_FORFEIT_CHOICE,
-          note: `Leaves all ${blocked.length} balances that cannot be claimed now unclaimed; they become permanently inaccessible once the account is merged. Balances you can claim now are not affected.`,
-        },
+        optionNote(BULK_FORFEIT_CHOICE, text("note.bulkForfeit", { count: blocked.length })),
       ],
       default: "",
       required: false,

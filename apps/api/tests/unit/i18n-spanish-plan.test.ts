@@ -24,7 +24,7 @@ import { PLAN_TEXT_SCENARIOS } from "../support/plan-text-scenarios";
 
 type Field = { path: string; text: string };
 
-const LOCALIZED = /^(?:title|description|message)$/;
+const LOCALIZED = /^(?:title|description|message|note)$/;
 
 /** Words that would only be there if an English fragment slipped into a Spanish sentence. */
 const ENGLISH = /\b(?:the|of|and|with|your|this|that|to)\b/;
@@ -54,11 +54,11 @@ function expectSpanish(english: unknown): void {
 }
 
 /**
- * Decision notes and errors are not localized yet. The recorded merge and transfer problems drop
+ * Errors are not localized yet. The recorded merge and transfer problems drop
  * their codes, and with them the messages kept beside each one, so they are read in Spanish below
  * from the functions themselves and through the plan that carries them.
  */
-const ELSEWHERE = /^(?:notes|errors|merge|transfer)\./;
+const ELSEWHERE = /^(?:errors|merge|transfer)\./;
 
 describe("a plan read in Spanish", () => {
   for (const [name, run] of Object.entries(PLAN_TEXT_SCENARIOS)) {

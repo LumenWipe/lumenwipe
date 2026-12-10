@@ -76,3 +76,8 @@ export function codedMessage<C extends string>(
 ): { code: C; message: string } {
   return localized({ code, message: english(message) }, { message });
 }
+
+/** A decision option and its note, the note kept for the response boundary like a message. */
+export function optionNote<I extends string>(id: I, note: Text): { id: I; note: string } {
+  return localized({ id, note: english(note) }, { note });
+}
