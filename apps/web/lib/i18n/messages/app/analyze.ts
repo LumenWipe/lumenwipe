@@ -167,6 +167,12 @@ const en = {
     confirmed: "These transactions are confirmed, as recorded in this browser:",
     none: "This browser recorded no confirmed transaction for it.",
     reread: "The account was read again just now, so the plan below lists only what is left on it.",
+    otherTitle: "A close of another account is saved in this browser",
+    otherAccount: "Account:",
+    continueThat: "Continue that close",
+    recentTitle: "This account may be partly closed",
+    recentActivity: (transactions: number, lastAt: string): string =>
+      `${transactions === 1 ? "A transaction" : `${transactions} transactions`} on this account in the last 7 days removed entries the way a close does, the latest on ${lastAt}. If you started a close of it in another browser or tab, the plan below continues from what is left on the account.`,
   },
 };
 
@@ -329,6 +335,12 @@ const es: AnalyzeCopy = {
     none: "Este navegador no registró ninguna transacción confirmada de este cierre.",
     reread:
       "La cuenta se volvió a leer ahora mismo, así que el plan de abajo lista solo lo que queda en ella.",
+    otherTitle: "Hay un cierre de otra cuenta guardado en este navegador",
+    otherAccount: "Cuenta:",
+    continueThat: "Continuar ese cierre",
+    recentTitle: "Puede que esta cuenta esté cerrada en parte",
+    recentActivity: (transactions, lastAt) =>
+      `${transactions === 1 ? "Una transacción" : `${transactions} transacciones`} de esta cuenta en los últimos 7 días ${transactions === 1 ? "quitó" : "quitaron"} entradas como lo hace un cierre, la última el ${lastAt}. Si empezaste a cerrarla en otro navegador o pestaña, el plan de abajo continúa desde lo que queda en la cuenta.`,
   },
 };
 

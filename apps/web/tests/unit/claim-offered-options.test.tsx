@@ -13,6 +13,7 @@ import type { PlanResponse } from "@/types/close-api";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { PAST_REPLAN_DELAY } from "./fixtures/replan";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 /** The radios of the claim cards: the destination's memo type choice is on the page too. */
 function claimRadios(): HTMLElement[] {
@@ -117,6 +118,7 @@ async function mountView(plan: PlanResponse): Promise<void> {
 const nothingOpen = (): boolean => screen.queryByRole("button", { name: /^Open: / }) === null;
 
 beforeEach(() => {
+  stubSavedCloses();
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });

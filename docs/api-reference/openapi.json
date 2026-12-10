@@ -12324,6 +12324,23 @@
           "warnings"
         ]
       },
+      "RecentCloseActivityDto": {
+        "type": "object",
+        "properties": {
+          "transactions": {
+            "type": "number",
+            "description": "How many of the account's latest transactions, within the last seven days, removed entries the way a close does."
+          },
+          "lastAt": {
+            "type": "string",
+            "description": "When the latest of them was applied (ISO 8601)."
+          }
+        },
+        "required": [
+          "transactions",
+          "lastAt"
+        ]
+      },
       "AccountStateDto": {
         "type": "object",
         "properties": {
@@ -12467,6 +12484,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/SorobanTokensResultDto"
+              }
+            ]
+          },
+          "recentCloseActivity": {
+            "nullable": true,
+            "description": "The account's recent transactions (the latest 20, within seven days) that removed entries the way a close does: a close started elsewhere may be under way. Null when there are none or they could not be read. Informational only: the plan is always built from what the account holds now.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecentCloseActivityDto"
               }
             ]
           }

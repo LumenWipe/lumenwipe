@@ -20,6 +20,7 @@ import { expectFocused } from "./fixtures/focus";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { fakeRouter, searchParams } from "./fixtures/navigation";
 import { sessionRecord } from "./fixtures/session";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const ADDRESS = Keypair.random().publicKey();
 
@@ -94,6 +95,7 @@ async function expectIconControl(control: HTMLElement): Promise<void> {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
   stubNavigation();
@@ -170,14 +172,15 @@ test("the resume banner's buttons say what they do", async () => {
       createdAt: "2026-10-01T00:00:00.000Z",
     }),
     checked: true,
+    unreadable: false,
     clearSession: () => {},
     reload: async () => {},
   }));
   await renderPage(<HomePage params={params} />);
-  await waitFor(() => screen.getByRole("button", { name: "Resume this close" }));
+  await waitFor(() => screen.getByRole("button", { name: /^Resume this close/ }));
   const discard = screen.getByRole("button", { name: "Discard this record" });
   expect(discard.getAttribute("type")).toBe("button");
-  expect(screen.getByRole("button", { name: "Resume this close" }).getAttribute("type")).toBe(
+  expect(screen.getByRole("button", { name: /^Resume this close/ }).getAttribute("type")).toBe(
     "button"
   );
 });

@@ -2,6 +2,7 @@ import { isValidGAddress } from "@/lib/utils/validation";
 import type { Network } from "@/config/networks";
 import type { AccountState } from "@/types/account";
 import type { AssetDisposition, ClaimableBalanceSelection } from "@/types/plan";
+import type { SavedDecisions } from "@/types/session";
 
 /** The shape of a saved snapshot. One from another version is not restored. */
 export const DECISIONS_VERSION = 1;
@@ -95,12 +96,9 @@ function parse(raw: unknown, network: Network, source: string): SnapshotRead {
     isNullableAddress(s.destination) &&
     isNullableString(s.memo) &&
     MEMO_TYPES.includes(s.memoType) &&
-    isNullableString(s.destinationAcknowledgedFor) &&
-    isRecordOf(s.assetDispositions, (v) => DISPOSITIONS.includes(v as string)) &&
-    isRecordOf(s.transferDestinations, (v) => typeof v === "string" && isValidGAddress(v)) &&
-    isRecordOf(s.claimableBalanceSelections, (v) => SELECTIONS.includes(v as string)) &&
-    isRecordOf(s.seen, (v) => typeof v === "string");
-  if (!valid) return { kind: "failed", reason: UNREADABLE };
+    isNullableString(s.destinationAcknowledgedFor);
+  const decisions = valid ? parseSavedDecisions(s) : undefined;
+  if (!decisions) return { kind: "failed", reason: UNREADABLE };
   return {
     kind: "restored",
     snapshot: {
@@ -111,14 +109,30 @@ function parse(raw: unknown, network: Network, source: string): SnapshotRead {
       memo: s.memo as string | null,
       memoType: s.memoType as DecisionSnapshot["memoType"],
       destinationAcknowledgedFor: s.destinationAcknowledgedFor as string | null,
-      assetDispositions: s.assetDispositions as Record<string, AssetDisposition>,
-      transferDestinations: s.transferDestinations as Record<string, string>,
-      claimableBalanceSelections: s.claimableBalanceSelections as Record<
-        string,
-        ClaimableBalanceSelection
-      >,
-      seen: s.seen as Record<string, string>,
+      ...decisions,
     },
+  };
+}
+
+/** The asset answers `raw` carries, each checked the way a tab snapshot's are: a transfer
+ *  destination must be an account address. Undefined when any of them is malformed, so a record
+ *  that cannot be trusted whole restores nothing. Anything else it carries is dropped. */
+export function parseSavedDecisions(raw: unknown): SavedDecisions | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const s = raw as Record<string, unknown>;
+  const valid =
+    isRecordOf(s.assetDispositions, (v) => DISPOSITIONS.includes(v as string)) &&
+    isRecordOf(s.transferDestinations, (v) => typeof v === "string" && isValidGAddress(v)) &&
+    isRecordOf(s.claimableBalanceSelections, (v) => SELECTIONS.includes(v as string)) &&
+    isRecordOf(s.seen, (v) => typeof v === "string");
+  if (!valid) return undefined;
+  return {
+    assetDispositions: { ...(s.assetDispositions as Record<string, AssetDisposition>) },
+    transferDestinations: { ...(s.transferDestinations as Record<string, string>) },
+    claimableBalanceSelections: {
+      ...(s.claimableBalanceSelections as Record<string, ClaimableBalanceSelection>),
+    },
+    seen: { ...(s.seen as Record<string, string>) },
   };
 }
 

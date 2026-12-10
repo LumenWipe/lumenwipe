@@ -10,6 +10,7 @@ import { freshAccount } from "./fixtures/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const plans: { body: string; signal: AbortSignal | null }[] = [];
@@ -43,6 +44,7 @@ const acknowledge = (address: string | null) =>
   act(() => useDemolishStore.getState().acknowledgeDefiPositions(address));
 
 beforeEach(() => {
+  stubSavedCloses();
   plans.length = 0;
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();

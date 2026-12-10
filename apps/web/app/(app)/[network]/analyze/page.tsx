@@ -37,6 +37,9 @@ import {
 } from "@/lib/api/plan-adapters";
 import PlanView from "@/components/plan/PlanView";
 import ResumedCloseNotice from "@/components/plan/ResumedCloseNotice";
+import OtherCloseNotice from "@/components/plan/OtherCloseNotice";
+import RecentCloseActivityNotice from "@/components/plan/RecentCloseActivityNotice";
+import { adoptSavedClose } from "@/lib/session/resume";
 import { clearRecordsOfGoneAccount } from "@/lib/session/recovery";
 import StatusMessage from "@/components/a11y/StatusMessage";
 import { useFocusOnMount } from "@/hooks/useFocusOnMount";
@@ -46,9 +49,11 @@ import {
   holdsNoDecisions,
   restoreAssetDecisions,
   restoreInputs,
+  snapshotOfSaved,
 } from "@/lib/session/restore-decisions";
 import {
   CHOICES_RESTORED,
+  CLOSE_CHOICES_RESTORED,
   CONFIRMATIONS_ASKED_AGAIN,
   changedAssetsNotice,
   choicesResetNotice,
@@ -136,7 +141,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   }, []);
   const [keeping, setKeeping] = useState(false);
   // Asset answers wait for the fresh read: one is put back only for an asset it still describes.
-  const pendingRestore = useRef<DecisionSnapshot | null>(null);
+  // `fromRecord` when they came from a resumed close's record rather than this tab.
+  const pendingRestore = useRef<{ snapshot: DecisionSnapshot; fromRecord: boolean } | null>(null);
   // Only the first load of a source moves focus; a re-plan must not pull it off the control
   // the user just answered.
   const headingRef = useFocusOnMount<HTMLHeadingElement>(!loading && account !== null);
@@ -320,15 +326,13 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           setAccount(accountData);
           setAccountState(accountData);
           const restoring = pendingRestore.current;
-          if (restoring?.source === accountData.address) {
+          if (restoring?.snapshot.source === accountData.address) {
             pendingRestore.current = null;
-            const changed = restoreAssetDecisions(restoring, accountData);
+            const changed = restoreAssetDecisions(restoring.snapshot, accountData);
             setChangedAssets(changed.map((asset) => assetName(accountData, asset)));
-            const returnsToIssuer = Object.values(
-              useDemolishStore.getState().assetDispositions
-            ).includes("issuer");
+            // A resumed close's notice already says every confirmation is asked again.
             const hasPositions = (accountData.defiPositions?.positions.length ?? 0) > 0;
-            setAskedAgain(returnsToIssuer || hasPositions);
+            setAskedAgain(hasPositions && !restoring.fromRecord);
           }
         },
       });
@@ -408,10 +412,21 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       const state = useDemolishStore.getState();
       if (!holdsNoDecisions(state, target)) return;
       const read = readDecisions(routeNetwork, target);
+      // This tab's own answers are the latest; a resumed close's record holds those of its last
+      // review confirm, offered when the tab has none (a closed tab, another browser window).
+      const resumed = state.resumedClose?.source === target ? state.resumedClose : null;
       if (read.kind === "restored") {
         restoreInputs(read.snapshot);
-        pendingRestore.current = read.snapshot;
+        pendingRestore.current = { snapshot: read.snapshot, fromRecord: false };
         setReloadNotice((shown) => shown ?? CHOICES_RESTORED);
+      } else if (resumed?.decisions) {
+        const snapshot = snapshotOfSaved(routeNetwork, target, resumed.decisions);
+        restoreInputs(snapshot);
+        pendingRestore.current = { snapshot, fromRecord: true };
+        // Said beside a notice already raised, never instead of it.
+        setReloadNotice((shown) =>
+          shown ? { parts: [shown, CLOSE_CHOICES_RESTORED] } : CLOSE_CHOICES_RESTORED
+        );
       } else if (read.kind === "failed") {
         setReloadNotice((shown) => shown ?? choicesResetNotice(read.reason));
       }
@@ -419,15 +434,29 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     [routeNetwork]
   );
 
+  // The saved-close lookup below outlives an unmount; a page that is gone starts no read.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!networkReady) return;
     // Strict Mode runs this twice on mount, and that second run is a second full account read.
     const target = `${routeNetwork}:${effectiveSource}`;
     if (readTarget.current === target) return;
     readTarget.current = target;
-    if (effectiveSource) restore(effectiveSource);
-    setKeeping(true);
-    void reload();
+    void (async () => {
+      // A saved close of this account is continued, never started again under a second record.
+      if (effectiveSource) await adoptSavedClose(routeNetwork, effectiveSource);
+      if (!mounted.current || readTarget.current !== target) return;
+      if (effectiveSource) restore(effectiveSource);
+      setKeeping(true);
+      void reload();
+    })();
   }, [effectiveSource, routeNetwork, reload, restore, networkReady]);
 
   useKeepDecisions(routeNetwork, effectiveSource, keeping);
@@ -532,9 +561,12 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         </h1>
       </div>
 
-      {resumedClose?.source === effectiveSource && (
+      {resumedClose?.source === effectiveSource ? (
         <ResumedCloseNotice resumed={resumedClose} network={routeNetwork} />
+      ) : (
+        <RecentCloseActivityNotice activity={account.recentCloseActivity} />
       )}
+      {effectiveSource && <OtherCloseNotice network={routeNetwork} source={effectiveSource} />}
       {reloadNotice && (
         <Callout tone="info" announce="status" className="mb-4">
           {noticeText(reloadNotice, locale)}

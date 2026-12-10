@@ -18,6 +18,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { freshAccount } from "./fixtures/account";
 import { expectFocused } from "./fixtures/focus";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 // The review refuses a swap with no minimum ("A swap in this plan has no minimum amount
 // recorded") and sends the user back to analyze. These tests hold analyze to the same rule, so
@@ -111,6 +112,7 @@ const type = async (el: HTMLElement, value: string): Promise<void> => {
 };
 
 beforeEach(() => {
+  stubSavedCloses();
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });

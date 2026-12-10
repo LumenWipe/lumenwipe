@@ -1,4 +1,5 @@
 import type { Network } from "@/config/networks";
+import { savedDecisionsOf } from "@/lib/session/restore-decisions";
 import { loadSession, saveSession } from "@/lib/session/store";
 import { RECORD_VERSION } from "@/types/session";
 import { useDemolishStore } from "@/store/demolish";
@@ -28,13 +29,15 @@ export function ownsStore(owner: CloseOwner): boolean {
 }
 
 /** Saves the close this tab holds as a resumable session and returns its id, or null when the
- *  store no longer holds this owner's close, in which case nothing is written. */
+ *  store no longer holds this owner's close, in which case nothing is written. The answers just
+ *  confirmed go with it, so a resume in another tab offers them again. */
 export async function saveCloseSession(owner: CloseOwner): Promise<string | null> {
   if (!ownsStore(owner)) return null;
   const state = useDemolishStore.getState();
   if (!state.sessionId) state.initSession();
+  const current = useDemolishStore.getState();
   const { sessionId, destinationAddress, memo, memoType, mediatorRequired, executionPlan } =
-    useDemolishStore.getState();
+    current;
   if (!sessionId || !destinationAddress) return null;
   const now = new Date().toISOString();
   await saveSession({
@@ -51,6 +54,7 @@ export async function saveCloseSession(owner: CloseOwner): Promise<string | null
     stepCount: executionPlan.length,
     stepBase: 0,
     status: "in_progress",
+    decisions: savedDecisionsOf(owner.network, owner.source, current),
     createdAt: now,
     updatedAt: now,
   });

@@ -39,6 +39,7 @@ export interface AccountState {
     openOffers: OpenOffer[];
     // (undocumented)
     poolShares: PoolShareEntry[];
+    recentCloseActivity?: RecentCloseActivity | null;
     // (undocumented)
     sequence: string;
     // (undocumented)
@@ -1217,6 +1218,12 @@ export interface QuoteInfo {
     path: string[];
     // (undocumented)
     source: "soroswap" | "sdex";
+}
+
+// @public
+export interface RecentCloseActivity {
+    lastAt: string;
+    transactions: number;
 }
 
 // @public

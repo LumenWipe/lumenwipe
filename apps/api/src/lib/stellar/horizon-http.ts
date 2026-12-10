@@ -52,8 +52,13 @@ function ledgerHeader(headers: Pick<Headers, "get">): number | null {
  * Every other failure throws an `UpstreamError`: a close plan built from a partial read is worse
  * than one that fails loudly, so nothing here degrades quietly into an empty result.
  */
-export async function horizonGet<T>(path: string, deps: HorizonDeps): Promise<T | null> {
+export async function horizonGet<T>(
+  path: string,
+  deps: HorizonDeps,
+  read: Pick<UpstreamOptions, "holdOnRateLimit"> = {}
+): Promise<T | null> {
   return upstreamGetJson<T>(deps.baseUrl, path, {
+    ...read,
     target: "horizon",
     network: deps.network,
     fetch: deps.fetch,

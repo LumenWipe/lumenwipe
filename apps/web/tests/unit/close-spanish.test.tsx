@@ -49,6 +49,7 @@ import {
   walletAccountMismatch,
 } from "@/lib/utils/user-error";
 import { walletConnection } from "./fixtures/wallet-connection";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const SIGNER = Keypair.random().publicKey();
@@ -126,6 +127,7 @@ function expectSpanish(): string {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useDemolishStore.getState().reset();
   spyOn(console, "error").mockImplementation(() => {});
   spyOn(navigation, "useRouter").mockImplementation(

@@ -31,6 +31,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
 import { REVIEW_RESTORED } from "@/lib/utils/user-error";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -140,6 +141,7 @@ async function analyzed(): Promise<void> {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   fresh = useDemolishStore.getState();
@@ -325,7 +327,32 @@ describe("what is restored is checked against what it was given for", () => {
     expect(state.issuerSupplyAcknowledgedFor).toBeNull();
     expect(state.positionsLeftBehind).toEqual([]);
     expect(state.assetDispositions[AQUA]).toBe("issuer");
+    // A return to an issuer is an answer, and it came back: nothing here is asked again.
+    expect(screen.queryByText(/Confirmations that give value up are not kept/)).toBeNull();
+  });
+
+  test("an account with DeFi positions says their confirmations are asked again", async () => {
+    accountRead = async () =>
+      Response.json({
+        ...account(),
+        defiPositions: {
+          ...emptyDefiPositionsResult(SOURCE),
+          positions: [
+            {
+              protocol: "blend",
+              positionType: "supply",
+              contractAddress: "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD",
+              assetAddress: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+              bTokenAmount: "1",
+              usdValue: null,
+            },
+          ],
+        },
+      });
+    window.sessionStorage.setItem(KEY, JSON.stringify(snapshot()));
+    await analyzed();
     expect(screen.getByText(/Confirmations that give value up are not kept/)).toBeTruthy();
+    expect(screen.getByText(/Confirmations that give value up/).textContent).not.toMatch(/issuer/);
   });
 
   test("the saved value never carries that consent", async () => {
@@ -645,6 +672,7 @@ describe("the start page after execute lost its plan to a reload", () => {
     spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
       session,
       checked: true,
+      unreadable: false,
       clearSession: () => {},
       reload: async () => {},
     }));

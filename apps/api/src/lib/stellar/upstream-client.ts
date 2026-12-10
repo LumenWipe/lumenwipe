@@ -70,6 +70,9 @@ export interface UpstreamOptions {
   headers?: Record<string, string>;
   /** Sees the headers of the response whose body is returned. */
   onHeaders?: (headers: Pick<Headers, "get">) => void;
+  /** False for an optional read: its 429 fails only itself and puts no hold on the origin, so a
+   *  hint never stops the reads other callers need. It still respects a hold already in place. */
+  holdOnRateLimit?: boolean;
 }
 
 const logger = new Logger("upstream");
@@ -271,7 +274,10 @@ export async function upstreamGetJson<T>(
             parseRetryAfter(res.headers.get("Retry-After"), now(), MAX_RATE_LIMIT_HOLD_MS) ??
             RATE_LIMIT_HOLD_MS;
           const until = now() + hold;
-          if (until > (heldUntil.get(resolved.origin) ?? 0)) heldUntil.set(resolved.origin, until);
+          const holds = options.holdOnRateLimit !== false;
+          if (holds && until > (heldUntil.get(resolved.origin) ?? 0)) {
+            heldUntil.set(resolved.origin, until);
+          }
           return { ok: false, retryable: false, kind: "rate_limited" };
         }
         if (res.status >= 500) {

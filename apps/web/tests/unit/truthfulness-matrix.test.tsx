@@ -362,6 +362,7 @@ function resumeBanner(
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session,
         checked: true,
+        unreadable: false,
         clearSession: () => {},
         reload: async () => {},
       }));
@@ -445,6 +446,8 @@ const RESUMED: ResumedClose = {
   source: SOURCE,
   startedAt: "2026-10-01T00:00:00.000Z",
   completedSteps: [CONFIRMED_TX],
+  stepCount: null,
+  currentStepIndex: 1,
 };
 
 function analyzedAccount() {
@@ -520,6 +523,7 @@ function reloadReset(): Cell {
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session: null,
         checked: true,
+        unreadable: false,
         clearSession: () => {},
         reload: async () => {},
       }));

@@ -20,6 +20,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { expectFocused } from "./fixtures/focus";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { fakeRouter, searchParams } from "./fixtures/navigation";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const VALID_ADDRESS = Keypair.random().publicKey();
 const ADDRESS = "GSOURCE0000000000000000000000000000000000000000000000000";
@@ -95,6 +96,7 @@ async function renderPage(ui: ReactElement): Promise<void> {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
   spyOn(history, "saveHistory").mockResolvedValue(undefined);

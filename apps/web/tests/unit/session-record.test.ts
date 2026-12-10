@@ -193,7 +193,10 @@ test("a version 2 database written by an older build opens and reads with defaul
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
   });
-  expect((await findResumableSession("testnet"))?.id).toBe("legacy");
+  expect(await findResumableSession("testnet")).toMatchObject({
+    kind: "found",
+    session: { id: "legacy" },
+  });
 });
 
 test("a version 1 record reads with no step count, so its progress is shown as transactions", async () => {
@@ -260,7 +263,10 @@ test("a record untouched for more than seven days is not offered and is deleted"
     }),
   ]);
 
-  expect((await findResumableSession("testnet"))?.id).toBe("held");
+  expect(await findResumableSession("testnet")).toMatchObject({
+    kind: "found",
+    session: { id: "held" },
+  });
   expect(await loadSession("stale")).toBeNull();
   expect(await loadSession("held")).not.toBeNull();
   expect(await loadSession("fresh")).not.toBeNull();
@@ -271,7 +277,7 @@ test("only expired records left leaves nothing to resume", async () => {
   await seedRaw([
     record({ id: "stale", updatedAt: new Date(NOW.getTime() - 8 * DAY).toISOString() }),
   ]);
-  expect(await findResumableSession("testnet")).toBeNull();
+  expect(await findResumableSession("testnet")).toEqual({ kind: "none" });
   expect(await loadSession("stale")).toBeNull();
 });
 

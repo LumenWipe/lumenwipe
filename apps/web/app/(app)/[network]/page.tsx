@@ -11,6 +11,7 @@ import { useSessionRecovery } from "@/hooks/useSessionRecovery";
 import { deleteSettledSession } from "@/lib/session/store";
 import { settleRecorded } from "@/lib/session/settle-unconfirmed";
 import { interruptedCloseNotice } from "@/lib/session/recorded-progress";
+import { resumeSavedClose } from "@/lib/session/resume";
 import {
   CHECK_FAILED_NOTICE,
   CLOSE_FINISHED_NOTICE,
@@ -18,7 +19,6 @@ import {
   UNCONFIRMED_NOTICE,
 } from "@/lib/utils/user-error";
 import { useDemolishStore } from "@/store/demolish";
-import { getMemoRequirement } from "@/lib/exchange-registry";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardTitle, cardVariants } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
@@ -46,8 +46,7 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
   const router = useRouter();
   const locale = useLocale();
   const T = ENTRY[locale].home;
-  const { session, checked, clearSession, reload } = useSessionRecovery(network);
-  const { setAddresses, setMediatorRequired, restoreSession, setResumedClose } = useDemolishStore();
+  const { session, checked, unreadable, clearSession, reload } = useSessionRecovery(network);
   const [recoveryNotice, setRecoveryNotice] = useState<Notice | null>(null);
   const [checking, setChecking] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -73,34 +72,9 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
 
   function handleResume() {
     if (!session) return;
-    // Prefer the persisted memoType; fall back to the registry for records created
-    // before memoType was added to SessionRecord (backward-compat).
-    let memoType = session.memoType ?? undefined;
-    if (!memoType && session.memo) {
-      const req = getMemoRequirement(session.destinationAddress, network);
-      if (req.requiresMemo) memoType = req.memoType ?? undefined;
-    }
-    // Restore addresses into the store so PlanView can pre-fill the destination.
-    setAddresses(
-      session.sourceAddress,
-      session.destinationAddress,
-      session.memo ?? undefined,
-      memoType
-    );
-    setMediatorRequired(session.mediatorRequired);
-    // Reuse the existing ID: subsequent saves overwrite the same record instead
-    // of creating a second "in_progress" entry that is never cleaned up.
-    restoreSession(session.id);
-    // Only what the analyze and review pages say about the close: no phase and no plan, so the
-    // close goes through a fresh analysis and its review again.
-    setResumedClose({
-      source: session.sourceAddress,
-      startedAt: session.createdAt,
-      completedSteps: session.completedSteps,
-    });
-    // Navigate to analyze so a fresh plan is built from current on-chain state.
-    // /execute requires an executionPlan in the store, which only exists after the
-    // user confirms the plan in the analyze → PlanView step.
+    // No phase and no plan: the close goes through a fresh analysis and its review again, and the
+    // record's own id is kept, so the next review confirm updates it instead of starting another.
+    resumeSavedClose(session, network);
     router.push(`/${network}/analyze?source=${encodeURIComponent(session.sourceAddress)}`);
   }
 
@@ -131,6 +105,11 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
       {checked && session && unconfirmed && !recoveryNotice && (
         <p className="mb-2 text-sm text-white/70">{noticeText(UNCONFIRMED_NOTICE, locale)}</p>
       )}
+      {checked && unreadable && (
+        <p role="status" className="mb-6 text-sm text-white/70">
+          {ENTRY[locale].resume.unreadable}
+        </p>
+      )}
       {checked && session && (
         <ResumeBanner
           session={session}
@@ -159,8 +138,10 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
 
       {/* Form */}
       <Card className="mb-6 p-6">
-        <CardTitle className="mb-5">{T.details}</CardTitle>
-        <AccountEntryForm />
+        <CardTitle className="mb-5">
+          {checked && session ? ENTRY[locale].resume.startDifferent : T.details}
+        </CardTitle>
+        <AccountEntryForm secondary={checked && session !== null} />
       </Card>
 
       {/* Warning */}

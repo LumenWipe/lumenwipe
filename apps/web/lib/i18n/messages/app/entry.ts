@@ -21,6 +21,33 @@ const en = {
     allowances: "Allowance inspector",
     allowancesBody: "Audit and revoke token approvals - no close required",
   },
+  resume: {
+    title: "A close you started is saved in this browser",
+    account: "Account",
+    destination: "Destination",
+    showFull: "Show the full address",
+    memo: "Memo:",
+    network: "Network",
+    started: "Started",
+    progress: "Progress",
+    explained:
+      "Resuming reads the account again and goes through analyze and review again, so you confirm the destination before anything is signed.",
+    resume: (progress: string): string => `Resume this close: ${progress}`,
+    progressSteps: (confirmed: number, count: number): string =>
+      `${confirmed} of ${count} ${count === 1 ? "step" : "steps"} confirmed`,
+    progressTransactions: (confirmed: number): string =>
+      `${confirmed} ${confirmed === 1 ? "transaction" : "transactions"} confirmed`,
+    checkAgain: "Check again",
+    discard: "Discard this record",
+    discardTitle: "Discard this record?",
+    discardBody:
+      "This deletes only this browser's saved record of the close. Your account on the network is not touched, and you can still start a close for it again.",
+    keep: "Keep the record",
+    discardConfirm: "Discard",
+    startDifferent: "Start a different close",
+    unreadable:
+      "This browser could not read its saved closes, so a close you started here may not be listed. Enter the account below: the analysis reads it from the network and says when recent transactions on it look like a close.",
+  },
   form: {
     modes: { wallet: "Connect wallet", address: "Paste address" },
     account: "Account to close",
@@ -59,26 +86,6 @@ const en = {
       "Anyone who has this key controls the account. Your secret key never leaves your browser. It is held in memory only, never persisted, and cleared when you finish, leave, or click Forget key.",
     show: "Show secret key",
   },
-  resume: {
-    title: "A close you started is saved in this browser",
-    account: "Account",
-    destination: "Destination",
-    showFull: "Show the full address",
-    memo: "Memo:",
-    network: "Network",
-    started: "Started",
-    progress: "Progress",
-    explained:
-      "Resuming reads the account again and goes through analyze and review again, so you confirm the destination before anything is signed.",
-    checkAgain: "Check again",
-    resume: "Resume this close",
-    discard: "Discard this record",
-    discardTitle: "Discard this record?",
-    discardExplained:
-      "This deletes only this browser's saved record of the close. Your account on the network is not touched, and you can still start a close for it again.",
-    keep: "Keep the record",
-    discardConfirm: "Discard",
-  },
 };
 
 export type EntryCopy = typeof en;
@@ -101,6 +108,33 @@ const es: EntryCopy = {
     soon: "Pronto",
     allowances: "Inspector de autorizaciones",
     allowancesBody: "Revisa y revoca las autorizaciones de tokens, sin cerrar la cuenta",
+  },
+  resume: {
+    title: "Un cierre que empezaste está guardado en este navegador",
+    account: "Cuenta",
+    destination: "Destino",
+    showFull: "Mostrar la dirección completa",
+    memo: "Memo:",
+    network: "Red",
+    started: "Empezó",
+    progress: "Avance",
+    explained:
+      "Al continuar se vuelve a leer la cuenta y se pasa otra vez por el análisis y la revisión, así que confirmas el destino antes de que se firme nada.",
+    resume: (progress) => `Continuar este cierre: ${progress}`,
+    progressSteps: (confirmed, count) =>
+      `${confirmed} de ${count} ${count === 1 ? "paso confirmado" : "pasos confirmados"}`,
+    progressTransactions: (confirmed) =>
+      `${confirmed} ${confirmed === 1 ? "transacción confirmada" : "transacciones confirmadas"}`,
+    checkAgain: "Volver a comprobar",
+    discard: "Descartar este registro",
+    discardTitle: "¿Descartar este registro?",
+    discardBody:
+      "Esto borra solo el registro del cierre que guarda este navegador. Tu cuenta en la red no se toca, y puedes volver a empezar un cierre de ella cuando quieras.",
+    keep: "Conservar el registro",
+    discardConfirm: "Descartar",
+    startDifferent: "Empezar otro cierre",
+    unreadable:
+      "Este navegador no pudo leer sus cierres guardados, así que puede que no aparezca un cierre que empezaste aquí. Escribe la cuenta abajo: el análisis la lee de la red y avisa cuando sus transacciones recientes parecen las de un cierre.",
   },
   form: {
     modes: { wallet: "Conectar billetera", address: "Pegar dirección" },
@@ -139,26 +173,6 @@ const es: EntryCopy = {
     helper:
       "Quien tenga esta clave controla la cuenta. Tu clave secreta nunca sale de tu navegador. Se mantiene solo en memoria, nunca se guarda y se borra cuando terminas, sales o haces clic en Olvidar la clave.",
     show: "Mostrar la clave secreta",
-  },
-  resume: {
-    title: "Un cierre que empezaste está guardado en este navegador",
-    account: "Cuenta",
-    destination: "Destino",
-    showFull: "Ver la dirección completa",
-    memo: "Memo:",
-    network: "Red",
-    started: "Empezado",
-    progress: "Progreso",
-    explained:
-      "Al reanudar se lee la cuenta de nuevo y se pasa otra vez por el análisis y la revisión, así que confirmas el destino antes de firmar nada.",
-    checkAgain: "Comprobar de nuevo",
-    resume: "Reanudar este cierre",
-    discard: "Descartar este registro",
-    discardTitle: "¿Descartar este registro?",
-    discardExplained:
-      "Esto borra solo el registro del cierre guardado en este navegador. Tu cuenta en la red no se toca, y puedes volver a empezar un cierre para ella.",
-    keep: "Conservar el registro",
-    discardConfirm: "Descartar",
   },
 };
 

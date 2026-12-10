@@ -4,6 +4,7 @@ import { SE_EXPLORER_BASE, type Network } from "@/config/networks";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
+import { recordedProgress } from "@/lib/session/recorded-progress";
 import type { ResumedClose } from "@/store/demolish";
 import type { StepType } from "@/types/plan";
 import { Callout } from "@/components/ui/callout";
@@ -27,6 +28,7 @@ export default function ResumedCloseNotice({
       className="mb-4"
       title={T.title(formatStartedAt(resumed.startedAt, locale))}
     >
+      <p>{recordedProgress(resumed, locale).text}</p>
       {done.length > 0 ? (
         <>
           <p>{T.confirmed}</p>

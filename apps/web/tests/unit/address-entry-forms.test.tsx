@@ -14,6 +14,7 @@ import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
 import { expectSameElement } from "./fixtures/focus";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const VALID = Keypair.random().publicKey();
 const CHECKSUM_TYPO = VALID.slice(0, -1) + (VALID.endsWith("A") ? "B" : "A");
@@ -22,6 +23,7 @@ const ASSET = "USDC:GISSUER";
 let push: ReturnType<typeof mock>;
 
 beforeEach(() => {
+  stubSavedCloses();
   push = mock(() => {});
   spyOn(navigation, "useRouter").mockReturnValue({ push } as never);
   useDemolishStore.getState().reset();

@@ -5,7 +5,7 @@ import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 /** How far a saved close got, as this browser recorded it: never the account's own state, which
  *  another tab or device may have moved further. */
 export function recordedProgress(
-  record: SessionRecord,
+  record: Pick<SessionRecord, "stepCount" | "currentStepIndex" | "completedSteps">,
   locale: Locale
 ): { confirmed: number; text: string } {
   const T = EXECUTE[locale].recorded;

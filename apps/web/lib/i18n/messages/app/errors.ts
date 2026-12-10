@@ -210,8 +210,10 @@ const en = {
     `Your review was reset because the page was reloaded: ${RESET_REASON[reason]}. Make your choices again, then continue to review.`,
   choicesReset: ({ reason }: { reason: SnapshotProblem }): string =>
     `Your choices were reset because ${RESET_REASON[reason]}. Make them again before you continue.`,
+  closeChoicesRestored:
+    "Your answers from the close you started were kept in this browser. Check them before you continue. Confirmations are never kept: confirm the destination again, and any other confirmation the close needs is asked again below.",
   confirmationsAskedAgain:
-    "Confirmations that give value up are not kept across a reload: any return to an issuer and any DeFi position check or position left behind is asked again below.",
+    "Confirmations that give value up are not kept across a reload: any DeFi position check and any position left behind is asked again below.",
   changedAssets: ({ assets }: { assets: readonly string[] }): string =>
     `These assets changed since you chose what to do with them, so they need an answer again: ${assets.join(", ")}.`,
   goneRecordCleared:
@@ -548,8 +550,10 @@ const es: ErrorCopy = {
     `Tu revisión se reinició porque la página se recargó: ${RESET_REASON_ES[reason]}. Vuelve a hacer tus elecciones y continúa a la revisión.`,
   choicesReset: ({ reason }) =>
     `Tus elecciones se reiniciaron porque ${RESET_REASON_ES[reason]}. Vuelve a hacerlas antes de continuar.`,
+  closeChoicesRestored:
+    "Tus respuestas del cierre que empezaste se conservaron en este navegador. Revísalas antes de continuar. Las confirmaciones nunca se conservan: vuelve a confirmar el destino, y abajo se vuelve a preguntar por cualquier otra confirmación que necesite el cierre.",
   confirmationsAskedAgain:
-    "Las confirmaciones que entregan valor no se conservan al recargar: abajo se vuelve a preguntar por cualquier devolución a un emisor y por cualquier comprobación de una posición DeFi o posición que se deje atrás.",
+    "Las confirmaciones que entregan valor no se conservan al recargar: abajo se vuelve a preguntar por cualquier comprobación de una posición DeFi y por cualquier posición que se deje atrás.",
   changedAssets: ({ assets }) =>
     `Estos activos cambiaron desde que elegiste qué hacer con ellos, así que necesitan una respuesta de nuevo: ${assets.join(", ")}.`,
   goneRecordCleared:
