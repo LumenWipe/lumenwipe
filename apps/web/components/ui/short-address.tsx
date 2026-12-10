@@ -18,7 +18,7 @@ export function shortenAddress(value: string): string {
 export function ShortAddress({ value, label, className }: ShortAddressProps): ReactElement {
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>
-      <span className="font-mono-address" title={value}>
+      <span translate="no" className="font-mono-address" title={value}>
         {shortenAddress(value)}
       </span>
       <CopyButton value={value} label={label} />

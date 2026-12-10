@@ -24,6 +24,7 @@ export default function PreSignPanel({ prompt }: { prompt: SigningPrompt }): Rea
             <dt className="text-fg-subtle">{T.destination}</dt>
             {prompt.summary.mergeDestination ? (
               <dd
+                translate="no"
                 data-testid="pre-sign-destination"
                 className="font-mono-address break-all text-fg"
               >
@@ -41,7 +42,7 @@ export default function PreSignPanel({ prompt }: { prompt: SigningPrompt }): Rea
           </>
         )}
         <dt className="text-fg-subtle">{T.hash}</dt>
-        <dd data-testid="pre-sign-hash" className="font-mono text-fg">
+        <dd translate="no" data-testid="pre-sign-hash" className="font-mono text-fg">
           {hashFingerprint(prompt.hash)}
         </dd>
       </dl>

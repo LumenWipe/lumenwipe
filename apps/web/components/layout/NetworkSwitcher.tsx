@@ -17,7 +17,7 @@ export default function NetworkSwitcher({ currentNetwork }: NetworkSwitcherProps
           href={`/${net}`}
           aria-current={currentNetwork === net ? "true" : undefined}
           className={cn(
-            "rounded-md px-2.5 py-1 font-medium transition-colors",
+            "rounded-md px-2 py-1 font-medium transition-colors sm:px-2.5",
             currentNetwork === net ? "bg-white/10 text-white" : "text-fg-muted hover:text-white"
           )}
         >

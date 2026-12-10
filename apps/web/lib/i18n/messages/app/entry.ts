@@ -59,6 +59,26 @@ const en = {
       "Anyone who has this key controls the account. Your secret key never leaves your browser. It is held in memory only, never persisted, and cleared when you finish, leave, or click Forget key.",
     show: "Show secret key",
   },
+  resume: {
+    title: "A close you started is saved in this browser",
+    account: "Account",
+    destination: "Destination",
+    showFull: "Show the full address",
+    memo: "Memo:",
+    network: "Network",
+    started: "Started",
+    progress: "Progress",
+    explained:
+      "Resuming reads the account again and goes through analyze and review again, so you confirm the destination before anything is signed.",
+    checkAgain: "Check again",
+    resume: "Resume this close",
+    discard: "Discard this record",
+    discardTitle: "Discard this record?",
+    discardExplained:
+      "This deletes only this browser's saved record of the close. Your account on the network is not touched, and you can still start a close for it again.",
+    keep: "Keep the record",
+    discardConfirm: "Discard",
+  },
 };
 
 export type EntryCopy = typeof en;
@@ -119,6 +139,26 @@ const es: EntryCopy = {
     helper:
       "Quien tenga esta clave controla la cuenta. Tu clave secreta nunca sale de tu navegador. Se mantiene solo en memoria, nunca se guarda y se borra cuando terminas, sales o haces clic en Olvidar la clave.",
     show: "Mostrar la clave secreta",
+  },
+  resume: {
+    title: "Un cierre que empezaste está guardado en este navegador",
+    account: "Cuenta",
+    destination: "Destino",
+    showFull: "Ver la dirección completa",
+    memo: "Memo:",
+    network: "Red",
+    started: "Empezado",
+    progress: "Progreso",
+    explained:
+      "Al reanudar se lee la cuenta de nuevo y se pasa otra vez por el análisis y la revisión, así que confirmas el destino antes de firmar nada.",
+    checkAgain: "Comprobar de nuevo",
+    resume: "Reanudar este cierre",
+    discard: "Descartar este registro",
+    discardTitle: "¿Descartar este registro?",
+    discardExplained:
+      "Esto borra solo el registro del cierre guardado en este navegador. Tu cuenta en la red no se toca, y puedes volver a empezar un cierre para ella.",
+    keep: "Conservar el registro",
+    discardConfirm: "Descartar",
   },
 };
 

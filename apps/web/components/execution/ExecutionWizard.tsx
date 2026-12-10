@@ -489,7 +489,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     activeSigner.kind === "none" ? null : (
       <p data-testid="active-signer" className="text-xs text-fg-muted">
         {T.signingWith} {T.signerKinds[activeSigner.kind]}{" "}
-        <span className="font-mono-address text-white/80">{shortKey(activeSigner.id)}</span>
+        <span translate="no" className="font-mono-address text-white/80">
+          {shortKey(activeSigner.id)}
+        </span>
       </p>
     );
 
@@ -542,8 +544,11 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
               <p>{T.keyLoaded}</p>
               {standing && (
                 <p data-testid="key-standing" className="text-xs">
-                  {T.key} <span className="font-mono-address">{keyEnds(activeSigner.id)}</span>:{" "}
-                  {signerStandingText(standing, locale)}
+                  {T.key}{" "}
+                  <span translate="no" className="font-mono-address">
+                    {keyEnds(activeSigner.id)}
+                  </span>
+                  : {signerStandingText(standing, locale)}
                 </p>
               )}
             </div>
@@ -599,7 +604,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
           <Callout tone="danger" announce={false} title={T.permanent} className="p-4">
             <p>
               {T.removed}{" "}
-              <span className="font-mono text-white/80 break-all">{destinationAddress}</span>
+              <span translate="no" className="font-mono text-white/80 break-all">
+                {destinationAddress}
+              </span>
               {mediatorRequired ? T.viaRelay : T.direct} {T.verify}{" "}
               <a
                 href={explorerAccountUrl(network, destinationAddress)}
@@ -627,7 +634,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
           {preAuthHash && (
             <Callout tone="success" announce={false} icon={<CheckCircle className="h-4 w-4" />}>
               {T.preAuthConfirmed}{" "}
-              <span className="font-mono-address break-all">{preAuthHash}</span>{" "}
+              <span translate="no" className="font-mono-address break-all">
+                {preAuthHash}
+              </span>{" "}
               <a
                 href={explorerTxUrl(network, preAuthHash)}
                 target="_blank"
@@ -775,7 +784,11 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                   )}
                   <ul className="space-y-1">
                     {multisigNotice.signers.map((s) => (
-                      <li key={s.key} className="font-mono-address text-xs text-fg-muted">
+                      <li
+                        translate="no"
+                        key={s.key}
+                        className="font-mono-address text-xs text-fg-muted"
+                      >
                         {s.key.slice(0, 8)}…{s.key.slice(-8)}{" "}
                         <span className="text-fg-subtle">{T.weight(s.weight)}</span>
                       </li>

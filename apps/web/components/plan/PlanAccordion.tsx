@@ -107,7 +107,7 @@ export default function PlanAccordion({
       body: (
         <ul className="space-y-1">
           {extraSigners.map((s) => (
-            <li key={s.key} className="font-mono-address text-xs text-fg-muted">
+            <li translate="no" key={s.key} className="font-mono-address text-xs text-fg-muted">
               {shortAddr(s.key)} <span className="text-fg-subtle">{T.signerWeight(s.weight)}</span>
             </li>
           ))}
@@ -156,7 +156,7 @@ export default function PlanAccordion({
       body: (
         <ul className="space-y-1">
           {account.dataEntries.map((d) => (
-            <li key={d.key} className="font-mono text-xs text-fg-muted truncate">
+            <li translate="no" key={d.key} className="font-mono text-xs text-fg-muted truncate">
               {d.key}
             </li>
           ))}

@@ -5,6 +5,7 @@ import type {
   TransactionsResponse,
 } from "@lumenwipe/sdk";
 import type { Network } from "@/config/networks";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 import { readApiError } from "@/lib/utils/user-error";
 import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
 
@@ -20,7 +21,7 @@ export async function fetchClosePlan(
     const res = await fetch(`/api/v1/${network}/close/plan`, {
       signal,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
       body: JSON.stringify(body),
     });
     if (!res.ok) throw await readApiError(res);
@@ -40,7 +41,7 @@ export async function fetchCloseTransactions(
 ): Promise<TransactionsResponse> {
   const res = await fetch(`/api/v1/${network}/close/transactions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await readApiError(res);

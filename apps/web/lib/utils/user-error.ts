@@ -452,6 +452,12 @@ export const PLAN_FLOOR_MISSING: Notice = { key: "planFloorMissing" };
 export const PLAN_FEES_UNREADABLE: Notice = { key: "planFeesUnreadable" };
 export const PLAN_NOT_COMPARABLE: Notice = { key: "planNotComparable" };
 export const PLAN_HOLDINGS_CHANGED: Notice = { key: "planHoldingsChanged" };
+/** The account changed while a plan was prepared on /analyze: that plan was not used. */
+export const ANALYZE_STATE_CHANGED: Notice = { key: "analyzeStateChanged" };
+/** The same, met on the way to /review: the plan is refreshed in its place. */
+export const PLAN_STATE_CHANGED: Notice = { key: "planStateChanged" };
+/** The plan asked for on the way to /review needs a new answer: the plan is refreshed. */
+export const PLAN_NEW_DECISION: Notice = { key: "planNewDecision" };
 
 /** Why /review's check of the plan failed: a busy service, another answer, or no answer at all. */
 export function planRefreshFailure(err: unknown): Notice {

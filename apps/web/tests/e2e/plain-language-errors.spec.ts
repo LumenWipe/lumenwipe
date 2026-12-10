@@ -21,6 +21,8 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
+import { copy, ANY_VALUE, phrase } from "./helpers/copy";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // Every failure here is injected at the proxy boundary, so nothing is ever submitted and one
 // funded account serves every case. What is asserted is the copy the user reads: it must be the
@@ -108,7 +110,7 @@ async function expectPlainCopy(
 async function analyzeFromHome(page: Page): Promise<void> {
   await openTestnetHome(page);
   await enterSourceAddress(page, source.publicKey());
-  await page.getByRole("button", { name: /Analyze account/i }).click();
+  await page.getByRole("button", { name: copy(/Analyze account/i) }).click();
 }
 
 let source: Keypair;
@@ -158,13 +160,15 @@ test.describe("review", () => {
     await page.route("**/api/testnet/mediator/check/**", failWith(500, raw));
     await enterSourceAndAnalyze(page, source.publicKey());
 
-    const begin = page.getByRole("button", { name: /Review the full plan/i });
+    const begin = page.getByRole("button", { name: copy(/Review the full plan/i) });
     // The destination field is on screen from the start; the button unlocks once every item is decided.
-    await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toBeVisible({
+    await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toBeVisible({
       timeout: TESTNET_ANALYZE_TIMEOUT,
     });
-    await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(destination.publicKey());
-    await page.getByRole("checkbox", { name: /wallet I control/i }).check();
+    await page
+      .getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))
+      .fill(destination.publicKey());
+    await page.getByRole("checkbox", { name: copy(/wallet I control/i) }).check();
     await begin.click();
 
     await expectPlainCopy(page, /temporarily unavailable/, raw);
@@ -181,7 +185,7 @@ test.describe("execute with a secret key", () => {
   }
 
   async function sign(page: Page): Promise<void> {
-    await page.getByRole("button", { name: /Sign & execute close/i }).click();
+    await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   }
 
   const cases: Array<{
@@ -291,7 +295,7 @@ test.describe("execute with a wallet", () => {
     await enterDestinationAndBegin(page, to.publicKey());
     await connectStubWallet(page);
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: /Sign & execute close/i }).click();
+    await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   }
 
   test("a wallet rejection reads as a declined request, not the wallet's wording", async ({
@@ -343,17 +347,17 @@ test.describe("execute with a wallet", () => {
 
     await wallet.waitForSignRequest(TESTNET_STEP_TIMEOUT);
     await expect(
-      page.locator('[role="status"]').filter({ hasText: /approve in your wallet/ })
+      page.locator('[role="status"]').filter({ hasText: copy(/approve in your wallet/) })
     ).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /Sign & execute close/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: copy(/Sign & execute close/i) })).toHaveCount(0);
 
     await page.clock.fastForward("02:01");
     await expectPlainCopy(page, /Your wallet didn't respond in time/, "SUBMIT_TRANSACTION");
-    await expect(page.getByText(/this transaction was not signed or sent/)).toBeVisible();
-    await expect(page.getByText(/Close the earlier prompt in your wallet/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change wallet or key" })).toBeVisible();
+    await expect(page.getByText(copy(/this transaction was not signed or sent/))).toBeVisible();
+    await expect(page.getByText(copy(/Close the earlier prompt in your wallet/))).toBeVisible();
+    await expect(page.getByRole("button", { name: copy("Change wallet or key") })).toBeVisible();
     // The stub never answers the first prompt, so Retry is held for its 5 s, then offered.
-    const retry = page.getByRole("button", { name: "Retry" });
+    const retry = page.getByRole("button", { name: copy("Retry") });
     await expect(retry).toBeDisabled();
     await expect(retry).toBeEnabled({ timeout: 15_000 });
     expect(wallet.signRequests).toHaveLength(1);
@@ -384,12 +388,12 @@ test.describe("wallet state checked before signing", () => {
     await page.clock.fastForward("00:06");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-    await expect(page.getByRole("button", { name: "Reconnect wallet" })).toBeVisible({
+    await expect(page.getByRole("button", { name: copy("Reconnect wallet") })).toBeVisible({
       timeout: TESTNET_STEP_TIMEOUT,
     });
-    await expect(page.getByText(/Connected:/)).toHaveCount(0);
+    await expect(page.getByText(copy(/Connected:/))).toHaveCount(0);
     await page.getByRole("checkbox").check();
-    await expect(page.getByRole("button", { name: /Sign & execute close/i })).toBeDisabled();
+    await expect(page.getByRole("button", { name: copy(/Sign & execute close/i) })).toBeDisabled();
     expect(wallet.signRequests).toHaveLength(0);
   });
 
@@ -412,7 +416,7 @@ test.describe("wallet state checked before signing", () => {
     // The account switches inside the wallet, with no event the page could see.
     wallet.set({ sign: { kind: "approve", keypair: other } });
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: /Sign & execute close/i }).click();
+    await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
     const short = `${other.publicKey().slice(0, 4)}…${other.publicKey().slice(-4)}`;
     await expectPlainCopy(
@@ -421,9 +425,9 @@ test.describe("wallet state checked before signing", () => {
       "SUBMIT_TRANSACTION"
     );
     await expect(
-      page.getByRole("button", { name: "Disconnect and choose another wallet" })
+      page.getByRole("button", { name: copy("Disconnect and choose another wallet") })
     ).toBeVisible();
-    await expect(page.getByRole("list", { name: "Keys that can sign" })).toContainText(
+    await expect(page.getByRole("list", { name: copy("Keys that can sign") })).toContainText(
       source.publicKey().slice(-4)
     );
     expect(wallet.signRequests).toHaveLength(1);
@@ -440,10 +444,10 @@ test.describe("wallet state checked before signing", () => {
     await toWalletReady(page);
 
     await expect(
-      page.getByText(/Your wallet is on a different network than this page/)
+      page.getByText(copy(/Your wallet is on a different network than this page/))
     ).toBeVisible();
     await page.getByRole("checkbox").check();
-    const sign = page.getByRole("button", { name: /Sign & execute close/i });
+    const sign = page.getByRole("button", { name: copy(/Sign & execute close/i) });
     await expect(sign).toBeDisabled();
     await sign.click({ force: true });
     expect(wallet.signRequests).toHaveLength(0);
@@ -473,9 +477,17 @@ test.describe("a close stopped part way", () => {
 
     await enterSourceAndAnalyze(page, owner.publicKey());
     // Each group opens on its own when it holds a decision that was not there before.
-    await page.getByRole("radio", { name: /Add a PART trustline and claim it/ }).check();
+    await page
+      .getByRole("radio", { name: phrase(DECISIONS, (d) => d.claim.addTrustline, "PART") })
+      .check();
     // The claim answer re-plans, and only the new plan asks what happens to the claimed PART.
-    const giveBack = page.getByRole("radio", { name: /Return my .*PART to the issuer/ });
+    const giveBack = page.getByRole("radio", {
+      name: phrase(DECISIONS, (d) => d.asset.issuer, {
+        code: "PART",
+        balance: ANY_VALUE,
+        fromExit: false,
+      }),
+    });
     await giveBack.check({ timeout: TESTNET_STEP_TIMEOUT });
     await enterDestinationAndBegin(page, receiver.publicKey());
     await expectSigningPanel(page);
@@ -487,14 +499,14 @@ test.describe("a close stopped part way", () => {
     await page.route("**/api/v1/testnet/close/transactions", (route) =>
       ++builds === 1 ? route.continue() : failWith(503, raw)(route)
     );
-    await page.getByRole("button", { name: /Sign & execute close/i }).click();
+    await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
     await expectPlainCopy(
       page,
       /\d+ of \d+ plan steps are already confirmed, so your account is partly closed and still open/,
       raw
     );
-    await expect(page.getByText(/No new transaction was sent/)).toBeVisible();
+    await expect(page.getByText(copy(/No new transaction was sent/))).toBeVisible();
     await expectNoFalseClaim(page);
     expect(builds).toBe(2);
   });

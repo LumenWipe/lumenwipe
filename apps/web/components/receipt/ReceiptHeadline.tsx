@@ -54,6 +54,7 @@ function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
               {/* A record naming no known network has no explorer to link to: the hash alone. */}
               {isValidNetwork(record.network) ? (
                 <a
+                  translate="no"
                   href={explorerTxUrl(record.network, hash)}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -64,7 +65,9 @@ function Amount({ record, received, onRetry }: ReceiptHeadlineProps) {
                   <span className="sr-only">{T.newTab}</span>
                 </a>
               ) : (
-                <span className="break-all font-mono-address text-xs text-white/85">{hash}</span>
+                <span translate="no" className="break-all font-mono-address text-xs text-white/85">
+                  {hash}
+                </span>
               )}
             </li>
           ))}

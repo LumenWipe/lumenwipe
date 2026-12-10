@@ -1,6 +1,7 @@
 import type { TransactionLookupResponse } from "@lumenwipe/sdk";
 import type { Network } from "@/config/networks";
 import { readApiError, UserFacingError } from "@/lib/utils/user-error";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 // Past the route's maxDuration, so the server always gets to answer first.
 const SUBMIT_TIMEOUT_MS = 60_000;
@@ -20,7 +21,7 @@ export interface SubmitResult {
 export async function submitViaApi(signedXdr: string, network: Network): Promise<SubmitResult> {
   const res = await fetch(`/api/v1/${network}/submit`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
     body: JSON.stringify({ signedXdr }),
     signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
   });
@@ -46,6 +47,7 @@ export async function lookupViaApi(
 ): Promise<TransactionLookupResponse> {
   const res = await fetch(`/api/v1/${network}/transactions/${hash}`, {
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    headers: appLocaleHeaders(),
   });
   if (!res.ok) throw await readApiError(res);
   return (await res.json()) as TransactionLookupResponse;

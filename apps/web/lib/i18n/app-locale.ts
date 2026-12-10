@@ -1,0 +1,58 @@
+import {
+  APP_LOCALE_HEADER,
+  APP_LOCALE_STORAGE_KEY,
+  DEFAULT_APP_LOCALE,
+  LOCALE_TAGS,
+  LOCALES,
+  isLocale,
+  type Locale,
+} from "@/lib/i18n/locale";
+
+/**
+ * The language the close app shows in this tab, outside React: the browser calls to the app's API
+ * routes read it when they are made, so a call started after a switch asks in the new language.
+ * The provider keeps it in step with what it renders (`LocaleProvider`).
+ */
+let current: Locale | null = null;
+
+/** The language chosen in the app, as `localStorage` keeps it; null when none is kept or storage
+ *  cannot be read. */
+export function storedAppLocale(): Locale | null {
+  try {
+    const value = window.localStorage.getItem(APP_LOCALE_STORAGE_KEY);
+    return isLocale(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps `locale` as the language chosen in the app. A storage that refuses it leaves the choice
+ *  to this tab alone. */
+export function storeAppLocale(locale: Locale): void {
+  try {
+    window.localStorage.setItem(APP_LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // Private windows and blocked site data refuse it: the switch still applies to this tab.
+  }
+}
+
+/** The locale whose `lang` tag the page carries. */
+function documentLocale(): Locale {
+  const lang = typeof document === "undefined" ? null : document.documentElement.lang;
+  return LOCALES.find((locale) => LOCALE_TAGS[locale].html === lang) ?? DEFAULT_APP_LOCALE;
+}
+
+export function setAppLocale(locale: Locale): void {
+  current = locale;
+}
+
+/** The language this tab shows: the provider's once it has rendered, else the stored choice, else
+ *  the page's own. */
+export function appLocale(): Locale {
+  return current ?? (typeof window === "undefined" ? null : storedAppLocale()) ?? documentLocale();
+}
+
+/** The header a browser call to one of the app's localized API routes carries. */
+export function appLocaleHeaders(): Record<typeof APP_LOCALE_HEADER, Locale> {
+  return { [APP_LOCALE_HEADER]: appLocale() };
+}

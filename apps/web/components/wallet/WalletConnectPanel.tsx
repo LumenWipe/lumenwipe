@@ -47,7 +47,7 @@ export function OtherWalletChoice({
           <p>{T.signerKeys}</p>
           <ul aria-label={T.signerKeysLabel} className="mt-1 space-y-0.5">
             {signerKeys.map((key) => (
-              <li key={key} className="font-mono-address text-white/80">
+              <li translate="no" key={key} className="font-mono-address text-white/80">
                 {shortKey(key)}
               </li>
             ))}

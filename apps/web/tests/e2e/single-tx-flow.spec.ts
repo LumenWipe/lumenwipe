@@ -15,6 +15,8 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
+import { copy, ANY_VALUE, copyText, phrase } from "./helpers/copy";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // E2E coverage for the REDESIGNED single-transaction flow, exercised end-to-end
 // against TESTNET through the real secret-key UI.
@@ -132,7 +134,7 @@ async function signSingleCloseOnce(page: Page, source: Keypair): Promise<void> {
   // Per-step confirmation checkbox (the only checkbox on the execute panel).
   await page.getByRole("checkbox").check();
 
-  const signButton = page.getByRole("button", { name: /Sign & execute close/i });
+  const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();
 
@@ -195,11 +197,21 @@ test("redesigned flow: convertible asset shows a swap label and merges in one tx
   // The accordion preview renders. The "Handle assets" group is open by default
   // and the convertible asset shows the positive "Swap" label (NOT a convert/
   // return-to-issuer prompt).
-  await expect(page.getByText("Handle assets", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/USDC.*will be swapped to XLM on the DEX/)).toBeVisible();
-  await expect(page.getByText("Swap", { exact: true })).toBeVisible();
+  await expect(page.getByText(copy("Handle assets"), { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByText(
+      phrase(DECISIONS, (d) => d.asset.swapped, {
+        code: "USDC",
+        balance: ANY_VALUE,
+        fromExit: false,
+      })
+    )
+  ).toBeVisible();
+  await expect(page.getByText(copy("Swap"), { exact: true })).toBeVisible();
   // A convertible asset must not surface the no-route / return-to-issuer copy.
-  await expect(page.getByText(/no swap route on the DEX/)).toHaveCount(0);
+  await expect(page.getByText(copy(/no swap route on the DEX/))).toHaveCount(0);
 
   // Convertible assets auto-resolve, so the destination step appears with no
   // per-asset action required.
@@ -259,15 +271,23 @@ test("redesigned flow: non-convertible asset is returned to issuer, then merged 
 
   // The asset card surfaces the no-route state and the return-to-issuer control.
   // (The "Handle assets" accordion group is open by default.)
-  await expect(page.getByText("Handle assets", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/no swap route on the DEX/)).toBeVisible();
+  await expect(page.getByText(copy("Handle assets"), { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(copy(/no swap route on the DEX/))).toBeVisible();
 
   // Until the user confirms returning the balance, the destination step is gated.
-  await expect(page.getByRole("button", { name: /Review the full plan/i })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Open: 1 asset" })).toBeVisible();
+  await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
+  await expect(page.getByRole("button", { name: copy("Open: 1 asset") })).toBeVisible();
 
   // Confirm "return to issuer" via the per-asset card option.
-  const returnOption = page.getByRole("radio", { name: /Return my .*NOSWAP to the issuer/ });
+  const returnOption = page.getByRole("radio", {
+    name: phrase(DECISIONS, (d) => d.asset.issuer, {
+      code: "NOSWAP",
+      balance: ANY_VALUE,
+      fromExit: false,
+    }),
+  });
   await returnOption.check();
 
   // With every asset resolved, the late destination step appears.
@@ -284,12 +304,12 @@ test("redesigned flow: non-convertible asset is returned to issuer, then merged 
   await expect(hash).toBeVisible();
   const shownHash = await hash.textContent();
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Account closed");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(copy("Account closed"));
   await expect(page.getByText(shownHash!, { exact: true })).toBeVisible();
   // Each "what was done" group shows its heading and keeps its details closed until opened.
-  const assetsHandled = page.getByRole("button", { name: /^Assets handled/ });
+  const assetsHandled = page.getByRole("button", { name: copy(/^Assets handled/) });
   await expect(assetsHandled).toHaveAttribute("aria-expanded", "false");
   await assetsHandled.click();
   await expect(assetsHandled).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("NOSWAP → returned to issuer")).toBeVisible();
+  await expect(page.getByText(`NOSWAP → ${copyText("returned to issuer")}`)).toBeVisible();
 });

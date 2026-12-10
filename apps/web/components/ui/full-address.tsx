@@ -23,7 +23,7 @@ export function groupAddress(address: string): string[] {
 export function FullAddress({ value, label, className }: FullAddressProps): ReactElement {
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1 align-middle", className)}>
-      <span className="font-mono-address min-w-0">
+      <span translate="no" className="font-mono-address min-w-0">
         <span className="sr-only select-none">{value}</span>
         <span aria-hidden="true" className="inline-flex flex-wrap gap-x-[0.5ch]">
           {groupAddress(value).map((group, i) => (

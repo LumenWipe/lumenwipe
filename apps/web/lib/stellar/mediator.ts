@@ -1,5 +1,6 @@
 import type { Network } from "@/config/networks";
 import { readApiError } from "@/lib/utils/user-error";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 /**
  * Asks the backend to co-sign the shared-mediator forward payment leg of the
@@ -16,7 +17,7 @@ export async function requestMediatorCosignature(
 ): Promise<string> {
   const res = await fetch(`/api/${network}/mediator/sign`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
     body: JSON.stringify({ transaction: userSignedXdr }),
   });
   if (!res.ok) {

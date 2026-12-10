@@ -23,6 +23,8 @@ import {
 } from "@/lib/plan/plan-freshness";
 import { proceedError } from "@/lib/plan/resolvable-blockers";
 import type { Notice } from "@/lib/i18n/notice";
+import { appLocale } from "@/lib/i18n/app-locale";
+import type { Locale } from "@/lib/i18n/locale";
 import {
   PLAN_FEES_UNREADABLE,
   PLAN_FLOOR_MISSING,
@@ -75,6 +77,8 @@ export async function refreshReviewedPlan(
   // What the review was of: the answers it was consented to with, in the close it belongs to.
   const answers = answersOf(start, source, destination);
   const epoch = start.closeEpoch;
+  // The language the fresh plan's text is asked for in.
+  const locale = appLocale();
 
   // The plan names the tokens of the account that was reviewed, so both requests run at once. A
   // token set the fresh read disagrees with fails the holdings check below before anything is
@@ -127,7 +131,7 @@ export async function refreshReviewedPlan(
   // A response of an unexpected shape is a failed refresh, never a half-installed plan: every
   // read of it happens before anything is installed.
   try {
-    return install(now, account, plan, planSignature);
+    return install(now, account, plan, planSignature, locale);
   } catch {
     return { kind: "failed", message: PLAN_REFRESH_UNUSABLE };
   }
@@ -137,7 +141,8 @@ function install(
   now: ReturnType<typeof useDemolishStore.getState>,
   account: AccountState,
   plan: PlanResponse,
-  planSignature: PlanSignature | null
+  planSignature: PlanSignature | null,
+  locale: Locale
 ): RefreshOutcome {
   // Never installed as missing: the build would then be sent without the hash it is held to.
   if (typeof plan.planHash !== "string" || !PLAN_HASH.test(plan.planHash)) {
@@ -152,7 +157,7 @@ function install(
 
   // Each of these holds on every refresh until something changes on /analyze, so none of them is
   // a change to consent to again here: that would ask for the same consent forever.
-  const fresh = signatureOf(plan, account, now);
+  const fresh = signatureOf(plan, account, now, locale);
   if (planSignature === null) return { kind: "needs-analyze", message: PLAN_NOT_COMPARABLE };
   // Answers are kept per holding: installing an account that lost or gained one would drop or
   // miss some, and the plan just fetched was built with them.
@@ -192,8 +197,12 @@ function install(
   now.setAccountState(account);
   // The build is checked against the hash of the plan it was answered from: the fresh one.
   // Unchanged, the consented signature stays the baseline: drift within the tolerance on every
-  // refresh never adds up to a change no one consented to.
-  const baseline = changes.length === 0 ? { ...planSignature } : fresh;
+  // refresh never adds up to a change no one consented to. Its words become the fresh plan's,
+  // in the language they were asked for in, since those are the steps now installed.
+  const baseline =
+    changes.length === 0
+      ? { ...planSignature, stepWords: fresh.stepWords, locale: fresh.locale }
+      : fresh;
   now.setPlan(steps, plan.planHash, count, baseline, planTransactionsOf(plan));
   if (changes.length === 0) {
     // The figure the user consented to stays as shown.

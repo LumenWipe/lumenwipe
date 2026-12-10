@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { STATUS } from "@/lib/i18n/messages/status";
 import {
   affectedComponents,
@@ -43,7 +43,8 @@ async function readAffected(): Promise<Affected | null> {
  * Names the close-flow services the status page reports as degraded or down. It renders nothing
  * otherwise, including when the status host cannot be read, so it never reads as an all-clear.
  */
-export default function StatusBanner({ locale }: { locale: Locale }) {
+export default function StatusBanner() {
+  const locale = useLocale();
   const [affected, setAffected] = useState<Affected | null>(null);
 
   useEffect(() => {

@@ -108,14 +108,19 @@ test("the route forwards only the validated destination and hashes", async () =>
   expect(res.status).toBe(200);
   expect(res.headers.get("Cache-Control")).toBe("no-store");
   expect(closeDelivered).toHaveBeenCalledTimes(1);
-  expect(closeDelivered.mock.calls[0]).toEqual([DEST, [A, B], "testnet"]);
+  expect(closeDelivered.mock.calls[0]).toEqual([DEST, [A, B], "testnet", { locale: "en" }]);
 });
 
 test("the route forwards five hashes and refuses six before the API", async () => {
   const hashes = Array.from({ length: 6 }, (_, i) => String(i).repeat(64));
   const five = await call(`?destination=${DEST}&hashes=${hashes.slice(0, 5).join(",")}`);
   expect(five.status).toBe(200);
-  expect(closeDelivered.mock.calls[0]).toEqual([DEST, hashes.slice(0, 5), "testnet"]);
+  expect(closeDelivered.mock.calls[0]).toEqual([
+    DEST,
+    hashes.slice(0, 5),
+    "testnet",
+    { locale: "en" },
+  ]);
 
   const six = await call(`?destination=${DEST}&hashes=${hashes.join(",")}`);
   expect(six.status).toBe(400);

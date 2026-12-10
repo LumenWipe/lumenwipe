@@ -46,7 +46,12 @@ export default function ReceiptGroupRow({ group }: { group: ReceiptGroupText }) 
           <ul className="space-y-1">
             {group.items.map((item, i) => (
               <li key={i} className="break-words">
-                <span className={item.mono ? "font-mono-address" : undefined}>{item.text}</span>
+                <span
+                  className={item.mono ? "font-mono-address" : undefined}
+                  translate={item.mono ? "no" : undefined}
+                >
+                  {item.text}
+                </span>
                 {item.detail && <span> · {item.detail}</span>}
               </li>
             ))}

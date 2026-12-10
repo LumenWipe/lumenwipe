@@ -5,6 +5,7 @@ import { NextRequest, type NextResponse } from "next/server";
 import { GET as paths } from "@/app/api/[network]/paths/route";
 import { GET as check } from "@/app/api/[network]/mediator/check/[address]/route";
 import * as rateLimit from "@/lib/api/rate-limit";
+import { APP_LOCALE_HEADER } from "@/lib/i18n/locale";
 import * as serverClient from "@/lib/api/server-client";
 
 const WEB_ROOT = join(import.meta.dir, "..", "..");
@@ -47,6 +48,7 @@ function documentedRoutes(): string[] {
 }
 
 let askedFor: string[];
+let askedIn: unknown[];
 
 function pathsRequest(network: string): Promise<NextResponse> {
   const req = new NextRequest(
@@ -55,8 +57,10 @@ function pathsRequest(network: string): Promise<NextResponse> {
   return paths(req, { params: Promise.resolve({ network }) }) as Promise<NextResponse>;
 }
 
-function checkRequest(network: string): Promise<NextResponse> {
-  const req = new NextRequest(`https://www.lumenwipe.com/api/${network}/mediator/check/G`);
+function checkRequest(network: string, locale?: string): Promise<NextResponse> {
+  const req = new NextRequest(`https://www.lumenwipe.com/api/${network}/mediator/check/G`, {
+    headers: locale === undefined ? {} : { [APP_LOCALE_HEADER]: locale },
+  });
   return check(req, {
     params: Promise.resolve({ network, address: "G" }),
   }) as Promise<NextResponse>;
@@ -64,6 +68,7 @@ function checkRequest(network: string): Promise<NextResponse> {
 
 beforeEach(() => {
   askedFor = [];
+  askedIn = [];
   spyOn(rateLimit, "rateLimitProxy").mockImplementation((async () => null) as never);
   spyOn(serverClient, "getApiClient").mockImplementation(
     () =>
@@ -72,8 +77,9 @@ beforeEach(() => {
           askedFor.push(network);
           return {};
         },
-        mediatorCheck: async (_: unknown, network: string) => {
+        mediatorCheck: async (_: unknown, network: string, options: unknown) => {
           askedFor.push(network);
+          askedIn.push(options);
           return {};
         },
       }) as never
@@ -107,6 +113,35 @@ describe("the cache key", () => {
     await checkRequest("testnet");
     await checkRequest("mainnet");
     expect(askedFor).toEqual(["testnet", "mainnet", "testnet", "mainnet"]);
+  });
+
+  test("the destination check is kept apart per language, and asked in the tab's", async () => {
+    const answers = [
+      await checkRequest("testnet", "es"),
+      await checkRequest("testnet", "en"),
+      await checkRequest("testnet"),
+      await checkRequest("testnet", "fr"),
+    ];
+    for (const res of answers) expect(res.headers.get("Vary")).toBe(APP_LOCALE_HEADER);
+    expect(askedIn).toEqual([
+      { locale: "es" },
+      { locale: "en" },
+      { locale: "en" },
+      { locale: "en" },
+    ]);
+  });
+
+  test("every cached route that asks in the tab's language varies on it", () => {
+    const unvaried = cachedRoutes()
+      .filter((route) => {
+        const source = readFileSync(join(API_DIR, route.slice("/api/".length), "route.ts"), "utf8");
+        return source.includes("apiLocaleOf(") && !source.includes("Vary: APP_LOCALE_HEADER");
+      })
+      .map(
+        (route) =>
+          `${route} is cached and worded in the tab's language, so the CDN would serve one language's answer to the other. Give its answer "Vary: APP_LOCALE_HEADER", or stop caching it.`
+      );
+    expect(unvaried).toEqual([]);
   });
 
   test("every cached route carries the network in its URL or serves both networks", () => {

@@ -96,8 +96,14 @@ import { isCompletedOnChainSweep } from "@/lib/plan/defi-verification-source";
 import { useBusyWait } from "@/hooks/useBusyWait";
 import BusyRetryNotice from "./BusyRetryNotice";
 import { keepDestinationDraft } from "@/lib/session/restore-decisions";
-import { isStateChanged, toUserMessage } from "@/lib/utils/user-error";
-import { shownText, type Shown } from "@/lib/i18n/notice";
+import {
+  isStateChanged,
+  PLAN_NEW_DECISION,
+  PLAN_STATE_CHANGED,
+  toUserMessage,
+} from "@/lib/utils/user-error";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { appLocale } from "@/lib/i18n/app-locale";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -179,7 +185,7 @@ export default function PlanView({
   // type is theirs to state (one only the served registry lists) is asked again on a new page.
   const [memoTypeChosenFor, setMemoTypeChosenFor] = useState<string | null>(null);
   const [proceeding, setProceeding] = useState(false);
-  const [error, setError] = useState<Shown | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   const busyWait = useBusyWait();
 
   // Auto-set convertible assets to "convert" so they feed the builder without user action -
@@ -554,7 +560,7 @@ export default function PlanView({
 
     try {
       const stop = busyWait.stopSignal();
-      const refusal = await destinationRefusal(network, destination, memoState.normalized, locale, {
+      const refusal = await destinationRefusal(network, destination, memoState.normalized, {
         stop,
         onWait: busyWait.reporter(),
       });
@@ -583,6 +589,8 @@ export default function PlanView({
         destination,
         (account.sorobanTokens?.tokens ?? []).map((tk) => tk.contract)
       );
+      // The steps' text is worded in the language asked for, which the signature records.
+      const asked = appLocale();
       const plan = await fetchClosePlan(
         { source: account.address, destination, decisions },
         network,
@@ -604,7 +612,7 @@ export default function PlanView({
       // anyone gave a balance up.
       const proceedBlockersError = proceedError(plan.blockers);
       if (proceedBlockersError !== null) {
-        setError(proceedBlockersError);
+        setError({ text: proceedBlockersError });
         // A position that became impossible to exit since the page loaded needs its own card.
         const offered = decisionPointsToLeavablePositions(plan).map((p) => p.decisionId);
         if (offered.some((id) => !leavablePositions.some((p) => p.decisionId === id))) onRefresh();
@@ -618,7 +626,7 @@ export default function PlanView({
       // the user through review and a secret key to a bare 422. Refresh instead, so the new
       // decision renders its card.
       if (plan.status === "needs_decisions") {
-        setError(T.newDecision);
+        setError(PLAN_NEW_DECISION);
         onRefresh();
         return;
       }
@@ -628,7 +636,7 @@ export default function PlanView({
         apiStepsToPlannedSteps(plan),
         plan.planHash,
         planTransactionCountOf(plan),
-        signatureOf(plan, account, useDemolishStore.getState()),
+        signatureOf(plan, account, useDemolishStore.getState(), asked),
         planTransactionsOf(plan)
       );
       const finalFee = planFeeStroopsOf(plan);
@@ -640,7 +648,7 @@ export default function PlanView({
       goToReview(setPhase, router, network);
     } catch (err) {
       if (isStateChanged(err)) {
-        setError(T.stateChanged);
+        setError(PLAN_STATE_CHANGED);
         onRefresh();
         return;
       }
@@ -765,7 +773,7 @@ export default function PlanView({
 
         {error && (
           <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-            {shownText(error, locale)}
+            {noticeText(error, locale)}
           </Callout>
         )}
         <BusyRetryNotice seconds={busyWait.seconds} onStop={busyWait.stop} />

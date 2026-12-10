@@ -314,7 +314,7 @@ export default function CosignStation(): ReactElement {
               ) : (
                 <ul>
                   {checked.summary.removedSigners.map((s) => (
-                    <li key={s.key} className="font-mono-address break-all">
+                    <li translate="no" key={s.key} className="font-mono-address break-all">
                       {s.key}
                     </li>
                   ))}
@@ -340,7 +340,9 @@ export default function CosignStation(): ReactElement {
           </dl>
           <Callout tone="warning" announce={false} icon={<ShieldAlert className="h-4 w-4" />}>
             {T.summary.soleLead}{" "}
-            <span className="font-mono-address break-all">{checked.summary.master}</span>
+            <span translate="no" className="font-mono-address break-all">
+              {checked.summary.master}
+            </span>
             {T.summary.soleTail}
           </Callout>
           <Field
@@ -392,7 +394,10 @@ export default function CosignStation(): ReactElement {
               </Callout>
             ) : active.kind === "secret-key" ? (
               <p className="text-sm text-fg">
-                {T.sign.keyLoaded} <span className="font-mono-address break-all">{active.id}</span>
+                {T.sign.keyLoaded}{" "}
+                <span translate="no" className="font-mono-address break-all">
+                  {active.id}
+                </span>
               </p>
             ) : (
               <SecretKeyInput

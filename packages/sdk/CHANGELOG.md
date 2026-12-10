@@ -13,6 +13,9 @@ version number before 0.4.0. Neither has a git tag.
 
 ### Added
 
+- `RequestOptions.locale`: the language the API words a call's text in, sent as
+  `Accept-Language`. The API answers in English or Spanish, and in English for anything else.
+  Omitted, no `Accept-Language` is sent, as before.
 - `ErrorCode` gains `plan_superseded`. `POST /v1/{network}/close/plan` runs one plan at a time per
   source account and answers `429 plan_superseded` to a request that a newer one for the same
   account replaced before it ran. The client never repeats it, whatever `retry` allows: the newer

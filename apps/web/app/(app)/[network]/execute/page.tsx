@@ -66,7 +66,7 @@ export default function ExecutePage({ params }: { params: Promise<{ network: Net
           </Button>
         )}
         <h1 className="mkt-display text-xl font-bold text-white">{T.heading}</h1>
-        <span className="text-xs text-fg-subtle ml-auto mkt-mono">
+        <span translate="no" className="text-xs text-fg-subtle ml-auto mkt-mono">
           {sourceAddress.slice(0, 8)}...{sourceAddress.slice(-8)}
         </span>
       </div>

@@ -84,7 +84,11 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <NetworkBadge network={network} detailed />
-          <span className="font-mono-address text-xs text-fg-subtle" title={sourceAddress}>
+          <span
+            translate="no"
+            className="font-mono-address text-xs text-fg-subtle"
+            title={sourceAddress}
+          >
             {shortenAddress(sourceAddress)}
           </span>
         </div>

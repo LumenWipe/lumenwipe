@@ -89,12 +89,16 @@ export function ExpectedReceiveBreakdown({
       {lines.map(({ label, value }) => (
         <div key={label} className="flex justify-between gap-3">
           <dt className="text-fg-muted">{label}</dt>
-          <dd className="mkt-mono text-white/80">{value}</dd>
+          <dd translate="no" className="mkt-mono text-white/80">
+            {value}
+          </dd>
         </div>
       ))}
       <div className="flex justify-between gap-3 pl-3">
         <dt className="text-fg-subtle">{T.reserves}</dt>
-        <dd className="mkt-mono text-fg-subtle">{formatStroops(expected.reserveStroops)} XLM</dd>
+        <dd translate="no" className="mkt-mono text-fg-subtle">
+          {formatStroops(expected.reserveStroops)} XLM
+        </dd>
       </div>
       {showTotal && (
         <div
@@ -102,7 +106,9 @@ export function ExpectedReceiveBreakdown({
           data-testid="net-estimate-total"
         >
           <dt className="font-medium text-white/80">{T.total}</dt>
-          <dd className="mkt-mono font-semibold text-value">{receiveFigure(expected).xlm} XLM</dd>
+          <dd translate="no" className="mkt-mono font-semibold text-value">
+            {receiveFigure(expected).xlm} XLM
+          </dd>
         </div>
       )}
     </dl>

@@ -28,6 +28,11 @@ import { confirmedMemo, memoField } from "@/lib/plan/memo-field";
 import { isUsableTransferDestination } from "@/lib/plan/transfer-destination";
 import { verifyCloseTransaction, VerificationError } from "@/lib/stellar/verify";
 import { fakeFetch } from "./fixtures/fetch";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+/** A refusal as an English reader sees it. */
+const worded = (notice: Notice | null): string | null =>
+  notice === null ? null : noticeText(notice, "en");
 
 const scoped = (embedded.entries as Record<string, unknown>[]).filter((e) => "network" in e);
 const STAND_IN = scoped[0]?.address as string;
@@ -271,12 +276,12 @@ describe("the page reads the stand-in by network", () => {
     };
     try {
       answer(false);
-      expect(await destinationRefusal("mainnet", STAND_IN, "", "en")).toBeNull();
+      expect(await destinationRefusal("mainnet", STAND_IN, "").then(worded)).toBeNull();
       answer(true);
-      expect(await destinationRefusal("mainnet", STAND_IN, MEMO, "en")).toMatch(
+      expect(await destinationRefusal("mainnet", STAND_IN, MEMO).then(worded)).toMatch(
         /could not be confirmed/
       );
-      expect(await destinationRefusal("testnet", STAND_IN, MEMO, "en")).toBeNull();
+      expect(await destinationRefusal("testnet", STAND_IN, MEMO).then(worded)).toBeNull();
     } finally {
       fetchSpy.mockRestore();
     }

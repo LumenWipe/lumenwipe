@@ -57,6 +57,7 @@ function source(over: Partial<ReceiptSource> = {}): ReceiptSource {
     destinationAddress: DEST,
     memo: null,
     memoType: null,
+    planSignature: null,
     mediatorRequired: false,
     accountState: null,
     assetDispositions: {},
@@ -147,6 +148,7 @@ test("the record has exactly the receipt's fields, whatever else the store holds
       "outcome",
       "receivedLumens",
       "sourceAddress",
+      "titlesLocale",
       "transactions",
       "version",
     ].sort()

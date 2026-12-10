@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, AlertTriangle, ArrowRight, Loader2, RefreshCw } from "lucide-react";
 import { NETWORK_NAME, type Network } from "@/config/networks";
@@ -18,6 +18,7 @@ import {
   CONFIRM_UNCHECKED,
 } from "@/lib/utils/user-error";
 import { refreshReviewedPlan, type RefreshOutcome } from "@/lib/plan/refresh-plan";
+import { relocalizesOnSwitch } from "@/lib/plan/relocalize";
 import BusyRetryNotice from "@/components/plan/BusyRetryNotice";
 import { useBusyWait } from "@/hooks/useBusyWait";
 import { describeChange, preparedAgo } from "@/lib/plan/plan-freshness";
@@ -276,6 +277,37 @@ export default function ReviewView({ network }: ReviewViewProps) {
     }
   }
 
+  // A switch of language plans again with the same answers, so the steps read in the new one.
+  // Only a switch made on this page does, once it is free to: silent unless the plan really
+  // changed or can no longer be consented to here, and never asked again after a failure.
+  const planLocale = useDemolishStore((s) => s.planSignature?.locale ?? null);
+  const shownIn = useRef(locale);
+  const pendingSwitch = useRef(false);
+  const relocalize = useEffectEvent(async () => {
+    if (shownIn.current !== locale) {
+      shownIn.current = locale;
+      pendingSwitch.current = true;
+    }
+    if (!pendingSwitch.current || busy.current) return;
+    pendingSwitch.current = false;
+    if (planLocale === null || planLocale === locale) return;
+    if (!relocalizesOnSwitch(useDemolishStore.getState())) return;
+    busy.current = true;
+    setRefreshing(true);
+    try {
+      const outcome = await fetchFresh();
+      if (mounted.current && (outcome.kind === "changed" || outcome.kind === "needs-analyze")) {
+        show(outcome, false);
+      }
+    } finally {
+      busy.current = false;
+      if (mounted.current) setRefreshing(false);
+    }
+  });
+  useEffect(() => {
+    void relocalize();
+  }, [locale, refreshing, confirming]);
+
   const working = confirming || refreshing;
 
   return (
@@ -383,7 +415,9 @@ export default function ReviewView({ network }: ReviewViewProps) {
         ) : (
           <>
             {T.feesLead}{" "}
-            <span className="mkt-mono text-white/80">{formatStroops(totalFee)} XLM</span>
+            <span translate="no" className="mkt-mono text-white/80">
+              {formatStroops(totalFee)} XLM
+            </span>
             {T.feesTail}
           </>
         )}

@@ -109,7 +109,7 @@ export default function CosignExchange({
         <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-fg-subtle">{T.fingerprint}</dt>
-            <dd data-testid="cosign-fingerprint" className="font-mono text-fg">
+            <dd translate="no" data-testid="cosign-fingerprint" className="font-mono text-fg">
               {fingerprint.slice(0, 8)} {fingerprint.slice(8)}
             </dd>
             <dt className="text-fg-subtle">{T.timeLeft}</dt>
@@ -117,7 +117,7 @@ export default function CosignExchange({
           </dl>
           <p className="text-sm text-fg-muted">
             {T.tellLead}{" "}
-            <span className="font-mono-address break-all text-fg">
+            <span translate="no" className="font-mono-address break-all text-fg">
               {origin}
               {COSIGN_PATH}
             </span>{" "}
