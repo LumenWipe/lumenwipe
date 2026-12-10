@@ -18,7 +18,7 @@ export default function RelatedPosts({
       <h2 id="post-related" className="mkt-display mb-4 text-lg font-bold text-white">
         {BLOG[locale].post.related}
       </h2>
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {posts.map((post) => (
           <li key={post.slug} className="mkt-panel rounded-2xl p-5">
             <Link

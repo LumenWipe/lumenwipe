@@ -80,17 +80,19 @@ export function DecisionCard<V extends string>({
                   onChange={() => onValueChange(option.value)}
                   className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block">{option.label}</span>
-                  {option.detail && (
-                    <span className="mt-0.5 block text-fg-subtle">{option.detail}</span>
+                <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:gap-2.5">
+                  <span className="min-w-0 sm:flex-1">
+                    <span className="block">{option.label}</span>
+                    {option.detail && (
+                      <span className="mt-0.5 block text-fg-subtle">{option.detail}</span>
+                    )}
+                  </span>
+                  {option.tag && (
+                    <Badge tone={option.tag.tone} className="shrink-0">
+                      {tags[option.tag.name]}
+                    </Badge>
                   )}
                 </span>
-                {option.tag && (
-                  <Badge tone={option.tag.tone} className="shrink-0">
-                    {tags[option.tag.name]}
-                  </Badge>
-                )}
               </label>
               {selected && option.notice && (
                 <Callout

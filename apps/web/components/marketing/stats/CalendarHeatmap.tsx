@@ -135,11 +135,11 @@ export default function CalendarHeatmap({ feed }: { feed: FeedData | null }) {
       className="overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02]"
       onMouseLeave={() => setHovered(null)}
     >
-      <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/8 px-4 py-3">
         <span className="mkt-mono text-caption uppercase tracking-wide text-fg-muted">
           {T.title}
         </span>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {feed && (
             <>
               <span className="mkt-mono text-caption text-fg-subtle">

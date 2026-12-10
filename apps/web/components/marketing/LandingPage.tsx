@@ -214,7 +214,7 @@ export default function LandingPage({ locale }: { locale: Locale }) {
           </p>
         </Reveal>
 
-        <div className="mt-11 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="mt-11 grid grid-cols-1 gap-5 lg:grid-cols-[0.9fr_1.1fr]">
           <Reveal className="mkt-card p-6">
             <div className="flex items-center justify-between">
               <span className="mkt-eyebrow text-fg-subtle">{T.problem.reserve}</span>
@@ -270,7 +270,7 @@ export default function LandingPage({ locale }: { locale: Locale }) {
           </h2>
         </Reveal>
 
-        <div className="mt-11 grid gap-4 lg:grid-cols-3">
+        <div className="mt-11 grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Reveal className="lg:col-span-2">
             <div className="mkt-card h-full p-6 [border-color:hsl(var(--accent)/0.25)]">
               <div className="flex items-start justify-between gap-4">

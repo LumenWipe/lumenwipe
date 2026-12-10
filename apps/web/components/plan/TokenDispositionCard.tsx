@@ -217,9 +217,23 @@ export default function TokenDispositionCard({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white">
-            {item.code} <span className="text-fg-subtle">→</span> {headline}
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 text-sm font-medium text-white">
+              {item.code} <span className="text-fg-subtle">→</span> {headline}
+            </p>
+            <Badge
+              tone={convertReady ? "success" : resolved ? "neutral" : "warning"}
+              className="shrink-0 uppercase tracking-wide"
+            >
+              {convertReady
+                ? T.badges.swap
+                : isTransfer
+                  ? T.badges.send
+                  : isLeave
+                    ? T.badges.stays
+                    : T.badges.decide}
+            </Badge>
+          </div>
           <p className="text-xs text-fg-muted">
             {token.arrivesFromExit ? T.fromExit : `${item.balance} ${item.code}`}
             <span className="text-fg-subtle">
@@ -234,18 +248,6 @@ export default function TokenDispositionCard({
             </p>
           )}
         </div>
-        <Badge
-          tone={convertReady ? "success" : resolved ? "neutral" : "warning"}
-          className="shrink-0 uppercase tracking-wide"
-        >
-          {convertReady
-            ? T.badges.swap
-            : isTransfer
-              ? T.badges.send
-              : isLeave
-                ? T.badges.stays
-                : T.badges.decide}
-        </Badge>
       </div>
     </DecisionCard>
   );

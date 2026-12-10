@@ -378,23 +378,25 @@ export default function PlanAccordion({
               aria-controls={`${baseId}-${g.type}-panel`}
               onClick={() => onOpenChange(isOpen ? null : g.type)}
               aria-expanded={isOpen}
-              className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.02] focus-visible:-outline-offset-2"
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.02] focus-visible:-outline-offset-2 sm:gap-4"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <StepTypeIcon type={g.type} className="h-4 w-4 shrink-0 text-accent/70" />
-                <span className="min-w-0">
-                  <span
-                    className={`block text-sm font-medium transition-colors ${
-                      isOpen ? "text-white" : "text-white/80"
-                    }`}
-                  >
-                    {g.title}
+              <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <StepTypeIcon type={g.type} className="h-4 w-4 shrink-0 text-accent/70" />
+                  <span className="min-w-0">
+                    <span
+                      className={`block text-sm font-medium transition-colors ${
+                        isOpen ? "text-white" : "text-white/80"
+                      }`}
+                    >
+                      {g.title}
+                    </span>
+                    <span className="block text-xs text-fg-subtle sm:truncate">{g.summary}</span>
                   </span>
-                  <span className="block truncate text-xs text-fg-subtle">{g.summary}</span>
                 </span>
-              </span>
-              <span className="ml-auto shrink-0">
-                <Badge tone={CHIP_TONE[chip.kind]}>{chipLabel(chip, locale)}</Badge>
+                <span className="shrink-0 pl-6.5 sm:pl-0">
+                  <Badge tone={CHIP_TONE[chip.kind]}>{chipLabel(chip, locale)}</Badge>
+                </span>
               </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 text-accent transition-transform duration-300 ${

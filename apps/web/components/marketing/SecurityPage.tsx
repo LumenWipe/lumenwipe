@@ -179,16 +179,16 @@ export default function SecurityPage({ locale }: { locale: Locale }) {
         </p>
       </div>
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <div className="mt-12 grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-16">
         <div className="space-y-2.5">
           {layers.map((layer) => (
             <div
               key={layer.label}
-              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
+              className={`flex flex-col items-start gap-2 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
                 layer.key ? "border-accent/40 bg-accent/[0.06]" : "border-white/10 bg-white/[0.02]"
               }`}
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 sm:flex-1">
                 <div className="text-sm font-semibold text-white">{layer.label}</div>
                 <div className="mkt-mono break-words text-caption leading-snug text-fg-subtle">
                   {layer.sub}
