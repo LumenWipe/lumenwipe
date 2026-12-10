@@ -8,9 +8,10 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
-import type { DefiPosition, FxdaoCdpPosition, PlanBlocker } from "@lumenwipe/types";
+import type { DefiPosition, FxdaoCdpPosition } from "@lumenwipe/types";
 import { BASE_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { codedMessage, text, type Text } from "@/i18n/text";
 import {
   EXIT_POSITION_GONE,
   type BuiltExitStep,
@@ -18,7 +19,7 @@ import {
   type ExitContext,
   type ExitPlan,
   type ExitRpc,
-  type ExitStep,
+  describedStep,
 } from "./adapter";
 import { compareBaseUnits, isBaseUnits } from "./invariants";
 import { contractAddressOf, contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
@@ -438,9 +439,8 @@ function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function manualReview(code: string, message: string): ExitPlan {
-  const blocker: PlanBlocker = { code, message };
-  return { steps: [], blockers: [blocker] };
+function manualReview(code: string, message: Text): ExitPlan {
+  return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
 export function fxdaoExitAdapter(
@@ -526,39 +526,28 @@ export function fxdaoExitAdapter(
       if (live.status === "no_repay") {
         return manualReview(
           "fxdao_vault_no_repay",
-          `The FxDAO vault ${vaultLabel} runs code (${live.version}) that has no repay entry ` +
-            "point, so its debt cannot be repaid and no exit was built. Manage this vault through " +
-            "FxDAO directly, or choose to leave it behind."
+          text("exit.fxdao.noRepay", { vault: vaultLabel, version: live.version })
         );
       }
       if (live.status === "not_vault") {
         return manualReview(
           "fxdao_contract_not_vault",
-          `The FxDAO contract ${vaultLabel} holding this position is registered as a ${live.kind}, ` +
-            "not a vault. No exit was built; this position needs manual review."
+          text("exit.fxdao.notVault", { vault: vaultLabel, kind: live.kind })
         );
       }
       if (live.status === "not_found") {
-        return manualReview(
-          EXIT_POSITION_GONE,
-          `This account no longer holds an open FxDAO vault at ${vaultLabel} for this denomination; ` +
-            "the position was already closed."
-        );
+        return manualReview(EXIT_POSITION_GONE, text("exit.fxdao.gone", { vault: vaultLabel }));
       }
       if (live.status === "unreadable") {
         return manualReview(
           "fxdao_vault_unreadable",
-          `The FxDAO vault ${vaultLabel} could not be read as a vault right now - its data, its ` +
-            "position in the sorted list, or the protocol's core state may be unavailable. No exit " +
-            "was built; retry the analysis, and if it keeps failing this position needs manual review."
+          text("exit.fxdao.unreadable", { vault: vaultLabel })
         );
       }
       if (live.status === "price_unreadable") {
         return manualReview(
           "fxdao_price_unreadable",
-          `The current exchange rate for FxDAO vault ${vaultLabel}'s denomination could not be read ` +
-            "from the oracle right now, so its collateral ratio cannot be confirmed safe to close. " +
-            "No exit was built; retry the analysis."
+          text("exit.fxdao.priceUnreadable", { vault: vaultLabel })
         );
       }
 
@@ -566,10 +555,7 @@ export function fxdaoExitAdapter(
       if (live.ratio < vaultsInfo.minColRate) {
         return manualReview(
           "fxdao_vault_undercollateralized",
-          `FxDAO vault ${vaultLabel} is currently below the protocol's minimum collateral ratio. ` +
-            "Closing an already-undercollateralized vault risks it being liquidated before the close " +
-            "completes, so no exit was built. Manage this vault directly through FxDAO first, or " +
-            "wait for its ratio to recover, then retry."
+          text("exit.fxdao.undercollateralized", { vault: vaultLabel })
         );
       }
 
@@ -579,33 +565,43 @@ export function fxdaoExitAdapter(
       if (!isBaseUnits(holding)) {
         return manualReview(
           "fxdao_repay_asset_balance_unknown",
-          `Repaying FxDAO vault ${vaultLabel}'s debt spends ${vault.denomination}, and LumenWipe ` +
-            "could not determine how much of it the account holds. No exit was built; this position " +
-            "needs manual review."
+          text("exit.fxdao.repayBalanceUnknown", {
+            vault: vaultLabel,
+            denomination: vault.denomination,
+          })
         );
       }
       if (compareBaseUnits(holding, debt) < 0) {
         const shortfall = (vault.totalDebt - BigInt(holding)).toString();
         return manualReview(
           "fxdao_repay_asset_missing",
-          `Repaying FxDAO vault ${vaultLabel}'s debt in full needs ${debt} base units of ` +
-            `${vault.denomination} and the account holds ${holding} - ${shortfall} short. Acquire ` +
-            "the asset first; a partial repay would leave the vault in an inconsistent state."
+          text("exit.fxdao.repayAssetMissing", {
+            vault: vaultLabel,
+            debt,
+            denomination: vault.denomination,
+            holding,
+            shortfall,
+          })
         );
       }
 
-      const step: ExitStep = {
-        kind: "repay",
-        contract: position.contractAddress,
-        function: "pay_debt",
-        asset: stableAsset,
-        amount: debt,
-        ceiling: holding,
-        minReceived: [],
-        description:
-          `Repay the full ${debt} base units of ${vault.denomination} debt in FxDAO vault ` +
-          `${vaultLabel}, which also returns its ${vault.totalCollateral} base units of XLM collateral`,
-      };
+      const step = describedStep(
+        {
+          kind: "repay",
+          contract: position.contractAddress,
+          function: "pay_debt",
+          asset: stableAsset,
+          amount: debt,
+          ceiling: holding,
+          minReceived: [],
+        },
+        text("exit.fxdao.repay", {
+          debt,
+          denomination: vault.denomination,
+          vault: vaultLabel,
+          collateral: vault.totalCollateral.toString(),
+        })
+      );
       return { steps: [step], blockers: [] };
     },
 

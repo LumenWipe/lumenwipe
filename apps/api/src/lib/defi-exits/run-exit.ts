@@ -14,6 +14,7 @@ import {
   TX_TIMEOUT_SECONDS,
 } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { codedMessage, text, textsOf, type Text } from "@/i18n/text";
 import { isRegistryFresh, resolveCode, type ContractResolution } from "@/lib/contract-registry";
 import { SorobanFeeSurgeError, sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import {
@@ -120,8 +121,8 @@ function blocked(
   return { contract, resolution, plan, next: null, blockers, leaveEligible };
 }
 
-function blocker(code: string, message: string): PlanBlocker {
-  return { code, message };
+function blocker(code: string, message: string | Text): PlanBlocker {
+  return typeof message === "string" ? { code, message } : codedMessage(code, message);
 }
 
 /** The contract and function an operation actually invokes, or null if it is not an invocation. */
@@ -203,13 +204,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       contract,
       null,
       [],
-      [
-        blocker(
-          "exit_registry_expired",
-          "LumenWipe's record of verified DeFi contract versions is out of date, so no exit was " +
-            "built for this position. It needs manual review until the record is refreshed."
-        ),
-      ]
+      [blocker("exit_registry_expired", text("exit.run.registryExpired"))]
     );
   }
 
@@ -231,8 +226,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
         blockers: [
           blocker(
             "exit_read_failed",
-            `The ${protocol} contract ${shortContract(address)} could not be read from the network ` +
-              "right now, so no exit was built. Retry the analysis."
+            text("exit.run.contractReadFailed", { protocol, contract: shortContract(address) })
           ),
         ],
         leaveEligible: false,
@@ -244,9 +238,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
         blockers: [
           blocker(
             "exit_contract_unresolvable",
-            `The ${protocol} contract ${shortContract(address)} holding this position could not ` +
-              "be found on the network, so no exit was built. Verify the position on an explorer " +
-              "before proceeding."
+            text("exit.run.contractUnresolvable", { protocol, contract: shortContract(address) })
           ),
         ],
         leaveEligible: true,
@@ -259,8 +251,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
         blockers: [
           blocker(
             "exit_unknown_contract_version",
-            `The ${protocol} contract ${shortContract(address)} is running a code version ` +
-              "LumenWipe has not verified, so no exit was built. This position needs manual review."
+            text("exit.run.unknownVersion", { protocol, contract: shortContract(address) })
           ),
         ],
         leaveEligible: true,
@@ -272,9 +263,11 @@ export async function runExitAdapter<P extends DefiPosition, L>(
         blockers: [
           blocker(
             "exit_contract_protocol_mismatch",
-            `The contract ${shortContract(address)} was detected as a ${protocol} position but its ` +
-              `code is registered as ${resolution.protocol}. No exit was built; this position ` +
-              "needs manual review."
+            text("exit.run.protocolMismatch", {
+              contract: shortContract(address),
+              protocol,
+              registered: resolution.protocol,
+            })
           ),
         ],
         leaveEligible: true,
@@ -299,28 +292,18 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       contract,
       resolution,
       [],
-      [
-        blocker(
-          "exit_read_failed",
-          `This ${protocol} position's live state could not be read from the network right now, ` +
-            "so no exit was built. Retry the analysis."
-        ),
-      ]
+      [blocker("exit_read_failed", text("exit.run.liveReadFailed", { protocol }))]
     );
   }
 
-  const adapterError = (phase: string): ExitRunResult =>
+  const adapterError = (
+    phase: "plan" | "assess" | "build" | "assemble" | "harden"
+  ): ExitRunResult =>
     blocked(
       contract,
       resolution,
       [],
-      [
-        blocker(
-          "exit_adapter_error",
-          `LumenWipe could not ${phase} an exit for this ${protocol} position. Nothing was built; ` +
-            "this position needs manual review."
-        ),
-      ],
+      [blocker("exit_adapter_error", text("exit.run.adapterError", { phase, protocol }))],
       true
     );
 
@@ -342,13 +325,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       contract,
       resolution,
       [],
-      [
-        blocker(
-          "exit_nothing_planned",
-          `The ${protocol} adapter produced no steps and no explanation for this position. ` +
-            "Nothing was built; this position needs manual review."
-        ),
-      ],
+      [blocker("exit_nothing_planned", text("exit.run.nothingPlanned", { protocol }))],
       true
     );
   }
@@ -363,11 +340,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       !Array.isArray(step.minReceived)
     ) {
       blockers.push(
-        blocker(
-          "exit_invalid_step",
-          `The planned ${step.kind} of this ${protocol} position is malformed. Nothing was built; ` +
-            "this position needs manual review."
-        )
+        blocker("exit_invalid_step", text("exit.run.invalidStep", { kind: step.kind, protocol }))
       );
       continue;
     }
@@ -375,8 +348,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       blockers.push(
         blocker(
           "exit_amount_exceeds_balance",
-          `The planned ${step.kind} of this ${protocol} position exceeds the balance read from ` +
-            "the network just now. Nothing was built; retry the analysis."
+          text("exit.run.exceedsBalance", { kind: step.kind, protocol })
         )
       );
     }
@@ -385,8 +357,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       blockers.push(
         blocker(
           "exit_missing_min_received",
-          `The planned ${step.kind} of this ${protocol} position has no positive minimum-received ` +
-            "floor, so it could execute at any price. Nothing was built."
+          text("exit.run.missingFloor", { kind: step.kind, protocol })
         )
       );
     }
@@ -402,7 +373,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       blockers.push(...assessHealthFactor(health));
     }
   } catch {
-    return adapterError("assess the health of");
+    return adapterError("assess");
   }
   if (blockers.length > 0) return blocked(contract, resolution, steps, blockers);
 
@@ -424,11 +395,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     return adapterError("build");
   }
   const intentMismatch = blocked(contract, resolution, steps, [
-    blocker(
-      "exit_intent_mismatch",
-      `The ${step.kind} step for this ${protocol} position describes itself differently from ` +
-        "what it would execute. Nothing was built."
-    ),
+    blocker("exit_intent_mismatch", text("exit.run.intentMismatch", { kind: step.kind, protocol })),
   ]);
   if (
     built.intent.contract !== step.contract ||
@@ -448,7 +415,9 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       inclusionFee = await sorobanInclusionFee(deps.rpc);
     } catch (err) {
       if (!(err instanceof SorobanFeeSurgeError)) throw err;
-      return blocked(contract, resolution, steps, [blocker("exit_fee_surge", err.message)]);
+      return blocked(contract, resolution, steps, [
+        blocker("exit_fee_surge", textsOf(err)?.message ?? err.message),
+      ]);
     }
     op = built.build.op;
     tx = new TransactionBuilder(new Account(ctx.account, ctx.sequence), {
@@ -468,8 +437,11 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       return blocked(contract, resolution, steps, [
         blocker(
           "exit_not_contract_invocation",
-          `The ${step.kind} step for this ${protocol} position came back from ${built.build.provider} ` +
-            "in a form LumenWipe could not read. Nothing was built."
+          text("exit.run.externalUnreadable", {
+            kind: step.kind,
+            protocol,
+            provider: built.build.provider,
+          })
         ),
       ]);
     }
@@ -485,8 +457,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     return blocked(contract, resolution, steps, [
       blocker(
         "exit_not_contract_invocation",
-        `The ${step.kind} step for this ${protocol} position did not build as a contract ` +
-          "invocation. Nothing was built."
+        text("exit.run.notInvocation", { kind: step.kind, protocol })
       ),
     ]);
   }
@@ -498,8 +469,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     return blocked(contract, resolution, steps, [
       blocker(
         "exit_op_source_mismatch",
-        `The ${step.kind} step for this ${protocol} position would act for a different account ` +
-          "than the one being closed. Nothing was built."
+        text("exit.run.opSourceMismatch", { kind: step.kind, protocol })
       ),
     ]);
   }
@@ -513,8 +483,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     return blocked(contract, resolution, steps, [
       blocker(
         "exit_simulation_failed",
-        `Simulating the ${step.kind} of this ${protocol} position could not reach the network. ` +
-          "Nothing was built; retry the analysis."
+        text("exit.run.simulationUnreachable", { kind: step.kind, protocol })
       ),
     ]);
   }
@@ -526,9 +495,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       [
         blocker(
           "exit_simulation_failed",
-          `Simulating the ${step.kind} of this ${protocol} position failed on the network, so ` +
-            "nothing was built. The position may have changed; retry the analysis, and if it keeps " +
-            "failing it needs manual review."
+          text("exit.run.simulationFailed", { kind: step.kind, protocol })
         ),
       ],
       true
@@ -539,13 +506,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       contract,
       resolution,
       steps,
-      [
-        blocker(
-          "exit_needs_restore",
-          `Part of this ${protocol} position's on-chain data has been archived and must be restored ` +
-            "before it can be exited. Nothing was built; this position needs manual review."
-        ),
-      ],
+      [blocker("exit_needs_restore", text("exit.run.needsRestore", { protocol }))],
       true
     );
   }
@@ -599,13 +560,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
           contract,
           resolution,
           steps,
-          [
-            blocker(
-              "exit_requires_other_signer",
-              `Exiting this ${protocol} position would need authorization from another account, ` +
-                "which a close cannot provide. Nothing was built; this position needs manual review."
-            ),
-          ],
+          [blocker("exit_requires_other_signer", text("exit.run.otherSigner", { protocol }))],
           true
         );
       }
@@ -616,13 +571,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       contract,
       resolution,
       steps,
-      [
-        blocker(
-          "exit_fee_excessive",
-          `The network priced this ${protocol} exit far above what an exit normally costs, so ` +
-            "nothing was built. Retry the analysis; if it keeps happening the position needs manual review."
-        ),
-      ],
+      [blocker("exit_fee_excessive", text("exit.run.feeExcessive", { protocol }))],
       true
     );
   }

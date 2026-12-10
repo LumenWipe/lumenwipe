@@ -24,6 +24,7 @@ import type {
   Network,
 } from "@lumenwipe/types";
 import { xdr } from "@stellar/stellar-sdk";
+import { codedMessage, text, type Text } from "@/i18n/text";
 import { blendSdkNetwork, blendSdkVersion } from "@/lib/blend-sdk";
 import {
   EXIT_POSITION_GONE,
@@ -31,6 +32,7 @@ import {
   type ExitAdapter,
   type ExitPlan,
   type ExitStep,
+  describedStep,
 } from "./adapter";
 import type { HealthInputs } from "./invariants";
 import { compareBaseUnits, isBaseUnits } from "./invariants";
@@ -380,14 +382,13 @@ function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function manualReview(code: string, message: string): ExitPlan {
-  return { steps: [], blockers: [{ code, message }] };
+function manualReview(code: string, message: Text): ExitPlan {
+  return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
 /** Whole days, rounded up, for a message; never "0 days" while any time is left. */
-function daysLeft(seconds: number): string {
-  const days = Math.max(1, Math.ceil(seconds / 86_400));
-  return `${days} day${days === 1 ? "" : "s"}`;
+function daysLeft(seconds: number): number {
+  return Math.max(1, Math.ceil(seconds / 86_400));
 }
 
 export function blendExitAdapter(
@@ -480,23 +481,19 @@ export function blendExitAdapter(
       if (live.status === "not_pool") {
         return manualReview(
           "blend_contract_not_pool",
-          `The Blend contract ${pool} holding this position is registered as a ${live.kind}, not a ` +
-            "lending pool. No exit was built; this position needs manual review."
+          text("exit.blend.notPool", { pool, kind: live.kind })
         );
       }
       if (live.status === "unsupported_version") {
         return manualReview(
           "blend_pool_version_unsupported",
-          `This Blend pool is registered as version "${live.version}", which LumenWipe has no client ` +
-            "for. No exit was built; this position needs manual review."
+          text("exit.blend.versionUnsupported", { version: live.version })
         );
       }
       if (live.status === "unreadable") {
         return manualReview(
           "blend_pool_unreadable",
-          `The Blend pool ${pool} could not be read as a ${code.version} pool - its data, prices, ` +
-            "backstop, or registry entry may be wrong. No exit was built; this position needs " +
-            "manual review."
+          text("exit.blend.unreadable", { pool, version: code.version })
         );
       }
 
@@ -513,24 +510,28 @@ export function blendExitAdapter(
       if (rewardIsWorthClaiming(live.emissions.total, live.emissions.rateScaled)) {
         const blnd = live.emissions.total;
         if (!canCarry(live.backstop.blndToken)) {
-          blockers.push({
-            code: "blend_emissions_trustline_missing",
-            message:
-              `This account has ${blnd} base units of BLND emissions accrued in Blend pool ${pool} ` +
-              "but no authorized BLND trustline to receive them. Add the trustline first, or claim " +
-              "through Blend before continuing.",
-          });
+          blockers.push(
+            codedMessage(
+              "blend_emissions_trustline_missing",
+              text("exit.blend.emissionsTrustlineMissing", { amount: blnd.toString(), pool })
+            )
+          );
         } else {
-          steps.push({
-            kind: "claim",
-            contract: position.contractAddress,
-            function: "claim",
-            asset: live.backstop.blndToken,
-            amount: blnd.toString(),
-            ceiling: blnd.toString(),
-            minReceived: [],
-            description: `Claim ${blnd} base units of BLND emissions from Blend pool ${pool}`,
-          });
+          const description = text("exit.blend.claim", { amount: blnd.toString(), pool });
+          steps.push(
+            describedStep(
+              {
+                kind: "claim",
+                contract: position.contractAddress,
+                function: "claim",
+                asset: live.backstop.blndToken,
+                amount: blnd.toString(),
+                ceiling: blnd.toString(),
+                minReceived: [],
+              },
+              description
+            )
+          );
         }
       }
 
@@ -539,36 +540,45 @@ export function blendExitAdapter(
         const asset = shortAddress(held.assetId);
         const holding = ctx.tokenBalances[held.assetId];
         if (!isBaseUnits(holding)) {
-          blockers.push({
-            code: "blend_repay_asset_balance_unknown",
-            message:
-              `Repaying this Blend debt spends ${asset}, and LumenWipe could not determine how much ` +
-              "of it the account holds. No exit was built; this position needs manual review.",
-          });
+          blockers.push(
+            codedMessage(
+              "blend_repay_asset_balance_unknown",
+              text("exit.blend.repayBalanceUnknown", { asset })
+            )
+          );
           continue;
         }
         const ask = withAccrualMargin(held.liabilities).toString();
         if (compareBaseUnits(holding, ask) < 0) {
           const shortfall = BigInt(ask) - BigInt(holding);
-          blockers.push({
-            code: "blend_repay_asset_missing",
-            message:
-              `Repaying this Blend debt in full needs ${ask} base units of ${asset} (the debt plus a ` +
-              `small margin for interest accrued before it lands) and the account holds ${holding} - ` +
-              `${shortfall} short. Acquire the asset first; the pool refunds any excess.`,
-          });
+          blockers.push(
+            codedMessage(
+              "blend_repay_asset_missing",
+              text("exit.blend.repayAssetMissing", {
+                ask,
+                asset,
+                holding,
+                shortfall: shortfall.toString(),
+              })
+            )
+          );
           continue;
         }
-        steps.push({
-          kind: "repay",
-          contract: position.contractAddress,
-          function: "submit",
-          asset: held.assetId,
-          amount: ask,
-          ceiling: holding,
-          minReceived: [],
-          description: `Repay the ${asset} debt in Blend pool ${pool}`,
-        });
+        const description = text("exit.blend.repay", { asset, pool });
+        steps.push(
+          describedStep(
+            {
+              kind: "repay",
+              contract: position.contractAddress,
+              function: "submit",
+              asset: held.assetId,
+              amount: ask,
+              ceiling: holding,
+              minReceived: [],
+            },
+            description
+          )
+        );
       }
 
       // The backstop deposit. Blend pays a queued withdrawal out only after its cooldown, so the
@@ -578,60 +588,72 @@ export function blendExitAdapter(
       const now = Math.floor(ctx.now.getTime() / 1000);
       const cooldown = BACKSTOP_COOLDOWN_SECONDS[live.version];
       if (backstop.shares > 0n) {
-        blockers.push({
-          code: "backstop_withdrawal_not_queued",
-          message:
-            `This account has ${backstop.shares} backstop shares deposited for Blend pool ${pool} ` +
-            "that are not queued for withdrawal. Blend's backstop pays out only after a " +
-            `${daysLeft(cooldown)} queue: queue the withdrawal through Blend, then come back once ` +
-            "it unlocks. Closing now would forfeit the deposit.",
-        });
+        blockers.push(
+          codedMessage(
+            "backstop_withdrawal_not_queued",
+            text("exit.blend.backstopNotQueued", {
+              shares: backstop.shares.toString(),
+              pool,
+              days: daysLeft(cooldown),
+            })
+          )
+        );
       }
       // Every queued entry still listed is locked: the read already moved the unlocked ones out.
       if (backstop.queued.length > 0) {
         const amount = backstop.queued.reduce((sum, q) => sum + q.amount, 0n);
         const lastUnlock = backstop.queued.reduce((latest, q) => Math.max(latest, q.unlocksAt), 0);
         const remaining = lastUnlock - now;
-        blockers.push({
-          code: "backstop_withdrawal_cooling_down",
-          message:
-            `This account has ${amount} backstop shares queued for withdrawal from Blend pool ` +
-            `${pool}, still cooling down: the last of them unlocks in ${daysLeft(remaining)}. ` +
-            "Closing now would forfeit them; come back once the queue clears.",
-        });
+        blockers.push(
+          codedMessage(
+            "backstop_withdrawal_cooling_down",
+            text("exit.blend.backstopCoolingDown", {
+              amount: amount.toString(),
+              pool,
+              days: daysLeft(remaining),
+            })
+          )
+        );
       }
       if (backstop.unlocked > 0n) {
         if (canCarry(backstop.backstopToken)) {
-          steps.push({
-            kind: "withdraw",
-            contract: backstop.contract,
-            function: "withdraw",
-            asset: backstop.backstopToken,
+          const description = text("exit.blend.backstopWithdraw", {
             amount: backstop.unlocked.toString(),
-            ceiling: backstop.unlocked.toString(),
-            minReceived: [],
-            description: `Withdraw ${backstop.unlocked} unlocked backstop shares queued for Blend pool ${pool}`,
+            pool,
           });
+          steps.push(
+            describedStep(
+              {
+                kind: "withdraw",
+                contract: backstop.contract,
+                function: "withdraw",
+                asset: backstop.backstopToken,
+                amount: backstop.unlocked.toString(),
+                ceiling: backstop.unlocked.toString(),
+                minReceived: [],
+              },
+              description
+            )
+          );
         } else {
-          blockers.push({
-            code: "backstop_token_unconvertible",
-            message:
-              `This account has ${backstop.unlocked} backstop shares for Blend pool ${pool} ready to ` +
-              "withdraw, but they pay out in the backstop's LP token, which LumenWipe cannot yet " +
-              "convert or carry to the destination. Withdraw them through Blend and redeem the LP " +
-              "token before continuing; closing now would forfeit them.",
-          });
+          blockers.push(
+            codedMessage(
+              "backstop_token_unconvertible",
+              text("exit.blend.backstopUnconvertible", {
+                amount: backstop.unlocked.toString(),
+                pool,
+              })
+            )
+          );
         }
       }
       if (backstop.emissions > 0n) {
-        blockers.push({
-          code: "backstop_emissions_unclaimed",
-          message:
-            `This account has ${backstop.emissions} base units of BLND emissions accrued to its ` +
-            `backstop deposit for Blend pool ${pool}. LumenWipe does not claim backstop emissions ` +
-            "(Blend re-deposits them as backstop shares); claim them through Blend before " +
-            "continuing, or closing now would forfeit them.",
-        });
+        blockers.push(
+          codedMessage(
+            "backstop_emissions_unclaimed",
+            text("exit.blend.backstopEmissions", { amount: backstop.emissions.toString(), pool })
+          )
+        );
       }
       if (blockers.length > 0) return { steps: [], blockers };
 
@@ -640,34 +662,39 @@ export function blendExitAdapter(
       const withdrawal = (
         kind: "withdraw_collateral" | "withdraw",
         held: BlendReservePosition,
-        underlying: bigint,
-        what: string
-      ): ExitStep => ({
-        kind,
-        contract: position.contractAddress,
-        function: "submit",
-        asset: held.assetId,
-        amount: withAccrualMargin(underlying).toString(),
-        ceiling: underlying.toString(),
-        clampsToPosition: true,
-        minReceived: [],
-        description: `Withdraw the ${shortAddress(held.assetId)} ${what} from Blend pool ${pool}`,
-      });
+        underlying: bigint
+      ): ExitStep => {
+        const description = text(
+          kind === "withdraw_collateral"
+            ? "exit.blend.withdrawCollateral"
+            : "exit.blend.withdrawSupply",
+          { asset: shortAddress(held.assetId), pool }
+        );
+        return describedStep(
+          {
+            kind,
+            contract: position.contractAddress,
+            function: "submit",
+            asset: held.assetId,
+            amount: withAccrualMargin(underlying).toString(),
+            ceiling: underlying.toString(),
+            clampsToPosition: true,
+            minReceived: [],
+          },
+          description
+        );
+      };
       for (const held of live.positions) {
         if (held.collateral > 0n) {
-          steps.push(withdrawal("withdraw_collateral", held, held.collateral, "collateral"));
+          steps.push(withdrawal("withdraw_collateral", held, held.collateral));
         }
       }
       for (const held of live.positions) {
-        if (held.supply > 0n) steps.push(withdrawal("withdraw", held, held.supply, "supply"));
+        if (held.supply > 0n) steps.push(withdrawal("withdraw", held, held.supply));
       }
 
       if (steps.length === 0) {
-        return manualReview(
-          EXIT_POSITION_GONE,
-          `The Blend position detected in pool ${pool} no longer shows any balance on the network. ` +
-            "Re-run the analysis; if it persists, this position needs manual review."
-        );
+        return manualReview(EXIT_POSITION_GONE, text("exit.blend.gone", { pool }));
       }
       return { steps, blockers: [] };
     },

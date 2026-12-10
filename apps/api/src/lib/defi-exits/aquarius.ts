@@ -19,6 +19,7 @@ import type {
 } from "@lumenwipe/types";
 import { BASE_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { codedMessage, text, type Text } from "@/i18n/text";
 import {
   EXIT_POSITION_GONE,
   type BuiltExitStep,
@@ -26,6 +27,7 @@ import {
   type ExitPlan,
   type ExitRpc,
   type ExitStep,
+  describedStep,
 } from "./adapter";
 import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
 import { minReceivedFromQuote } from "./invariants";
@@ -234,9 +236,8 @@ function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function manualReview(code: string, message: string): ExitPlan {
-  const blocker: PlanBlocker = { code, message };
-  return { steps: [], blockers: [blocker] };
+function manualReview(code: string, message: Text): ExitPlan {
+  return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
 /**
@@ -434,53 +435,37 @@ export function aquariusExitAdapter(): ExitAdapter<AquariusLpPosition, AquariusL
       if (live.status === "not_pool") {
         return manualReview(
           "aquarius_contract_not_pool",
-          `The Aquarius contract ${pool} holding this position is registered as a ${live.kind}, not ` +
-            "a liquidity pool. No exit was built; this position needs manual review."
+          text("exit.aquarius.notPool", { pool, kind: live.kind })
         );
       }
       if (live.status === "unsupported_pool_type") {
         return manualReview(
           "aquarius_pool_type_unsupported",
-          `The Aquarius pool ${pool} is a ${live.version} pool. LumenWipe exits share-based pools ` +
-            "(constant-product and stableswap) only; withdraw this position through Aquarius before " +
-            "continuing."
+          text("exit.aquarius.poolTypeUnsupported", { pool, version: live.version })
         );
       }
       if (live.status === "shares_unreadable") {
         return manualReview(
           "aquarius_shares_unreadable",
-          `This account's share balance in Aquarius pool ${pool} is not on the ledger, although the ` +
-            "position was detected there. No exit was built so the shares are not left behind; " +
-            "retry the analysis, and if it persists withdraw through Aquarius before continuing."
+          text("exit.aquarius.sharesUnreadable", { pool })
         );
       }
       if (live.status === "reward_unreadable") {
         return manualReview(
           "aquarius_rewards_unreadable",
-          `The AQUA rewards accrued to this account's position in Aquarius pool ${pool} could not be ` +
-            "read from the network right now, so no exit was built - a merge would lose them. Retry " +
-            "the analysis."
+          text("exit.aquarius.rewardsUnreadable", { pool })
         );
       }
       if (live.status === "unreadable") {
-        return manualReview(
-          "aquarius_pool_unreadable",
-          `The Aquarius pool ${pool} could not be read as a liquidity pool right now, so no exit was ` +
-            "built. Retry the analysis; if it keeps failing this position needs manual review."
-        );
+        return manualReview("aquarius_pool_unreadable", text("exit.aquarius.unreadable", { pool }));
       }
       if (live.shares === 0n && live.reward === 0n) {
-        return manualReview(
-          EXIT_POSITION_GONE,
-          `This account no longer holds shares of Aquarius pool ${pool} and has no rewards left to ` +
-            "claim; the position was already withdrawn."
-        );
+        return manualReview(EXIT_POSITION_GONE, text("exit.aquarius.gone", { pool }));
       }
       if (live.shares > live.totalShares) {
         return manualReview(
           "aquarius_pool_unreadable",
-          `The Aquarius pool ${pool} reports fewer shares in total than this account holds, so the ` +
-            "position cannot be valued. No exit was built; this position needs manual review."
+          text("exit.aquarius.sharesExceedTotal", { pool })
         );
       }
 
@@ -497,38 +482,34 @@ export function aquariusExitAdapter(): ExitAdapter<AquariusLpPosition, AquariusL
         if (live.claimKilled) {
           return manualReview(
             "aquarius_rewards_claim_paused",
-            `This account has ${live.reward} base units of AQUA accrued in Aquarius pool ${pool}, and ` +
-              "the pool's administrator has paused claiming. Closing now would lose them; wait for " +
-              "claiming to resume, or withdraw through Aquarius and accept the loss before continuing."
+            text("exit.aquarius.claimPaused", { amount: live.reward.toString(), pool })
           );
         }
         if (needsTrustline(live.rewardToken)) {
           return manualReview(
             "aquarius_reward_trustline_missing",
-            `This account has ${live.reward} base units of AQUA accrued in Aquarius pool ${pool} but no ` +
-              "authorized AQUA trustline to receive them. Add the trustline first, or claim through " +
-              "Aquarius before continuing."
+            text("exit.aquarius.rewardTrustlineMissing", { amount: live.reward.toString(), pool })
           );
         }
-        steps.push({
-          kind: "claim",
-          contract: live.pool,
-          function: "claim",
-          asset: live.rewardToken,
-          amount: live.reward.toString(),
-          ceiling: live.reward.toString(),
-          minReceived: [],
-          description: `Claim ${live.reward} base units of AQUA rewards from Aquarius pool ${pool}`,
-        });
+        steps.push(
+          describedStep(
+            {
+              kind: "claim",
+              contract: live.pool,
+              function: "claim",
+              asset: live.rewardToken,
+              amount: live.reward.toString(),
+              ceiling: live.reward.toString(),
+              minReceived: [],
+            },
+            text("exit.aquarius.claim", { amount: live.reward.toString(), pool })
+          )
+        );
       }
 
       if (live.shares > 0n) {
         if (live.totalShares <= 0n) {
-          return manualReview(
-            "aquarius_pool_unreadable",
-            `The Aquarius pool ${pool} reports no shares at all, so this account's shares cannot be ` +
-              "valued. No exit was built; this position needs manual review."
-          );
+          return manualReview("aquarius_pool_unreadable", text("exit.aquarius.noShares", { pool }));
         }
         // The account's share of each reserve, exactly as the pool computes it (floor), less the
         // slippage tolerance.
@@ -541,37 +522,39 @@ export function aquariusExitAdapter(): ExitAdapter<AquariusLpPosition, AquariusL
         if (floors.some((f) => f === "0")) {
           return manualReview(
             "aquarius_position_too_small",
-            `This account's shares of Aquarius pool ${pool} are worth less than one base unit of one ` +
-              "of its tokens after the slippage margin, so no meaningful minimum can be set. Withdraw " +
-              "the liquidity through Aquarius before continuing."
+            text("exit.aquarius.tooSmall", { pool })
           );
         }
         for (const token of live.tokens) {
           if (!needsTrustline(token)) continue;
-          blockers.push({
-            code: "aquarius_trustline_missing",
-            message:
-              `Withdrawing from Aquarius pool ${pool} pays out an asset (token contract ` +
-              `${shortAddress(token)}) this account has no authorized trustline for, so the ` +
-              "withdrawal would fail at the ledger. Add or re-authorize the trustline first, or " +
-              "withdraw through Aquarius before continuing.",
-          });
+          blockers.push(
+            codedMessage(
+              "aquarius_trustline_missing",
+              text("exit.aquarius.trustlineMissing", { pool, token: shortAddress(token) })
+            )
+          );
         }
         if (blockers.length > 0) return { steps: [], blockers };
         // The LP position is identified by its pool, as detection reports it; the shares burned
         // live in the pool's share token, which the intent and the client verifier name too.
-        steps.push({
-          kind: "lp_withdraw",
-          contract: live.pool,
-          function: "withdraw",
-          asset: live.pool,
-          amount: live.shares.toString(),
-          ceiling: live.shares.toString(),
-          minReceived: live.tokens.map((token, i) => ({ asset: token, amount: floors[i]! })),
-          description:
-            `Withdraw all liquidity from Aquarius pool ${pool}: ${live.shares} LP tokens for at least ` +
-            live.tokens.map((t, i) => `${floors[i]} of ${shortAddress(t)}`).join(" and "),
-        });
+        steps.push(
+          describedStep(
+            {
+              kind: "lp_withdraw",
+              contract: live.pool,
+              function: "withdraw",
+              asset: live.pool,
+              amount: live.shares.toString(),
+              ceiling: live.shares.toString(),
+              minReceived: live.tokens.map((token, i) => ({ asset: token, amount: floors[i]! })),
+            },
+            text("exit.aquarius.withdraw", {
+              pool,
+              shares: live.shares.toString(),
+              floors: live.tokens.map((t, i) => ({ amount: floors[i]!, token: shortAddress(t) })),
+            })
+          )
+        );
       }
       return { steps, blockers: [] };
     },
