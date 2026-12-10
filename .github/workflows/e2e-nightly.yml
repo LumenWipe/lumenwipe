@@ -71,6 +71,8 @@ jobs:
       # English on odd days of the year, Spanish on even ones, unless a manual run pins one.
       - name: Pick the language
         id: locale
+        # The job runs in a container, whose default shell is sh: pipefail and base-10 arithmetic need bash.
+        shell: bash
         env:
           CHOSEN: ${{ inputs.locale || 'alternate' }}
         run: |
