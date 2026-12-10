@@ -1381,7 +1381,7 @@
     },
     {
       "code": "invalid_memo",
-      "message": "This destination requires a id memo.",
+      "message": "This destination requires an id memo.",
       "details": {
         "memoType": "id"
       }
@@ -4158,7 +4158,7 @@
       "message": "No conversion path found between these assets. The market may have no liquidity - try sending the balance back to the issuer instead."
     },
     {
-      "code": "path_payment_strict_send_under_dest_min",
+      "code": "path_payment_strict_send_under_destmin",
       "message": "Slippage too high - received less XLM than the minimum. Please retry."
     },
     {
@@ -4510,7 +4510,7 @@
       "status": "failed",
       "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "ledger": 1,
-      "message": "Transaction failed: path payment strict send under destmin.",
+      "message": "Slippage too high - received less XLM than the minimum. Please retry.",
       "resultCode": "path_payment_strict_send_under_destmin"
     },
     {
@@ -5286,7 +5286,7 @@
     "body": {
       "error": {
         "code": "invalid_memo",
-        "message": "This destination requires a id memo.",
+        "message": "This destination requires an id memo.",
         "details": {
           "memoType": "id"
         }

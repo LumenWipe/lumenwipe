@@ -110,7 +110,7 @@ export const RESULT_CODE_TEXT: Readonly<Record<string, CodeText>> = {
     en: "No conversion path found between these assets. The market may have no liquidity - try sending the balance back to the issuer instead.",
     es: "No se encontró una ruta de conversión entre estos activos. Puede que el mercado no tenga liquidez: prueba a devolver el saldo al emisor.",
   },
-  path_payment_strict_send_under_dest_min: {
+  path_payment_strict_send_under_destmin: {
     en: "Slippage too high - received less XLM than the minimum. Please retry.",
     es: "El deslizamiento de precio fue demasiado alto: se recibió menos XLM que el mínimo. Vuelve a intentarlo.",
   },

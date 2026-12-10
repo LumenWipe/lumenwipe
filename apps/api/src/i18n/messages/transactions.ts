@@ -7,6 +7,9 @@ const plural = (n: number, one: string, other: string): string => (n === 1 ? one
 
 const capitalized = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
+/** The English article before a memo type: "an id", "a text". */
+const memoArticle = (memoType: string): string => (memoType === "id" ? "an id" : `a ${memoType}`);
+
 const ELSEWHERE_EN = "Send it to another account, or leave it on record.";
 const ELSEWHERE_ES = "Envíalo a otra cuenta, o déjalo registrado.";
 const BALANCE_ELSEWHERE_EN = "Send the balance to another account, or leave it on record.";
@@ -347,11 +350,12 @@ export const TRANSACTION_MESSAGES = {
   ),
   "memo.typeForExchange": message(
     ({ memoType }: { memoType: string }) =>
-      `This destination requires ${memoType === "id" ? "an id" : `a ${memoType}`} memo.`,
+      `This destination requires ${memoArticle(memoType)} memo.`,
     ({ memoType }) => `Este destino requiere un memo de tipo ${memoType}.`
   ),
   "memo.typeRequired": message(
-    ({ memoType }: { memoType: string }) => `This destination requires a ${memoType} memo.`,
+    ({ memoType }: { memoType: string }) =>
+      `This destination requires ${memoArticle(memoType)} memo.`,
     ({ memoType }) => `Este destino requiere un memo de tipo ${memoType}.`
   ),
   "memo.textOrId": message(
