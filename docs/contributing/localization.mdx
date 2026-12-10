@@ -93,6 +93,16 @@ The close app is rendered per request, so its language does not need a second ro
 - `CLAIM_PATTERNS` (`lib/journey/claims.ts`) reads each reassurance or success claim in both languages, the truthfulness matrix renders a translated screen in each locale, and the source scan requires a Spanish module under `messages/app` to make the same claims as its English. `lib/glossary.ts` bans the Spanish forms of the banned terms too.
 - Until every screen of the close is translated, the app's root layout renders in English and no language switch is shown, so no page mixes the two languages.
 
+## The API
+
+The API writes the text of `POST /v1/{network}/close/plan` and `POST /v1/{network}/close/batch-plan` in the language the request asks for: step titles and descriptions, blocker messages, the notes of decision options and the plain-language error messages. Every other route answers in English.
+
+- `negotiateLocale()` (`apps/api/src/i18n/locale.ts`) reads `Accept-Language`: `en` or `es`, matched on each range's primary subtag and weighted by its quality, the first listed winning a tie. A malformed or oversized value, or one naming no supported language, reads as `en`. The request context holds the result for the request; the header's value is never logged. Every response carries `Vary: Accept-Language`.
+- `apps/api/src/i18n/messages/` holds one module per kind of text (`steps`, `blockers`, `notes`, `errors`). Each entry is a `message()` with an English and a Spanish function of the same parameters, so a missing Spanish entry fails type-check.
+- The code that builds a plan writes each text in English, as before, and keeps the message behind it beside the field (`localized()`, `codedMessage()`, `optionNote()` in `apps/api/src/i18n/text.ts`) under a key JSON never writes. Only the response boundary reads the locale: `LocalizedTextInterceptor` for a plan body, and the plan routes' error filters for a refusal. An English response is returned untouched, byte for byte.
+- A parameter that is data stays as it is in both languages: codes, amounts, addresses, asset codes, network names, and diagnostics from upstream such as a contract's reported reason. Error `code`s never change with the language.
+- The Spanish follows the rules below, with one difference: the API uses protocol terms with no gloss, because a blocker or a step stands alone on the screen. `apps/api/tests/unit/i18n-catalog.test.ts` fails on a banned term from the web's glossary and on a usted form. The web does not send the header yet.
+
 ## Language
 
 - **Neutral Latin American Spanish.** No regional vocabulary, no voseo, no vosotros, and no idiom that reads as one country's. Amounts keep the formatting of `es-419` from the format helper.
