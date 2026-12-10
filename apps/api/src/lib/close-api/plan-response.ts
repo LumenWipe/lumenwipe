@@ -12,6 +12,7 @@ import type {
 } from "@lumenwipe/types";
 import { isTokenContract } from "@/lib/close-api/decisions";
 import { splitCloseOps } from "@/lib/stellar/tx-builder/close-operations";
+import { carryTexts } from "@/i18n/text";
 
 function canonicalDecision(d: DecisionAnswer): DecisionAnswer {
   if (d.params === undefined) return { id: d.id, choice: d.choice };
@@ -147,15 +148,11 @@ export function assemblePlanResponse(args: {
     status: deriveStatus(buildResult, pending),
     steps: buildResult.steps,
     decisionPoints,
-    // Most blockers still carry no stable code; fall back to a generic one for those
-    // (e.g. exchange_destination_missing_memo is still TODO). buildPlan sets a specific
-    // code for the ones a client needs to distinguish, e.g. a forfeited claimable balance
-    // must not read as a hard blocker once the caller already made that choice.
-    blockers: buildResult.blockers.map((b) => ({
-      code: b.code ?? "plan_blocker",
-      message: b.message,
-      helpUrl: b.helpUrl,
-    })),
+    // A blocker with no code of its own reads as the generic one. Whether a blocker traps is
+    // decided by its code, never by whether it has one.
+    blockers: buildResult.blockers.map((b) =>
+      carryTexts(b, { code: b.code ?? "plan_blocker", message: b.message, helpUrl: b.helpUrl })
+    ),
     estimate,
     execution: toExecutionBreakdown(buildResult.steps, args.execution),
   };

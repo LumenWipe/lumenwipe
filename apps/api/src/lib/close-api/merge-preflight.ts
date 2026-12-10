@@ -5,10 +5,11 @@ import { lookupExchange } from "@/lib/exchange-registry";
 import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import { getFeeAccountKeypair } from "@/lib/stellar/fee-account";
 import { getRpcServer, readLatestLedger } from "@/lib/stellar/rpc";
+import { codedMessage, english, localized, text } from "@/i18n/text";
 
 export type MergePreflightProblemCode =
   | "destination_is_source"
-  | "destination_is_mediator"
+  | "destination_is_relay"
   | "destination_is_fee_account"
   | "destination_missing"
   | "source_sequence_too_far";
@@ -29,14 +30,18 @@ export interface MergePreflightProblem {
 
 export class DestinationReadError extends Error {
   constructor(address: string) {
-    super(`The destination account ${address} could not be read. Retry in a moment.`);
+    const message = text("error.destinationRead", { address });
+    super(english(message));
+    localized(this, { message });
     this.name = "DestinationReadError";
   }
 }
 
 export class LedgerReadError extends Error {
   constructor() {
-    super("The current ledger could not be read. Retry in a moment.");
+    const message = text("error.ledgerRead");
+    super(english(message));
+    localized(this, { message });
     this.name = "LedgerReadError";
   }
 }
@@ -102,17 +107,9 @@ function sequenceProblem(
   const mergeSequence = BigInt(sequence) + BigInt(transactionCount);
   if (mergeSequence < sequenceLimit(latestLedger)) return null;
   if (mergeSequence < sequenceLimit(latestLedger + 1)) {
-    return {
-      code: "source_sequence_too_far",
-      message:
-        "This account's sequence number is one ledger ahead of what the network can merge yet. Plan again in a few seconds, once the next ledger closes.",
-    };
+    return codedMessage("source_sequence_too_far", text("blocker.sequenceNext"));
   }
-  return {
-    code: "source_sequence_too_far",
-    message:
-      "This account's sequence number is too far ahead for the network to merge it. Retrying does not help: it can be closed only once the network's ledger count catches up.",
-  };
+  return codedMessage("source_sequence_too_far", text("blocker.sequenceFar"));
 }
 
 /**
@@ -165,23 +162,13 @@ export async function assessMergePreflight(
   if (destination === null) return problems;
 
   if (destination === state.address) {
-    problems.push({
-      code: "destination_is_source",
-      message:
-        "The destination is the account being closed. Choose a different account to receive the XLM.",
-    });
+    problems.push(codedMessage("destination_is_source", text("blocker.destinationIsSource")));
   } else if (destination === deps.mediator(network)) {
-    problems.push({
-      code: "destination_is_mediator",
-      message:
-        "This address belongs to LumenWipe's exchange relay and cannot be used as a destination. Choose a wallet you control, or the exchange deposit address itself.",
-    });
+    problems.push(codedMessage("destination_is_relay", text("blocker.destinationIsRelay")));
   } else if (destination === deps.feeAccount(network)) {
-    problems.push({
-      code: "destination_is_fee_account",
-      message:
-        "This address belongs to LumenWipe's fee sponsor and cannot be used as a destination. Choose a wallet you control.",
-    });
+    problems.push(
+      codedMessage("destination_is_fee_account", text("blocker.destinationIsFeeAccount"))
+    );
   } else if (lookupExchange(destination, network) === null) {
     let exists: boolean;
     try {
@@ -190,10 +177,9 @@ export async function assessMergePreflight(
       throw new DestinationReadError(destination);
     }
     if (!exists) {
-      problems.push({
-        code: "destination_missing",
-        message: `The destination account does not exist on ${network}. A close never creates it: fund the destination first, or choose a different account.`,
-      });
+      problems.push(
+        codedMessage("destination_missing", text("blocker.destinationMissing", { network }))
+      );
     }
   }
   return problems;

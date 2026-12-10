@@ -63,7 +63,7 @@ test("a destination account that does not exist is a blocker", async () => {
     readerFor([])
   );
   expect(problems).toHaveLength(1);
-  expect(problems[0]!.code).toBe("destination_missing");
+  expect(problems[0]!.code).toBe("transfer_destination_missing");
 });
 
 test("a destination without the trustline is a blocker naming the alternatives", async () => {
@@ -116,7 +116,7 @@ test("transferring to the account being closed is a blocker", async () => {
     readerFor([account(SOURCE, [trustline(USDC, "100", "1000")])])
   );
   expect(problems).toHaveLength(1);
-  expect(problems[0]!.code).toBe("destination_is_source");
+  expect(problems[0]!.code).toBe("transfer_destination_is_source");
 });
 
 // ─── Behaviour that is easy to get wrong ─────────────────────────────────────
@@ -149,7 +149,7 @@ test("every failing destination is reported, not just the first", async () => {
   expect(problems).toHaveLength(2);
   expect(problems.map((p) => p.code).sort()).toEqual([
     "destination_lacks_trustline",
-    "destination_missing",
+    "transfer_destination_missing",
   ]);
 });
 

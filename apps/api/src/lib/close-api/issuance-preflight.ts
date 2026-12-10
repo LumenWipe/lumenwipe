@@ -3,6 +3,7 @@ import { xlmToStroops } from "@/lib/utils/amounts";
 import { horizonDepsFor } from "@/lib/stellar/account-state";
 import { horizonPaginate, type HorizonDeps } from "@/lib/stellar/horizon-http";
 import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
+import { english, localized, text } from "@/i18n/text";
 
 const ISSUANCE_PAGE_LIMIT = 200;
 const ISSUANCE_MAX_ASSETS = 2_000;
@@ -11,7 +12,9 @@ const ISSUANCE_READ_POLICY = { maxRetries: 1, perAttemptMs: 4_000 } as const;
 /** A failed read is not an answer: it must never be taken for "this account issues nothing". */
 export class IssuerReadError extends Error {
   constructor() {
-    super("The assets issued by this account could not be read. Retry in a moment.");
+    const message = text("error.issuerRead");
+    super(english(message));
+    localized(this, { message });
     this.name = "IssuerReadError";
   }
 }

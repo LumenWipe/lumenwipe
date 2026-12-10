@@ -16,23 +16,25 @@ import { createDeadline, type Deadline } from "@/common/deadline";
 import { currentDeadline } from "@/common/request-context";
 import type { Network } from "@/config/networks";
 import { countedFetch, recordUpstream, type Upstream } from "./upstream-metrics";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 export type UpstreamErrorKind = "rate_limited" | "timeout" | "unavailable" | "bad_response";
 
-const MESSAGES: Record<UpstreamErrorKind, string> = {
-  rate_limited: "The data provider is busy right now. Try again in a moment.",
-  timeout: "The data provider took too long to answer. Try again in a moment.",
-  unavailable: "The data provider is unavailable right now. Try again in a moment.",
-  bad_response: "The data provider could not answer this request.",
+const MESSAGES: Record<UpstreamErrorKind, Text> = {
+  rate_limited: text("error.upstream.rate_limited"),
+  timeout: text("error.upstream.timeout"),
+  unavailable: text("error.upstream.unavailable"),
+  bad_response: text("error.upstream.bad_response"),
 };
 
 export class UpstreamError extends Error {
   constructor(
     readonly kind: UpstreamErrorKind,
     readonly target: string,
-    message: string = MESSAGES[kind]
+    message?: string
   ) {
-    super(message);
+    super(message ?? english(MESSAGES[kind]));
+    if (message === undefined) localized(this, { message: MESSAGES[kind] });
     this.name = "UpstreamError";
   }
 }

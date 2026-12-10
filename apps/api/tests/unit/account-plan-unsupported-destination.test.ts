@@ -112,3 +112,11 @@ test("the plan hands an account transfer destination on to the live check", asyn
 
   expect(validate.mock.calls[0]?.[0]).toEqual({ [USDC]: G_ADDRESS });
 });
+
+test("a transfer to the account being closed blocks the plan under its own code", async () => {
+  const plan = await buildAccountPlan(SOURCE, null, transferTo(SOURCE), "testnet", ALL_ON);
+
+  expect(plan.blockers).toContainEqual(
+    expect.objectContaining({ code: "transfer_destination_is_source" })
+  );
+});

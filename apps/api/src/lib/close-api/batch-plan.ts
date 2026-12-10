@@ -3,6 +3,7 @@ import type { KillSwitches } from "@/config/kill-switches";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
 import type { BatchPlanResult, PlanResponse } from "@lumenwipe/types";
+import { carryTexts, codedMessage, text } from "@/i18n/text";
 
 /**
  * Reading N accounts against RPC/Horizon isn't free: a single plan already enumerates
@@ -36,8 +37,8 @@ const BLOCKED_ESTIMATE = {
 function blockedPlanFor(address: string, error: unknown): PlanResponse {
   const mapped = mapDomainError(PLAN_ERRORS, error);
   const blocker = mapped
-    ? { code: mapped.code, message: mapped.message }
-    : { code: "plan_failed" as const, message: `Failed to build the close plan for ${address}.` };
+    ? carryTexts(mapped, { code: mapped.code, message: mapped.message })
+    : codedMessage("plan_failed", text("error.planFailedFor", { address }));
   return {
     planHash: "",
     status: "blocked",

@@ -3,6 +3,7 @@ import { lookupExchange } from "@/lib/exchange-registry";
 import { stroopsToXlm, xlmToStroops } from "@/lib/utils/amounts";
 import type { LiveTrustline } from "@/lib/stellar/live-trustline";
 import { isTokenContract } from "./decisions";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 /**
  * Validates the destinations a `transfer` disposition names, before anything is built.
@@ -29,11 +30,11 @@ export interface TransferDestinationProblem {
   asset: string;
   destination: string;
   code:
-    | "destination_missing"
+    | "transfer_destination_missing"
     | "destination_lacks_trustline"
     | "destination_not_authorized"
     | "destination_limit_too_low"
-    | "destination_is_source"
+    | "transfer_destination_is_source"
     | "destination_is_exchange"
     | "destination_requires_memo"
     | "token_destination_missing";
@@ -93,15 +94,24 @@ function fitsUnderLimit(limit: bigint, held: bigint, buying: bigint, incoming: b
   return held + buying + incoming <= limit;
 }
 
+function problem(
+  asset: string,
+  destination: string,
+  code: TransferDestinationProblem["code"],
+  message: Text
+): TransferDestinationProblem {
+  return localized({ asset, destination, code, message: english(message) }, { message });
+}
+
 function limitMessage(
   code: string,
   amount: string,
   limit: string,
   held: string,
   buying: string
-): string {
-  const reserved = buying === "0" ? "" : `, and open buy offers reserve ${buying} of it`;
-  return `The account chosen for ${code} cannot hold ${amount} more ${code}: its trustline limit is ${limit}, it already holds ${held}${reserved}. Raise the limit or cancel those offers from that account and retry, or choose a different account.`;
+): Text {
+  const reserved = buying === "0" ? "" : text("transfer.limitReserved", { amount: buying });
+  return text("transfer.limit", { asset: code, amount, limit, held, reserved });
 }
 
 /**
@@ -116,34 +126,34 @@ export function assessLiveTransferDestination(
 ): TransferDestinationProblem | null {
   const code = asset.split(":")[0] ?? asset;
   if (!line) {
-    return {
+    return problem(
       asset,
       destination,
-      code: "destination_lacks_trustline",
-      message: `The account chosen for ${code} does not hold a ${code} trustline, so it cannot receive it. Add the trustline from that account and retry, or convert ${code} to XLM or return it to its issuer.`,
-    };
+      "destination_lacks_trustline",
+      text("transfer.lacksTrustline", { asset: code })
+    );
   }
   if (!line.authorized) {
-    return {
+    return problem(
       asset,
       destination,
-      code: "destination_not_authorized",
-      message: `The account chosen for ${code} holds a ${code} trustline that its issuer has not fully authorized, so it cannot receive it. Ask the issuer to authorize that account, choose a different account, or convert ${code} to XLM.`,
-    };
+      "destination_not_authorized",
+      text("transfer.notFullyAuthorized", { asset: code })
+    );
   }
   if (!fitsUnderLimit(line.limit, line.balance, line.buyingLiabilities, amount)) {
-    return {
+    return problem(
       asset,
       destination,
-      code: "destination_limit_too_low",
-      message: limitMessage(
+      "destination_limit_too_low",
+      limitMessage(
         code,
         stroopsToXlm(amount),
         stroopsToXlm(line.limit),
         stroopsToXlm(line.balance),
         stroopsToXlm(line.buyingLiabilities)
-      ),
-    };
+      )
+    );
   }
   return null;
 }
@@ -151,14 +161,14 @@ export function assessLiveTransferDestination(
 function memoRequiredProblem(
   asset: string,
   destination: string,
-  what: string
+  what: string | Text
 ): TransferDestinationProblem {
-  return {
+  return problem(
     asset,
     destination,
-    code: "destination_requires_memo",
-    message: `The account chosen for ${what} states on the network that every payment to it needs a memo. A transfer in a close cannot carry its own memo, so the payment could not be credited. Send it to a wallet you control instead.`,
-  };
+    "destination_requires_memo",
+    text("transfer.memoRequired", { asset: what })
+  );
 }
 
 /**
@@ -216,29 +226,37 @@ export async function validateTransferDestinations(
     if (isTokenContract(asset)) {
       const short = `${asset.slice(0, 4)}…${asset.slice(-4)}`;
       if (destination === sourceAddress) {
-        problems.push({
-          asset,
-          destination,
-          code: "destination_is_source",
-          message: `The ${short} token balance cannot be sent to the account being closed. Choose a different account, or leave the balance on record.`,
-        });
+        problems.push(
+          problem(
+            asset,
+            destination,
+            "transfer_destination_is_source",
+            text("transfer.token.toSource", { token: short })
+          )
+        );
       } else if (lookupExchange(destination, network) !== null) {
         const exchange = lookupExchange(destination, network)!;
-        problems.push({
-          asset,
-          destination,
-          code: "destination_is_exchange",
-          message: `The account chosen for the ${short} token is a deposit address for ${exchange.name}. A token transfer cannot carry the deposit memo an exchange needs to credit it, so the balance would be lost. Send it to a wallet you control instead.`,
-        });
+        problems.push(
+          problem(
+            asset,
+            destination,
+            "destination_is_exchange",
+            text("transfer.token.toExchange", { token: short, exchange: exchange.name })
+          )
+        );
       } else if (accounts.get(destination)?.memoRequired === true) {
-        problems.push(memoRequiredProblem(asset, destination, `the ${short} token`));
+        problems.push(
+          memoRequiredProblem(asset, destination, text("token.the", { contract: short }))
+        );
       } else if ((accounts.get(destination) ?? null) === null) {
-        problems.push({
-          asset,
-          destination,
-          code: "token_destination_missing",
-          message: `The account chosen for the ${short} token does not exist on ${network}. Fund it first, or choose a different account.`,
-        });
+        problems.push(
+          problem(
+            asset,
+            destination,
+            "token_destination_missing",
+            text("transfer.token.missing", { token: short, network })
+          )
+        );
       }
       continue;
     }
@@ -248,12 +266,14 @@ export async function validateTransferDestinations(
     // Paying an asset to the account being merged away would send it into a ledger entry that
     // ceases to exist moments later in the same transaction.
     if (destination === sourceAddress) {
-      problems.push({
-        asset,
-        destination,
-        code: "destination_is_source",
-        message: `${code} cannot be transferred to the account being closed. Choose a different account, convert it to XLM, or return it to its issuer.`,
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "transfer_destination_is_source",
+          text("transfer.toSource", { asset: code })
+        )
+      );
       continue;
     }
 
@@ -265,12 +285,14 @@ export async function validateTransferDestinations(
     // refuse: this is the one case we can recognize with certainty.
     const exchange = lookupExchange(destination, network);
     if (exchange !== null) {
-      problems.push({
-        asset,
-        destination,
-        code: "destination_is_exchange",
-        message: `The account chosen for ${code} is a deposit address for ${exchange.name}. A token payment cannot carry the deposit memo an exchange needs to credit it, so the ${code} would be lost. Send ${code} to a wallet you control and deposit it from there, or convert it to XLM.`,
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "destination_is_exchange",
+          text("transfer.toExchange", { asset: code, exchange: exchange.name })
+        )
+      );
       continue;
     }
 
@@ -282,12 +304,14 @@ export async function validateTransferDestinations(
 
     const account = accounts.get(destination) ?? null;
     if (!account) {
-      problems.push({
-        asset,
-        destination,
-        code: "destination_missing",
-        message: `The account chosen for ${code} does not exist on ${network}. Fund it first, or choose a different account.`,
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "transfer_destination_missing",
+          text("transfer.missing", { asset: code, network })
+        )
+      );
       continue;
     }
 
@@ -300,12 +324,14 @@ export async function validateTransferDestinations(
     if (!trustline) {
       // LumenWipe cannot add it: creating a trustline needs the destination account's own
       // signature, which the tool never has.
-      problems.push({
-        asset,
-        destination,
-        code: "destination_lacks_trustline",
-        message: `The account chosen for ${code} does not hold a ${code} trustline, so it cannot receive it. Add the trustline from that account and retry, or convert ${code} to XLM or return it to its issuer.`,
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "destination_lacks_trustline",
+          text("transfer.lacksTrustline", { asset: code })
+        )
+      );
       continue;
     }
 
@@ -313,29 +339,33 @@ export async function validateTransferDestinations(
     // authorization, an unauthorized line rejects the payment (PAYMENT_NOT_AUTHORIZED) and
     // takes the whole atomic close down with it.
     if (!trustline.authorized) {
-      problems.push({
-        asset,
-        destination,
-        code: "destination_not_authorized",
-        message: `The account chosen for ${code} holds a ${code} trustline that its issuer has not authorized, so it cannot receive it. Ask the issuer to authorize that account, choose a different account, or convert ${code} to XLM.`,
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "destination_not_authorized",
+          text("transfer.notAuthorized", { asset: code })
+        )
+      );
       continue;
     }
 
     const amount = balanceFor.get(asset);
     if (amount !== undefined && !hasRoomFor(trustline, amount)) {
-      problems.push({
-        asset,
-        destination,
-        code: "destination_limit_too_low",
-        message: limitMessage(
-          code,
-          amount,
-          trustline.limit ?? "",
-          trustline.balance,
-          trustline.buyingLiabilities ?? "0"
-        ),
-      });
+      problems.push(
+        problem(
+          asset,
+          destination,
+          "destination_limit_too_low",
+          limitMessage(
+            code,
+            amount,
+            trustline.limit ?? "",
+            trustline.balance,
+            trustline.buyingLiabilities ?? "0"
+          )
+        )
+      );
     }
   }
   return problems;

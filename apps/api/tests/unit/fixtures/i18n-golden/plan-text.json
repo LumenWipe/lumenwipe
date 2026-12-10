@@ -1,0 +1,3703 @@
+{
+  "plan.direct": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim claimable balances",
+        "description": "Claim 2 claimable balances (1 XLM, 1 token) and add the proceeds to this account.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "NORMALIZE_SIGNERS",
+        "title": "Remove extra signers",
+        "description": "Remove 1 additional signer(s) and reset authorization thresholds so this key alone can authorize transactions.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "REVOKE_SPONSORSHIP",
+        "title": "Revoke sponsorships",
+        "description": "Transfer reserve responsibility for 1 sponsored entry back to their own accounts.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 3,
+        "type": "REMOVE_DATA_ENTRIES",
+        "title": "Remove data entries",
+        "description": "Clear 2 data entries stored on this account.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 4,
+        "type": "CANCEL_OFFERS",
+        "title": "Cancel open DEX offers",
+        "description": "Cancel 1 open offer on the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 5,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert USDC to XLM",
+        "description": "Exchange 14.0000000 USDC for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "USDC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 6,
+        "type": "HANDLE_ASSETS",
+        "title": "Return EURC to issuer",
+        "description": "Send 5.0000000 EURC back to its issuer. You give up these tokens.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "EURC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 7,
+        "type": "HANDLE_ASSETS",
+        "title": "Send BTC to GABAEAQC…AIBAEJXA",
+        "description": "Send 1.0000000 BTC to GABAEAQC…AIBAEJXA, which already holds the trustline.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "BTC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 8,
+        "type": "HANDLE_ASSETS",
+        "title": "Send ETH to another account",
+        "description": "Send 2.0000000 ETH to another account that already holds the trustline.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "ETH:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 9,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 5 trustlines to recover the base reserve.",
+        "operationCount": 5,
+        "estimatedFeeLumens": "0.00005",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 10,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 2,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["CLAIM_BALANCES"]
+        },
+        {
+          "order": 1,
+          "covers": [
+            "NORMALIZE_SIGNERS",
+            "REVOKE_SPONSORSHIP",
+            "REMOVE_DATA_ENTRIES",
+            "CANCEL_OFFERS",
+            "HANDLE_ASSETS",
+            "REMOVE_TRUSTLINES",
+            "MERGE"
+          ]
+        }
+      ]
+    }
+  },
+  "plan.mediator": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim claimable balances",
+        "description": "Claim 2 claimable balances (1 XLM, 1 token) and add the proceeds to this account.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "NORMALIZE_SIGNERS",
+        "title": "Remove extra signers",
+        "description": "Remove 1 additional signer(s) and reset authorization thresholds so this key alone can authorize transactions.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "REVOKE_SPONSORSHIP",
+        "title": "Revoke sponsorships",
+        "description": "Transfer reserve responsibility for 1 sponsored entry back to their own accounts.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 3,
+        "type": "REMOVE_DATA_ENTRIES",
+        "title": "Remove data entries",
+        "description": "Clear 2 data entries stored on this account.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 4,
+        "type": "CANCEL_OFFERS",
+        "title": "Cancel open DEX offers",
+        "description": "Cancel 1 open offer on the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 5,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert USDC to XLM",
+        "description": "Exchange 14.0000000 USDC for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "USDC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 6,
+        "type": "HANDLE_ASSETS",
+        "title": "Return EURC to issuer",
+        "description": "Send 5.0000000 EURC back to its issuer. You give up these tokens.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "EURC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 7,
+        "type": "HANDLE_ASSETS",
+        "title": "Send BTC to GABAEAQC…AIBAEJXA",
+        "description": "Send 1.0000000 BTC to GABAEAQC…AIBAEJXA, which already holds the trustline.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "BTC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 8,
+        "type": "HANDLE_ASSETS",
+        "title": "Send ETH to another account",
+        "description": "Send 2.0000000 ETH to another account that already holds the trustline.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "ETH:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 9,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 5 trustlines to recover the base reserve.",
+        "operationCount": 5,
+        "estimatedFeeLumens": "0.00005",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 10,
+        "type": "MERGE",
+        "title": "Merge and forward to exchange",
+        "description": "Close this account and forward the full balance to your exchange deposit address in one atomic transaction, routed through a shared intermediary. You recover essentially all of your XLM; only standard network fees apply.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 3,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["CLAIM_BALANCES"]
+        },
+        {
+          "order": 1,
+          "covers": [
+            "NORMALIZE_SIGNERS",
+            "REVOKE_SPONSORSHIP",
+            "REMOVE_DATA_ENTRIES",
+            "CANCEL_OFFERS",
+            "HANDLE_ASSETS",
+            "REMOVE_TRUSTLINES"
+          ]
+        },
+        {
+          "order": 2,
+          "covers": ["MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.fused.direct": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "CLOSE_ACCOUNT",
+        "title": "Close account",
+        "description": "Remove signers, data, offers, and trustlines, convert balances to XLM, and merge the account, all in one transaction.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": null,
+      "transactions": []
+    }
+  },
+  "plan.fused.mediator": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "CLOSE_ACCOUNT",
+        "title": "Clean up account",
+        "description": "Remove signers, data, offers, and trustlines, and convert balances to XLM, in one transaction. The merge to your exchange address follows as a co-signed transfer.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "MERGE",
+        "title": "Merge and forward to exchange",
+        "description": "Close this account and forward the full balance to your exchange deposit address in one atomic transaction, routed through a shared intermediary.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": null,
+      "transactions": []
+    }
+  },
+  "plan.batched": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "ADD_TRUSTLINE_FOR_CLAIM",
+        "title": "Add trustlines to claim (batch 1/2)",
+        "description": "Establish 100 trustlines so the following claimable balances can be claimed.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "ADD_TRUSTLINE_FOR_CLAIM",
+        "title": "Add trustlines to claim (batch 2/2)",
+        "description": "Establish 1 trustline so the following claimable balance can be claimed.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim balances (batch 1/3)",
+        "description": "Claim 100 claimable balances (100 tokens) and add the proceeds to this account.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 3,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim balances (batch 2/3)",
+        "description": "Claim 100 claimable balances (99 XLM, 1 token) and add the proceeds to this account.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 4,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim balances (batch 3/3)",
+        "description": "Claim 2 claimable balances and add the proceeds to this account.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 5,
+        "type": "REVOKE_SPONSORSHIP",
+        "title": "Revoke sponsorships (batch 1/2)",
+        "description": "Transfer reserve responsibility for 100 sponsored entries back to their own accounts.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 6,
+        "type": "REVOKE_SPONSORSHIP",
+        "title": "Revoke sponsorships (batch 2/2)",
+        "description": "Transfer reserve responsibility for 1 sponsored entry back to their own accounts.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 7,
+        "type": "REMOVE_DATA_ENTRIES",
+        "title": "Remove data entries (batch 1/2)",
+        "description": "Clear 100 data entries stored on this account.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 8,
+        "type": "REMOVE_DATA_ENTRIES",
+        "title": "Remove data entries (batch 2/2)",
+        "description": "Clear 1 data entry stored on this account.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 9,
+        "type": "CANCEL_OFFERS",
+        "title": "Cancel DEX offers (batch 1/2)",
+        "description": "Cancel 100 open offers on the Stellar DEX.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 10,
+        "type": "CANCEL_OFFERS",
+        "title": "Cancel DEX offers (batch 2/2)",
+        "description": "Cancel 1 open offer on the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 11,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C0 to XLM",
+        "description": "Exchange 1.0000000 C0 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C0:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 12,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C1 to XLM",
+        "description": "Exchange 1.0000000 C1 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C1:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 13,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C2 to XLM",
+        "description": "Exchange 1.0000000 C2 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C2:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 14,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C3 to XLM",
+        "description": "Exchange 1.0000000 C3 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C3:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 15,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C4 to XLM",
+        "description": "Exchange 1.0000000 C4 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C4:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 16,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C5 to XLM",
+        "description": "Exchange 1.0000000 C5 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C5:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 17,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C6 to XLM",
+        "description": "Exchange 1.0000000 C6 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C6:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 18,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C7 to XLM",
+        "description": "Exchange 1.0000000 C7 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C7:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 19,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C8 to XLM",
+        "description": "Exchange 1.0000000 C8 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C8:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 20,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C9 to XLM",
+        "description": "Exchange 1.0000000 C9 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C9:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 21,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C10 to XLM",
+        "description": "Exchange 1.0000000 C10 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C10:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 22,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C11 to XLM",
+        "description": "Exchange 1.0000000 C11 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C11:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 23,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C12 to XLM",
+        "description": "Exchange 1.0000000 C12 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C12:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 24,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C13 to XLM",
+        "description": "Exchange 1.0000000 C13 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C13:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 25,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C14 to XLM",
+        "description": "Exchange 1.0000000 C14 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C14:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 26,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C15 to XLM",
+        "description": "Exchange 1.0000000 C15 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C15:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 27,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C16 to XLM",
+        "description": "Exchange 1.0000000 C16 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C16:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 28,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C17 to XLM",
+        "description": "Exchange 1.0000000 C17 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C17:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 29,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C18 to XLM",
+        "description": "Exchange 1.0000000 C18 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C18:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 30,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C19 to XLM",
+        "description": "Exchange 1.0000000 C19 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C19:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 31,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C20 to XLM",
+        "description": "Exchange 1.0000000 C20 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C20:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 32,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C21 to XLM",
+        "description": "Exchange 1.0000000 C21 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C21:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 33,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C22 to XLM",
+        "description": "Exchange 1.0000000 C22 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C22:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 34,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C23 to XLM",
+        "description": "Exchange 1.0000000 C23 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C23:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 35,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C24 to XLM",
+        "description": "Exchange 1.0000000 C24 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C24:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 36,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C25 to XLM",
+        "description": "Exchange 1.0000000 C25 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C25:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 37,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C26 to XLM",
+        "description": "Exchange 1.0000000 C26 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C26:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 38,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C27 to XLM",
+        "description": "Exchange 1.0000000 C27 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C27:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 39,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C28 to XLM",
+        "description": "Exchange 1.0000000 C28 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C28:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 40,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C29 to XLM",
+        "description": "Exchange 1.0000000 C29 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C29:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 41,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C30 to XLM",
+        "description": "Exchange 1.0000000 C30 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C30:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 42,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C31 to XLM",
+        "description": "Exchange 1.0000000 C31 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C31:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 43,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C32 to XLM",
+        "description": "Exchange 1.0000000 C32 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C32:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 44,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C33 to XLM",
+        "description": "Exchange 1.0000000 C33 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C33:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 45,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C34 to XLM",
+        "description": "Exchange 1.0000000 C34 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C34:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 46,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C35 to XLM",
+        "description": "Exchange 1.0000000 C35 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C35:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 47,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C36 to XLM",
+        "description": "Exchange 1.0000000 C36 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C36:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 48,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C37 to XLM",
+        "description": "Exchange 1.0000000 C37 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C37:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 49,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C38 to XLM",
+        "description": "Exchange 1.0000000 C38 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C38:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 50,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C39 to XLM",
+        "description": "Exchange 1.0000000 C39 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C39:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 51,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C40 to XLM",
+        "description": "Exchange 1.0000000 C40 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C40:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 52,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C41 to XLM",
+        "description": "Exchange 1.0000000 C41 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C41:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 53,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C42 to XLM",
+        "description": "Exchange 1.0000000 C42 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C42:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 54,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C43 to XLM",
+        "description": "Exchange 1.0000000 C43 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C43:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 55,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C44 to XLM",
+        "description": "Exchange 1.0000000 C44 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C44:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 56,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C45 to XLM",
+        "description": "Exchange 1.0000000 C45 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C45:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 57,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C46 to XLM",
+        "description": "Exchange 1.0000000 C46 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C46:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 58,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C47 to XLM",
+        "description": "Exchange 1.0000000 C47 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C47:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 59,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C48 to XLM",
+        "description": "Exchange 1.0000000 C48 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C48:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 60,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C49 to XLM",
+        "description": "Exchange 1.0000000 C49 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C49:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 61,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C50 to XLM",
+        "description": "Exchange 1.0000000 C50 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C50:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 62,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C51 to XLM",
+        "description": "Exchange 1.0000000 C51 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C51:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 63,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C52 to XLM",
+        "description": "Exchange 1.0000000 C52 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C52:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 64,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C53 to XLM",
+        "description": "Exchange 1.0000000 C53 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C53:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 65,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C54 to XLM",
+        "description": "Exchange 1.0000000 C54 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C54:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 66,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C55 to XLM",
+        "description": "Exchange 1.0000000 C55 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C55:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 67,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C56 to XLM",
+        "description": "Exchange 1.0000000 C56 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C56:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 68,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C57 to XLM",
+        "description": "Exchange 1.0000000 C57 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C57:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 69,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C58 to XLM",
+        "description": "Exchange 1.0000000 C58 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C58:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 70,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C59 to XLM",
+        "description": "Exchange 1.0000000 C59 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C59:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 71,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C60 to XLM",
+        "description": "Exchange 1.0000000 C60 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C60:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 72,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C61 to XLM",
+        "description": "Exchange 1.0000000 C61 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C61:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 73,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C62 to XLM",
+        "description": "Exchange 1.0000000 C62 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C62:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 74,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C63 to XLM",
+        "description": "Exchange 1.0000000 C63 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C63:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 75,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C64 to XLM",
+        "description": "Exchange 1.0000000 C64 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C64:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 76,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C65 to XLM",
+        "description": "Exchange 1.0000000 C65 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C65:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 77,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C66 to XLM",
+        "description": "Exchange 1.0000000 C66 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C66:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 78,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C67 to XLM",
+        "description": "Exchange 1.0000000 C67 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C67:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 79,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C68 to XLM",
+        "description": "Exchange 1.0000000 C68 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C68:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 80,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C69 to XLM",
+        "description": "Exchange 1.0000000 C69 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C69:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 81,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C70 to XLM",
+        "description": "Exchange 1.0000000 C70 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C70:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 82,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C71 to XLM",
+        "description": "Exchange 1.0000000 C71 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C71:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 83,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C72 to XLM",
+        "description": "Exchange 1.0000000 C72 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C72:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 84,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C73 to XLM",
+        "description": "Exchange 1.0000000 C73 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C73:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 85,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C74 to XLM",
+        "description": "Exchange 1.0000000 C74 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C74:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 86,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C75 to XLM",
+        "description": "Exchange 1.0000000 C75 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C75:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 87,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C76 to XLM",
+        "description": "Exchange 1.0000000 C76 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C76:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 88,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C77 to XLM",
+        "description": "Exchange 1.0000000 C77 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C77:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 89,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C78 to XLM",
+        "description": "Exchange 1.0000000 C78 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C78:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 90,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C79 to XLM",
+        "description": "Exchange 1.0000000 C79 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C79:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 91,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C80 to XLM",
+        "description": "Exchange 1.0000000 C80 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C80:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 92,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C81 to XLM",
+        "description": "Exchange 1.0000000 C81 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C81:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 93,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C82 to XLM",
+        "description": "Exchange 1.0000000 C82 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C82:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 94,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C83 to XLM",
+        "description": "Exchange 1.0000000 C83 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C83:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 95,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C84 to XLM",
+        "description": "Exchange 1.0000000 C84 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C84:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 96,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C85 to XLM",
+        "description": "Exchange 1.0000000 C85 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C85:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 97,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C86 to XLM",
+        "description": "Exchange 1.0000000 C86 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C86:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 98,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C87 to XLM",
+        "description": "Exchange 1.0000000 C87 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C87:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 99,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C88 to XLM",
+        "description": "Exchange 1.0000000 C88 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C88:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 100,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C89 to XLM",
+        "description": "Exchange 1.0000000 C89 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C89:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 101,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C90 to XLM",
+        "description": "Exchange 1.0000000 C90 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C90:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 102,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C91 to XLM",
+        "description": "Exchange 1.0000000 C91 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C91:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 103,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C92 to XLM",
+        "description": "Exchange 1.0000000 C92 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C92:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 104,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C93 to XLM",
+        "description": "Exchange 1.0000000 C93 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C93:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 105,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C94 to XLM",
+        "description": "Exchange 1.0000000 C94 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C94:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 106,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C95 to XLM",
+        "description": "Exchange 1.0000000 C95 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C95:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 107,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C96 to XLM",
+        "description": "Exchange 1.0000000 C96 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C96:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 108,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C97 to XLM",
+        "description": "Exchange 1.0000000 C97 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C97:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 109,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C98 to XLM",
+        "description": "Exchange 1.0000000 C98 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C98:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 110,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C99 to XLM",
+        "description": "Exchange 1.0000000 C99 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C99:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 111,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert C100 to XLM",
+        "description": "Exchange 1.0000000 C100 for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "C100:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 112,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines (batch 1/3)",
+        "description": "Remove 100 trustlines to recover the base reserve.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 113,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines (batch 2/3)",
+        "description": "Remove 100 trustlines to recover the base reserve.",
+        "operationCount": 100,
+        "estimatedFeeLumens": "0.001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 114,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines (batch 3/3)",
+        "description": "Remove 2 trustlines to recover the base reserve.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 115,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 11,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["ADD_TRUSTLINE_FOR_CLAIM"]
+        },
+        {
+          "order": 1,
+          "covers": ["ADD_TRUSTLINE_FOR_CLAIM", "CLAIM_BALANCES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 2,
+          "covers": ["CLAIM_BALANCES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 3,
+          "covers": ["CLAIM_BALANCES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 4,
+          "covers": ["REVOKE_SPONSORSHIP"]
+        },
+        {
+          "order": 5,
+          "covers": ["REVOKE_SPONSORSHIP", "REMOVE_DATA_ENTRIES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 6,
+          "covers": ["REMOVE_DATA_ENTRIES", "CANCEL_OFFERS"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 7,
+          "covers": ["CANCEL_OFFERS", "HANDLE_ASSETS"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 8,
+          "covers": ["HANDLE_ASSETS", "REMOVE_TRUSTLINES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 9,
+          "covers": ["REMOVE_TRUSTLINES"],
+          "reason": "op_batch"
+        },
+        {
+          "order": 10,
+          "covers": ["REMOVE_TRUSTLINES", "MERGE"],
+          "reason": "op_batch"
+        }
+      ]
+    }
+  },
+  "plan.normalizeFirst": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "NORMALIZE_SIGNERS",
+        "title": "Remove extra signers",
+        "description": "Remove 1 additional signer(s) and reset authorization thresholds, in a transaction of its own before every other step. It leaves this key as the account's only signer, and it does not close the account: if a later step of the close is refused, the account stays open under this key alone.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["NORMALIZE_SIGNERS", "MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.tokens": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "ready",
+    "steps": [
+      {
+        "index": 0,
+        "type": "HANDLE_ASSETS",
+        "title": "Send CCC to GABAEAQC…AIBAEJXA",
+        "description": "Send 3 CCC, as the token, to GABAEAQC…AIBAEJXA.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.01",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAZTCD"
+      },
+      {
+        "index": 1,
+        "type": "HANDLE_ASSETS",
+        "title": "Send DDD to another account",
+        "description": "Send 4 DDD, as the token, to an account you name.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.01",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ242B"
+      },
+      {
+        "index": 2,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert BBB to XLM",
+        "description": "Exchange 2 BBB for XLM through the Soroswap aggregator.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.1",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQX4KO"
+      },
+      {
+        "index": 3,
+        "type": "HANDLE_ASSETS",
+        "title": "Leave AAA with this address",
+        "description": "1.25 AAA stays bound to this account's key after the close. It can only be reached by funding this address again; LumenWipe will not move it.",
+        "operationCount": 0,
+        "estimatedFeeLumens": "0",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM"
+      },
+      {
+        "index": 4,
+        "type": "HANDLE_ASSETS",
+        "title": "Leave token CAHA4DQO…BYHA5MSG with this address",
+        "description": "5 base units of token CAHA4DQO…BYHA5MSG stays bound to this account's key after the close. It can only be reached by funding this address again; LumenWipe will not move it.",
+        "operationCount": 0,
+        "estimatedFeeLumens": "0",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA5MSG"
+      },
+      {
+        "index": 5,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 4,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["HANDLE_ASSETS"]
+        },
+        {
+          "order": 1,
+          "covers": ["HANDLE_ASSETS"]
+        },
+        {
+          "order": 2,
+          "covers": ["HANDLE_ASSETS"]
+        },
+        {
+          "order": 3,
+          "covers": ["MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.pools": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "WITHDRAW_POOL_SHARES",
+        "title": "Withdraw from the XLM/USDC pool",
+        "description": "Withdraw all 10.0000000 shares of the XLM/USDC pool (cdbcff…40ed2a) and remove its share trustline. You receive at least 99.0000000 XLM and at least 49.5000000 USDC.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "WITHDRAW_POOL_SHARES",
+        "title": "Withdraw from the XLM/OWN pool",
+        "description": "Withdraw all 10.0000000 shares of the XLM/OWN pool (767680…c08164) and remove its share trustline. You receive at least 99.0000000 XLM and 49.5000000 OWN returned to you as its issuer, which retires it.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "WITHDRAW_POOL_SHARES",
+        "title": "Withdraw from the XLM/EURC pool",
+        "description": "Remove the empty share trustline of the XLM/EURC pool (3fc0f0…cace9d).",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 3,
+        "type": "WITHDRAW_POOL_SHARES",
+        "title": "Withdraw from the XLM/GBP pool",
+        "description": "Withdraw all 10.0000000 shares of the XLM/GBP pool (e4fa15…ecd959) and remove its share trustline. You receive at least 99.0000000 XLM and at least 49.5000000 GBP.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 4,
+        "type": "WITHDRAW_POOL_SHARES",
+        "title": "Withdraw from the EURC/USDC pool",
+        "description": "Withdraw all 10.0000000 shares of the EURC/USDC pool (ee26d3…474ec7) and remove its share trustline. You receive at least 99.0000000 EURC and at least 49.5000000 USDC.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 5,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert USDC to XLM",
+        "description": "Exchange 100.0000000 USDC for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "USDC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 6,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert EURC to XLM",
+        "description": "Exchange 100.0000000 EURC for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "EURC:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 7,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 3 trustlines to recover the base reserve.",
+        "operationCount": 3,
+        "estimatedFeeLumens": "0.00003",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 8,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "liquidity_pool_shares_held",
+        "message": "Withdrawing from the XLM/GBP pool would pay GBP into a trustline its issuer has not fully authorized, where it could not be sold, sent or removed. Ask the issuer to restore authorization, then plan again."
+      },
+      {
+        "code": "liquidity_pool_shares_held",
+        "message": "Withdrawing from the EURC/USDC pool would pay 100.0000000 EURC, more than the EURC trustline has room for under its limit once its open offers to buy it are counted. Cancel those offers or raise the limit, then plan again."
+      },
+      {
+        "code": "liquidity_pool_shares_held",
+        "message": "The liquidity pool ababab…ababab this account holds shares in could not be read, so its withdrawal cannot be planned. Analyze the account again."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["WITHDRAW_POOL_SHARES", "HANDLE_ASSETS", "REMOVE_TRUSTLINES", "MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.blockers": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "NORMALIZE_SIGNERS",
+        "title": "Remove extra signers",
+        "description": "Remove 2 additional signer(s) and reset authorization thresholds so this key alone can authorize transactions.",
+        "operationCount": 3,
+        "estimatedFeeLumens": "0.00003",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 2 trustlines to recover the base reserve.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "account_auth_immutable",
+        "message": "This account has the AUTH_IMMUTABLE flag set. ACCOUNT_MERGE is permanently disabled for AUTH_IMMUTABLE accounts - the flag cannot be cleared once set."
+      },
+      {
+        "code": "sponsorship_unenumerated",
+        "message": "This account is sponsoring 2 entries on other accounts. All sponsorships must be revoked before the account can be merged."
+      },
+      {
+        "code": "subentries_unenumerated",
+        "message": "This account has entries that could not be enumerated. The analysis may be incomplete - do not proceed until the discrepancy is resolved."
+      },
+      {
+        "code": "signer_normalization_unsafe",
+        "message": "The master key on this account has weight 0. Removing the account's other signers would leave no key able to authorize any further changes to this account, so this flow cannot safely proceed."
+      },
+      {
+        "code": "signer_normalization_unsafe",
+        "message": "This account's signers can contribute at most weight 1 toward removing signers or changing thresholds, but that requires weight 3 (the current high threshold). At least one of its signers cannot be authorized through this flow, so this change can never be fully authorized."
+      },
+      {
+        "code": "trustline_maintain_liabilities_with_balance",
+        "message": "The issuer of LIM has limited this trustline to keeping existing offers only. The 1.0000000 LIM balance cannot be sold, sent or removed until the issuer restores full authorization. Ask the issuer, then plan again."
+      },
+      {
+        "code": "trustline_deauthorized_with_balance",
+        "message": "Trustline for DEA has a non-zero balance (2.0000000) but is deauthorized by the issuer. The issuer must re-authorize this trustline before it can be converted or removed."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["NORMALIZE_SIGNERS", "REMOVE_TRUSTLINES", "MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.signerWeight": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "NORMALIZE_SIGNERS",
+        "title": "Remove extra signers",
+        "description": "Remove 1 additional signer(s) and reset authorization thresholds, in a transaction of its own before every other step. It leaves this key as the account's only signer, and it does not close the account: if a later step of the close is refused, the account stays open under this key alone.",
+        "operationCount": 2,
+        "estimatedFeeLumens": "0.00002",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "sponsorship_unenumerated",
+        "message": "This account is sponsoring 1 entry on other accounts. All sponsorships must be revoked before the account can be merged."
+      },
+      {
+        "code": "signer_normalization_unsafe",
+        "message": "This account's signers can contribute at most weight 2 toward removing signers or changing thresholds, but that requires weight 5 (the current high threshold)."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["NORMALIZE_SIGNERS", "MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.sponsorship": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "sponsorship_claimable_balance_unrevocable",
+        "message": "This account sponsors a claimable balance, which cannot be revoked without a cooperating new sponsor. It resolves automatically once a claimant claims the balance - there is no self-service action to take here."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of an account creation on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of a trustline for USDC on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of a share trustline for liquidity pool cdcdcdcd… on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of offer 77 on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of data entry \"note\" on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unaffordable",
+        "message": "Revoking sponsorship of a signer on GACAIBAE…AQCAJJHP would leave that account below its minimum balance - it needs 1.5000000 more XLM first."
+      },
+      {
+        "code": "sponsorship_unverified",
+        "message": "GACQKBIF…AUCQKG7N, an account this one sponsors entries on, could not be read, so whether those sponsorships can be revoked is unknown. Retry in a moment."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.claims": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "claimable_balance_forfeited",
+        "message": "You chose to forfeit 1.0000000 FOR; it will be permanently inaccessible once the account is merged."
+      },
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "This balance becomes claimable from 2027-01-15 09:00 UTC, so it cannot be claimed in this close. Closing the account now would make 2.0000000 FUT permanently inaccessible."
+      },
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "This balance can no longer be claimed by this account. Closing the account now would make 3.0000000 EXP permanently inaccessible."
+      },
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "This account is a claimant for 4.0000000 NEW but has no authorized trustline for it. Establish a NEW trustline and claim the balance manually before proceeding - these funds will be permanently inaccessible once the account is merged."
+      },
+      {
+        "code": "claimable_balances_too_many",
+        "message": "This account holds more claimable balances than a close can read at once, and the ones left unclaimed fill that read, so the rest cannot be reached. It cannot be closed safely until some of them are claimed."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.claimsUnknownTime": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "Whether this balance can be claimed could not be confirmed right now; try again. Closing the account now would make 1.0000000 UNK permanently inaccessible."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 1,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["MERGE"]
+        }
+      ]
+    }
+  },
+  "plan.shortAccount": {
+    "planHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "blocked",
+    "steps": [
+      {
+        "index": 0,
+        "type": "HANDLE_ASSETS",
+        "title": "Send AAA to GABAEAQC…AIBAEJXA",
+        "description": "Send 0.00001 AAA, as the token, to GABAEAQC…AIBAEJXA.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.01",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM"
+      },
+      {
+        "index": 1,
+        "type": "ADD_TRUSTLINE_FOR_CLAIM",
+        "title": "Add trustlines to claim",
+        "description": "Establish 1 trustline so the following claimable balance can be claimed.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 2,
+        "type": "CLAIM_BALANCES",
+        "title": "Claim claimable balances",
+        "description": "Claim 1 claimable balance (1 token) and add the proceeds to this account.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 3,
+        "type": "HANDLE_ASSETS",
+        "title": "Convert SHT to XLM",
+        "description": "Exchange 1.0000000 SHT for XLM via the Stellar DEX.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null,
+        "affectedAsset": "SHT:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      },
+      {
+        "index": 4,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 1 trustline to recover the base reserve.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 5,
+        "type": "MERGE",
+        "title": "Merge account",
+        "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      }
+    ],
+    "decisionPoints": [],
+    "blockers": [
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "This account is a claimant for 1.0000000 SHO. Adding a SHO trustline needs 0.5000200 XLM more than this account has to spare above its reserve. Add XLM to claim it, or leave it - it becomes permanently inaccessible once the account is merged."
+      },
+      {
+        "code": "claimable_balance_reserve_short",
+        "message": "Adding the trustlines needed to claim these balances takes 0.5000200 XLM more than this account has to spare above its reserve, so the claim would fail. Leave a balance or add XLM first."
+      },
+      {
+        "code": "close_fee_balance_short",
+        "message": "This account needs at least 0.5100800 XLM more than it has to spare above its reserve to pay the network fees of the remaining steps, which no sponsor can cover. Add that much XLM to the account, then continue the close."
+      }
+    ],
+    "estimate": {
+      "feeStroops": "0",
+      "freedReserveXlm": "0.0000000",
+      "feeParts": {
+        "classicStroops": "0",
+        "sorobanSimulatedStroops": "0",
+        "sorobanBoundStroops": "0"
+      }
+    },
+    "execution": {
+      "estimatedTransactionCount": 3,
+      "transactions": [
+        {
+          "order": 0,
+          "covers": ["HANDLE_ASSETS"]
+        },
+        {
+          "order": 1,
+          "covers": ["ADD_TRUSTLINE_FOR_CLAIM", "CLAIM_BALANCES"]
+        },
+        {
+          "order": 2,
+          "covers": ["HANDLE_ASSETS", "REMOVE_TRUSTLINES", "MERGE"]
+        }
+      ]
+    }
+  },
+  "switches.relayMissing": [
+    {
+      "code": "mediator_not_configured",
+      "message": "Closing into an exchange is not available on this network. Choose a wallet you control as the destination.",
+      "status": 503
+    }
+  ],
+  "switches.forwardPaused": [
+    {
+      "code": "exchange_forward_paused",
+      "message": "Closing into an exchange is paused right now. Choose a wallet you control as the destination, or try again later.",
+      "status": 503
+    }
+  ],
+  "switches.conversionPaused": [
+    {
+      "code": "soroban_token_conversion_unavailable",
+      "message": "Converting AAA to XLM is paused right now. Send it to another account, leave it on record, or try again later.",
+      "status": 422
+    },
+    {
+      "code": "soroban_token_conversion_unavailable",
+      "message": "Converting the CAFQ…X4KO token to XLM is paused right now. Send it to another account, leave it on record, or try again later.",
+      "status": 422
+    }
+  ],
+  "switches.sponsorshipPaused": [
+    {
+      "code": "fee_sponsorship_paused",
+      "message": "Fee sponsorship is paused right now. This account needs 0.5000300 XLM more above its reserve to pay its own network fees. Add that much XLM, or try again later.",
+      "status": 503
+    }
+  ],
+  "switches.noSponsor": [
+    {
+      "code": "close_fee_balance_short",
+      "message": "This account needs at least 0.5000300 XLM more than it has to spare above its reserve to pay the network fees of the remaining steps, which no sponsor can cover. Add that much XLM to the account, then continue the close.",
+      "status": 422
+    }
+  ],
+  "gate.unavailable": [
+    {
+      "code": "defi_positions_unavailable",
+      "message": "DeFi position data for this account could not be confirmed. This account may hold open DeFi positions that have not been detected - verify manually on an explorer before proceeding.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.unavailableSweep": [
+    {
+      "code": "defi_positions_unavailable",
+      "message": "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes, but this account holds trustlines that check cannot rule out. Confirm that they are for other assets, not open DeFi positions, before proceeding.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.verified": [
+    {
+      "code": "defi_positions_unconfirmed_user_verified",
+      "message": "DeFi position data for this account could not be confirmed, but you confirmed manually that its trustlines are for other assets, not open DeFi positions. This check only covers protocols LumenWipe recognizes today.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.verifiedSweep": [
+    {
+      "code": "defi_positions_unconfirmed_user_verified",
+      "message": "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes, and you confirmed manually that this account's trustlines are for other assets, not open DeFi positions.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.noTrustlines": [
+    {
+      "code": "defi_positions_unconfirmed_no_trustlines",
+      "message": "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes, and this account holds no trustlines, which rules out every classic liquidity pool position.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.detected": [
+    {
+      "code": "defi_positions_unconfirmed_but_detected",
+      "message": "A direct on-chain check found 1 DeFi position (shown below), and this close includes its exit.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.detectedWithTrustlines": [
+    {
+      "code": "defi_positions_unavailable",
+      "message": "A direct on-chain check found 1 DeFi position (shown below), and this close includes its exit, but this account also holds trustlines that check cannot rule out. Confirm that they are for other assets, not open DeFi positions, before proceeding.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.stale": [
+    {
+      "code": "defi_positions_stale",
+      "message": "DeFi position data for this account is 90000 seconds old, older than the 120-second freshness threshold. Refresh the analysis before proceeding so the plan is built from a current view of this account's positions.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.unparseable": [
+    {
+      "code": "defi_positions_unavailable",
+      "message": "DeFi position data for this account could not be confirmed. This account may hold open DeFi positions that have not been detected - verify manually on an explorer before proceeding.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "gate.unrecognized": [
+    {
+      "code": "defi_positions_stale",
+      "message": "DeFi position data for this account is 3600 seconds old, older than the 120-second freshness threshold. Refresh the analysis before proceeding so the plan is built from a current view of this account's positions.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    },
+    {
+      "code": "defi_position_unrecognized",
+      "message": "A blend position for this account could not be safely read (unknown reserve). This position is not reflected in the plan - verify it manually on an explorer before proceeding.",
+      "helpUrl": "https://stellar.expert/explorer/testnet/account/GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+    }
+  ],
+  "merge.source": [
+    {
+      "message": "The destination is the account being closed. Choose a different account to receive the XLM."
+    }
+  ],
+  "merge.relay": [
+    {
+      "message": "This address belongs to LumenWipe's exchange relay and cannot be used as a destination. Choose a wallet you control, or the exchange deposit address itself."
+    }
+  ],
+  "merge.feeAccount": [
+    {
+      "message": "This address belongs to LumenWipe's fee sponsor and cannot be used as a destination. Choose a wallet you control."
+    }
+  ],
+  "merge.missing": [
+    {
+      "message": "The destination account does not exist on testnet. A close never creates it: fund the destination first, or choose a different account."
+    }
+  ],
+  "merge.sequenceNext": [
+    {
+      "message": "This account's sequence number is one ledger ahead of what the network can merge yet. Plan again in a few seconds, once the next ledger closes."
+    }
+  ],
+  "merge.sequenceFar": [
+    {
+      "message": "This account's sequence number is too far ahead for the network to merge it. Retrying does not help: it can be closed only once the network's ledger count catches up."
+    }
+  ],
+  "transfer.problems": [
+    {
+      "asset": "A:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+      "message": "A cannot be transferred to the account being closed. Choose a different account, convert it to XLM, or return it to its issuer."
+    },
+    {
+      "asset": "B:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GB5CLRWUCBQ6DFK2LR5ZMWJ7QCVEB3XKMPTQUYCDIYB4DRZJBEW6M26D",
+      "message": "The account chosen for B is a deposit address for Coinbase. A token payment cannot carry the deposit memo an exchange needs to credit it, so the B would be lost. Send B to a wallet you control and deposit it from there, or convert it to XLM."
+    },
+    {
+      "asset": "C:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GAPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB5UWU",
+      "message": "The account chosen for C does not exist on testnet. Fund it first, or choose a different account."
+    },
+    {
+      "asset": "M:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GAPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR63OW",
+      "message": "The account chosen for M states on the network that every payment to it needs a memo. A transfer in a close cannot carry its own memo, so the payment could not be credited. Send it to a wallet you control instead."
+    },
+    {
+      "asset": "N:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCBOFS",
+      "message": "The account chosen for N does not hold a N trustline, so it cannot receive it. Add the trustline from that account and retry, or convert N to XLM or return it to its issuer."
+    },
+    {
+      "asset": "D:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GAQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCB5Q",
+      "message": "The account chosen for D holds a D trustline that its issuer has not authorized, so it cannot receive it. Ask the issuer to authorize that account, choose a different account, or convert D to XLM."
+    },
+    {
+      "asset": "E:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX",
+      "message": "The account chosen for E cannot hold 2.0000000 more E: its trustline limit is 6.0000000, it already holds 5.0000000. Raise the limit or cancel those offers from that account and retry, or choose a different account."
+    },
+    {
+      "asset": "F:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GARSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSG6NV",
+      "message": "The account chosen for F cannot hold 2.0000000 more F: its trustline limit is 6.0000000, it already holds 5.0000000, and open buy offers reserve 0.5000000 of it. Raise the limit or cancel those offers from that account and retry, or choose a different account."
+    },
+    {
+      "asset": "CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM",
+      "destination": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+      "message": "The CAFA…UTSM token balance cannot be sent to the account being closed. Choose a different account, or leave the balance on record."
+    },
+    {
+      "asset": "CAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQX4KO",
+      "destination": "GB5CLRWUCBQ6DFK2LR5ZMWJ7QCVEB3XKMPTQUYCDIYB4DRZJBEW6M26D",
+      "message": "The account chosen for the CAFQ…X4KO token is a deposit address for Coinbase. A token transfer cannot carry the deposit memo an exchange needs to credit it, so the balance would be lost. Send it to a wallet you control instead."
+    },
+    {
+      "asset": "CAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAZTCD",
+      "destination": "GASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIRFY",
+      "message": "The account chosen for the CAGA…ZTCD token does not exist on testnet. Fund it first, or choose a different account."
+    },
+    {
+      "asset": "CAGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ242B",
+      "destination": "GASSKJJFEUSSKJJFEUSSKJJFEUSSKJJFEUSSKJJFEUSSKJJFEUSSL652",
+      "message": "The account chosen for the CAGQ…242B token states on the network that every payment to it needs a memo. A transfer in a close cannot carry its own memo, so the payment could not be credited. Send it to a wallet you control instead."
+    }
+  ],
+  "transfer.liveMissing": [
+    {
+      "asset": "L:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+      "message": "The account chosen for L does not hold a L trustline, so it cannot receive it. Add the trustline from that account and retry, or convert L to XLM or return it to its issuer."
+    }
+  ],
+  "transfer.liveUnauthorized": [
+    {
+      "asset": "L:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+      "message": "The account chosen for L holds a L trustline that its issuer has not fully authorized, so it cannot receive it. Ask the issuer to authorize that account, choose a different account, or convert L to XLM."
+    }
+  ],
+  "transfer.liveLimit": [
+    {
+      "asset": "L:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "destination": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+      "message": "The account chosen for L cannot hold 0.000004 more L: its trustline limit is 0.00001, it already holds 0.000005, and open buy offers reserve 0.000002 of it. Raise the limit or cancel those offers from that account and retry, or choose a different account."
+    }
+  ],
+  "issuance.one": [
+    {
+      "code": "issuer_supply_not_acknowledged",
+      "message": "This account issued 1 asset that is still held in 1 trustline or other holdings. Merging this account leaves those holders unable to redeem them. Acknowledge this to continue."
+    }
+  ],
+  "issuance.many": [
+    {
+      "code": "issuer_supply_not_acknowledged",
+      "message": "This account issued 2 assets that are still held in 3 trustlines or other holdings. Merging this account leaves those holders unable to redeem them. Acknowledge this to continue."
+    }
+  ],
+  "conversionImpact": [
+    {
+      "code": "conversion_impact_not_acknowledged",
+      "message": "Converting AAA needs your confirmation: it delivers much less than the current market price suggests. Confirm it on the token's card, or choose another option."
+    },
+    {
+      "code": "conversion_impact_not_acknowledged",
+      "message": "Converting BBB needs your confirmation: the two swap providers' quotes differ by more than 10%. Confirm it on the token's card, or choose another option."
+    },
+    {
+      "code": "conversion_impact_not_acknowledged",
+      "message": "Converting CCC needs your confirmation: its price impact could not be measured. Confirm it on the token's card, or choose another option."
+    }
+  ],
+  "notes.destination": [
+    {
+      "id": "destination:GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+      "type": "confirmation",
+      "subject": {
+        "kind": "destination",
+        "address": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA"
+      },
+      "options": [
+        {
+          "id": "i_control_this_address",
+          "note": "This address is a wallet you control. Closing directly into an exchange or custodial deposit address loses the funds: exchanges credit deposits from payments carrying a memo, and cannot credit an account merge."
+        }
+      ],
+      "default": "",
+      "required": true
+    }
+  ],
+  "notes.defiPositions": [
+    {
+      "id": "defi_positions:GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+      "type": "confirmation",
+      "subject": {
+        "kind": "defi_positions",
+        "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+      },
+      "options": [
+        {
+          "id": "no_defi_positions_confirmed_manually",
+          "note": "I checked this account's trustlines myself (e.g. on an explorer) and confirmed they are for other assets, not open DeFi positions in a protocol LumenWipe recognizes."
+        }
+      ],
+      "default": "",
+      "required": true
+    }
+  ],
+  "notes.issuerSupply": [
+    {
+      "id": "issuer_supply:GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+      "type": "confirmation",
+      "subject": {
+        "kind": "issuer_supply",
+        "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "assetCount": 1,
+        "holderCount": 2
+      },
+      "options": [
+        {
+          "id": "stranding_holders_acknowledged",
+          "note": "I understand that merging this account leaves the holders of the assets it issued unable to redeem them."
+        }
+      ],
+      "default": "",
+      "required": true
+    }
+  ],
+  "notes.leavePosition": [
+    {
+      "id": "defi_leave:GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H:CAKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBJRD5",
+      "type": "confirmation",
+      "subject": {
+        "kind": "defi_position_leave",
+        "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "protocol": "blend",
+        "label": "Blend",
+        "contract": "CAKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBJRD5",
+        "positionCount": 1,
+        "usdValue": "12.34",
+        "reason": "r"
+      },
+      "options": [
+        {
+          "id": "leave_position_behind",
+          "note": "I choose to close this account without withdrawing the Blend position in CAKB…JRD5 (about $12.34). It stays tied to this address after the merge, and this close does not recover it."
+        }
+      ],
+      "default": "",
+      "required": true
+    },
+    {
+      "id": "defi_leave:GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H:CAKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRK637",
+      "type": "confirmation",
+      "subject": {
+        "kind": "defi_position_leave",
+        "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "protocol": "blend",
+        "label": "Blend",
+        "contract": "CAKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRK637",
+        "positionCount": 2,
+        "usdValue": null,
+        "reason": "r"
+      },
+      "options": [
+        {
+          "id": "leave_position_behind",
+          "note": "I choose to close this account without withdrawing the 2 Blend positions in CAKR…K637 (value unknown). It stays tied to this address after the merge, and this close does not recover it."
+        }
+      ],
+      "default": "",
+      "required": true
+    }
+  ],
+  "notes.tokens": [
+    {
+      "id": "token:CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "soroban_token",
+        "contract": "CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM",
+        "symbol": "AAA",
+        "decimals": 7,
+        "balance": "100",
+        "convertible": true,
+        "arrivesFromExit": false,
+        "quote": {
+          "amountOut": "100",
+          "minAmountOut": "99",
+          "platform": "aggregator",
+          "provider": "soroswap",
+          "route": [],
+          "priceImpactBps": null,
+          "flags": ["high_impact"]
+        }
+      },
+      "options": [
+        {
+          "id": "convert_to_xlm",
+          "note": "This swap delivers much less than the current market price suggests. Converting needs your confirmation."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this token, to an account you name. No trustline is needed."
+        },
+        {
+          "id": "acknowledge_residue",
+          "note": "Leaves the balance with this address. The account closes; the tokens stay bound to the same key and can only be reached by funding this address again."
+        }
+      ],
+      "default": "transfer_to_account",
+      "required": true
+    },
+    {
+      "id": "token:CAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQX4KO",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "soroban_token",
+        "contract": "CAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQX4KO",
+        "symbol": "BBB",
+        "decimals": 7,
+        "balance": "100",
+        "convertible": true,
+        "arrivesFromExit": false,
+        "quote": {
+          "amountOut": "100",
+          "minAmountOut": "99",
+          "platform": "aggregator",
+          "provider": "soroswap",
+          "route": [],
+          "priceImpactBps": null,
+          "flags": ["provider_disagreement"]
+        }
+      },
+      "options": [
+        {
+          "id": "convert_to_xlm",
+          "note": "The two swap providers' quotes differ by more than 10%, so this one may not hold. Converting needs your confirmation."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this token, to an account you name. No trustline is needed."
+        },
+        {
+          "id": "acknowledge_residue",
+          "note": "Leaves the balance with this address. The account closes; the tokens stay bound to the same key and can only be reached by funding this address again."
+        }
+      ],
+      "default": "transfer_to_account",
+      "required": true
+    },
+    {
+      "id": "token:CAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAZTCD",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "soroban_token",
+        "contract": "CAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAZTCD",
+        "symbol": "CCC",
+        "decimals": 7,
+        "balance": "100",
+        "convertible": true,
+        "arrivesFromExit": false,
+        "quote": {
+          "amountOut": "100",
+          "minAmountOut": "99",
+          "platform": "aggregator",
+          "provider": "soroswap",
+          "route": [],
+          "priceImpactBps": null,
+          "flags": ["impact_unknown"]
+        }
+      },
+      "options": [
+        {
+          "id": "convert_to_xlm",
+          "note": "The price impact of this swap could not be measured. Converting needs your confirmation."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this token, to an account you name. No trustline is needed."
+        },
+        {
+          "id": "acknowledge_residue",
+          "note": "Leaves the balance with this address. The account closes; the tokens stay bound to the same key and can only be reached by funding this address again."
+        }
+      ],
+      "default": "transfer_to_account",
+      "required": true
+    },
+    {
+      "id": "token:CAGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ242B",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "soroban_token",
+        "contract": "CAGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ242B",
+        "symbol": "DDD",
+        "decimals": 7,
+        "balance": "100",
+        "convertible": true,
+        "arrivesFromExit": false,
+        "quote": {
+          "amountOut": "100",
+          "minAmountOut": "99",
+          "platform": "aggregator",
+          "provider": "soroswap",
+          "route": [],
+          "priceImpactBps": null,
+          "flags": []
+        }
+      },
+      "options": [
+        {
+          "id": "convert_to_xlm",
+          "recommended": true
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this token, to an account you name. No trustline is needed."
+        },
+        {
+          "id": "acknowledge_residue",
+          "note": "Leaves the balance with this address. The account closes; the tokens stay bound to the same key and can only be reached by funding this address again."
+        }
+      ],
+      "default": "convert_to_xlm",
+      "required": true
+    },
+    {
+      "id": "token:CAHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA5MSG",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "soroban_token",
+        "contract": "CAHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA5MSG",
+        "symbol": null,
+        "decimals": null,
+        "balance": "100",
+        "convertible": false,
+        "arrivesFromExit": false,
+        "reason": "metadata_unreadable"
+      },
+      "options": [
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this token, to an account you name. No trustline is needed."
+        },
+        {
+          "id": "acknowledge_residue",
+          "note": "Leaves the balance with this address. The account closes; the tokens stay bound to the same key and can only be reached by funding this address again."
+        }
+      ],
+      "default": "transfer_to_account",
+      "required": true
+    }
+  ],
+  "notes.assets": [
+    {
+      "id": "asset:CON-GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "trustline",
+        "asset": "CON:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "balance": "1.0000000",
+        "convertible": true,
+        "arrivesFromExit": false,
+        "authorization": "authorized",
+        "clawbackEnabled": false
+      },
+      "options": [
+        {
+          "id": "convert_to_xlm",
+          "recommended": true
+        },
+        {
+          "id": "return_to_issuer",
+          "note": "Sends the balance back to the issuer; you receive no XLM."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this asset, to an account that already holds its trustline."
+        }
+      ],
+      "default": "convert_to_xlm",
+      "required": true
+    },
+    {
+      "id": "asset:NOR-GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "trustline",
+        "asset": "NOR:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "balance": "1.0000000",
+        "convertible": false,
+        "arrivesFromExit": false,
+        "authorization": "authorized",
+        "clawbackEnabled": false
+      },
+      "options": [
+        {
+          "id": "return_to_issuer",
+          "note": "No conversion route exists; the balance is returned to the issuer."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this asset, to an account that already holds its trustline."
+        }
+      ],
+      "default": "",
+      "required": true
+    },
+    {
+      "id": "asset:DUS-GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+      "type": "asset_disposition",
+      "subject": {
+        "kind": "trustline",
+        "asset": "DUS:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "balance": "0.0000001",
+        "convertible": false,
+        "reason": "dust_below_minimum",
+        "arrivesFromExit": false,
+        "authorization": "authorized",
+        "clawbackEnabled": false
+      },
+      "options": [
+        {
+          "id": "return_to_issuer",
+          "note": "The balance is too small to swap; it is returned to the issuer."
+        },
+        {
+          "id": "transfer_to_account",
+          "note": "Sends the balance, as this asset, to an account that already holds its trustline."
+        }
+      ],
+      "default": "",
+      "required": true
+    }
+  ],
+  "notes.claims": [
+    {
+      "id": "claim:000000000000000000000000000000000000000000000000000000000000000000000001",
+      "type": "claimable_balance",
+      "subject": {
+        "kind": "claimable_balance",
+        "balanceId": "000000000000000000000000000000000000000000000000000000000000000000000001",
+        "asset": "native",
+        "amount": "1.0000000",
+        "currentlyClaimable": true,
+        "predicate": {
+          "type": "unconditional"
+        },
+        "claimableFromEpoch": null
+      },
+      "options": [
+        {
+          "id": "claim",
+          "recommended": true
+        },
+        {
+          "id": "forfeit",
+          "note": "Leaves 1.0000000 XLM unclaimed; permanently inaccessible once the account is merged."
+        }
+      ],
+      "default": "claim",
+      "required": true
+    },
+    {
+      "id": "claim:000000000000000000000000000000000000000000000000000000000000000000000002",
+      "type": "claimable_balance",
+      "subject": {
+        "kind": "claimable_balance",
+        "balanceId": "000000000000000000000000000000000000000000000000000000000000000000000002",
+        "asset": "HAS:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "amount": "1.0000000",
+        "currentlyClaimable": true,
+        "predicate": {
+          "type": "unconditional"
+        },
+        "claimableFromEpoch": null
+      },
+      "options": [
+        {
+          "id": "claim",
+          "recommended": true
+        },
+        {
+          "id": "forfeit",
+          "note": "Leaves 1.0000000 HAS unclaimed; permanently inaccessible once the account is merged."
+        }
+      ],
+      "default": "claim",
+      "required": true
+    },
+    {
+      "id": "claim:000000000000000000000000000000000000000000000000000000000000000000000003",
+      "type": "claimable_balance",
+      "subject": {
+        "kind": "claimable_balance",
+        "balanceId": "000000000000000000000000000000000000000000000000000000000000000000000003",
+        "asset": "NEW:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "amount": "1.0000000",
+        "currentlyClaimable": false,
+        "predicate": {
+          "type": "unconditional"
+        },
+        "claimableFromEpoch": null
+      },
+      "options": [
+        {
+          "id": "add_trustline_then_claim",
+          "note": "Adds a NEW trustline, then claims the balance."
+        },
+        {
+          "id": "forfeit",
+          "note": "Leaves 1.0000000 NEW unclaimed; permanently inaccessible once the account is merged."
+        }
+      ],
+      "default": "",
+      "required": true
+    },
+    {
+      "id": "claim:000000000000000000000000000000000000000000000000000000000000000000000004",
+      "type": "claimable_balance",
+      "subject": {
+        "kind": "claimable_balance",
+        "balanceId": "000000000000000000000000000000000000000000000000000000000000000000000004",
+        "asset": "FUT:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "amount": "1.0000000",
+        "currentlyClaimable": false,
+        "predicate": {
+          "type": "not",
+          "predicate": {
+            "type": "before_absolute_time",
+            "absBeforeEpoch": "1800000060"
+          }
+        },
+        "claimableFromEpoch": 1800000060
+      },
+      "options": [
+        {
+          "id": "forfeit",
+          "note": "This balance becomes claimable from 2027-01-15 08:01 UTC, so it cannot be claimed in this close. Leaves 1.0000000 FUT unclaimed; permanently inaccessible once the account is merged."
+        }
+      ],
+      "default": "",
+      "required": true
+    },
+    {
+      "id": "claim:000000000000000000000000000000000000000000000000000000000000000000000005",
+      "type": "claimable_balance",
+      "subject": {
+        "kind": "claimable_balance",
+        "balanceId": "000000000000000000000000000000000000000000000000000000000000000000000005",
+        "asset": "SHO:GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "amount": "1.0000000",
+        "currentlyClaimable": false,
+        "predicate": {
+          "type": "unconditional"
+        },
+        "claimableFromEpoch": null
+      },
+      "options": [
+        {
+          "id": "forfeit",
+          "note": "Adding a SHO trustline needs 0.5000200 XLM more than this account has to spare above its reserve. Leaves 1.0000000 SHO unclaimed; permanently inaccessible once the account is merged."
+        }
+      ],
+      "default": "",
+      "required": true
+    },
+    {
+      "id": "claim_bulk:forfeit_unclaimable",
+      "type": "choice",
+      "subject": {
+        "kind": "claimable_balance_bulk",
+        "count": 2
+      },
+      "options": [
+        {
+          "id": "forfeit_unclaimable",
+          "note": "Leaves all 2 balances that cannot be claimed now unclaimed; they become permanently inaccessible once the account is merged. Balances you can claim now are not affected."
+        }
+      ],
+      "default": "",
+      "required": false
+    }
+  ],
+  "errors.accountNotFound": {
+    "code": "account_not_found",
+    "status": 404,
+    "message": "Account GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H does not exist on this network."
+  },
+  "errors.accountTooLarge": {
+    "code": "account_too_large",
+    "status": 422,
+    "message": "This account has more than 10000 entries in /offers."
+  },
+  "errors.stateChanged": {
+    "code": "state_changed",
+    "status": 409,
+    "message": "Your account changed while the close was being prepared. Nothing was submitted; the plan will be refreshed."
+  },
+  "errors.providerUnusable": {
+    "code": "provider_response_unusable",
+    "status": 502,
+    "message": "The configured account-state provider returned an unusable response for GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H: missing or malformed sequence, balances. Closing an account requires proving the enumeration is complete, which these fields carry."
+  },
+  "errors.destinationRead": {
+    "code": "destination_read_failed",
+    "status": 503,
+    "message": "The destination account GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA could not be read. Retry in a moment."
+  },
+  "errors.issuerRead": {
+    "code": "issuer_read_failed",
+    "status": 503,
+    "message": "The assets issued by this account could not be read. Retry in a moment."
+  },
+  "errors.ledgerRead": {
+    "code": "service_unavailable",
+    "status": 503,
+    "message": "The current ledger could not be read. Retry in a moment."
+  },
+  "errors.upstream": [
+    {
+      "code": "service_unavailable",
+      "status": 503,
+      "message": "The data provider is busy right now. Try again in a moment."
+    },
+    {
+      "code": "service_unavailable",
+      "status": 503,
+      "message": "The data provider took too long to answer. Try again in a moment."
+    },
+    {
+      "code": "service_unavailable",
+      "status": 503,
+      "message": "The data provider is unavailable right now. Try again in a moment."
+    },
+    {
+      "code": "provider_response_unusable",
+      "status": 502,
+      "message": "The data provider could not answer this request."
+    }
+  ],
+  "errors.unsupportedDestination": [
+    {
+      "code": "unsupported_address_type",
+      "status": 400,
+      "message": "This is a contract address (C...). Closing and analysing contract accounts is not supported yet. Use a Stellar account address (G...).",
+      "details": {
+        "addressType": "contract",
+        "decisionId": "asset:A-GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      }
+    },
+    {
+      "code": "unsupported_address_type",
+      "status": 400,
+      "message": "This is a muxed contract address (W...). Closing and analysing contract accounts is not supported yet. A muxed contract address is only valid as the destination of a Stellar Asset Contract transfer. Use a Stellar account address (G...).",
+      "details": {
+        "addressType": "muxed_contract",
+        "decisionId": "asset:A-GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+      }
+    }
+  ],
+  "errors.superseded": {
+    "code": "plan_superseded",
+    "status": 429,
+    "message": "A newer plan request for this account replaced this one. Use the newer plan."
+  },
+  "errors.priceSource": "The price source is unavailable right now, so some assets cannot be priced. Try again in a moment.",
+  "errors.batch": [
+    {
+      "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+      "plan": {
+        "planHash": "",
+        "status": "blocked",
+        "steps": [],
+        "decisionPoints": [],
+        "blockers": [
+          {
+            "code": "account_not_found",
+            "message": "Account GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H does not exist on this network."
+          }
+        ],
+        "estimate": {
+          "feeStroops": "0",
+          "freedReserveXlm": "0.0000000",
+          "feeParts": {
+            "classicStroops": "0",
+            "sorobanSimulatedStroops": "0",
+            "sorobanBoundStroops": "0"
+          }
+        },
+        "execution": {
+          "estimatedTransactionCount": 0,
+          "transactions": []
+        }
+      }
+    },
+    {
+      "address": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+      "plan": {
+        "planHash": "",
+        "status": "blocked",
+        "steps": [],
+        "decisionPoints": [],
+        "blockers": [
+          {
+            "code": "plan_failed",
+            "message": "Failed to build the close plan for GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA."
+          }
+        ],
+        "estimate": {
+          "feeStroops": "0",
+          "freedReserveXlm": "0.0000000",
+          "feeParts": {
+            "classicStroops": "0",
+            "sorobanSimulatedStroops": "0",
+            "sorobanBoundStroops": "0"
+          }
+        },
+        "execution": {
+          "estimatedTransactionCount": 0,
+          "transactions": []
+        }
+      }
+    }
+  ],
+  "errors.validation": [
+    {
+      "error": {
+        "code": "invalid_source",
+        "message": "A valid source account (G...) is required."
+      }
+    },
+    {
+      "error": {
+        "code": "invalid_destination",
+        "message": "Destination must be a valid account (G...)."
+      }
+    },
+    {
+      "error": {
+        "code": "invalid_addresses",
+        "message": "A non-empty array of source accounts (G...) is required."
+      }
+    },
+    {
+      "error": {
+        "code": "too_many_addresses",
+        "message": "At most 20 addresses are allowed per batch."
+      }
+    },
+    {
+      "error": {
+        "code": "invalid_addresses",
+        "message": "Every address must be a valid Stellar account (G...)."
+      }
+    },
+    {
+      "error": {
+        "code": "invalid_destination",
+        "message": "Destination must be a valid account (G...)."
+      }
+    }
+  ]
+}

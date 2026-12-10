@@ -8,6 +8,7 @@ import type {
 import { OP_BATCH_LIMIT } from "@/config/constants";
 import { assetToSdkAsset, formatAsset } from "@/lib/utils/assets";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
+import { codedMessage, text, type Text } from "@/i18n/text";
 
 /** How far below the amount the reserves give a withdrawal's minimum sits. */
 export const POOL_WITHDRAW_SLIPPAGE_BPS = 100n;
@@ -120,33 +121,33 @@ export function poolPairName(pool: LiquidityPoolState): string {
   return `${formatAsset(pool.assetA)}/${formatAsset(pool.assetB)}`;
 }
 
-function sideOutcome(asset: string, min: bigint, address: string): string {
-  const code = formatAsset(asset);
-  return isIssuedBy(asset, address)
-    ? `${stroopsToFixedXlm(min)} ${code} returned to you as its issuer, which retires it`
-    : `at least ${stroopsToFixedXlm(min)} ${code}`;
+function sideOutcome(asset: string, min: bigint, address: string): Text {
+  const side = { amount: stroopsToFixedXlm(min), asset: formatAsset(asset) };
+  return text(isIssuedBy(asset, address) ? "step.pool.sideRetired" : "step.pool.side", side);
 }
 
 /** The plan's wording for one pool: the pool, the shares and the least of each side. */
 export function poolWithdrawalLabels(
   w: PoolWithdrawal,
   address: string
-): { title: string; description: string } {
+): { title: Text; description: Text } {
   const pair = poolPairName(w.pool);
-  const title = `Withdraw from the ${pair} pool`;
+  const title = text("step.pool.title", { pair });
   if (w.shares === 0n) {
     return {
       title,
-      description: `Remove the empty share trustline of the ${pair} pool (${shortPoolId(w.poolId)}).`,
+      description: text("step.pool.emptyDescription", { pair, pool: shortPoolId(w.poolId) }),
     };
   }
   return {
     title,
-    description:
-      `Withdraw all ${stroopsToFixedXlm(w.shares)} shares of the ${pair} pool ` +
-      `(${shortPoolId(w.poolId)}) and remove its share trustline. You receive ` +
-      `${sideOutcome(w.pool.assetA, w.minA, address)} and ` +
-      `${sideOutcome(w.pool.assetB, w.minB, address)}.`,
+    description: text("step.pool.description", {
+      shares: stroopsToFixedXlm(w.shares),
+      pair,
+      pool: shortPoolId(w.poolId),
+      sideA: sideOutcome(w.pool.assetA, w.minA, address),
+      sideB: sideOutcome(w.pool.assetB, w.minB, address),
+    }),
   };
 }
 
@@ -202,13 +203,12 @@ export function poolSideBlockers(
     const code = formatAsset(asset);
     const tl = account.trustlines.find((t) => t.asset === asset);
     if (!tl || tl.authorization !== "authorized") {
-      blockers.push({
-        code: "liquidity_pool_shares_held",
-        message:
-          `Withdrawing from the ${poolPairName(w.pool)} pool would pay ${code} into a ` +
-          "trustline its issuer has not fully authorized, where it could not be sold, sent or " +
-          "removed. Ask the issuer to restore authorization, then plan again.",
-      });
+      blockers.push(
+        codedMessage(
+          "liquidity_pool_shares_held",
+          text("blocker.poolSideUnauthorized", { pair: poolPairName(w.pool), asset: code })
+        )
+      );
       continue;
     }
     if (tl.limit === undefined) continue;
@@ -217,14 +217,16 @@ export function poolSideBlockers(
       BigInt(xlmToStroops(tl.balance)) -
       BigInt(xlmToStroops(tl.buyingLiabilities ?? "0"));
     if (room < expected) {
-      blockers.push({
-        code: "liquidity_pool_shares_held",
-        message:
-          `Withdrawing from the ${poolPairName(w.pool)} pool would pay ` +
-          `${stroopsToFixedXlm(expected)} ${code}, more than the ${code} trustline has room for ` +
-          "under its limit once its open offers to buy it are counted. Cancel those offers or " +
-          "raise the limit, then plan again.",
-      });
+      blockers.push(
+        codedMessage(
+          "liquidity_pool_shares_held",
+          text("blocker.poolSideFull", {
+            pair: poolPairName(w.pool),
+            amount: stroopsToFixedXlm(expected),
+            asset: code,
+          })
+        )
+      );
     }
   }
   return blockers;
@@ -239,12 +241,10 @@ export function assessPoolShareBlockers(
     share.pool
       ? poolSideBlockers(planPoolWithdrawal(share, share.pool), account)
       : [
-          {
-            code: "liquidity_pool_shares_held",
-            message:
-              `The liquidity pool ${shortPoolId(share.poolId)} this account holds shares in ` +
-              "could not be read, so its withdrawal cannot be planned. Analyze the account again.",
-          },
+          codedMessage(
+            "liquidity_pool_shares_held",
+            text("blocker.poolUnread", { pool: shortPoolId(share.poolId) })
+          ),
         ]
   );
 }

@@ -1,5 +1,6 @@
 import type { ErrorCode } from "@lumenwipe/types";
 import { HttpException } from "@nestjs/common";
+import { english, localized, Text } from "@/i18n/text";
 
 /**
  * The API's single error envelope: `{ error: { code, message, details? } }`.
@@ -14,8 +15,16 @@ import { HttpException } from "@nestjs/common";
  * code is a contract, which is why every call site names one rather than letting the status
  * carry the meaning.
  */
-export function fail(code: ErrorCode, message: string, status: number, details?: unknown): never {
-  const error: Record<string, unknown> = { code, message };
+export function fail(
+  code: ErrorCode,
+  message: string | Text,
+  status: number,
+  details?: unknown
+): never {
+  const error: Record<string, unknown> =
+    message instanceof Text
+      ? localized({ code, message: english(message) }, { message })
+      : { code, message };
   if (details !== undefined) error.details = details;
   throw new HttpException({ error }, status);
 }

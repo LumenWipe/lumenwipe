@@ -1,7 +1,11 @@
+import { english, localized, text } from "@/i18n/text";
+
 /** A plan request that a newer one for the same account replaced before it started. */
 export class PlanSupersededError extends Error {
   constructor() {
-    super("A newer plan request for this account replaced this one. Use the newer plan.");
+    const message = text("error.planSuperseded");
+    super(english(message));
+    localized(this, { message });
     this.name = "PlanSupersededError";
   }
 }

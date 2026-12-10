@@ -11,6 +11,7 @@
 
 import type { Deadline } from "@/common/deadline";
 import type { Network } from "@/config/networks";
+import { english, localized, text, Text } from "@/i18n/text";
 import {
   pathOnBase,
   resolveDeadline,
@@ -95,9 +96,7 @@ export async function horizonPaginate<R>(
   );
   if (overflowed) {
     throw new TruncatedCollectionError(
-      `This account has more than ${maxTotal} entries in ${firstPath.split("?")[0]}, more ` +
-        `than a close can enumerate in a single read. Building a plan from a partial list ` +
-        `would leave the rest behind permanently, so it is refused.`
+      text("error.accountTooLarge", { max: maxTotal, path: firstPath.split("?")[0] ?? firstPath })
     );
   }
   return records;
@@ -157,8 +156,9 @@ export async function horizonPaginateUpTo<R>(
  * and it is the read failure that will not resolve itself on a retry.
  */
 export class TruncatedCollectionError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string | Text) {
+    super(message instanceof Text ? english(message) : message);
+    if (message instanceof Text) localized(this, { message });
     this.name = "TruncatedCollectionError";
   }
 }

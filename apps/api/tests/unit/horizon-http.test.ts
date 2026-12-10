@@ -1,5 +1,7 @@
 import { test, expect, beforeEach } from "bun:test";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { localize } from "@/i18n/localize";
+import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
 import { createDeadline } from "@/common/deadline";
 import {
   horizonGet,
@@ -181,6 +183,21 @@ test("refuses a collection that exceeds the cap rather than returning a subset",
   await expect(
     horizonPaginate<{ n: number }>("/offers", { baseUrl: BASE, fetch }, PAGE_LIMIT, 5)
   ).rejects.toThrow(/more than a close can enumerate/);
+});
+
+test("the refusal of an oversized collection is written in the request's language", async () => {
+  const { fetch } = recordingFetch(() =>
+    jsonResponse({
+      _embedded: { records: [{ n: 1 }, { n: 2 }] },
+      _links: { next: { href: `${BASE}/offers?cursor=x` } },
+    })
+  );
+  const refusal = await horizonPaginate("/offers", { baseUrl: BASE, fetch }, PAGE_LIMIT, 5).catch(
+    (e: unknown) => e
+  );
+  expect(localize(mapDomainError(PLAN_ERRORS, refusal), "es")?.message).toStartWith(
+    "Esta cuenta tiene más de 5 entradas en /offers"
+  );
 });
 
 // A `next` pointing anywhere but the configured provider is a fault, not something to

@@ -5,6 +5,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { xdr } from "@stellar/stellar-sdk";
 import type { AuthedRequest } from "@/auth/api-key.guard";
 import { REQUEST_DEADLINE_MS } from "@/config/constants";
+import { DEFAULT_LOCALE, negotiateLocale, type Locale } from "@/i18n/locale";
 import { createDeadline, type Deadline } from "./deadline";
 
 export const REQUEST_ID_HEADER = "x-request-id";
@@ -14,6 +15,7 @@ export const STRICT_TRANSPORT_SECURITY = "max-age=63072000; includeSubDomains";
 
 interface RequestContext {
   requestId: string;
+  locale: Locale;
   sensitive: Set<string>;
   deadline: Deadline;
   providerPins: Map<string, unknown>;
@@ -25,6 +27,12 @@ const storage = new AsyncLocalStorage<RequestContext>();
 
 export function currentRequestId(): string | undefined {
   return storage.getStore()?.requestId;
+}
+
+/** The language the request asked for; English outside a request. Read only where text is
+ *  rendered for the response, never by a builder, a hash or a cache. */
+export function currentLocale(): Locale {
+  return storage.getStore()?.locale ?? DEFAULT_LOCALE;
 }
 
 export function currentSensitiveLiterals(): Iterable<string> {
@@ -64,6 +72,7 @@ export function runInOwnContext<T>(deadlineMs: number, fn: () => T): T {
   return storage.run(
     {
       requestId: randomUUID(),
+      locale: DEFAULT_LOCALE,
       sensitive: new Set(),
       deadline: createDeadline(deadlineMs),
       providerPins: new Map(),
@@ -88,10 +97,11 @@ function severityMethod(status: number): "log" | "warn" | "error" {
 }
 
 /**
- * Gives every request an id before anything that can answer it, sets the headers every
- * response carries (`x-request-id`, `Cache-Control: no-store`, `Strict-Transport-Security`,
- * `X-Content-Type-Options: nosniff`), copies the id into any error envelope, and writes one access
- * line when the response finishes.
+ * Gives every request an id and its locale before anything that can answer it, sets the headers
+ * every response carries (`x-request-id`, `Cache-Control: no-store`, `Strict-Transport-Security`,
+ * `X-Content-Type-Options: nosniff`, `Vary: Accept-Language`), copies the id into any error
+ * envelope, and writes one access line when the response finishes. The access line never carries
+ * the `Accept-Language` value: it is caller-controlled text.
  *
  * The id is always generated here: a caller-supplied one would let a client forge or inject
  * into the log line it is meant to be matched against. The access line carries the matched route
@@ -106,6 +116,7 @@ export function requestContextMiddleware(deadlineMs: number = REQUEST_DEADLINE_M
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Strict-Transport-Security", STRICT_TRANSPORT_SECURITY);
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Vary", "Accept-Language");
     const upstreamCalls = new Map<string, number>();
     const upstreamMs = new Map<string, number>();
 
@@ -134,6 +145,7 @@ export function requestContextMiddleware(deadlineMs: number = REQUEST_DEADLINE_M
     storage.run(
       {
         requestId,
+        locale: negotiateLocale(req.headers["accept-language"]),
         sensitive: new Set(),
         deadline: createDeadline(deadlineMs),
         providerPins: new Map(),

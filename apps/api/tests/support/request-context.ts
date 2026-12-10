@@ -15,11 +15,21 @@ export function requestPair(): { req: Request; res: Response } {
 }
 
 /** Runs `run` inside a fresh request context, as a request handler would. */
-export function inRequestContext<T>(run: () => Promise<T>, deadlineMs?: number): Promise<T> {
+export function inRequestContext<T>(
+  run: () => Promise<T>,
+  deadlineMs?: number,
+  headers: Record<string, string> = {}
+): Promise<T> {
   const { req, res } = requestPair();
+  Object.assign(req.headers, headers);
   return new Promise<T>((resolve, reject) =>
     requestContextMiddleware(deadlineMs)(req, res, () => {
       run().then(resolve, reject);
     })
   );
+}
+
+/** Runs `run` inside a request that asked for `language`. */
+export function inLanguage<T>(language: string, run: () => Promise<T>): Promise<T> {
+  return inRequestContext(run, undefined, { "accept-language": language });
 }

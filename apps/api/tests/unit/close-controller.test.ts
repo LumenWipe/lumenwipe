@@ -891,7 +891,7 @@ describe("transactions", () => {
 
   test("T12 an unusable transfer destination is reported with every problem", async () => {
     const problems = [
-      { asset: USDC, destination: DEST, code: "destination_missing", message: "first" },
+      { asset: USDC, destination: DEST, code: "transfer_destination_missing", message: "first" },
       { asset: USDC, destination: DEST, code: "destination_lacks_trustline", message: "second" },
     ] as const;
     const { controller } = await makeController({
