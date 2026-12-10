@@ -182,8 +182,9 @@ test("answering a claim card asks for one plan and no account read", async () =>
 test("the chosen claim option keeps its node and focus through the re-plan it starts", async () => {
   const seen = stubFetch();
   await mountPage();
+  const group = await screen.findByRole("button", { name: /Claim balances/ });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /Claim balances/ }));
+    fireEvent.click(group);
   });
   const forfeit = await findForfeitOption();
   forfeit.focus();
@@ -296,7 +297,7 @@ test("the entry form reads no account and persists nothing for a mistyped addres
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /analy/i }));
   });
-  expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`);
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`));
   expect(seen.account).toBe(0);
   cleanup();
 

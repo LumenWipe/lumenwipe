@@ -60,7 +60,7 @@ test("a restored session with an unconfirmed hash offers a check, no resume and 
   await renderHome();
   const banner = screen.getByRole("button", { name: "Check again" }).parentElement!;
   expect(banner.querySelectorAll("button")).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: "Resume this close" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Resume this close/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Discard this record" })).toBeNull();
 });
 

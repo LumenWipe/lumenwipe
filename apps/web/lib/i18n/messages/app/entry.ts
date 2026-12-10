@@ -21,6 +21,31 @@ const en = {
     allowances: "Allowance inspector",
     allowancesBody: "Audit and revoke token approvals - no close required",
   },
+  resume: {
+    title: "A close you started is saved in this browser",
+    account: "Account",
+    destination: "Destination",
+    showFull: "Show the full address",
+    memo: (memo: string): string => `Memo: ${memo}`,
+    network: "Network",
+    started: "Started",
+    progress: "Progress",
+    explained:
+      "Resuming reads the account again and goes through analyze and review again, so you confirm the destination before anything is signed.",
+    resume: (progress: string): string => `Resume this close: ${progress}`,
+    progressSteps: (confirmed: number, count: number): string =>
+      `${confirmed} of ${count} ${count === 1 ? "step" : "steps"} confirmed`,
+    progressTransactions: (confirmed: number): string =>
+      `${confirmed} ${confirmed === 1 ? "transaction" : "transactions"} confirmed`,
+    checkAgain: "Check again",
+    discard: "Discard this record",
+    discardTitle: "Discard this record?",
+    discardBody:
+      "This deletes only this browser's saved record of the close. Your account on the network is not touched, and you can still start a close for it again.",
+    keep: "Keep the record",
+    discardConfirm: "Discard",
+    startDifferent: "Start a different close",
+  },
   form: {
     modes: { wallet: "Connect wallet", address: "Paste address" },
     account: "Account to close",
@@ -81,6 +106,31 @@ const es: EntryCopy = {
     soon: "Pronto",
     allowances: "Inspector de autorizaciones",
     allowancesBody: "Revisa y revoca las autorizaciones de tokens, sin cerrar la cuenta",
+  },
+  resume: {
+    title: "Un cierre que empezaste está guardado en este navegador",
+    account: "Cuenta",
+    destination: "Destino",
+    showFull: "Mostrar la dirección completa",
+    memo: (memo) => `Memo: ${memo}`,
+    network: "Red",
+    started: "Empezó",
+    progress: "Avance",
+    explained:
+      "Al continuar se vuelve a leer la cuenta y se pasa otra vez por el análisis y la revisión, así que confirmas el destino antes de que se firme nada.",
+    resume: (progress) => `Continuar este cierre: ${progress}`,
+    progressSteps: (confirmed, count) =>
+      `${confirmed} de ${count} ${count === 1 ? "paso confirmado" : "pasos confirmados"}`,
+    progressTransactions: (confirmed) =>
+      `${confirmed} ${confirmed === 1 ? "transacción confirmada" : "transacciones confirmadas"}`,
+    checkAgain: "Volver a comprobar",
+    discard: "Descartar este registro",
+    discardTitle: "¿Descartar este registro?",
+    discardBody:
+      "Esto borra solo el registro del cierre que guarda este navegador. Tu cuenta en la red no se toca, y puedes volver a empezar un cierre de ella cuando quieras.",
+    keep: "Conservar el registro",
+    discardConfirm: "Descartar",
+    startDifferent: "Empezar otro cierre",
   },
   form: {
     modes: { wallet: "Conectar billetera", address: "Pegar dirección" },

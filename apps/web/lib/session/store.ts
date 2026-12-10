@@ -1,6 +1,7 @@
 import { openDB } from "idb";
 import type { UnresolvedSubmission } from "@lumenwipe/sdk";
 import type { Network } from "@/config/networks";
+import { parseSavedDecisions } from "@/lib/session/decision-snapshot";
 import { RECORD_VERSION, type SessionRecord } from "@/types/session";
 
 const DB_NAME = "lumenwipe";
@@ -28,8 +29,13 @@ export async function getDb() {
 /** A saved close in the current shape, whatever version wrote it. */
 export function normaliseSession(raw: SessionRecord): SessionRecord {
   const legacy = raw as Partial<SessionRecord> & Pick<SessionRecord, "id">;
+  // Read back through the same checks a tab's snapshot gets: answers that cannot be trusted whole
+  // are dropped, and the resumed close asks for them again.
+  const { decisions: stored, ...rest } = raw;
+  const decisions = parseSavedDecisions(stored);
   return {
-    ...raw,
+    ...rest,
+    ...(decisions ? { decisions } : {}),
     version: RECORD_VERSION,
     memo: legacy.memo ?? null,
     memoType: legacy.memoType ?? null,
@@ -44,31 +50,36 @@ export function normaliseSession(raw: SessionRecord): SessionRecord {
   };
 }
 
-/** Saves a new session, or updates only the terms of an existing one: its destination, memo and
- *  the plan just confirmed, whose `stepCount` steps are counted after those already confirmed.
- *  Progress, creation time, status and an unconfirmed hash are never overwritten, and they are
- *  read in the same transaction, so a hash another tab saved a moment ago is kept. */
+/** Saves a new session, or updates only the terms of an existing one: its destination, memo, the
+ *  answers just confirmed and the plan just confirmed, whose `stepCount` steps are counted after
+ *  those already confirmed. Progress, creation time, status and an unconfirmed hash are never
+ *  overwritten, and they are read in the same transaction, so a hash another tab saved a moment
+ *  ago is kept. */
 export async function saveSession(record: SessionRecord): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(STORE_NAME, "readwrite");
   const prior = (await tx.store.get(record.id)) as SessionRecord | undefined;
   const updatedAt = new Date().toISOString();
-  const { destinationAddress, memo, memoType, mediatorRequired, stepCount } = record;
+  const { destinationAddress, memo, memoType, mediatorRequired, stepCount, decisions } = record;
   const kept = prior ? normaliseSession(prior) : null;
-  await tx.store.put(
-    kept
-      ? {
-          ...kept,
-          destinationAddress,
-          memo,
-          memoType,
-          mediatorRequired,
-          stepBase: kept.currentStepIndex,
-          stepCount: stepCount === null ? kept.stepCount : kept.currentStepIndex + stepCount,
-          updatedAt,
-        }
-      : { ...record, version: RECORD_VERSION, stepBase: 0, updatedAt }
-  );
+  if (kept) {
+    // The answers are replaced with the other terms: the ones just confirmed are what a resume
+    // offers, and a confirm without any leaves none of an earlier review's behind.
+    const { decisions: _replaced, ...terms } = kept;
+    await tx.store.put({
+      ...terms,
+      ...(decisions ? { decisions } : {}),
+      destinationAddress,
+      memo,
+      memoType,
+      mediatorRequired,
+      stepBase: kept.currentStepIndex,
+      stepCount: stepCount === null ? kept.stepCount : kept.currentStepIndex + stepCount,
+      updatedAt,
+    });
+  } else {
+    await tx.store.put({ ...record, version: RECORD_VERSION, stepBase: 0, updatedAt });
+  }
   await tx.done;
 }
 

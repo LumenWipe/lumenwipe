@@ -15,6 +15,7 @@ import { freshAccount } from "./fixtures/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -82,6 +83,7 @@ async function analyzed(plan: PlanResponse): Promise<void> {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });

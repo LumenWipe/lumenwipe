@@ -1,5 +1,6 @@
 import type { UnresolvedSubmission } from "@lumenwipe/sdk";
 import type { Network } from "@/config/networks";
+import type { AssetDisposition, ClaimableBalanceSelection } from "@/types/plan";
 
 /** The shape of the saved close and receipt records. A record without one predates the field and
  *  is read with defaults for whatever it lacks. */
@@ -17,6 +18,18 @@ export interface CompletedStepRecord {
 /** What a refresh keeps of a transaction whose outcome is unknown, enough to look it up. Never the
  *  envelope: a signed transaction is not stored, and a restored session never sends anything. */
 export type UnconfirmedRecord = Pick<UnresolvedSubmission, "hash" | "covers" | "validUntil">;
+
+/** The user's own answers about what each holding becomes, as the review confirm saw them, so a
+ *  resumed close offers them again. Never a consent (the destination check, a DeFi position check
+ *  or one left behind, the issuer-supply check, a flagged conversion): each of those is asked for
+ *  again on every review. Never a key, a signature, a transaction or the plan. */
+export interface SavedDecisions {
+  assetDispositions: Record<string, AssetDisposition>;
+  transferDestinations: Record<string, string>;
+  claimableBalanceSelections: Record<string, ClaimableBalanceSelection>;
+  /** What each decided asset looked like when it was decided, so a changed one is asked again. */
+  seen: Record<string, string>;
+}
 
 export interface SessionRecord {
   version: number;
@@ -40,6 +53,9 @@ export interface SessionRecord {
   stepBase: number;
   status: "in_progress" | "completed";
   unconfirmed?: UnconfirmedRecord;
+  /** The answers confirmed on the last review. Absent on a record that predates the field, or
+   *  whose answers could not be read back: the resumed close asks for them again. */
+  decisions?: SavedDecisions;
   createdAt: string;
   updatedAt: string;
 }

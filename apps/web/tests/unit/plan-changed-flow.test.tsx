@@ -10,6 +10,7 @@ import * as recovery from "@/lib/session/recovery";
 import type { SessionRecord } from "@/types/session";
 import type { PlannedStep } from "@/types/plan";
 import { fakeRouter } from "./fixtures/navigation";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -42,6 +43,7 @@ function stubRouter() {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useDemolishStore.getState().reset();
   useDemolishStore.setState({ sourceAddress: SOURCE, destinationAddress: DEST });
   useDemolishStore.getState().setPlan([STALE_STEP]);
@@ -109,7 +111,7 @@ test("resuming the saved close record re-plans from /analyze, never the discarde
   await act(async () => {
     render(<HomePage params={settled({ network: "testnet" as const })} />);
   });
-  fireEvent.click(await screen.findByRole("button", { name: "Resume this close" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Resume this close/ }));
 
   expect(calls).toEqual([`push /testnet/analyze?source=${encodeURIComponent(SOURCE)}`]);
   const state = useDemolishStore.getState();

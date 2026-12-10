@@ -173,6 +173,9 @@ const en = {
     confirmed: "These transactions are confirmed, as recorded in this browser:",
     none: "This browser recorded no confirmed transaction for it.",
     reread: "The account was read again just now, so the plan below lists only what is left on it.",
+    otherTitle: "A close of another account is saved in this browser",
+    otherAccount: (account: string): string => `Account: ${account}`,
+    continueThat: "Continue that close",
   },
 };
 
@@ -341,6 +344,9 @@ const es: AnalyzeCopy = {
     none: "Este navegador no registró ninguna transacción confirmada de este cierre.",
     reread:
       "La cuenta se volvió a leer ahora mismo, así que el plan de abajo lista solo lo que queda en ella.",
+    otherTitle: "Hay un cierre de otra cuenta guardado en este navegador",
+    otherAccount: (account) => `Cuenta: ${account}`,
+    continueThat: "Continuar ese cierre",
   },
 };
 

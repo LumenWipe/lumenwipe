@@ -33,6 +33,8 @@ import { RECORD_VERSION, type SessionRecord } from "@/types/session";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
 import { fakeFetch } from "./fixtures/fetch";
+import { stubSavedCloses } from "./fixtures/saved-closes";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 const SOURCE = Keypair.random().publicKey();
@@ -72,6 +74,8 @@ const RESUMED: ResumedClose = {
   source: SOURCE,
   startedAt: "2026-11-01T09:30:00.000Z",
   completedSteps: record().completedSteps,
+  stepCount: 3,
+  currentStepIndex: 2,
 };
 
 let push: ReturnType<typeof mock>;
@@ -83,7 +87,11 @@ async function mount(ui: React.ReactElement): Promise<void> {
   });
 }
 
-async function home(session: SessionRecord, reload = async () => {}): Promise<void> {
+async function home(
+  session: SessionRecord,
+  reload = async () => {},
+  locale: "en" | "es" = "en"
+): Promise<void> {
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session,
     checked: true,
@@ -91,9 +99,11 @@ async function home(session: SessionRecord, reload = async () => {}): Promise<vo
     reload,
   }));
   await mount(
-    <Suspense fallback={null}>
-      <HomePage params={Promise.resolve({ network: "testnet" })} />
-    </Suspense>
+    <LocaleProvider locale={locale}>
+      <Suspense fallback={null}>
+        <HomePage params={Promise.resolve({ network: "testnet" })} />
+      </Suspense>
+    </LocaleProvider>
   );
 }
 
@@ -139,6 +149,7 @@ function stubFetch(accountGone = false): void {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   setSystemTime(NOW);
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
@@ -170,8 +181,42 @@ describe("the resume banner", () => {
     expect(text).toContain(formatStartedAt("2026-11-01T09:30:00.000Z", "en"));
     expect(text).toContain("2 of 3 steps confirmed, as recorded in this browser");
     expect(text).toContain("goes through analyze and review again");
-    expect(within(banner).getByRole("button", { name: "Resume this close" })).toBeTruthy();
+    expect(within(banner).getByRole("button", { name: /^Resume this close/ })).toBeTruthy();
     expect(within(banner).getByRole("button", { name: "Discard this record" })).toBeTruthy();
+  });
+
+  test("resuming is the page's first call to action, focused, and states the progress", async () => {
+    await home(record());
+    const resume = screen.getByRole("button", {
+      name: "Resume this close: 2 of 3 steps confirmed",
+    });
+    expect(screen.getAllByRole("button")[0]).toBe(resume);
+    expect(document.activeElement).toBe(resume);
+    // The entry form is still there, offered as the way to start another close.
+    expect(screen.getByText("Start a different close")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Analyze account/ }).className).toContain(
+      "border-line-strong"
+    );
+  });
+
+  test("a record that predates the step count states its confirmed transactions", async () => {
+    await home(record({ stepCount: null }));
+    expect(
+      screen.getByRole("button", { name: "Resume this close: 2 transactions confirmed" })
+    ).toBeTruthy();
+  });
+
+  test("the banner switches with the language", async () => {
+    await home(record(), async () => {}, "es");
+    const banner = screen.getByRole("region", { name: /Un cierre que empezaste/ });
+    expect(
+      within(banner).getByRole("button", {
+        name: "Continuar este cierre: 2 de 3 pasos confirmados",
+      })
+    ).toBeTruthy();
+    expect(within(banner).getByRole("button", { name: "Descartar este registro" })).toBeTruthy();
+    expect(screen.getByText("Empezar otro cierre")).toBeTruthy();
+    expect(banner.textContent).toContain("según lo registrado en este navegador");
   });
 
   test("discarding asks first, and cancelling keeps the record", async () => {
@@ -193,7 +238,7 @@ describe("the resume banner", () => {
 
   test("resuming sets no phase and no plan, so review and execute send it back to analysis", async () => {
     await home(record());
-    fireEvent.click(screen.getByRole("button", { name: "Resume this close" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Resume this close/ }));
     expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${encodeURIComponent(SOURCE)}`);
     const state = useDemolishStore.getState();
     expect(state.phase).toBe("IDLE");
@@ -222,6 +267,7 @@ describe("a resumed close on analyze and review", () => {
     const notice = await screen.findByText(/Continuing a close you started on/);
     const box = notice.parentElement!.parentElement!;
     expect(box.textContent).toContain(formatStartedAt(RESUMED.startedAt, "en"));
+    expect(box.textContent).toContain("2 of 3 steps confirmed, as recorded in this browser");
     expect(box.textContent).toContain("as recorded in this browser");
     expect(within(box).getByText(HASH_A).getAttribute("href")).toContain(`/tx/${HASH_A}`);
     expect(within(box).getByText(HASH_B)).toBeTruthy();
@@ -237,6 +283,31 @@ describe("a resumed close on analyze and review", () => {
     await mount(<AnalyzePage params={params} />);
     await screen.findByText("Account analyzed");
     expect(screen.queryByText(/Continuing a close/)).toBeNull();
+  });
+
+  test("analyze offers to continue another account's saved close, and continuing resumes it", async () => {
+    stubFetch();
+    const other = Keypair.random().publicKey();
+    stubSavedCloses([record({ id: "theirs", sourceAddress: other, currentStepIndex: 1 })]);
+    await mount(<AnalyzePage params={params} />);
+    const offer = await screen.findByTestId("other-close");
+    expect(offer.textContent).toContain("A close of another account is saved in this browser");
+    expect(offer.textContent).toContain(`${other.slice(0, 8)}…${other.slice(-8)}`);
+    expect(offer.textContent).toContain("1 of 3 steps confirmed");
+    fireEvent.click(within(offer).getByRole("button", { name: "Continue that close" }));
+    expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${encodeURIComponent(other)}`);
+    const state = useDemolishStore.getState();
+    expect(state.sessionId).toBe("theirs");
+    expect(state.sourceAddress).toBe(other);
+    expect(state.resumedClose?.source).toBe(other);
+  });
+
+  test("analyze offers no other close when the only saved one is this account's", async () => {
+    stubFetch();
+    stubSavedCloses([record({ id: "mine" })]);
+    await mount(<AnalyzePage params={params} />);
+    await screen.findByText("Account analyzed");
+    expect(screen.queryByTestId("other-close")).toBeNull();
   });
 
   const LINE = /this plan lists only what is left on the account now/;
@@ -291,7 +362,10 @@ describe("an account the network no longer has", () => {
   });
 
   describe("which records go", () => {
-    beforeEach(() => installIndexedDb());
+    beforeEach(() => {
+      mock.restore();
+      installIndexedDb();
+    });
     afterEach(() => removeIndexedDb());
 
     test("only this network's and account's, and never one holding an unconfirmed hash", async () => {

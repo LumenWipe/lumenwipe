@@ -13,7 +13,7 @@ import type {
   StepType,
 } from "@/types/plan";
 import type { ExecutionTxBreakdown } from "@/types/close-api";
-import type { CompletedStepRecord } from "@/types/session";
+import type { CompletedStepRecord, SavedDecisions } from "@/types/session";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import type { PlanSignature } from "@/lib/plan/plan-freshness";
 import type { Notice } from "@/lib/i18n/notice";
@@ -40,6 +40,12 @@ export interface ResumedClose {
   source: string;
   startedAt: string;
   completedSteps: CompletedStepRecord[];
+  /** The record's own count of the close's steps and of those confirmed, for its progress line. */
+  stepCount: number | null;
+  currentStepIndex: number;
+  /** The answers the record kept from its last review confirm, offered again on analyze when this
+   *  tab holds none of its own. */
+  decisions?: SavedDecisions;
 }
 
 interface DemolishState {

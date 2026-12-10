@@ -420,8 +420,11 @@ export function choicesResetNotice(reason: SnapshotProblem): Notice {
   return { key: "choicesReset", params: { reason } };
 }
 
-/** Shown when restored choices meet a return to an issuer or DeFi positions: the confirmations
- *  that give value up are never restored. */
+/** Shown on /analyze when a resumed close handed the answers its record kept back to it. */
+export const CLOSE_CHOICES_RESTORED: Notice = { key: "closeChoicesRestored" };
+
+/** Shown when choices restored after a reload meet DeFi positions: the confirmations that give
+ *  value up are never restored. A return to an issuer is an answer, and it is restored. */
 export const CONFIRMATIONS_ASKED_AGAIN: Notice = { key: "confirmationsAskedAgain" };
 
 export function changedAssetsNotice(assets: readonly string[]): Notice {

@@ -423,6 +423,8 @@ const RESUMED: ResumedClose = {
   source: SOURCE,
   startedAt: "2026-10-01T00:00:00.000Z",
   completedSteps: [CONFIRMED_TX],
+  stepCount: null,
+  currentStepIndex: 1,
 };
 
 function analyzedAccount() {
