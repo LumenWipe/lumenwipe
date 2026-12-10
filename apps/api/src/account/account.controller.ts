@@ -40,7 +40,7 @@ import { AllowancesResultDto } from "./dto/allowance-responses.dto";
 import { AccountStateDto } from "./dto/account-state-response.dto";
 import { analyzeAccount } from "./analyze-account";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
-import { text, textsOf } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 
 @ApiTags("account")
 @ApiBearerAuth("api-key")
@@ -199,10 +199,9 @@ export class AccountController {
       return { transaction: built.xdr };
     } catch (err) {
       if (err instanceof RevokeAllowanceBlockedError) {
-        fail(err.code, textsOf(err)?.message ?? err.message, 422);
+        fail(err.code, messageOf(err), 422);
       }
-      if (err instanceof SorobanFeeSurgeError)
-        fail("revoke_build_failed", textsOf(err)?.message ?? err.message, 500);
+      if (err instanceof SorobanFeeSurgeError) fail("revoke_build_failed", messageOf(err), 500);
       // The SDK's own not-found error for a nonexistent owner account, thrown by getAccount()
       // before this function ever reaches its own error handling - surfaced by name rather than
       // as a generic failure, the same reasoning as account.controller.ts's own account() handler.
@@ -247,7 +246,7 @@ export class AccountController {
       const result = await fetchConversionPath(fromAsset, amount, network);
       if (result.kind === "unavailable") {
         this.logger.warn({ message: "path lookup unavailable", kind: result.error.kind });
-        fail("service_unavailable", textsOf(result.error)?.message ?? result.error.message, 503);
+        fail("service_unavailable", messageOf(result.error), 503);
       }
       return { path: result.kind === "route" ? result.path : null };
     } catch (err) {

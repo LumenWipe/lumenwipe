@@ -28,7 +28,7 @@ import { withSummary } from "@/lib/stellar/intent/summary";
 import { SorobanFeeSurgeError, sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { formatTokenAmount } from "@/lib/utils/token-amounts";
 import { CheckFailed, checkReason } from "@/i18n/check-failed";
-import { english, localized, Text, text, textsOf } from "@/i18n/text";
+import { english, localized, messageOf, text, Text } from "@/i18n/text";
 
 /**
  * The Soroban token round (architecture.md §10, #161): one transaction per token the user chose
@@ -271,10 +271,7 @@ export async function buildTokenTransferRound(
       inclusionFee = await sorobanInclusionFee(deps.rpc);
     } catch (err) {
       if (!(err instanceof SorobanFeeSurgeError)) throw err;
-      throw new TokenTransferBlockedError(
-        "soroban_token_transfer_failed",
-        textsOf(err)?.message ?? err.message
-      );
+      throw new TokenTransferBlockedError("soroban_token_transfer_failed", messageOf(err));
     }
     const raw = new TransactionBuilder(new Account(account, sequence), {
       fee: inclusionFee.toString(),

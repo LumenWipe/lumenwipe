@@ -3,7 +3,7 @@ import type { AccountState } from "@lumenwipe/types";
 import { fail } from "@/common/fail";
 import type { Network } from "@/config/networks";
 import { mapDomainError, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
-import { text, textsOf } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 import { getAccountState } from "@/lib/stellar/account-state";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import {
@@ -40,7 +40,7 @@ export async function analyzeAccount(
   } catch (err) {
     if (err instanceof HttpException) throw err;
     if (err instanceof AccountNotFoundError) {
-      fail("account_not_found", textsOf(err)?.message ?? err.message, 404);
+      fail("account_not_found", messageOf(err), 404);
     }
     // A collection too large to enumerate is a property of the account, not a fault of ours,
     // and its message explains what the caller is up against. Collapsing it into a generic
@@ -48,7 +48,7 @@ export async function analyzeAccount(
     // their account cannot be read - the opposite of the "blocker with an explanation"
     // invariant.
     if (err instanceof TruncatedCollectionError) {
-      fail("account_too_large", textsOf(err)?.message ?? err.message, 422);
+      fail("account_too_large", messageOf(err), 422);
     }
     if (err instanceof AccountStateChangedError) {
       fail("state_changed", text("account.stateChanged"), 409);
@@ -59,11 +59,10 @@ export async function analyzeAccount(
     // whoever wired that provider in can act on it, which "Failed to fetch account data"
     // gives them no way to do.
     if (err instanceof UnusableProviderResponseError) {
-      fail("provider_response_unusable", textsOf(err)?.message ?? err.message, 502);
+      fail("provider_response_unusable", messageOf(err), 502);
     }
     const upstream = mapDomainError(UPSTREAM_ERRORS, err);
-    if (upstream)
-      fail(upstream.code, textsOf(upstream)?.message ?? upstream.message, upstream.status);
+    if (upstream) fail(upstream.code, messageOf(upstream), upstream.status);
     logger.error("account fetch failed", err instanceof Error ? err.stack : String(err));
     fail("account_read_failed", text("account.readFailed"), 500);
   }

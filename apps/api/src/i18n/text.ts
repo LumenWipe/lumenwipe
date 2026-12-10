@@ -63,6 +63,11 @@ export function textsOf(value: object): Texts | undefined {
   return (value as { [TEXTS]?: Texts })[TEXTS];
 }
 
+/** The message `holder` keeps for the response, or its English when it keeps none. */
+export function messageOf(holder: { message: string }): string | Text {
+  return textsOf(holder)?.message ?? holder.message;
+}
+
 /** `to`, with the messages `from` keeps for the fields `to` has. */
 export function carryTexts<T extends object>(from: object, to: T): T {
   const texts = textsOf(from);

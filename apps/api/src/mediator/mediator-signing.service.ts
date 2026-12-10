@@ -13,7 +13,7 @@ import {
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { relayKey } from "@/lib/stellar/mediator-server";
 import { fail } from "@/common/fail";
-import { english, localized, text, textsOf } from "@/i18n/text";
+import { english, localized, messageOf, text } from "@/i18n/text";
 import { readKillSwitches } from "@/config/kill-switches";
 import { MIN_MEDIATOR_FORWARD_STROOPS } from "@/config/constants";
 import { xlmToStroops } from "@/lib/utils/amounts";
@@ -116,12 +116,7 @@ export class MediatorSigningService {
       : false;
     const memoProblem = envelopeMemoProblem(tx.memo, memoRuleFor(exchange, requiredOnChain));
     if (memoProblem) {
-      fail(
-        memoProblem.code,
-        textsOf(memoProblem)?.message ?? memoProblem.message,
-        422,
-        memoProblem.details
-      );
+      fail(memoProblem.code, messageOf(memoProblem), 422, memoProblem.details);
     }
 
     // Bound the forward payment to what the merge delivers - defense-in-depth against a
@@ -152,7 +147,7 @@ export class MediatorSigningService {
       return await this.accounts.readMemoRequired(address, network);
     } catch (err) {
       if (err instanceof LiveReadError) {
-        fail("service_unavailable", textsOf(err)?.message ?? err.message, 503);
+        fail("service_unavailable", messageOf(err), 503);
       }
       throw err;
     }

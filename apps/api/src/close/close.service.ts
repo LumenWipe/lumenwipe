@@ -56,7 +56,7 @@ import { withTimeout } from "@/lib/utils/with-timeout";
 import { StatsService } from "@/stats/stats.service";
 import { builtCloseHashes, signedXdrHasAccountMerge } from "@/stats/merge-verification";
 import type { SubmitPendingDetails, TransactionsResponse } from "@lumenwipe/types";
-import { text, textsOf, type Text } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 import {
   CLOCK,
   CLOSE_BUILDER,
@@ -81,11 +81,6 @@ import {
  */
 const COUNT_CLOSE_TIMEOUT_MS = 5_000;
 const PLAN_HASH = /^[0-9a-f]{64}$/;
-
-/** A message as its holder keeps it: the localized text when there is one, else the English. */
-function said(holder: { message: string }): string | Text {
-  return textsOf(holder)?.message ?? holder.message;
-}
 
 @Injectable()
 export class CloseService {
@@ -188,13 +183,13 @@ export class CloseService {
       fail("invalid_body", 'memoType must be "text" or "id".', 400);
     }
     const normalized = normalizeRequestMemo(body.memo);
-    if (!("memo" in normalized)) fail(normalized.code, said(normalized), 422);
+    if (!("memo" in normalized)) fail(normalized.code, messageOf(normalized), 422);
     const { memo } = normalized;
     const exchange = this.registry.lookup(destination, network);
     const memoProblem =
       requestMemoTypeProblem(memo, requestedMemoType, exchange) ??
       requestMemoProblem(memo, memoRuleFor(exchange, false, requestedMemoType));
-    if (memoProblem) fail(memoProblem.code, said(memoProblem), 422, memoProblem.details);
+    if (memoProblem) fail(memoProblem.code, messageOf(memoProblem), 422, memoProblem.details);
 
     // A destination the registry does not recognize cannot be assumed to be a personal wallet,
     // and a direct merge into an exchange deposit address is unrecoverable (see
@@ -222,7 +217,7 @@ export class CloseService {
       (await this.reader.readMemoRequired(destination, network))
     ) {
       const missing = requestMemoProblem(memo, memoRuleFor(exchange, true, requestedMemoType));
-      if (missing) fail(missing.code, said(missing), 422, missing.details);
+      if (missing) fail(missing.code, messageOf(missing), 422, missing.details);
     }
 
     try {
@@ -314,7 +309,7 @@ export class CloseService {
         network
       );
       if (mergeProblems.length > 0) {
-        fail(preflightErrorCode(mergeProblems[0]!), said(mergeProblems[0]!), 422, {
+        fail(preflightErrorCode(mergeProblems[0]!), messageOf(mergeProblems[0]!), 422, {
           problems: mergeProblems,
         });
       }
@@ -330,7 +325,7 @@ export class CloseService {
         this.readDestinationTrustlines
       );
       if (transferProblems.length > 0) {
-        fail("transfer_destination_unusable", said(transferProblems[0]!), 422, {
+        fail("transfer_destination_unusable", messageOf(transferProblems[0]!), 422, {
           problems: transferProblems,
         });
       }
@@ -366,7 +361,7 @@ export class CloseService {
       return response;
     } catch (e) {
       if (e instanceof HttpException || mapDomainError(TRANSACTION_ERRORS, e)) throw e;
-      if (e instanceof CloseBuildError) fail(e.code, said(e), e.status);
+      if (e instanceof CloseBuildError) fail(e.code, messageOf(e), e.status);
       this.logger.error("close/transactions failed", e instanceof Error ? e.stack : String(e));
       fail("transactions_failed", text("tx.failed"), 500);
     }
@@ -399,7 +394,7 @@ export class CloseService {
       if (e instanceof TxSubmitError) {
         fail(
           "submit_rejected",
-          textsOf(e)?.message ?? e.message,
+          messageOf(e),
           422,
           e.resultCode ? { resultCode: e.resultCode } : undefined
         );

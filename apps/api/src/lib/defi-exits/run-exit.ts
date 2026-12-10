@@ -14,7 +14,7 @@ import {
   TX_TIMEOUT_SECONDS,
 } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
-import { codedMessage, text, textsOf, type Text } from "@/i18n/text";
+import { codedMessage, messageOf, type Text, text } from "@/i18n/text";
 import { isRegistryFresh, resolveCode, type ContractResolution } from "@/lib/contract-registry";
 import { SorobanFeeSurgeError, sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import {
@@ -415,9 +415,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       inclusionFee = await sorobanInclusionFee(deps.rpc);
     } catch (err) {
       if (!(err instanceof SorobanFeeSurgeError)) throw err;
-      return blocked(contract, resolution, steps, [
-        blocker("exit_fee_surge", textsOf(err)?.message ?? err.message),
-      ]);
+      return blocked(contract, resolution, steps, [blocker("exit_fee_surge", messageOf(err))]);
     }
     op = built.build.op;
     tx = new TransactionBuilder(new Account(ctx.account, ctx.sequence), {

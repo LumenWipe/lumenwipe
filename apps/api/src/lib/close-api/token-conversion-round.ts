@@ -41,7 +41,7 @@ import {
 } from "./xbull-conversion-round";
 import { defaultXBullConversionDeps, quoteTokenToXlmViaXBull } from "@/lib/xbull/conversion-quotes";
 import { CheckFailed, checkReason } from "@/i18n/check-failed";
-import { text, textsOf } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 import { withSummary } from "@/lib/stellar/intent/summary";
 
 /**
@@ -446,10 +446,7 @@ async function conversionInclusionFee(rpc: TokenConversionRoundDeps["rpc"]): Pro
     return await sorobanInclusionFee(rpc);
   } catch (err) {
     if (err instanceof SorobanFeeSurgeError) {
-      throw new TokenTransferBlockedError(
-        "soroban_token_conversion_failed",
-        textsOf(err)?.message ?? err.message
-      );
+      throw new TokenTransferBlockedError("soroban_token_conversion_failed", messageOf(err));
     }
     throw err;
   }

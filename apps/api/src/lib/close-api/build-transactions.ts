@@ -1,6 +1,6 @@
 import type { ErrorCode } from "@lumenwipe/types";
 import { isErrorCode } from "@/common/error-codes";
-import { english, localized, text, textsOf, Text } from "@/i18n/text";
+import { english, localized, messageOf, text, Text } from "@/i18n/text";
 import { DEFI_POSITION_LEFT_BEHIND_CODE } from "@/lib/defi-exits/plan-exits";
 import { Account, Memo, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
@@ -127,11 +127,6 @@ export class CloseBuildError extends Error {
   }
 }
 
-/** A message as its holder keeps it: the localized text when there is one, else the English. */
-function said(holder: { message: string }): string | Text {
-  return textsOf(holder)?.message ?? holder.message;
-}
-
 /** "a, b, c": each part in the response's language, joined the same way in every one. */
 function joined(parts: readonly Text[]): Text {
   return parts.reduceRight((tail, head) => text("summary.join", { head, tail }));
@@ -208,7 +203,7 @@ export function planRefusal(blockers: readonly PlanBlocker[]): CloseBuildError |
   if (!blocker) return null;
   const mapped = blocker.code === undefined ? undefined : PLAN_BLOCKER_ERROR_CODES[blocker.code];
   const code = mapped ?? (isErrorCode(blocker.code) ? blocker.code : "unprocessable_entity");
-  return new CloseBuildError(code, said(blocker), 422);
+  return new CloseBuildError(code, messageOf(blocker), 422);
 }
 
 function feeBalanceShortError(shortStroops: bigint): CloseBuildError {
@@ -247,7 +242,7 @@ function poolRoundsAhead(state: AccountState): number {
 function assertTransfersFit(problems: TransferDestinationProblem[]): void {
   const first = problems[0];
   if (first) {
-    throw new CloseBuildError("transfer_destination_unusable", said(first), 422);
+    throw new CloseBuildError("transfer_destination_unusable", messageOf(first), 422);
   }
 }
 
@@ -313,12 +308,12 @@ export async function buildCloseTransactions(
   if (computeNeedsSignerNormalization(accountState)) {
     const signerBlockers = assessSignerNormalizationSafety(accountState);
     if (signerBlockers.length > 0) {
-      throw new CloseBuildError("signer_normalization_unsafe", said(signerBlockers[0]!), 422);
+      throw new CloseBuildError("signer_normalization_unsafe", messageOf(signerBlockers[0]!), 422);
     }
   }
   const trustlineBlockers = assessTrustlineAuthorizationBlockers(accountState.trustlines);
   if (trustlineBlockers.length > 0) {
-    throw new CloseBuildError(trustlineBlockers[0]!.code, said(trustlineBlockers[0]!), 422);
+    throw new CloseBuildError(trustlineBlockers[0]!.code, messageOf(trustlineBlockers[0]!), 422);
   }
   // The plan's DeFi gate, re-applied for the same reason: an SDK caller never asked for a plan,
   // and a web session's plan may be minutes old. Positions that could not be confirmed (an
@@ -338,7 +333,7 @@ export async function buildCloseTransactions(
     const first = defiBlockers[0]!;
     throw new CloseBuildError(
       isErrorCode(first.code) ? first.code : "defi_positions_blocked",
-      said(first),
+      messageOf(first),
       422
     );
   }
@@ -356,7 +351,7 @@ export async function buildCloseTransactions(
     conversionProviders,
     claimableBalanceSelections,
   })[0];
-  if (killed) throw new CloseBuildError(killed.code, said(killed), killed.status);
+  if (killed) throw new CloseBuildError(killed.code, messageOf(killed), killed.status);
 
   // Settled here because `blendSdkNetwork` reads the pin synchronously during the exit round.
   await pinRpcProvider(network);
@@ -376,7 +371,7 @@ export async function buildCloseTransactions(
   ]);
   const issuanceBlockers = assessIssuanceBlockers(issuance, issuer.acknowledged ?? false);
   if (issuanceBlockers.length > 0) {
-    throw new CloseBuildError(issuanceBlockers[0]!.code, said(issuanceBlockers[0]!), 422);
+    throw new CloseBuildError(issuanceBlockers[0]!.code, messageOf(issuanceBlockers[0]!), 422);
   }
 
   // The plan, rebuilt from this request's state and answers, refuses the close before any round
@@ -440,7 +435,8 @@ export async function buildCloseTransactions(
       try {
         assertTokenDestination(accountState, token.contract, transferDestinations);
       } catch (e) {
-        if (e instanceof TokenTransferBlockedError) throw new CloseBuildError(e.code, said(e), 422);
+        if (e instanceof TokenTransferBlockedError)
+          throw new CloseBuildError(e.code, messageOf(e), 422);
         throw e;
       }
     }
@@ -528,7 +524,7 @@ export async function buildCloseTransactions(
       };
     }
   } catch (e) {
-    if (e instanceof ExitRoundBlockedError) throw new CloseBuildError(e.code, said(e), 422);
+    if (e instanceof ExitRoundBlockedError) throw new CloseBuildError(e.code, messageOf(e), 422);
     throw e;
   }
 
@@ -604,7 +600,7 @@ export async function buildCloseTransactions(
   } catch (e) {
     // 409 for a drifted quote, like the classic route: the plan is stale, not the request wrong.
     if (e instanceof TokenTransferBlockedError) {
-      throw new CloseBuildError(e.code, said(e), e.code === "quote_drifted" ? 409 : 422);
+      throw new CloseBuildError(e.code, messageOf(e), e.code === "quote_drifted" ? 409 : 422);
     }
     throw e;
   }
@@ -629,7 +625,7 @@ export async function buildCloseTransactions(
     // read would fail every round built from them.
     const unwithdrawable = withdrawals.flatMap((w) => poolSideBlockers(w, accountState))[0];
     if (unwithdrawable) {
-      throw new CloseBuildError("liquidity_pool_shares_held", said(unwithdrawable), 422);
+      throw new CloseBuildError("liquidity_pool_shares_held", messageOf(unwithdrawable), 422);
     }
     // Answers the close can never honour are refused before the first share is withdrawn, as the
     // token round does: what arrives must have somewhere to go, or the account is left half closed.
@@ -967,7 +963,7 @@ export async function buildCloseTransactions(
     );
   } catch (e) {
     if (e instanceof ForwardBelowFeeError) {
-      throw new CloseBuildError("unprocessable_entity", said(e), 422);
+      throw new CloseBuildError("unprocessable_entity", messageOf(e), 422);
     }
     throw e;
   }

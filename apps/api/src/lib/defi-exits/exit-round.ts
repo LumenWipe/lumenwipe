@@ -4,7 +4,7 @@ import { isErrorCode } from "@/common/error-codes";
 import type { AccountState, CloseTransaction, Network } from "@lumenwipe/types";
 import { SLIPPAGE_BPS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
-import { carryTexts, english, localized, text, textsOf, type Text } from "@/i18n/text";
+import { carryTexts, english, localized, messageOf, text, type Text, textsOf } from "@/i18n/text";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { EXIT_POSITION_GONE, type ExitContext, type ExitRpc, type ExitStep } from "./adapter";
 import { exitAdapterFor } from "./catalog";
@@ -146,7 +146,7 @@ export async function buildExitRound(
     if (outcome.kind === "gone") continue;
     if (outcome.kind === "blocked") {
       if (outcome.leaveEligible && leaveBehind.has(target.contract)) continue;
-      const reason = textsOf(outcome)?.message ?? outcome.message;
+      const reason = messageOf(outcome);
       throw new ExitRoundBlockedError(
         isErrorCode(outcome.code) ? outcome.code : "defi_exit_blocked",
         outcome.leaveEligible ? text("exit.round.leaveEligible", { reason }) : reason

@@ -34,7 +34,7 @@ import type { AuthedRequest } from "@/auth/api-key.guard";
 import { validityProblem, VALIDITY_MESSAGES } from "@/lib/stellar/validity-window";
 import { SPONSORSHIP_BUDGET, type SponsorshipBudget } from "./sponsorship-budget";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
-import { text, textsOf } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 
 /**
  * Sponsors the fee of a wind-down transaction for an account that cannot pay its own way
@@ -166,7 +166,7 @@ export class FeeBumpController {
       sequence = await this.sequences(source, network);
     } catch (err) {
       if (err instanceof LiveReadError) {
-        fail("service_unavailable", textsOf(err)?.message ?? err.message, 503);
+        fail("service_unavailable", messageOf(err), 503);
       }
       throw err;
     }
