@@ -782,14 +782,14 @@ describe("discardPlan", () => {
     store.setPlan([step(0), step(1)], "f".repeat(64));
     expect(useDemolishStore.getState().planHash).toBe("f".repeat(64));
     store.setPhase("STEP_EXECUTING");
-    store.setLastError("earlier failure");
+    store.setLastError({ text: "earlier failure" });
 
-    useDemolishStore.getState().discardPlan("changed");
+    useDemolishStore.getState().discardPlan({ key: "planChanged" });
     let state = useDemolishStore.getState();
     expect(state.executionPlan).toEqual([]);
     expect(state.phase).toBe("IDLE");
     expect(state.lastError).toBeNull();
-    expect(state.planChangedNotice).toBe("changed");
+    expect(state.planChangedNotice).toEqual({ key: "planChanged" });
     expect(state.planHash).toBeNull();
 
     useDemolishStore.getState().setPlan([step(0)]);
@@ -833,7 +833,7 @@ describe("plan transaction count", () => {
 
   test("a discarded plan takes its count with it", () => {
     useDemolishStore.getState().setPlan([step(0)], "hash", 2);
-    useDemolishStore.getState().discardPlan("changed");
+    useDemolishStore.getState().discardPlan({ key: "planChanged" });
     expect(useDemolishStore.getState().estimatedTransactionCount).toBeNull();
   });
 });
@@ -854,7 +854,7 @@ describe("plan transaction breakdown", () => {
 
   test("a discarded plan takes its transactions with it", () => {
     useDemolishStore.getState().setPlan([step(0)], "hash", 1, undefined, breakdown);
-    useDemolishStore.getState().discardPlan("changed");
+    useDemolishStore.getState().discardPlan({ key: "planChanged" });
     expect(useDemolishStore.getState().planTransactions).toBeNull();
   });
 });

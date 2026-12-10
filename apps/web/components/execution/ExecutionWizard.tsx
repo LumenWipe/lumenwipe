@@ -12,7 +12,7 @@ import {
 } from "@/hooks/useCloseExecution";
 import type { AccountSigner } from "@/types/account";
 import { useWalletKitConnection } from "@/hooks/useWalletKitConnection";
-import { useActiveSigner, type SignerKind } from "@/hooks/useActiveSigner";
+import { useActiveSigner } from "@/hooks/useActiveSigner";
 import { allows } from "@/lib/journey/claims";
 import { routeForPhase } from "@/lib/journey/route-for-phase";
 import { useJourneyState } from "@/lib/journey/use-journey-state";
@@ -35,8 +35,11 @@ import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { PROGRESS_NOT_SAVED } from "@/lib/utils/user-error";
-import { activeStepIndex, isStalled, progressLine, STILL_WAITING } from "@/lib/execution/progress";
+import { activeStepIndex, isStalled, progressLine } from "@/lib/execution/progress";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText } from "@/lib/i18n/notice";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 /**
  * How long Retry waits for a wallet prompt that timed out to answer. The kit cannot close a
@@ -51,18 +54,6 @@ interface ExecutionWizardProps {
 
 type SignMode = "wallet" | "secret-key";
 
-const SIGNER_KIND_LABEL: Record<SignerKind, string> = {
-  wallet: "wallet",
-  "secret-key": "secret key",
-  "hash-x": "hash(x) preimage for",
-};
-
-export const ALREADY_SIGNED = "This signer already signed. Connect or enter a different signer.";
-export const NOT_STILL_NEEDED =
-  "This signer is not one this transaction still needs. Connect or enter a different signer.";
-export const NOT_A_SIGNER =
-  "This key cannot sign for this account. Connect or enter a signer of this account.";
-
 function shortKey(key: string): string {
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
 }
@@ -72,13 +63,14 @@ function keyEnds(key: string): string {
   return `${key.slice(0, 6)}…${key.slice(-6)}`;
 }
 
-const SIGN_MODES: readonly TabItem<SignMode>[] = [
-  { value: "wallet", label: "Connect wallet" },
-  { value: "secret-key", label: "Use secret key (advanced)" },
-];
-
 export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const T = EXECUTE[locale].wizard;
+  const signModes: readonly TabItem<SignMode>[] = [
+    { value: "wallet", label: T.modes.wallet },
+    { value: "secret-key", label: T.modes.key },
+  ];
   const secretKeyRef = useRef<string>("");
 
   const executionPlan = useDemolishStore((s) => s.executionPlan);
@@ -360,7 +352,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const locked = running || submittingPreAuth;
   const busy = inRun || progress !== null;
   const elapsedSeconds = useElapsedSeconds(progress?.since ?? null);
-  const line = progress ? progressLine(progress) : "Working…";
+  const line = progress ? progressLine(progress, locale) : T.working;
   const stalled = progress !== null && isStalled(progress, progress.since + elapsedSeconds * 1000);
   const currentStep = activeStepIndex(executionPlan);
   const halted = inRun ? null : journey.halted;
@@ -431,18 +423,14 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
   const statusMessage = busy
     ? stalled
-      ? `${line} ${STILL_WAITING}`
+      ? `${line} ${EXECUTE[locale].progress.stillWaiting}`
       : line
     : pendingMoreSignatures && signatureStatus
-      ? `More signatures needed. ${signatureStatus.accumulatedWeight} of ${signatureStatus.requiredWeight} signing weight collected.`
+      ? T.moreSignatures(signatureStatus.accumulatedWeight, signatureStatus.requiredWeight)
       : "";
 
   if (executionPlan.length === 0 || !destinationAddress) {
-    return (
-      <div className="text-center py-12 text-fg-subtle text-sm">
-        No execution plan found. Please go back and analyze your account.
-      </div>
-    );
+    return <div className="text-center py-12 text-fg-subtle text-sm">{T.noPlan}</div>;
   }
 
   // Announced BEFORE the first signature, not discovered by failing after it. The
@@ -479,13 +467,13 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const standing = activeId ? signerStanding(activeId, standingSigners) : null;
   const signerBlockedReason =
     standing && standing.kind !== "signer"
-      ? NOT_A_SIGNER
+      ? T.notASigner
       : signatureStatus &&
           activeId &&
           !signatureStatus.remainingSigners.some((s) => s.key === activeId)
         ? signatureStatus.contributed.some((s) => s.key === activeId)
-          ? ALREADY_SIGNED
-          : NOT_STILL_NEEDED
+          ? T.alreadySigned
+          : T.notStillNeeded
         : null;
   const blockedReasonLine = signerBlockedReason && (
     <p id="signer-blocked-reason" className="text-xs text-warning">
@@ -500,14 +488,16 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const activeSignerLine =
     activeSigner.kind === "none" ? null : (
       <p data-testid="active-signer" className="text-xs text-fg-muted">
-        Signing with {SIGNER_KIND_LABEL[activeSigner.kind]}{" "}
+        {T.signingWith} {T.signerKinds[activeSigner.kind]}{" "}
         <span className="font-mono-address text-white/80">{shortKey(activeSigner.id)}</span>
       </p>
     );
 
   const walletMismatchWarning =
     walletConnection.address && !walletAddressIsKnownSigner
-      ? `Connected to ${walletConnection.address.slice(0, 4)}…${walletConnection.address.slice(-4)}, but this isn't one of this account's known signers. Disconnect and reconnect a wallet that can sign for it.`
+      ? T.walletMismatch(
+          `${walletConnection.address.slice(0, 4)}…${walletConnection.address.slice(-4)}`
+        )
       : undefined;
 
   // Shared by both the "pending more signatures" branch and the normal, first-attempt
@@ -516,8 +506,8 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // drift apart into two implementations of the same picker.
   const renderSignerPicker = () => (
     <Tabs
-      label="How to sign"
-      items={locked ? SIGN_MODES.map((item) => ({ ...item, disabled: true })) : SIGN_MODES}
+      label={T.howToSign}
+      items={locked ? signModes.map((item) => ({ ...item, disabled: true })) : signModes}
       value={mode}
       onValueChange={(next) => {
         setMode(next);
@@ -549,16 +539,16 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p>Secret key loaded for this session</p>
+              <p>{T.keyLoaded}</p>
               {standing && (
                 <p data-testid="key-standing" className="text-xs">
-                  Key <span className="font-mono-address">{keyEnds(activeSigner.id)}</span>:{" "}
+                  {T.key} <span className="font-mono-address">{keyEnds(activeSigner.id)}</span>:{" "}
                   {signerStandingText(standing)}
                 </p>
               )}
             </div>
             <Button type="button" variant="ghost" size="sm" onClick={forgetKey} disabled={locked}>
-              Forget key
+              {T.forgetKey}
             </Button>
           </div>
         </Callout>
@@ -577,7 +567,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
       {/* Sidebar */}
       <div className="w-52 shrink-0 hidden md:block">
         <div className="sticky top-20">
-          <p className="mkt-eyebrow text-fg-subtle mb-3">Steps</p>
+          <p className="mkt-eyebrow text-fg-subtle mb-3">{T.steps}</p>
           <PlanSidebar
             steps={executionPlan}
             currentIndex={currentStep}
@@ -596,40 +586,30 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
               tabIndex={-1}
               className="text-lg font-semibold text-white outline-none"
             >
-              Sign &amp; execute the close
+              {T.heading}
             </h2>
-            <p className="mt-1 text-sm text-fg-muted">
-              LumenWipe signs each transaction in your browser and submits it through the API. Your
-              key never leaves this device.
-            </p>
+            <p className="mt-1 text-sm text-fg-muted">{T.lede}</p>
           </div>
 
           <Callout tone="info" icon={<ShieldCheck className="h-4 w-4" />}>
-            Before you sign each transaction, your browser checks its destination, memo and what it
-            does with each asset against what you chose, and does not sign it if anything does not
-            match.
+            {T.trust}
           </Callout>
 
           {/* Irreversible warning */}
-          <Callout
-            tone="danger"
-            announce={false}
-            title="This action is permanent and irreversible."
-            className="p-4"
-          >
+          <Callout tone="danger" announce={false} title={T.permanent} className="p-4">
             <p>
-              The account will be removed from the Stellar ledger and its balance sent to{" "}
+              {T.removed}{" "}
               <span className="font-mono text-white/80 break-all">{destinationAddress}</span>
-              {mediatorRequired ? " through the exchange relay account." : "."} Verify it carefully.{" "}
+              {mediatorRequired ? T.viaRelay : T.direct} {T.verify}{" "}
               <a
                 href={explorerAccountUrl(network, destinationAddress)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-accent hover:underline"
               >
-                View the destination on Stellar Expert
+                {T.viewDestination}
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                <span className="sr-only">(opens in a new tab)</span>
+                <span className="sr-only">{T.newTab}</span>
               </a>
             </p>
           </Callout>
@@ -646,7 +626,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
           {preAuthHash && (
             <Callout tone="success" announce={false} icon={<CheckCircle className="h-4 w-4" />}>
-              Your pre-authorized transaction is confirmed on the network:{" "}
+              {T.preAuthConfirmed}{" "}
               <span className="font-mono-address break-all">{preAuthHash}</span>{" "}
               <a
                 href={explorerTxUrl(network, preAuthHash)}
@@ -654,9 +634,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-accent hover:underline"
               >
-                View it on Stellar Expert
+                {T.viewIt}
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                <span className="sr-only">(opens in a new tab)</span>
+                <span className="sr-only">{T.newTab}</span>
               </a>
             </Callout>
           )}
@@ -682,7 +662,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
             <div className="flex flex-col gap-4">
               {signatureStatus.notice && (
                 <Callout tone="warning" icon={<AlertCircle className="h-4 w-4" />}>
-                  {signatureStatus.notice}
+                  {noticeText(signatureStatus.notice, locale)}
                 </Callout>
               )}
               <SigningProgress
@@ -716,7 +696,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 aria-describedby={signerBlockedReason ? "signer-blocked-reason" : undefined}
                 className="w-full"
               >
-                Add signature
+                {T.addSignature}
               </Button>
             </div>
           ) : failed ? (
@@ -728,10 +708,10 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 className="outline-none"
                 icon={<AlertCircle className="h-4 w-4" />}
               >
-                {lastError ?? "The close could not be completed."}
+                {lastError ? noticeText(lastError, locale) : T.failed}
                 {lastErrorReference && (
                   <span className="mt-1 block text-xs text-fg-subtle">
-                    Reference: {lastErrorReference}
+                    {T.reference} {lastErrorReference}
                   </span>
                 )}
               </Callout>
@@ -748,7 +728,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 onClick={() => setChangingSigner(true)}
                 className="self-start"
               >
-                Change wallet or key
+                {T.changeSigner}
               </Button>
               {blockedReasonLine}
               <Button
@@ -764,13 +744,10 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 aria-describedby={signerBlockedReason ? "signer-blocked-reason" : undefined}
                 className="w-full"
               >
-                Retry
+                {T.retry}
               </Button>
               {retrySafe === true && allows(journey, "safe-to-retry") && (
-                <p className="text-xs text-fg-subtle">
-                  Safe to retry. LumenWipe re-reads your account first, so a confirmed transaction
-                  is never sent twice.
-                </p>
+                <p className="text-xs text-fg-subtle">{T.safeToRetry}</p>
               )}
             </div>
           ) : (
@@ -783,25 +760,16 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                         {cosignStatement(multisigNotice.cosign).join(" ")}
                       </p>
                       <p className="text-sm text-white/70">
-                        This is a multisig account: completing the close needs a total signing
-                        weight of {multisigNotice.requiredWeight}. Sign with one signer, then the
-                        next.
+                        {T.multisigWeight(multisigNotice.requiredWeight)}
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="text-sm text-white/70">
-                        This is a multisig account: completing the close needs a total signing
-                        weight of {multisigNotice.requiredWeight}. Sign with one signer, then the
-                        next. A step that removes signers before the merge must include the
-                        account&apos;s master key, and a preimage is only used on a step that
-                        removes its own signer.
+                        {T.multisigWeight(multisigNotice.requiredWeight)} {T.multisigRules}
                       </p>
                       <p className="text-sm text-white/70">
-                        Each transaction needs that full weight on its own
-                        {multisigNotice.transactionCount !== null
-                          ? `, so expect to sign up to ${multisigNotice.transactionCount} time${multisigNotice.transactionCount === 1 ? "" : "s"} with each signer.`
-                          : ", so expect to sign once per transaction with each signer."}
+                        {T.perTransaction(multisigNotice.transactionCount)}
                       </p>
                     </>
                   )}
@@ -809,7 +777,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                     {multisigNotice.signers.map((s) => (
                       <li key={s.key} className="font-mono-address text-xs text-fg-muted">
                         {s.key.slice(0, 8)}…{s.key.slice(-8)}{" "}
-                        <span className="text-fg-subtle">· weight {s.weight}</span>
+                        <span className="text-fg-subtle">{T.weight(s.weight)}</span>
                       </li>
                     ))}
                   </ul>
@@ -824,10 +792,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                   onChange={(e) => setConfirmed(e.target.checked)}
                   className="mt-0.5 accent-accent"
                 />
-                <span className="text-sm text-white/60">
-                  I understand this permanently closes the account and sends its balance to the
-                  destination above.
-                </span>
+                <span className="text-sm text-white/60">{T.understand}</span>
               </label>
 
               {blockedReasonLine}
@@ -838,7 +803,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 aria-describedby={signerBlockedReason ? "signer-blocked-reason" : undefined}
                 className="w-full"
               >
-                Sign &amp; execute close
+                {T.execute}
               </Button>
             </>
           )}
@@ -846,7 +811,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
         {/* Mobile step list */}
         <div className="md:hidden mt-5">
-          <p className="mkt-eyebrow text-fg-subtle mb-2">All steps</p>
+          <p className="mkt-eyebrow text-fg-subtle mb-2">{T.allSteps}</p>
           <PlanSidebar
             steps={executionPlan}
             currentIndex={currentStep}

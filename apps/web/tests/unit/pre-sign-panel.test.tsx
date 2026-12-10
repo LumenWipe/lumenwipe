@@ -71,15 +71,15 @@ test("signing-prompt › the fingerprint is the hash's first and last eight char
 });
 
 test("signing-guidance › each offered wallet is told where its prompt is, by the kit's id", () => {
-  expect(signingGuidance(WALLET_CONNECT_ID)).toContain("wallet app on your phone");
+  expect(signingGuidance(WALLET_CONNECT_ID, "en")).toContain("wallet app on your phone");
   for (const id of [VARIAL_ID, RABET_ID, HANA_ID]) {
-    expect(signingGuidance(id)).toContain("browser extension");
+    expect(signingGuidance(id, "en")).toContain("browser extension");
   }
   for (const id of [XBULL_ID, ALBEDO_ID]) {
-    expect(signingGuidance(id)).toContain("opens its own window");
+    expect(signingGuidance(id, "en")).toContain("opens its own window");
   }
-  expect(signingGuidance(null)).toBe(signingGuidance("some-other-wallet"));
-  expect(signingGuidance(null)).toContain("Approve it in your wallet.");
+  expect(signingGuidance(null, "en")).toBe(signingGuidance("some-other-wallet", "en"));
+  expect(signingGuidance(null, "en")).toContain("Approve it in your wallet.");
 });
 
 test("pre-sign panel › shows the destination, the operation count and the hash fingerprint", () => {
@@ -92,7 +92,7 @@ test("pre-sign panel › shows the destination, the operation count and the hash
   expect(screen.getByTestId("pre-sign-destination").textContent).toBe(destination);
   expect(screen.getByTestId("pre-sign-operations").textContent).toBe("2");
   expect(screen.getByTestId("pre-sign-hash").textContent).toBe(hashFingerprint(hashOf(xdr)));
-  expect(screen.getByText(signingGuidance(WALLET_CONNECT_ID))).toBeDefined();
+  expect(screen.getByText(signingGuidance(WALLET_CONNECT_ID, "en"))).toBeDefined();
 });
 
 test("pre-sign panel › a transaction without a merge says so, and an unreadable one shows the hash alone", () => {
@@ -112,7 +112,7 @@ test("pre-sign panel › a transaction without a merge says so, and an unreadabl
 test("pre-sign panel › a Ledger is told to compare the hash on the device with the fingerprint", () => {
   const xdr = envelope("merge");
   render(<PreSignPanel prompt={signingPromptFor(LEDGER_ID, xdr, Networks.TESTNET, hashOf(xdr))} />);
-  const guidance = signingGuidance(LEDGER_ID);
+  const guidance = signingGuidance(LEDGER_ID, "en");
   expect(guidance).toContain("on your Ledger");
   expect(guidance).toContain("If it shows a hash instead, compare it");
   expect(guidance).toContain("start and end with the characters below");

@@ -17,10 +17,13 @@ import { Button } from "@/components/ui/button";
 import { shortenAddress } from "@/components/ui/short-address";
 import StatusMessage from "@/components/a11y/StatusMessage";
 import { useFocusOnMount } from "@/hooks/useFocusOnMount";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 
 export default function ReviewPage({ params }: { params: Promise<{ network: Network }> }) {
   const { network } = use(params);
   const router = useRouter();
+  const T = REVIEW[useLocale()].page;
   const { executionPlan, sourceAddress, phase, setPhase, setReloadNotice } = useDemolishStore();
   const networkReady = useNetworkStore((s) => s.network) === network;
 
@@ -41,17 +44,20 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
     if (!networkReady) return;
     const saved = savedSource(network);
     if (saved.kind !== "found") {
-      setReloadNotice(reviewResetNotice(saved.kind === "failed" ? saved.reason : NOTHING_SAVED));
+      setReloadNotice({
+        text: reviewResetNotice(saved.kind === "failed" ? saved.reason : NOTHING_SAVED),
+      });
       router.replace(`/${network}`);
       return;
     }
     const { source } = saved;
     const read = readDecisions(network, source);
-    setReloadNotice(
-      read.kind === "restored"
-        ? REVIEW_RESTORED
-        : reviewResetNotice(read.kind === "failed" ? read.reason : NOTHING_SAVED)
-    );
+    setReloadNotice({
+      text:
+        read.kind === "restored"
+          ? REVIEW_RESTORED
+          : reviewResetNotice(read.kind === "failed" ? read.reason : NOTHING_SAVED),
+    });
     router.replace(`/${network}/analyze?source=${encodeURIComponent(source)}`);
   }, [route, network, router, sourceAddress, networkReady, setReloadNotice]);
 
@@ -67,7 +73,7 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Back to analyze"
+            aria-label={T.back}
             onClick={() => goBackToAnalyze(setPhase, router, network)}
             icon={<ArrowLeft className="h-4 w-4" />}
           />
@@ -76,7 +82,7 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
             tabIndex={-1}
             className="mkt-display text-xl font-bold text-white outline-none"
           >
-            Review the full plan
+            {T.heading}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
@@ -87,18 +93,17 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
         </div>
       </div>
 
-      <StatusMessage
-        message={`Plan ready to review: ${executionPlan.length} ${executionPlan.length === 1 ? "step" : "steps"}.`}
-      />
+      <StatusMessage message={T.ready(executionPlan.length)} />
       <ReviewView network={network} />
     </div>
   );
 }
 
 function ReviewSkeleton() {
+  const T = REVIEW[useLocale()].page;
   return (
     <div role="status" aria-busy="true" className="max-w-3xl mx-auto px-4 py-8">
-      <span className="sr-only">Loading the review</span>
+      <span className="sr-only">{T.loading}</span>
       <div aria-hidden="true" className="animate-pulse space-y-4">
         <div className="h-6 w-48 rounded bg-white/10" />
         <div className="h-24 rounded-lg bg-white/[0.06]" />

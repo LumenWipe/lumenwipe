@@ -18,24 +18,12 @@ import { useDemolishStore } from "@/store/demolish";
 import { freshAccount } from "./fixtures/account";
 import { walletConnection } from "./fixtures/wallet-connection";
 import { LeaveGuardProvider } from "@/components/layout/LeaveGuard";
+import { ENGLISH, shownText } from "./fixtures/spanish-text";
 
 const SOURCE = Keypair.random().publicKey();
 const SIGNER = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
 const CONTRACT = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
-
-// Words that only English copy carries. The fixtures below hold no text of their own, so any of
-// these in a Spanish render is a string that was not moved to the dictionary. Protocol terms the
-// Spanish copy keeps in English (docs/contributing/localization.mdx) are taken out first.
-const ENGLISH = /\b(?:the|and|your|will|this|with|from|that|cannot|account|balance|before)\b/i;
-const KEPT_IN_ENGLISH = /\b(?:relay account|account merge)\b/gi;
-
-function shownText(): string {
-  const attributes = [...document.body.querySelectorAll("[aria-label], [placeholder], [title]")]
-    .flatMap((el) => ["aria-label", "placeholder", "title"].map((a) => el.getAttribute(a)))
-    .filter((value): value is string => value !== null);
-  return [document.body.textContent ?? "", ...attributes].join("\n").replace(KEPT_IN_ENGLISH, "");
-}
 
 async function show(ui: ReactElement, locale: Locale): Promise<void> {
   await act(async () => {

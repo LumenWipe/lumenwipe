@@ -25,11 +25,11 @@ test("a fee that is not an amount of XLM is unknown, and so is any total holding
 });
 
 test("the count is about N, and at least 1 when the plan cannot know it", () => {
-  expect(transactionCountLine(3)).toBe(
+  expect(transactionCountLine(3, "en")).toBe(
     "About 3 transactions to sign (this can change if your account changes)."
   );
-  expect(transactionCountLine(1)).toBe(
+  expect(transactionCountLine(1, "en")).toBe(
     "About 1 transaction to sign (this can change if your account changes)."
   );
-  expect(transactionCountLine(null)).toMatch(/^At least 1 transaction to sign\./);
+  expect(transactionCountLine(null, "en")).toMatch(/^At least 1 transaction to sign\./);
 });

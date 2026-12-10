@@ -64,6 +64,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText } from "@/lib/i18n/notice";
 import { ANALYZE, type AnalyzeStatus } from "@/lib/i18n/messages/app/analyze";
 
 /** Everything a plan request is answering. A change re-plans; the account is not read again. */
@@ -411,9 +412,9 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       if (read.kind === "restored") {
         restoreInputs(read.snapshot);
         pendingRestore.current = read.snapshot;
-        setReloadNotice((shown) => shown ?? CHOICES_RESTORED);
+        setReloadNotice((shown) => shown ?? { text: CHOICES_RESTORED });
       } else if (read.kind === "failed") {
-        setReloadNotice((shown) => shown ?? choicesResetNotice(read.reason));
+        setReloadNotice((shown) => shown ?? { text: choicesResetNotice(read.reason) });
       }
     },
     [routeNetwork]
@@ -522,7 +523,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       )}
       {reloadNotice && (
         <Callout tone="info" announce="status" className="mb-4">
-          {reloadNotice}
+          {noticeText(reloadNotice, locale)}
         </Callout>
       )}
       {askedAgain && (
@@ -547,7 +548,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           icon={<AlertTriangle className="h-4 w-4" />}
           className="mb-4"
         >
-          {planChangedNotice}
+          {noticeText(planChangedNotice, locale)}
         </Callout>
       )}
       <BusyRetryNotice seconds={busySeconds} onStop={stopWaiting} />

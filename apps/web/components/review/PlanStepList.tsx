@@ -6,6 +6,7 @@ import { StepTypeIcon } from "@/lib/utils/stepIcons";
 import { groupStepsByType } from "@/lib/plan/group-steps";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { stepFeeStroops } from "@/lib/plan/review-fees";
 import { formatStroops } from "@/lib/api/plan-adapters";
 import { FullAddress } from "@/components/ui/full-address";
@@ -20,11 +21,6 @@ interface PlanStepListProps {
 
 type View = "order" | "type";
 
-const VIEWS = [
-  { value: "order", label: "In order" },
-  { value: "type", label: "By type" },
-] as const;
-
 /**
  * The plan the API built, every step on screen at once: nothing on the page the user consents
  * to is folded away. Steps keep the order the close runs them in; grouping them by type is a
@@ -32,7 +28,12 @@ const VIEWS = [
  */
 export default function PlanStepList({ steps, destinationAddress, viaRelay }: PlanStepListProps) {
   const locale = useLocale();
+  const T = REVIEW[locale].steps;
   const [view, setView] = useState<View>("order");
+  const views = [
+    { value: "order", label: T.order },
+    { value: "type", label: T.type },
+  ] as const;
 
   // Numbered and keyed by place in the plan, not by the API's `index`, which nothing checks for
   // uniqueness or order.
@@ -52,18 +53,18 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
           {s.description && <p className="text-xs text-fg-muted">{s.description}</p>}
           {s.type === "MERGE" && destinationAddress && (
             <p className="mt-1 text-xs text-fg-muted">
-              Destination:{" "}
+              {T.destination}{" "}
               <FullAddress
                 value={destinationAddress}
-                label="destination address"
+                label={T.destinationAddress}
                 className="text-white/70"
               />
-              {viaRelay && " · routed through the shared relay account"}
+              {viaRelay && T.viaRelay}
             </p>
           )}
           <p className="mt-1 text-xs text-fg-subtle">
-            {s.operationCount} {s.operationCount === 1 ? "operation" : "operations"} ·{" "}
-            {fee === null ? "fee not available" : `fee about ${formatStroops(fee.toString())} XLM`}
+            {T.operations(s.operationCount)} ·{" "}
+            {fee === null ? T.feeUnavailable : T.feeAbout(formatStroops(fee.toString()))}
           </p>
         </div>
       </li>
@@ -72,13 +73,7 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
 
   return (
     <div className="space-y-3">
-      <Tabs
-        label="How the plan is listed"
-        items={VIEWS}
-        value={view}
-        onValueChange={setView}
-        size="sm"
-      >
+      <Tabs label={T.listedAs} items={views} value={view} onValueChange={setView} size="sm">
         {view === "order" ? (
           <ol className="divide-y divide-white/8">{steps.map(row)}</ol>
         ) : (

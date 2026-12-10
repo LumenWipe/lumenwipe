@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import ProgressIndicator from "@/components/execution/ProgressIndicator";
-import { STILL_WAITING } from "@/lib/execution/progress";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
+
+const STILL_WAITING = EXECUTE.en.progress.stillWaiting;
 
 afterEach(cleanup);
 

@@ -94,6 +94,7 @@ import {
   KEPT_ROUND_DECLINED,
   KEPT_ROUND_TIMED_OUT,
   NO_MERGE_CONFIRMED,
+  NO_NEW_SIGNATURE,
   PENDING_ROUND_EXPIRED,
   requestIdOf,
   SIGNED_NOT_APPROVED,
@@ -101,11 +102,11 @@ import {
   type CloseFailureStage,
 } from "@/lib/utils/user-error";
 import { toHex } from "@/lib/stellar/hex";
+import type { Notice } from "@/lib/i18n/notice";
 import { signingPromptFor, type SigningPrompt } from "@/lib/execution/signing-prompt";
 import {
   refusedTransferAsset,
   TransferDestinationRefusedError,
-  TRANSFER_DESTINATION_REFUSED_NOTICE,
 } from "@/lib/plan/transfer-destination";
 import {
   HashXPreimageSigner,
@@ -165,7 +166,7 @@ export interface SignatureStatus {
   remainingSigners: AccountSigner[];
   /** Why the round paused when it was not for weight alone: the wallet declined or did not
    *  answer, and the collected signatures were kept. Null on a plain weight pause. */
-  notice: string | null;
+  notice: Notice | null;
 }
 
 /** The wallet itself refused or did not answer: neither changes the envelope or the account, so
@@ -262,12 +263,7 @@ function signingWait(signer: TransactionSigner): ProgressWait {
   return "key";
 }
 
-/** A signing call that added no signature the account counts, from the named signer or at all. */
-const NO_NEW_SIGNATURE =
-  "This signer didn't add a new signature. If you already signed with this key, connect a different signer.";
-
-export const PLAN_CHANGED_NOTICE =
-  "Your account changed while the close was being prepared, so nothing was submitted for that step. The plan below has been refreshed from your account as it is now: review it and confirm again to continue.";
+export const PLAN_CHANGED_NOTICE: Notice = { key: "planChanged" };
 
 /**
  * Drives a full close against the API: the browser fetches unsigned transactions round by
@@ -352,7 +348,7 @@ export function useCloseExecution() {
         // once `signatureStatus` is cleared.
         pendingRoundRef.current = null;
         setSignatureStatus(null);
-        setLastError("Missing account or destination.");
+        setLastError({ key: "missingInputs" });
         setPhase("STEP_FAILED");
         return;
       }
@@ -380,7 +376,7 @@ export function useCloseExecution() {
       ) {
         pendingRoundRef.current = null;
         setSignatureStatus(null);
-        setLastError(PENDING_ROUND_EXPIRED);
+        setLastError({ text: PENDING_ROUND_EXPIRED });
         setPhase("STEP_FAILED");
         return;
       }
@@ -389,11 +385,12 @@ export function useCloseExecution() {
       if (signer && !knownSigners.some((s) => s.key === signer.publicKey)) {
         pendingRoundRef.current = null;
         setSignatureStatus(null);
-        setLastError(
-          resuming && snapshotState.signers.some((s) => s.key === signer.publicKey)
-            ? "An earlier step of this close removed this key from the account's signers. Connect one of the signers it still has and try again."
-            : "The signer you're using isn't one of this account's known signers. Reconnect the correct wallet or secret key and try again."
-        );
+        setLastError({
+          key:
+            resuming && snapshotState.signers.some((s) => s.key === signer.publicKey)
+              ? "signerRemoved"
+              : "signerUnknown",
+        });
         setPhase("STEP_FAILED");
         return;
       }
@@ -859,7 +856,7 @@ export function useCloseExecution() {
         if (mergeConfirmed) {
           setPhase("COMPLETE");
         } else if (!closeFinished()) {
-          setLastError(NO_MERGE_CONFIRMED);
+          setLastError({ text: NO_MERGE_CONFIRMED });
           setPhase("STEP_FAILED");
         }
       } catch (err) {
@@ -875,7 +872,7 @@ export function useCloseExecution() {
             : (inFlight as CloseTransaction | null);
         // Paused for another signer, not failed: the panel below the steps says what is needed,
         // and the next run resumes this exact envelope.
-        const pauseFor = (pending: PendingRound, notice: string | null): void => {
+        const pauseFor = (pending: PendingRound, notice: Notice | null): void => {
           markCoveredStatus(pending.tx.covers, pending.tx.coversTargets, "pending");
           pendingRoundRef.current = pending;
           const contributions = evaluateSignatureContributions(
@@ -891,8 +888,10 @@ export function useCloseExecution() {
             notice,
           });
           setLastError(
-            notice ??
-              `This account needs ${Math.max(0, pending.requiredWeight - pending.accumulatedWeight)} more signing weight. Connect another signer to continue.`
+            notice ?? {
+              key: "weightNeeded",
+              params: { weight: Math.max(0, pending.requiredWeight - pending.accumulatedWeight) },
+            }
           );
           setPhase("STEP_FAILED");
           if (cosignPoolRef.current?.hash !== pending.approvedHash) cosignPoolRef.current = null;
@@ -969,10 +968,10 @@ export function useCloseExecution() {
           resumedRound !== null &&
           !roundExpired(resumedRound.xdr, passphrase, Date.now())
         ) {
-          pauseFor(
-            resumedRound,
-            err instanceof WalletSigningTimeoutError ? KEPT_ROUND_TIMED_OUT : KEPT_ROUND_DECLINED
-          );
+          pauseFor(resumedRound, {
+            text:
+              err instanceof WalletSigningTimeoutError ? KEPT_ROUND_TIMED_OUT : KEPT_ROUND_DECLINED,
+          });
           return;
         }
         if (err instanceof CloseStateChangedError) {
@@ -986,7 +985,7 @@ export function useCloseExecution() {
         if (err instanceof TransferDestinationRefusedError) {
           pendingRoundRef.current = null;
           setSignatureStatus(null);
-          discardPlan(TRANSFER_DESTINATION_REFUSED_NOTICE);
+          discardPlan({ key: "transferDestinationRefused" });
           return;
         }
         // A non-weight failure (network error, verify rejection) invalidates any resumable
@@ -1025,7 +1024,7 @@ export function useCloseExecution() {
           markCoveredStatus(stopped.covers, stopped.coversTargets, "failed", message);
         }
         setRetrySafe(closeRetryIsSafe(err, failedAt, carried));
-        setLastError(message, requestIdOf(err));
+        setLastError({ text: message }, requestIdOf(err));
         setPhase("STEP_FAILED");
       } finally {
         showProgress(null);
@@ -1078,9 +1077,14 @@ export function useCloseExecution() {
       const failure = new CloseTransactionFailedError(submission, settled.message);
       markCoveredStatus(submission.covers, submission.coversTargets, "failed");
       setRetrySafe(closeRetryIsSafe(failure, "refused", carried));
-      setLastError(
-        closeFailureMessage(failure, "refused", useDemolishStore.getState().executionPlan, carried)
-      );
+      setLastError({
+        text: closeFailureMessage(
+          failure,
+          "refused",
+          useDemolishStore.getState().executionPlan,
+          carried
+        ),
+      });
       setPhase("STEP_FAILED");
       return;
     }
@@ -1273,17 +1277,17 @@ export function useCloseExecution() {
 
   // Adds the signatures of a response to the paused round. Returns why it was refused, or null.
   const importCosignResponse = useCallback(
-    (text: string): string | null => {
+    (text: string): Notice | null => {
       const round = pendingRoundRef.current;
       const state = signerStateRef.current;
       if (!round?.approvedHash || !state || !sourceAddress) {
-        return "There is no paused step to add these signatures to.";
+        return { key: "noPausedStep" };
       }
       if (useDemolishStore.getState().signingRun) {
-        return "Wait for the current step to finish, then add the response again.";
+        return { key: "stepRunning" };
       }
       const passphrase = NETWORK_PASSPHRASES[network];
-      if (roundExpired(round.xdr, passphrase, Date.now())) return PENDING_ROUND_EXPIRED;
+      if (roundExpired(round.xdr, passphrase, Date.now())) return { text: PENDING_ROUND_EXPIRED };
       try {
         const artifact = parseCosignArtifact(text, "response");
         const held =
@@ -1333,10 +1337,10 @@ export function useCloseExecution() {
         return null;
       } catch (err) {
         if (err instanceof CosignArtifactError || err instanceof UserFacingError) {
-          return err.message;
+          return { text: err.message };
         }
         console.error("[cosign] could not read the response:", err);
-        return "This response could not be read. Ask the cosigner to send it again.";
+        return { key: "responseUnreadable" };
       }
     },
     [network, sourceAddress]

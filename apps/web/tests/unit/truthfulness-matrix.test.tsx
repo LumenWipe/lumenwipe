@@ -51,6 +51,8 @@ import { fakeFetch } from "./fixtures/fetch";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
 import { walletConnection } from "./fixtures/wallet-connection";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
+import { SHELL } from "@/lib/i18n/messages/app/shell";
 
 // Every reassurance or success sentence the app can show, rendered on every screen that shows it
 // in every journey state that screen can be reached in. A sentence matching a registered claim
@@ -190,7 +192,7 @@ function failure(
     show: async () => {
       seed({ ...STORE[state], phase: "STEP_FAILED" });
       const plan = useDemolishStore.getState().executionPlan;
-      useDemolishStore.setState({ lastError: closeFailureMessage(err, stage, plan) });
+      useDemolishStore.setState({ lastError: { text: closeFailureMessage(err, stage, plan) } });
       retrySafe = true;
       stubExecution();
       await show(<ExecutionWizard network="testnet" />);
@@ -222,7 +224,7 @@ function executeSecretKey(state: "signing" | "partial"): Cell {
       stubExecution();
       await show(<ExecutionWizard network="testnet" />);
       await act(async () => {
-        fireEvent.click(screen.getByRole("tab", { name: "Use secret key (advanced)" }));
+        fireEvent.click(screen.getByRole("tab", { name: EXECUTE[shownLocale].wizard.modes.key }));
       });
       return storeJourney();
     },
@@ -388,7 +390,7 @@ function leaveDialog(state: "signing" | "partial", store: Store, required: Claim
           <NavBar network="testnet" />
         </LeaveGuardProvider>
       );
-      fireEvent.click(screen.getByRole("link", { name: "LumenWipe home" }));
+      fireEvent.click(screen.getByRole("link", { name: SHELL[shownLocale].nav.home }));
       return journey;
     },
   };
@@ -490,7 +492,7 @@ function reloadReset(): Cell {
     required: [],
     show: async () => {
       useDemolishStore.getState().reset();
-      useDemolishStore.setState({ reloadNotice: reviewResetNotice(NOTHING_SAVED) });
+      useDemolishStore.setState({ reloadNotice: { text: reviewResetNotice(NOTHING_SAVED) } });
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session: null,
         checked: true,
@@ -582,6 +584,7 @@ const MATRIX: Surface[] = [
       executeSetup("signing", {}, ["each-tx-checked", "key-stays-in-browser"]),
       executeSetup("partial", {}, ["each-tx-checked", "key-stays-in-browser"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "execute secret key field",
@@ -602,6 +605,7 @@ const MATRIX: Surface[] = [
   {
     name: "review trust note",
     cells: [review("reviewed"), review("unknown")],
+    locales: LOCALES,
   },
   {
     // Before any signature nothing is sent; once an earlier run may have sent some, nothing MORE.
@@ -610,6 +614,7 @@ const MATRIX: Surface[] = [
       review("reviewed", undefined, undefined, ["sent-only-when-signed", "resume-after-stop"]),
       review("unknown", undefined, RESUMED, ["more-sent-only-when-signed", "resume-after-stop"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "confirm hold",
@@ -630,10 +635,12 @@ const MATRIX: Surface[] = [
       leaveDialog("signing", IN_FLIGHT, []),
       leaveDialog("partial", IN_FLIGHT, []),
     ],
+    locales: LOCALES,
   },
   {
     name: "leave and resume control",
     cells: [leaveControl({})],
+    locales: LOCALES,
   },
   {
     name: "resume banner",
@@ -650,7 +657,9 @@ const MATRIX: Surface[] = [
   {
     name: "resumed analyze notice",
     cells: [
-      analyzePage({ resumedClose: RESUMED, reloadNotice: REVIEW_RESTORED }, ["recorded-progress"]),
+      analyzePage({ resumedClose: RESUMED, reloadNotice: { text: REVIEW_RESTORED } }, [
+        "recorded-progress",
+      ]),
       analyzePage({ resumedClose: { ...RESUMED, completedSteps: [] } }, ["recorded-progress"]),
     ],
     locales: LOCALES,
@@ -658,6 +667,7 @@ const MATRIX: Surface[] = [
   {
     name: "resumed review line",
     cells: [review("unknown", undefined, RESUMED)],
+    locales: LOCALES,
   },
   {
     name: "account gone notice",
@@ -677,6 +687,7 @@ const MATRIX: Surface[] = [
         { executeInterrupted: true }
       ),
     ],
+    locales: LOCALES,
   },
   {
     name: "reload reset notice",
@@ -831,12 +842,6 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   "lib/receipt/build-record.ts": {
     "account-closed": { count: 2, shownBy: `receipt banner; ${OUTSIDE.savedReceipt}` },
   },
-  "app/(app)/[network]/execute/page.tsx": {
-    "can-resume": { count: 1, shownBy: "leave and resume control" },
-  },
-  "components/layout/LeaveGuard.tsx": {
-    "can-resume": { count: 1, shownBy: "leave dialog" },
-  },
   "lib/i18n/messages/app/entry.ts": {
     "key-stays-in-browser": { count: 2, shownBy: "execute secret key field" },
   },
@@ -846,12 +851,15 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   "lib/i18n/messages/legal.tsx": {
     "each-tx-checked": { count: 1, shownBy: OUTSIDE.marketing },
   },
-  "components/execution/ExecutionWizard.tsx": {
+  "lib/i18n/messages/app/execute.ts": {
+    "can-resume": { count: 2, shownBy: "leave and resume control; leave dialog" },
     "each-tx-checked": { count: 1, shownBy: "execute trust note" },
     "key-stays-in-browser": { count: 1, shownBy: "execute trust note" },
     "safe-to-retry": { count: 1, shownBy: "execute failure panel" },
+    "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
+    "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },
   },
-  "components/review/ReviewView.tsx": {
+  "lib/i18n/messages/app/review.ts": {
     "each-tx-checked": { count: 1, shownBy: "review trust note" },
     "sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "more-sent-only-when-signed": { count: 1, shownBy: "review next steps" },
@@ -859,10 +867,6 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   },
   "hooks/useCloseExecution.ts": {
     "may-be-sent": { count: 1, shownBy: "execute failure panel" },
-  },
-  "lib/session/recorded-progress.ts": {
-    "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
-    "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },
   },
   "lib/i18n/messages/app/analyze.ts": {
     "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },

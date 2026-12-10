@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils/cn";
 import type { AccountSigner } from "@/types/account";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 function shortAddr(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-8)}`;
@@ -26,8 +29,10 @@ interface Props {
  * shown inline and nothing is applied.
  */
 export default function HashXPreimageInput({ signer, disabled, onApply }: Props) {
+  const locale = useLocale();
+  const T = EXECUTE[locale].hashX;
   const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   const [applied, setApplied] = useState(false);
 
   const submit = () => {
@@ -38,7 +43,7 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
       onApply(new HashXPreimageSigner(signer.key, preimage));
     } catch (err) {
       setError(
-        err instanceof InvalidPreimageError ? err.message : "Could not apply this preimage."
+        err instanceof InvalidPreimageError ? { text: err.message } : { key: "preimageNotApplied" }
       );
     }
   };
@@ -46,18 +51,15 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
   return (
     <Card className="flex flex-col gap-2 p-3">
       <p className="font-mono-address text-xs text-fg-muted">
-        {shortAddr(signer.key)} <span className="text-fg-subtle">· weight {signer.weight}</span>
+        {shortAddr(signer.key)} <span className="text-fg-subtle">{T.weight(signer.weight)}</span>
       </p>
       <p className="flex items-start gap-1.5 text-xs text-fg-muted">
         <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-fg-subtle" />
-        This is a hash(x) signer - its key is the hash of a secret value (a &quot;preimage&quot;),
-        not a wallet address, so no connected wallet or secret key can sign for it. If you know the
-        preimage, enter it below to contribute this signer&apos;s weight.
+        {T.explain}
       </p>
       <p className="flex items-start gap-1.5 text-xs text-warning">
         <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-        Entering the preimage publishes it on the ledger, where anyone can read it. It is only used
-        on a step that removes this signer.
+        {T.published}
       </p>
       <div className="flex items-center gap-2">
         <input
@@ -68,7 +70,7 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
             setError(null);
             setApplied(false);
           }}
-          placeholder="hex-encoded preimage"
+          placeholder={T.placeholder}
           disabled={disabled || applied}
           spellCheck={false}
           autoComplete="off"
@@ -87,19 +89,19 @@ export default function HashXPreimageInput({ signer, disabled, onApply }: Props)
           disabled={disabled || applied || value.trim().length === 0}
           className="shrink-0"
         >
-          Apply preimage
+          {T.apply}
         </Button>
       </div>
       {error && (
         <p className="flex items-center gap-1.5 text-xs text-danger-fg">
           <XCircle className="h-3.5 w-3.5 shrink-0" />
-          {error}
+          {noticeText(error, locale)}
         </p>
       )}
       {applied && !error && (
         <p className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle className="h-3.5 w-3.5 shrink-0" />
-          Preimage matches - contributing this signer&apos;s weight.
+          {T.matches}
         </p>
       )}
     </Card>

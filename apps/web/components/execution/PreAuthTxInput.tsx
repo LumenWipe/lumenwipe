@@ -12,6 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { MemoValue } from "@/components/review/ReviewHero";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 function shortAddr(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-8)}`;
@@ -38,8 +41,10 @@ interface Props {
  * list is for the user's review and replaces none of the checks made before it is sent.
  */
 export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: Props) {
+  const locale = useLocale();
+  const T = EXECUTE[locale].preAuth;
   const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -49,7 +54,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
     try {
       setSummary(summarizeTransaction(value.trim(), NETWORK_PASSPHRASES[network]));
     } catch {
-      setError("This transaction could not be read. Check that you pasted the whole XDR.");
+      setError({ key: "preAuthUnreadable" });
     }
   };
 
@@ -60,7 +65,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
       await onSubmit(signer, value.trim());
       setSubmitted(true);
     } catch (err) {
-      setError(toUserMessage(err, "execute"));
+      setError({ text: toUserMessage(err, "execute") });
     } finally {
       setSubmitting(false);
     }
@@ -69,14 +74,11 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
   return (
     <Card className="flex flex-col gap-2 p-3">
       <p className="font-mono-address text-xs text-fg-muted">
-        {shortAddr(signer.key)} <span className="text-fg-subtle">· weight {signer.weight}</span>
+        {shortAddr(signer.key)} <span className="text-fg-subtle">{T.weight(signer.weight)}</span>
       </p>
       <p className="flex items-start gap-1.5 text-xs text-fg-muted">
         <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-fg-subtle" />
-        This is a pre-auth-tx signer - its key is the hash of one exact transaction you authorized
-        in advance, not a wallet address. It contributes weight only by that exact transaction being
-        submitted, not by signing anything now. If you already hold a transaction you pre-authorized
-        for this close, paste it below.
+        {T.explain}
       </p>
       <Callout
         tone="warning"
@@ -84,9 +86,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
         icon={<AlertTriangle className="h-3.5 w-3.5" />}
         className="gap-1.5 p-2.5 text-xs"
       >
-        This transaction was not built or verified by LumenWipe the way the rest of this flow&apos;s
-        transactions are. You are responsible for having reviewed its contents yourself before
-        submitting it here.
+        {T.notVerified}
       </Callout>
       <textarea
         value={value}
@@ -96,8 +96,8 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
           setSummary(null);
           setSubmitted(false);
         }}
-        aria-label="Pre-authorized transaction XDR"
-        placeholder="paste the pre-authorized transaction XDR"
+        aria-label={T.xdrLabel}
+        placeholder={T.placeholder}
         disabled={disabled || submitting || submitted}
         spellCheck={false}
         autoCorrect="off"
@@ -117,47 +117,45 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
           disabled={disabled || value.trim().length === 0}
           className="self-start shrink-0"
         >
-          Review transaction
+          {T.review}
         </Button>
       ) : (
         <>
           <section
-            aria-label="What this transaction does"
+            aria-label={T.does}
             className="flex flex-col gap-1.5 rounded-lg border border-white/10 p-2.5 text-xs text-fg-muted"
           >
             <p>
-              Source account:{" "}
+              {T.source}{" "}
               <span className="font-mono-address break-all text-white/80">{summary.source}</span>
             </p>
-            <p>
-              {summary.operations.length} operation{summary.operations.length === 1 ? "" : "s"}:
-            </p>
-            <ol aria-label="Operations" className="list-decimal space-y-1 pl-5">
+            <p>{T.operations(summary.operations.length)}</p>
+            <ol aria-label={T.operationsLabel} className="list-decimal space-y-1 pl-5">
               {summary.operations.map((op, i) => (
                 <li key={i} className="break-all">
                   {op.label}
                   {op.source !== summary.source && (
-                    <span className="text-fg-subtle"> (acting as {op.source})</span>
+                    <span className="text-fg-subtle">{T.actingAs(op.source)}</span>
                   )}
                 </li>
               ))}
             </ol>
             <p>
-              Merge destination:{" "}
+              {T.mergeDestination}{" "}
               {summary.mergeDestination ? (
                 <span className="font-mono-address break-all text-white/80">
                   {summary.mergeDestination}
                 </span>
               ) : (
-                "none, this transaction does not merge an account"
+                T.noMerge
               )}
             </p>
             <p>
-              Memo: <MemoValue memo={summary.memo} />
+              {T.memo} <MemoValue memo={summary.memo} />
             </p>
-            <p>Fee: {summary.feeXlm} XLM</p>
-            <p>Sequence number: {summary.sequence}</p>
-            <p>Valid: {summary.validity}</p>
+            <p>{T.fee(summary.feeXlm)}</p>
+            <p>{T.sequence(summary.sequence)}</p>
+            <p>{T.valid(summary.validity)}</p>
           </section>
           {!submitted && (
             <div className="flex flex-wrap gap-2">
@@ -169,7 +167,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
                 loading={submitting}
                 className="shrink-0"
               >
-                {submitting ? "Submitting…" : "Submit pre-authorized transaction"}
+                {submitting ? T.submitting : T.submit}
               </Button>
               <Button
                 size="sm"
@@ -178,7 +176,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
                 onClick={() => setSummary(null)}
                 disabled={submitting}
               >
-                Back
+                {T.back}
               </Button>
             </div>
           )}
@@ -187,13 +185,13 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
       {error && (
         <p className="flex items-center gap-1.5 text-xs text-danger-fg">
           <XCircle className="h-3.5 w-3.5 shrink-0" />
-          {error}
+          {noticeText(error, locale)}
         </p>
       )}
       {submitted && !error && (
         <p className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle className="h-3.5 w-3.5 shrink-0" />
-          Pre-authorized transaction confirmed on the network.
+          {T.confirmed}
         </p>
       )}
     </Card>

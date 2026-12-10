@@ -103,7 +103,9 @@ test("an extra step is a change", () => {
   const next = fresh(freshPlan([...STEPS, step(2, "CANCEL_OFFERS")]), ACCOUNT, CONVERTING);
   const changes = comparePlans(reviewed, next);
   expect(changes).toContainEqual({ kind: "step-count", before: 2, after: 3 });
-  expect(changes.map(describeChange)).toContain("The plan now has 3 steps instead of 2.");
+  expect(changes.map((c) => describeChange(c, "en"))).toContain(
+    "The plan now has 3 steps instead of 2."
+  );
 });
 
 test("a fee change in any step is a change, even with the same number of steps", () => {
@@ -124,7 +126,7 @@ test("a lower net estimate is a change, with both figures said", () => {
   const changes = comparePlans(reviewed, fresh(freshPlan(STEPS), poorer, CONVERTING));
   const net = changes.find((c) => c.kind === "net");
   expect(net).toBeDefined();
-  expect(describeChange(net!)).toBe(
+  expect(describeChange(net!, "en")).toBe(
     "The least you will receive is now about 12.99998 XLM, where it was about 15.49998 XLM."
   );
 });
@@ -298,7 +300,7 @@ test("a reviewed plan whose fees could not be read says so when the fresh one ca
   const net = comparePlans(unreadable, fresh(freshPlan(STEPS), ACCOUNT, CONVERTING)).find(
     (c) => c.kind === "net"
   );
-  expect(describeChange(net!)).toBe(
+  expect(describeChange(net!, "en")).toBe(
     "The least you will receive is now about 15.49998 XLM, where it was an amount that could not be estimated."
   );
 });
@@ -325,11 +327,11 @@ test("the expected receive is held to the stored floors, not to a quote that ros
 });
 
 test("the prepared line says how old the plan is", () => {
-  expect(preparedAgo(0)).toBe("Plan prepared just now");
-  expect(preparedAgo(59_999)).toBe("Plan prepared just now");
-  expect(preparedAgo(3 * 60_000)).toBe("Plan prepared 3 min ago");
-  expect(preparedAgo(61 * 60_000)).toBe("Plan prepared over an hour ago");
-  expect(preparedAgo(-5_000)).toBe("Plan prepared just now");
+  expect(preparedAgo(0, "en")).toBe("Plan prepared just now");
+  expect(preparedAgo(59_999, "en")).toBe("Plan prepared just now");
+  expect(preparedAgo(3 * 60_000, "en")).toBe("Plan prepared 3 min ago");
+  expect(preparedAgo(61 * 60_000, "en")).toBe("Plan prepared over an hour ago");
+  expect(preparedAgo(-5_000, "en")).toBe("Plan prepared just now");
 });
 
 test("a step whose description changed is a change", () => {

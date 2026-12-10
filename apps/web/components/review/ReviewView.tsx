@@ -39,6 +39,8 @@ import { Callout } from "@/components/ui/callout";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FullAddress } from "@/components/ui/full-address";
 import { shortenAddress } from "@/components/ui/short-address";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { REVIEW, type ReviewCopy } from "@/lib/i18n/messages/app/review";
 
 /** How long the confirm waits for the close to be saved: a blocked database never answers. */
 export const CONFIRM_SAVE_TIMEOUT_MS = 5000;
@@ -73,23 +75,27 @@ function useNow(tickMs: number): number {
 }
 
 /** What the consent says arrives: the hero's own figure, so the two never disagree. */
-function amountPhrase(expected: ExpectedReceive | null): string {
-  if (!expected) return "what is left of its balance";
+function amountPhrase(T: ReviewCopy["view"], expected: ExpectedReceive | null): string {
+  if (!expected) return T.amountUnknown;
   const figure = receiveFigure(expected);
-  return figure.feesExceed
-    ? "what is left after fees, which may be nothing,"
-    : `about ${figure.xlm} XLM`;
+  return figure.feesExceed ? T.amountAfterFees : T.amountAbout(figure.xlm);
 }
 
 /** The one sentence the user consents to: which account, on which network, how much, to whom.
  *  The memo, when there is one, follows it as the hero shows it. */
 function consentLine(
+  T: ReviewCopy["view"],
   source: string,
   network: Network,
   expected: ExpectedReceive | null,
   destination: string
 ): string {
-  return `I confirm closing ${shortenAddress(source)} on ${NETWORK_NAME[network]} and sending ${amountPhrase(expected)} to ${shortenAddress(destination)}`;
+  return T.consent(
+    shortenAddress(source),
+    NETWORK_NAME[network],
+    amountPhrase(T, expected),
+    shortenAddress(destination)
+  );
 }
 
 interface ReviewViewProps {
@@ -98,6 +104,8 @@ interface ReviewViewProps {
 
 export default function ReviewView({ network }: ReviewViewProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const T = REVIEW[locale].view;
   const {
     accountState,
     executionPlan,
@@ -291,7 +299,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         {planPreparedAt !== null && (
           <p className="text-sm text-fg-muted" data-testid="plan-prepared">
-            {preparedAgo(now - planPreparedAt)}
+            {preparedAgo(now - planPreparedAt, locale)}
           </p>
         )}
         <Button
@@ -302,14 +310,11 @@ export default function ReviewView({ network }: ReviewViewProps) {
           loading={refreshing}
           icon={<RefreshCw className="h-3.5 w-3.5" />}
         >
-          Refresh plan
+          {T.refresh}
         </Button>
       </div>
       {resumedClose?.source === sourceAddress && (
-        <p className="text-sm text-fg-muted">
-          You are continuing a close you started earlier, so this plan lists only what is left on
-          the account now.
-        </p>
+        <p className="text-sm text-fg-muted">{T.resumed}</p>
       )}
       {accountState && (
         <AssetOutcomeTable
@@ -328,7 +333,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
         <Card>
           <details open>
             <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-white/80">
-              What is on this account
+              {T.contents}
             </summary>
             <AccountContents account={accountState} className="border-t border-white/10" />
           </details>
@@ -337,9 +342,9 @@ export default function ReviewView({ network }: ReviewViewProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Full plan</CardTitle>
+          <CardTitle>{T.fullPlan}</CardTitle>
           <p className="mt-1 text-sm text-white/80" data-testid="transaction-count">
-            {transactionCountLine(estimatedTransactionCount)}
+            {transactionCountLine(estimatedTransactionCount, locale)}
           </p>
         </CardHeader>
         <div className="px-4 pb-1">
@@ -353,44 +358,32 @@ export default function ReviewView({ network }: ReviewViewProps) {
 
       <section aria-labelledby="review-next-heading" className="space-y-2">
         <h2 id="review-next-heading" className="text-sm font-semibold text-fg">
-          What happens next
+          {T.nextHeading}
         </h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-fg">
-          <li>
-            {firstRun
-              ? "You sign each transaction; nothing is sent until you do."
-              : "You sign each transaction; nothing more is sent until you do."}
-          </li>
-          <li>
-            Your first signature starts changes that cannot be undone, such as swaps, returns to
-            issuer and removed trustlines.
-          </li>
-          <li>
-            {allows(journey, "resume-after-stop")
-              ? "If you stop midway the account stays open and partly cleaned up, and you can resume."
-              : "If you stop midway the account stays open and partly cleaned up."}
-          </li>
+          <li>{firstRun ? T.signFirst : T.signMore}</li>
+          <li>{T.irreversible}</li>
+          <li>{allows(journey, "resume-after-stop") ? T.stopResume : T.stop}</li>
           <li>
             <Callout tone="danger" announce={false} data-testid="review-final-warning">
-              The final transaction permanently closes the account.
+              {T.finalWarning}
             </Callout>
           </li>
         </ol>
       </section>
 
       <Callout tone="info" icon={<ShieldCheck className="h-4 w-4" />}>
-        Before you sign each transaction, we check its destination, memo and operations against what
-        you chose.
+        {T.trust}
       </Callout>
 
       <p className="text-sm text-fg-muted" data-testid="fee-summary">
         {totalFee === null ? (
-          "Network fees could not be estimated for this plan. They are paid from the account and deducted from what arrives."
+          T.feesUnknown
         ) : (
           <>
-            Network fees: about{" "}
-            <span className="mkt-mono text-white/80">{formatStroops(totalFee)} XLM</span>, paid from
-            the account and deducted from what arrives.
+            {T.feesLead}{" "}
+            <span className="mkt-mono text-white/80">{formatStroops(totalFee)} XLM</span>
+            {T.feesTail}
           </>
         )}
       </p>
@@ -398,7 +391,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
       {sourceAddress && destinationAddress && (
         <>
           <p className="text-sm text-fg">
-            Destination: <FullAddress value={destinationAddress} label="destination address" />
+            {T.destination} <FullAddress value={destinationAddress} label={T.destinationAddress} />
           </p>
           <label
             className="flex min-h-control cursor-pointer select-none items-start gap-3 py-2"
@@ -412,11 +405,11 @@ export default function ReviewView({ network }: ReviewViewProps) {
               className="mt-0.5 accent-accent"
             />
             <span className="text-sm text-fg">
-              {consentLine(sourceAddress, network, expected, destinationAddress)}
+              {consentLine(T, sourceAddress, network, expected, destinationAddress)}
               {memoShown.value !== null && (
                 <>
                   {" "}
-                  with memo <MemoValue memo={memoShown} />
+                  {T.withMemo} <MemoValue memo={memoShown} />
                 </>
               )}
               .
@@ -433,39 +426,41 @@ export default function ReviewView({ network }: ReviewViewProps) {
         className="w-full"
         iconEnd={<ArrowRight className="h-4 w-4" />}
       >
-        {confirming ? "Preparing..." : "Continue to signing"}
+        {confirming ? T.preparing : T.confirm}
       </Button>
       <BusyRetryNotice seconds={busyWait.seconds} onStop={busyWait.stop} />
       {!acknowledged && (
         <p id={CONSENT_REQUIRED_ID} className="text-sm text-fg">
-          Tick the box to continue
+          {T.tick}
         </p>
       )}
       <p className="text-sm text-fg-muted" data-testid="review-legal-links">
-        Terms and privacy apply:{" "}
+        {T.legalLead}{" "}
         <a
-          href="/terms"
+          href={T.termsHref}
           target="_blank"
           rel="noopener noreferrer"
           className="underline underline-offset-2"
         >
-          Terms of Use<span className="sr-only"> (opens in a new tab)</span>
+          {T.terms}
+          <span className="sr-only">{T.newTab}</span>
         </a>{" "}
-        and{" "}
+        {T.and}{" "}
         <a
-          href="/privacy"
+          href={T.privacyHref}
           target="_blank"
           rel="noopener noreferrer"
           className="underline underline-offset-2"
         >
-          Privacy Policy<span className="sr-only"> (opens in a new tab)</span>
+          {T.privacy}
+          <span className="sr-only">{T.newTab}</span>
         </a>
         .
       </p>
 
       {note?.kind === "same" && (
         <Callout tone="info" announce="status">
-          The plan is the same as the one you reviewed.
+          {T.same}
         </Callout>
       )}
       {note?.kind === "changed" && (
@@ -473,15 +468,15 @@ export default function ReviewView({ network }: ReviewViewProps) {
           tone="warning"
           announce="alert"
           icon={<AlertTriangle className="h-4 w-4" />}
-          title="The plan changed since you reviewed it"
+          title={T.changedTitle}
           data-testid="plan-changes"
         >
           <ul className="list-disc space-y-1 pl-5">
             {note.changes.map((change) => (
-              <li key={change.kind}>{describeChange(change)}</li>
+              <li key={change.kind}>{describeChange(change, locale)}</li>
             ))}
           </ul>
-          <p className="mt-2">Review it again, then tick the box to continue.</p>
+          <p className="mt-2">{T.changedAgain}</p>
         </Callout>
       )}
       {note?.kind === "needs-analyze" && (
@@ -494,7 +489,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
               size="sm"
               onClick={() => goBackToAnalyze(setPhase, router, network)}
             >
-              Go back to decide
+              {T.backToDecide}
             </Button>
           }
         >
@@ -512,7 +507,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
               disabled={working || (note.fromConfirm && !acknowledged)}
               onClick={() => void (note.fromConfirm ? handleConfirm() : handleRefresh())}
             >
-              Try again
+              {T.tryAgain}
             </Button>
           }
         >
@@ -530,7 +525,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
               onClick={() => void handleConfirm()}
               disabled={confirming}
             >
-              Try again
+              {T.tryAgain}
             </Button>
           )}
         </Callout>
@@ -539,7 +534,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
       {!accountState && (
         <p className="flex items-center gap-1.5 text-xs text-fg-subtle">
           <AlertTriangle className="h-3.5 w-3.5" />
-          Account summary unavailable - the plan below is still accurate.
+          {T.noSummary}
         </p>
       )}
     </div>

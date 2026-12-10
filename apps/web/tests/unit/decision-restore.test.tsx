@@ -32,6 +32,7 @@ import type { SessionRecord } from "@/types/session";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
+import { REVIEW_RESTORED } from "@/lib/utils/user-error";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -530,9 +531,7 @@ describe("a reload of review", () => {
     await mount(<ReviewPage params={params} />);
     expect(screen.getByRole("status").textContent).toContain("Loading the review");
     expect(replace).toHaveBeenCalledWith(`/testnet/analyze?source=${encodeURIComponent(SOURCE)}`);
-    expect(useDemolishStore.getState().reloadNotice).toContain(
-      "Your choices for this account were kept"
-    );
+    expect(useDemolishStore.getState().reloadNotice).toEqual({ text: REVIEW_RESTORED });
     expect(useDemolishStore.getState().executionPlan).toEqual([]);
   });
 
@@ -573,9 +572,9 @@ describe("a reload of review", () => {
     restoreStorage = () => real && Object.defineProperty(window, "sessionStorage", real);
     await mount(<ReviewPage params={params} />);
     expect(replace).toHaveBeenCalledWith("/testnet");
-    expect(useDemolishStore.getState().reloadNotice).toBe(
-      `Your review was reset because the page was reloaded: ${UNREADABLE}. Make your choices again, then continue to review.`
-    );
+    expect(useDemolishStore.getState().reloadNotice).toEqual({
+      text: `Your review was reset because the page was reloaded: ${UNREADABLE}. Make your choices again, then continue to review.`,
+    });
   });
 });
 

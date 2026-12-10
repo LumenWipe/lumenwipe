@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
+import { REVIEW, type ReviewCopy } from "@/lib/i18n/messages/app/review";
 import { FullAddress } from "@/components/ui/full-address";
 import { Callout } from "@/components/ui/callout";
 
@@ -27,80 +28,81 @@ function holding(row: AssetOutcome): string {
   return row.amount === null ? row.code : `${row.amount} ${row.code}`;
 }
 
-function outcome(row: AssetOutcome): ReactNode {
+function outcome(T: ReviewCopy["outcomes"], row: AssetOutcome): ReactNode {
   switch (row.action) {
     case "convert":
       return row.minimumStroops === null
-        ? "Swapped to XLM: minimum not available, so the estimate below counts nothing for it."
-        : `Swapped to XLM: you receive at least ${formatStroops(row.minimumStroops)} XLM (the least the plan quoted).`;
+        ? T.convertNoMinimum
+        : T.convert(formatStroops(row.minimumStroops));
     case "transfer":
       return row.destination === null ? (
-        "No destination recorded for this transfer."
+        T.transferNone
       ) : (
         <>
-          Sent to{" "}
+          {T.sentTo}{" "}
           <FullAddress
             value={row.destination}
-            label={`${row.code} transfer destination`}
+            label={T.transferDestination(row.code)}
             className="text-white/80"
           />
         </>
       );
     case "issuer":
-      return `Returned to its issuer. You are giving up ${holding(row)} permanently.`;
+      return T.issuer(holding(row));
     case "leave":
-      return `Left with this address. You are giving up ${holding(row)}: it stays out of reach unless this address is funded again.`;
+      return T.leave(holding(row));
     case "claim":
       return row.claimedStroops === null
-        ? "Claimed into the account during the close."
-        : `Claimed: adds ${formatStroops(row.claimedStroops)} XLM to what you receive.`;
+        ? T.claimInto
+        : T.claimed(formatStroops(row.claimedStroops));
     case "forfeit":
-      return `Left unclaimed. You are giving up ${holding(row)}: it stays out of reach unless this address is funded again.`;
+      return T.forfeit(holding(row));
     case "undecided":
-      return "No choice recorded for this item.";
+      return T.undecided;
   }
 }
 
 /** What happens to each asset, from the user's own answers, and the sum it leads to. */
 export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableProps) {
   const locale = useLocale();
+  const T = REVIEW[locale].outcomes;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>What happens to each asset</CardTitle>
+        <CardTitle>{T.title}</CardTitle>
       </CardHeader>
       {rows.length > 0 && (
-        <ul aria-label="What happens to each asset" className="divide-y divide-white/8 px-4">
+        <ul aria-label={T.title} className="divide-y divide-white/8 px-4">
           {rows.map((row) => (
             <li key={row.key} className="py-3" data-testid="asset-outcome">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-sm font-medium text-white/90">
-                  {row.kind === "claim" ? `Claimable ${holding(row)}` : holding(row)}
+                  {row.kind === "claim" ? T.claimable(holding(row)) : holding(row)}
                 </span>
                 {row.symbolFromContract && (
-                  <span className="text-xs text-fg-subtle">symbol set by the token contract</span>
+                  <span className="text-xs text-fg-subtle">{T.symbolFromContract}</span>
                 )}
-                {row.givenUp && <Badge tone="danger">Given up</Badge>}
+                {row.givenUp && <Badge tone="danger">{T.givenUp}</Badge>}
                 {row.amount === null && row.kind !== "claim" && (
-                  <span className="text-xs text-fg-subtle">arrives during the close</span>
+                  <span className="text-xs text-fg-subtle">{T.arrives}</span>
                 )}
               </div>
               {row.issuer && (
                 <p className="text-xs text-fg-subtle">
-                  Issued by{" "}
+                  {T.issuedBy}{" "}
                   <FullAddress
                     value={row.issuer}
-                    label={`${row.code} issuer address`}
+                    label={T.issuerAddress(row.code)}
                     className="text-white/70"
                   />
                 </p>
               )}
               {row.contract && (
                 <p className="text-xs text-fg-subtle">
-                  Contract{" "}
+                  {T.contract}{" "}
                   <FullAddress
                     value={row.contract}
-                    label={`${row.code} contract address`}
+                    label={T.contractAddress(row.code)}
                     className="text-white/70"
                   />
                 </p>
@@ -111,7 +113,7 @@ export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableP
                 }
                 data-testid="asset-outcome-action"
               >
-                {outcome(row)}
+                {outcome(T, row)}
               </p>
             </li>
           ))}
@@ -122,7 +124,7 @@ export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableP
           className="border-t border-white/10 px-4 py-3 text-sm text-fg-muted"
           data-testid="net-estimate"
         >
-          The amount you will receive could not be estimated for this plan.
+          {T.noEstimate}
         </p>
       ) : (
         <div className="space-y-2 border-t border-white/10 px-4 py-3" data-testid="net-estimate">
@@ -133,9 +135,7 @@ export default function AssetOutcomeTable({ rows, expected }: AssetOutcomeTableP
             </Callout>
           )}
           <p className="text-xs text-fg-subtle">
-            How we calculate this: your XLM balance, less the network fees, plus the least each swap
-            may deliver, plus the least XLM each pool withdrawal returns, plus the XLM this close
-            claims. {estimateNote(expected, locale)}
+            {T.how} {estimateNote(expected, locale)}
           </p>
         </div>
       )}

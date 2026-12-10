@@ -4,6 +4,7 @@ import CosignExchange from "@/components/execution/CosignExchange";
 import type { CosignStatus } from "@/hooks/useCloseExecution";
 import { COSIGN_UNAVAILABLE } from "@/lib/cosign/merge";
 import { IMPORT_FLOOR_SECONDS } from "@/lib/cosign/station-checks";
+import type { Notice } from "@/lib/i18n/notice";
 
 const HASH = "0123456789abcdef".repeat(4);
 const now = (): number => Math.floor(Date.now() / 1000);
@@ -17,7 +18,7 @@ function status(overrides: Partial<CosignStatus> = {}, maxTime = now() + 200): C
   };
 }
 
-function renderExchange(given: CosignStatus, onImport = mock(() => null as string | null)) {
+function renderExchange(given: CosignStatus, onImport = mock(() => null as Notice | null)) {
   const onContinue = mock(() => {});
   const onRebuild = mock(() => {});
   render(
@@ -45,7 +46,7 @@ test("shows the fingerprint and the exact origin as text, never as a link", () =
 test("passes a pasted response on and shows why it was refused", () => {
   const { onImport } = renderExchange(
     status(),
-    mock(() => "This response is for another transaction.")
+    mock((): Notice | null => ({ text: "This response is for another transaction." }))
   );
   fireEvent.change(screen.getByRole("textbox", { name: "Or paste a response" }), {
     target: { value: "{}" },

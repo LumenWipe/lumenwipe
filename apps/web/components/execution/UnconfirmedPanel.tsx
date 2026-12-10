@@ -4,6 +4,8 @@ import { Clock } from "lucide-react";
 import { STILL_UNCONFIRMED_NOTICE, UNCONFIRMED_NOTICE } from "@/lib/utils/user-error";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 interface UnconfirmedPanelProps {
   hash: string;
@@ -17,16 +19,17 @@ export default function UnconfirmedPanel({
   stillUnconfirmed,
   onCheck,
 }: UnconfirmedPanelProps) {
+  const T = EXECUTE[useLocale()].unconfirmed;
   return (
     <div className="flex flex-col gap-3" data-testid="unconfirmed-panel">
       <Callout tone="warning" announce="status" icon={<Clock className="h-4 w-4" />}>
         {stillUnconfirmed ? STILL_UNCONFIRMED_NOTICE : UNCONFIRMED_NOTICE}
       </Callout>
       <p className="text-xs text-fg-subtle">
-        Transaction hash: <span className="font-mono break-all text-white/70">{hash}</span>
+        {T.hash} <span className="font-mono break-all text-white/70">{hash}</span>
       </p>
       <Button onClick={onCheck} className="w-full">
-        Check again
+        {T.checkAgain}
       </Button>
     </div>
   );

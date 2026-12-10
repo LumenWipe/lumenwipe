@@ -1,5 +1,7 @@
 import type { CloseProgressEvent, CloseTransactionProgress } from "@lumenwipe/sdk";
 import type { PlannedStep } from "@/types/plan";
+import type { Locale } from "@/lib/i18n/locale";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 /** What a running close is waiting on. */
 export type ProgressWait =
@@ -33,28 +35,16 @@ export interface CloseProgress {
 
 /** After this long on one wait the progress line says the close is still going. */
 export const STALL_SECONDS = 20;
-export const STILL_WAITING = "Still waiting. Do not close this tab.";
-
-const ACTIONS: Record<Exclude<ProgressWait, "preparing" | "checking">, string> = {
-  verifying: "checking it matches your choices",
-  wallet: "approve in your wallet",
-  "wallet-app": "approve in your wallet app",
-  key: "signing with your key",
-  preimage: "signing with your preimage",
-  relay: "getting the relay account's signature",
-  sponsor: "requesting a sponsored fee",
-  network: "confirming on Stellar (usually under 10 seconds)",
-  confirmed: "confirmed",
-};
 
 /** The one line that says which transaction is in flight and what it is waiting on. */
-export function progressLine(progress: CloseProgress): string {
-  if (progress.wait === "preparing") return "Preparing transactions…";
-  if (progress.wait === "checking") return "Checking the network…";
-  const action = ACTIONS[progress.wait];
+export function progressLine(progress: CloseProgress, locale: Locale): string {
+  const T = EXECUTE[locale].progress;
+  if (progress.wait === "preparing") return T.preparing;
+  if (progress.wait === "checking") return T.checking;
+  const action = T.actions[progress.wait];
   const at = progress.position;
   if (!at) return `${action.charAt(0).toUpperCase()}${action.slice(1)}`;
-  return `Transaction ${at.n} of ${at.atLeast ? "at least " : ""}${at.total}: ${action}`;
+  return T.transaction(at.n, at.total, at.atLeast, action);
 }
 
 /** Whether a wait has gone on long enough to say so. A confirmation is never a wait. */
