@@ -228,6 +228,17 @@ export class PlanResponseBlockerDto {
 
   @ApiPropertyOptional({ description: "A docs link with more detail." })
   helpUrl?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "For a transfer destination's blocker: the asset whose transfer it is about, as CODE:ISSUER or a token contract id.",
+  })
+  asset?: string;
+
+  @ApiPropertyOptional({
+    description: "For a transfer destination's blocker: the destination it is about.",
+  })
+  destination?: string;
 }
 
 class PlanFeePartsDto {

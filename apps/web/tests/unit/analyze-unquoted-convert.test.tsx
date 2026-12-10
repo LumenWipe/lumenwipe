@@ -306,7 +306,7 @@ describe("analyze, review, confirm", () => {
     await click(screen.getByRole("radio", { name: /^Send my 5\.0000000 NOQ to another account/ }));
     await type(screen.getByRole("textbox", { name: /Destination account for NOQ/ }), PAYEE);
     await type(screen.getByRole("textbox", { name: /Destination address/ }), DEST);
-    await click(screen.getByLabelText(/This is a wallet I control/));
+    await click(screen.getByLabelText(/This address is a personal wallet/));
     expect(reasons()).toEqual([]);
 
     await click(proceedButton());
@@ -325,7 +325,7 @@ describe("analyze, review, confirm", () => {
     await click(screen.getByRole("radio", { name: /^Send my 5\.0000000 NOQ to another account/ }));
     await type(screen.getByRole("textbox", { name: /Destination account for NOQ/ }), PAYEE);
     await type(screen.getByRole("textbox", { name: /Destination address/ }), DEST);
-    await click(screen.getByLabelText(/This is a wallet I control/));
+    await click(screen.getByLabelText(/This address is a personal wallet/));
     await click(proceedButton());
     await waitFor(() => expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE"));
 

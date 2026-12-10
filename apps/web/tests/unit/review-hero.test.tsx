@@ -119,7 +119,7 @@ test("a destination the user confirmed is echoed with the warning they accepted"
   useDemolishStore.getState().acknowledgeDestination(DEST);
   await show();
   expect(kindText()).toBe(
-    "A wallet you confirmed you control. If this is an exchange, the funds will be lost."
+    "You confirmed this is a personal wallet, not an exchange or custodial account. If it is an exchange, the funds will be lost."
   );
   expect(screen.queryByText(/Exchange list last checked/)).toBeNull();
 });

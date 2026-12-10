@@ -1,7 +1,11 @@
 import type { Network } from "@/config/networks";
 import type { AssetConvertibility, ClaimableBalanceDecision } from "@/lib/api/plan-adapters";
 import type { AssetDisposition, ClaimableBalanceSelection } from "@/types/plan";
-import type { ClassicConversionFloor, TokenConversionFloor } from "@/store/demolish";
+import type {
+  ClassicConversionFloor,
+  DefaultTransfer,
+  TokenConversionFloor,
+} from "@/store/demolish";
 import { classicFloorFromQuote, isConversionImpactConfirmed } from "@/lib/api/close-decisions";
 import { isUsableTransferDestination } from "@/lib/plan/transfer-destination";
 
@@ -13,6 +17,9 @@ export interface AssetAnswers {
   transferDestinations: Record<string, string>;
   tokenConversionFloors?: Readonly<Record<string, TokenConversionFloor>>;
   conversionImpactAcknowledgedFor?: Readonly<Record<string, string>>;
+  /** Transfers set by default rather than by the user: each is an answer only once the check of
+   *  its destination has passed. */
+  transferDefaults?: Readonly<Record<string, DefaultTransfer>>;
 }
 
 /**
@@ -59,6 +66,13 @@ export function convertUnfloored(
 export function assetResolved(c: AssetConvertibility, answers: AssetAnswers): boolean {
   const { dispositions, transferDestinations } = answers;
   if (dispositions[c.asset] === "transfer") {
+    const byDefault = answers.transferDefaults?.[c.asset];
+    if (
+      byDefault &&
+      (byDefault.check !== "ok" || byDefault.destination !== transferDestinations[c.asset])
+    ) {
+      return false;
+    }
     // A transfer is resolved only once it names a usable address: the API can refuse a
     // missing destination, but a well-formed wrong one would be built and signed.
     return isUsableTransferDestination(transferDestinations[c.asset], answers.network);

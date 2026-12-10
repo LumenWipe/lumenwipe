@@ -170,7 +170,14 @@ export interface PlanResponse {
   status: CloseApiStatus;
   steps: unknown[]; // PlannedStep[] serialized; reuse types/plan PlannedStep
   decisionPoints: DecisionPoint[];
-  blockers: { code: string; message: string; helpUrl?: string }[];
+  /** A transfer destination's blocker also names the asset and the destination it is about. */
+  blockers: {
+    code: string;
+    message: string;
+    helpUrl?: string;
+    asset?: string;
+    destination?: string;
+  }[];
   estimate: PlanEstimate;
   /**
    * The transactions this close is expected to take, counted with the splitter the builder

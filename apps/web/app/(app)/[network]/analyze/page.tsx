@@ -24,6 +24,11 @@ import {
   discoveredTokensToDecisions,
   positionsLeftBehindToDecisions,
 } from "@/lib/api/close-decisions";
+import {
+  defaultTransferDecisions,
+  defaultTransfersKey,
+  settleDefaultsFrom,
+} from "@/lib/plan/default-transfer";
 import { loadServedRegistry } from "@/lib/exchange-registry";
 import {
   decisionPointsToClaimableBalances,
@@ -62,6 +67,7 @@ import {
   isAccountGone,
   isStateChanged,
   toUserMessage,
+  isPlanSuperseded,
 } from "@/lib/utils/user-error";
 import { blockersWithholdingAssets } from "@/lib/plan/resolvable-blockers";
 import { convertFloorOf } from "@/lib/plan/asset-resolution";
@@ -82,6 +88,7 @@ function planAnswersKey(state: ReturnType<typeof useDemolishStore.getState>): st
     state.defiPositionsAcknowledgedFor,
     state.issuerSupplyAcknowledgedFor,
     state.positionsLeftBehind.join(","),
+    defaultTransfersKey(state.transferDefaults),
   ].join("#");
 }
 
@@ -207,6 +214,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
               planSource
             ),
             ...positionsLeftBehindToDecisions(state.positionsLeftBehind, planSource),
+            ...defaultTransferDecisions(state.transferDefaults),
           ],
         },
         routeNetwork,
@@ -220,8 +228,18 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
 
   const showPlan = useCallback((plan: PlanResponse): void => {
     useDemolishStore.getState().reconcileWithPlanBlockers(plan.blockers);
+    // The defaults this plan was asked with are settled from its own transfer blockers, and only
+    // while the answers it was asked for are still the current ones. Their blockers are said on
+    // their cards, never in the plan's list.
+    const state = useDemolishStore.getState();
+    const current = plannedAnswers.current === planAnswersKey(state);
+    if (current) settleDefaultsFrom(plan.blockers, state.transferDefaults);
+    const defaulted = (b: PlanResponse["blockers"][number]): boolean =>
+      b.asset !== undefined && b.destination === state.transferDefaults[b.asset]?.destination;
     setBlockers(
-      plan.blockers.map((b) => ({ message: b.message, helpUrl: b.helpUrl, code: b.code }))
+      plan.blockers
+        .filter((b) => !defaulted(b))
+        .map((b) => ({ message: b.message, helpUrl: b.helpUrl, code: b.code }))
     );
     // Hard blockers only. A blocker the user can answer right here must not hide the cards
     // that answer it - and it must not hide the ASSET cards either, which is what a bare
@@ -341,7 +359,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       setStaleFrom(null);
       setStatus(firstLoad ? "analyzed" : "updated");
     } catch (err) {
-      if (!isStale()) {
+      if (!isStale() && (accountError !== null || !isPlanSuperseded(err))) {
         setError(accountError ?? planFailureText(err));
         if (!firstLoad) setStaleFrom("reload");
       }
@@ -392,7 +410,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         setStaleFrom(null);
         setStatus("updated");
       } catch (err) {
-        if (isStale()) return;
+        if (isStale() || isPlanSuperseded(err)) return;
         setError(planFailureText(err));
         setStaleFrom("replan");
       } finally {

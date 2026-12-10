@@ -84,6 +84,10 @@ export interface PlanBlocker {
   /** What the blocker is, for a client to branch on. Only specific codes (a chosen forfeit, for
    *  one) are non-trapping; absent reads as the generic hard-blocking `plan_blocker`. */
   code?: string;
+  /** For a transfer destination's blocker: the asset whose transfer it is about. */
+  asset?: string;
+  /** For a transfer destination's blocker: the destination it is about. */
+  destination?: string;
 }
 
 export interface BuildPlanResult {

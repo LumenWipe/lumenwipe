@@ -92,6 +92,8 @@ import {
 } from "@/lib/plan/open-items";
 import { expectedReceive, type ExpectedReceive } from "@/lib/plan/expected-receive";
 import { destinationRefusal } from "@/lib/plan/destination-check";
+import { defaultRefusals, defaultTransferAssets } from "@/lib/plan/default-transfer";
+import DecisionsIntro from "./DecisionsIntro";
 import { isCompletedOnChainSweep } from "@/lib/plan/defi-verification-source";
 import { useBusyWait } from "@/hooks/useBusyWait";
 import BusyRetryNotice from "./BusyRetryNotice";
@@ -173,6 +175,11 @@ export default function PlanView({
     setPositionLeftBehind,
     transferDestinations,
     setTransferDestination,
+    transferDefaults,
+    refusedDefaults,
+    reconcileDefaultTransfers,
+    settleDefaultChecks,
+    checkDefaultAgain,
   } = useDemolishStore();
 
   // Pre-fill destination/memo from the store when navigating here from a resume.
@@ -319,6 +326,7 @@ export default function PlanView({
     transferDestinations,
     tokenConversionFloors,
     conversionImpactAcknowledgedFor,
+    transferDefaults,
   };
   const allAssetsResolved = assetsResolved({
     ...assetAnswers,
@@ -460,6 +468,30 @@ export default function PlanView({
       memoState.memoType
     );
   }, [network, account.address, destination, memoState.normalized, memoState.memoType]);
+
+  // An asset with no swap route goes, by default, to the personal wallet the balance is merged
+  // into. Only unanswered assets are read, so neither an answer the user gave nor one restored
+  // from a saved close is ever replaced, and every default follows the destination as it changes.
+  const userAnswers = Object.fromEntries(
+    Object.entries(assetDispositions).filter(([asset]) => !(asset in transferDefaults))
+  );
+  const eligibleDefaults = defaultTransferAssets({
+    network,
+    conversions,
+    dispositions: userAnswers,
+    source: account.address,
+    destination,
+    acknowledgedFor: destinationAcknowledgedFor,
+    memo,
+    refusedFor: Object.fromEntries(
+      Object.entries(refusedDefaults).map(([asset, refused]) => [asset, refused.destination])
+    ),
+  });
+  const eligibleKey = eligibleDefaults.join("\n");
+  useEffect(() => {
+    const eligible = eligibleKey === "" ? [] : eligibleKey.split("\n");
+    reconcileDefaultTransfers(eligible.length > 0 ? destination : null, eligible);
+  }, [destination, eligibleKey, reconcileDefaultTransfers]);
 
   // Preview: derive mediator requirement from the registry synchronously so the
   // plan accordion shows the correct step titles before the user clicks proceed.
@@ -611,6 +643,15 @@ export default function PlanView({
       // (claimable_balance_forfeited, the audit trail of the user's own answer, already
       // shown as a warning beside its card) - counting it stopped the close the moment
       // anyone gave a balance up.
+      // A default the final plan refuses goes back to needing an answer, with its reason.
+      const defaults = useDemolishStore.getState().transferDefaults;
+      const atDestination = Object.keys(defaults).filter(
+        (asset) => defaults[asset]!.destination === destination
+      );
+      const refusedDefaultsNow = defaultRefusals(plan.blockers, destination, atDestination);
+      if (Object.keys(refusedDefaultsNow).length > 0) {
+        settleDefaultChecks(destination, [], refusedDefaultsNow);
+      }
       const proceedBlockersError = proceedError(plan.blockers);
       if (proceedBlockersError !== null) {
         setError({ text: proceedBlockersError });
@@ -705,6 +746,8 @@ export default function PlanView({
         />
       ))}
 
+      <DecisionsIntro remaining={openItems.length} />
+
       <Card>
         <CardHeader className="flex items-center justify-between">
           <CardTitle>{T.whatItDoes}</CardTitle>
@@ -732,6 +775,9 @@ export default function PlanView({
             mergeDestination={isValidGAddress(destination) ? destination : null}
             onSetDisposition={handleSetDisposition}
             onSetTransferDestination={setTransferDestination}
+            transferDefaults={transferDefaults}
+            refusedDefaults={refusedDefaults}
+            onCheckDefaultAgain={checkDefaultAgain}
             isImpactConfirmed={isImpactConfirmed}
             onConfirmImpact={handleConfirmImpact}
             claimableBalanceDecisions={claimableBalanceDecisions}

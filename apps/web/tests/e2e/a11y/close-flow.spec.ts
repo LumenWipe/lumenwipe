@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { confirmDestinationControl } from "../helpers/destination";
 import { enterSecretKey, enterSourceAndAnalyze, expectSigningPanel } from "../helpers/flow";
+import { askAboutMerges, confirmMerge, mergeDialog } from "../helpers/merge";
 import { expectNoAxeViolations } from "./axe";
 import { installApiFixtures } from "./fixtures";
 
@@ -66,7 +67,22 @@ test("analyze, review, execute, complete and history", async ({ page }) => {
   await expectNoAxeViolations(page, "execute, key loaded");
 
   await page.getByRole("checkbox").check();
+  await askAboutMerges(page);
   await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  const dialog = mergeDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await expect(dialog).toContainText(source.publicKey());
+  await expectNoAxeViolations(page, "execute, merge confirmation");
+  // A stray key confirms nothing; Cancel signs and sends nothing, and Sign asks again.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/testnet\/execute/);
+  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await confirmMerge(page);
   await expect(page).toHaveURL(/\/testnet\/receipt\/[^/?#]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Set at runtime from the saved outcome, so no step title is left behind on the receipt.

@@ -117,6 +117,30 @@ test("a transfer to the account being closed blocks the plan under its own code"
   const plan = await buildAccountPlan(SOURCE, null, transferTo(SOURCE), "testnet", ALL_ON);
 
   expect(plan.blockers).toContainEqual(
-    expect.objectContaining({ code: "transfer_destination_is_source" })
+    expect.objectContaining({
+      code: "transfer_destination_is_source",
+      asset: USDC,
+      destination: SOURCE,
+    })
   );
+});
+
+test("a transfer destination's blocker names the asset and the destination it is about", async () => {
+  spyOn(transferDestinations, "validateTransferDestinations").mockResolvedValue([
+    {
+      asset: USDC,
+      destination: G_ADDRESS,
+      code: "destination_lacks_trustline",
+      message: "The destination does not hold a USDC trustline.",
+    },
+  ]);
+
+  const plan = await buildAccountPlan(SOURCE, null, transferTo(G_ADDRESS), "testnet", ALL_ON);
+
+  expect(plan.blockers).toContainEqual({
+    code: "destination_lacks_trustline",
+    message: "The destination does not hold a USDC trustline.",
+    asset: USDC,
+    destination: G_ADDRESS,
+  });
 });

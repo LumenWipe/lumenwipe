@@ -30,6 +30,13 @@ export function holdsNoDecisions(state: State, source: string): boolean {
   );
 }
 
+function withoutDefaults<T>(
+  record: Record<string, T>,
+  defaults: Record<string, unknown>
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([asset]) => !(asset in defaults)));
+}
+
 /** The transfer destinations that are account addresses, the same rule the read side applies,
  *  so a half-typed or mistaken field value is never written and never makes the rest unreadable. */
 function wellFormed(destinations: Record<string, string>): Record<string, string> {
@@ -47,9 +54,13 @@ export function snapshotOf(
   previous: DecisionSnapshot | null
 ): DecisionSnapshot {
   const account = state.accountState?.address === source ? state.accountState : null;
+  // A transfer the default rule set is not the user's answer: it is set again, and checked again,
+  // from the destination the page shows, so it is never kept as one.
+  const answers = withoutDefaults(state.assetDispositions, state.transferDefaults);
+  const destinations = withoutDefaults(state.transferDestinations, state.transferDefaults);
   const seen: Record<string, string> = {};
   if (account) {
-    for (const asset of Object.keys(state.assetDispositions)) {
+    for (const asset of Object.keys(answers)) {
       const fingerprint = assetFingerprint(account, asset);
       if (fingerprint !== null) seen[asset] = fingerprint;
     }
@@ -63,9 +74,9 @@ export function snapshotOf(
     memoType: previous ? previous.memoType : state.memoType,
     destinationAcknowledgedFor: state.destinationAcknowledgedFor,
     claimableBalanceSelections: state.claimableBalanceSelections,
-    assetDispositions: account ? state.assetDispositions : (previous?.assetDispositions ?? {}),
+    assetDispositions: account ? answers : (previous?.assetDispositions ?? {}),
     transferDestinations: wellFormed(
-      account ? state.transferDestinations : (previous?.transferDestinations ?? {})
+      account ? destinations : (previous?.transferDestinations ?? {})
     ),
     seen: account ? seen : (previous?.seen ?? {}),
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ClipboardEvent } from "react";
+import { useId, useState, type ClipboardEvent } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Network } from "@/config/networks";
 import { containsSecretKey, isValidGAddress } from "@/lib/utils/validation";
@@ -67,6 +67,7 @@ export default function DestinationInput({
 }: DestinationInputProps) {
   const locale = useLocale();
   const T = DESTINATION[locale];
+  const acknowledgeHintId = useId();
   const field = memoField(destination, network, memo, chosenMemoType, memoTypeChosen);
   const memoRequired = field.required;
   const memoType = field.type;
@@ -245,10 +246,14 @@ export default function DestinationInput({
                 type="checkbox"
                 checked={acknowledged}
                 onChange={(e) => onAcknowledgedChange(e.target.checked)}
+                aria-describedby={acknowledgeHintId}
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-accent"
               />
               {T.acknowledge}
             </label>
+            <p id={acknowledgeHintId} className="pl-[1.375rem] text-xs text-fg-muted">
+              {T.acknowledgeHint}
+            </p>
           </div>
         </Callout>
       )}

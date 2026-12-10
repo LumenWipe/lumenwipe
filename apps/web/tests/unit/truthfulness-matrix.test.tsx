@@ -16,6 +16,8 @@ import ExecutionWizard from "@/components/execution/ExecutionWizard";
 import { LeaveGuardProvider } from "@/components/layout/LeaveGuard";
 import NavBar from "@/components/layout/NavBar";
 import ReviewView from "@/components/review/ReviewView";
+import NothingRunYet from "@/components/review/NothingRunYet";
+import DecisionsIntro from "@/components/plan/DecisionsIntro";
 import * as closeExecution from "@/hooks/useCloseExecution";
 import * as sessionRecovery from "@/hooks/useSessionRecovery";
 import * as walletKit from "@/hooks/useWalletKitConnection";
@@ -46,6 +48,7 @@ import { useNetworkStore } from "@/store/network";
 import type { PlannedStep, StepStatus, StepType } from "@/types/plan";
 import type { SessionRecord } from "@/types/session";
 import type { ResumedClose } from "@/store/demolish";
+import { memoLine } from "@/lib/plan/destination-kind";
 import { closeExecution as closeExecutionState } from "./fixtures/close-execution";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
@@ -399,6 +402,50 @@ function leaveDialog(state: "signing" | "partial", store: Store, required: Claim
   };
 }
 
+/** A component that reads the journey from the store, shown for the close `store` holds. */
+function journeyCell(
+  state: JourneyStateName,
+  store: Store,
+  ui: () => ReactElement,
+  required: ClaimKey[]
+): Cell {
+  return {
+    state,
+    required,
+    show: async () => {
+      seed(store);
+      await show(ui());
+      return storeJourney();
+    },
+  };
+}
+
+/** The wizard asking to confirm the merge, as a run waiting on that answer shows it. */
+function mergeConfirmation(state: "signing" | "partial"): Cell {
+  return {
+    state,
+    required: ["merge-ahead"],
+    show: async () => {
+      seed({ ...STORE[state], signingRun: true });
+      spyOn(closeExecution, "useCloseExecution").mockImplementation(() =>
+        closeExecutionState({
+          mergeConfirmation: {
+            account: SOURCE,
+            destination: DEST,
+            memo: memoLine(null),
+            action: "sign",
+          },
+        })
+      );
+      spyOn(walletKit, "useWalletKitConnection").mockImplementation(() =>
+        walletConnection({ status: "connected", network: "yes", verified: true })
+      );
+      await show(<ExecutionWizard network="testnet" />);
+      return storeJourney();
+    },
+  };
+}
+
 function leaveControl(store: Store): Cell {
   return {
     state: "partial",
@@ -654,6 +701,38 @@ const MATRIX: Surface[] = [
     locales: LOCALES,
   },
   {
+    name: "decisions intro",
+    cells: [
+      journeyCell("untouched", STORE.untouched, () => <DecisionsIntro remaining={2} />, [
+        "sent-only-when-signed",
+      ]),
+      journeyCell("planned", STORE.planned, () => <DecisionsIntro remaining={1} />, [
+        "sent-only-when-signed",
+      ]),
+      journeyCell("unknown", STORE.unknown, () => <DecisionsIntro remaining={1} />, [
+        "more-sent-only-when-signed",
+      ]),
+      journeyCell("partial", STORE.partial, () => <DecisionsIntro remaining={1} />, []),
+    ],
+    locales: LOCALES,
+  },
+  {
+    name: "review not-run line",
+    cells: [
+      journeyCell("reviewed", STORE.reviewed, () => <NothingRunYet />, ["nothing-run"]),
+      journeyCell("unknown", RESUMED_REVIEW, () => <NothingRunYet />, []),
+      journeyCell("signing", STORE.signing, () => <NothingRunYet />, []),
+      journeyCell("partial", STORE.partial, () => <NothingRunYet />, []),
+      journeyCell("complete", STORE.complete, () => <NothingRunYet />, []),
+    ],
+    locales: LOCALES,
+  },
+  {
+    name: "merge confirmation",
+    cells: [mergeConfirmation("signing"), mergeConfirmation("partial")],
+    locales: LOCALES,
+  },
+  {
     name: "leave and resume control",
     cells: [leaveControl({})],
     locales: LOCALES,
@@ -866,16 +945,22 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "safe-to-retry": { count: 1, shownBy: "execute failure panel" },
     "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
     "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },
+    "merge-ahead": { count: 1, shownBy: "merge confirmation" },
   },
   "lib/i18n/messages/app/review.ts": {
     "each-tx-checked": { count: 1, shownBy: "review trust note" },
     "sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "more-sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "resume-after-stop": { count: 1, shownBy: "review next steps" },
+    "nothing-run": { count: 1, shownBy: "review not-run line" },
     "same-browser-signing": {
       count: 2,
       shownBy: "review multisig statement; execute multisig notice",
     },
+  },
+  "lib/i18n/messages/app/decisions.ts": {
+    "sent-only-when-signed": { count: 1, shownBy: "decisions intro" },
+    "more-sent-only-when-signed": { count: 1, shownBy: "decisions intro" },
   },
   "lib/i18n/messages/app/analyze.ts": {
     "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },

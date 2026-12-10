@@ -11,6 +11,7 @@ import { REVIEW_RESTORED, reviewResetNotice } from "@/lib/utils/user-error";
 import { useKeepDecisions } from "@/hooks/useKeepDecisions";
 import { goBackToAnalyze } from "@/lib/plan/confirm-plan";
 import { routeForPhase } from "@/lib/journey/route-for-phase";
+import NothingRunYet from "@/components/review/NothingRunYet";
 import ReviewView from "@/components/review/ReviewView";
 import NetworkBadge from "@/components/layout/NetworkBadge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
       </div>
 
       <StatusMessage message={T.ready(executionPlan.length)} />
+      <NothingRunYet />
       <ReviewView network={network} />
     </div>
   );

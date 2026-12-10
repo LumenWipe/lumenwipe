@@ -41,6 +41,15 @@ const en = {
     stay: "Stay",
     leave: "Leave",
   },
+  mergeConfirm: {
+    title: "Close this account for good?",
+    body: "The account you are closing will no longer exist, and its XLM cannot be sent back from it.",
+    check: "Check both addresses and the memo before you continue.",
+    sendingTo: "Sending to",
+    cancel: "Cancel",
+    confirm: "Close the account and sign",
+    confirmSend: "Close the account and send",
+  },
   wizard: {
     signerKinds: {
       wallet: "wallet",
@@ -270,9 +279,9 @@ const en = {
     setData: (name: string): string => `Set data entry "${name}"`,
     claim: (balance: string): string => `Claim balance ${balance}`,
     sponsored: {
-      account: "a account",
+      account: "an account",
       trustline: "a trustline",
-      offer: "a offer",
+      offer: "an offer",
       data_entry: "a data entry",
       signer: "a signer",
     } satisfies Record<SponsoredEntryKind, string>,
@@ -321,6 +330,15 @@ const es: ExecuteCopy = {
       "Una transacción de este cierre todavía podría ir en camino a la red. Si sales, no se firma nada más, y la página de inicio comprueba su resultado cuando vuelvas.",
     stay: "Quedarme",
     leave: "Salir",
+  },
+  mergeConfirm: {
+    title: "¿Cerrar esta cuenta para siempre?",
+    body: "La cuenta que cierras dejará de existir, y su XLM no se podrá enviar de vuelta desde ella.",
+    check: "Revisa ambas direcciones y el memo antes de continuar.",
+    sendingTo: "Vas a enviar a",
+    cancel: "Cancelar",
+    confirm: "Cerrar la cuenta y firmar",
+    confirmSend: "Cerrar la cuenta y enviar",
   },
   wizard: {
     signerKinds: {

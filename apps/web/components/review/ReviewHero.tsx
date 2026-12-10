@@ -3,14 +3,14 @@
 import { ExternalLink } from "lucide-react";
 import { SE_EXPLORER_BASE, type Network } from "@/config/networks";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
-import { memoSegments, type DestinationKind, type MemoLine } from "@/lib/plan/destination-kind";
+import type { DestinationKind, MemoLine } from "@/lib/plan/destination-kind";
 import { receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { REVIEW, type ReviewCopy } from "@/lib/i18n/messages/app/review";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FullAddress } from "@/components/ui/full-address";
+import { CloseTargets } from "@/components/ui/close-targets";
 
 interface ReviewHeroProps {
   network: Network;
@@ -47,32 +47,6 @@ function ExplorerLink({
   );
 }
 
-/** The memo exactly as it goes on chain, isolated from the text around it. A control or format
- *  character is shown as its code point, and a text memo carries its byte count. */
-export function MemoValue({ memo }: { memo: MemoLine }) {
-  const T = REVIEW[useLocale()].hero;
-  if (memo.value === null) return <>{T.memoNone}</>;
-  return (
-    <>
-      {memo.label}:{" "}
-      <bdi translate="no" className="font-mono-address whitespace-pre-wrap break-all">
-        {memoSegments(memo.value).map((segment, i) =>
-          segment.escaped ? (
-            <span key={i} className="text-warning" data-testid="memo-escape">
-              {segment.text}
-            </span>
-          ) : (
-            <span key={i}>{segment.text}</span>
-          )
-        )}
-      </bdi>
-      {memo.bytes !== null && (
-        <span className="text-xs text-fg-subtle"> {T.bytes(memo.bytes)}</span>
-      )}
-    </>
-  );
-}
-
 function kindLine(T: ReviewCopy["hero"], kind: DestinationKind): string {
   switch (kind.kind) {
     case "exchange":
@@ -104,40 +78,26 @@ export default function ReviewHero({
   const feesExceed = ANALYZE[locale].estimate.feesExceed;
   return (
     <Card className="space-y-4 p-4" data-testid="review-hero">
-      <div>
-        <p className="text-xs text-fg-subtle">{T.closing}</p>
-        <div className="flex flex-wrap items-center gap-x-2">
-          <FullAddress value={source} label={T.accountClosed} className="text-sm text-white/80" />
-          <ExplorerLink network={network} address={source} label={T.accountClosed} />
-        </div>
-      </div>
-
-      <div>
-        <p className="text-xs text-fg-subtle">{T.sendingTo}</p>
-        <div className="flex flex-wrap items-center gap-x-2">
-          <FullAddress
-            value={destination}
-            label={T.destinationAddress}
-            className="text-sm text-white"
-          />
+      <CloseTargets
+        source={source}
+        destination={destination}
+        destinationHeading={T.sendingTo}
+        memo={memo}
+        sourceExtra={<ExplorerLink network={network} address={source} label={T.accountClosed} />}
+        destinationExtra={
           <ExplorerLink network={network} address={destination} label={T.destination} />
-        </div>
-        <p className="mt-1 text-xs text-fg-muted" data-testid="destination-kind">
-          {kindLine(T, kind)}
-        </p>
-        {kind.kind === "exchange" && (
-          <p className="text-xs text-fg-subtle">{T.lastChecked(kind.lastVerified)}</p>
-        )}
-      </div>
-
-      <dl className="text-sm">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <dt className="text-fg-subtle">{T.memo}</dt>
-          <dd className="min-w-0 text-white/80" data-testid="memo-line">
-            <MemoValue memo={memo} />
-          </dd>
-        </div>
-      </dl>
+        }
+        destinationNote={
+          <>
+            <p className="mt-1 text-xs text-fg-muted" data-testid="destination-kind">
+              {kindLine(T, kind)}
+            </p>
+            {kind.kind === "exchange" && (
+              <p className="text-xs text-fg-subtle">{T.lastChecked(kind.lastVerified)}</p>
+            )}
+          </>
+        }
+      />
 
       <div data-testid="hero-receive">
         {expected ? (

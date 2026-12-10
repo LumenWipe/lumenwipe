@@ -96,6 +96,8 @@ const IN_FLIGHT_FALSE: ClaimKey[] = [
   "no-new-sent",
   "safe-to-retry",
   "sent-only-when-signed",
+  "merge-ahead",
+  "nothing-run",
 ];
 
 describe("deriveJourneyState", () => {
@@ -146,6 +148,7 @@ describe("allowance table", () => {
     untouched: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",
@@ -154,6 +157,7 @@ describe("allowance table", () => {
     planned: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",
@@ -162,6 +166,7 @@ describe("allowance table", () => {
     reviewed: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",
@@ -169,6 +174,7 @@ describe("allowance table", () => {
       "sent-only-when-signed",
       "more-sent-only-when-signed",
       "resume-after-stop",
+      "merge-ahead",
     ],
     signing: [
       "key-stays-in-browser",
@@ -182,6 +188,7 @@ describe("allowance table", () => {
       "safe-to-retry",
       "can-resume",
       "recorded-progress",
+      "merge-ahead",
     ],
     partial: [
       "key-stays-in-browser",
@@ -195,6 +202,7 @@ describe("allowance table", () => {
       "can-resume",
       "recorded-progress",
       "receipt-saved",
+      "merge-ahead",
     ],
     complete: [
       "key-stays-in-browser",

@@ -49,8 +49,10 @@ LumenWipe never builds a transaction it expects to fail, and never skips a step 
 - **A protocol that has stopped operating**, such as FxDAO on mainnet (its exit is testnet only), is reported as a blocker rather than attempted.
 
 <Warning>
-  Closing an account is irreversible. Check the destination address before you sign, and confirm it
-  is a wallet you control.
+  Closing an account is irreversible. Check the destination address before you sign. For an address
+  LumenWipe does not recognize as an exchange, you confirm that it is a personal wallet, not an
+  exchange or custodial account, and before the transaction that merges the account is signed, you
+  confirm the account and the destination once more.
 </Warning>
 
 Next: [how a close works, step by step](/guides/how-closing-works).

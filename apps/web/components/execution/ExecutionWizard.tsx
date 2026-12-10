@@ -21,6 +21,7 @@ import WalletConnectPanel, { OtherWalletChoice } from "@/components/wallet/Walle
 import PlanSidebar from "./PlanSidebar";
 import UnconfirmedPanel from "./UnconfirmedPanel";
 import ProgressIndicator from "./ProgressIndicator";
+import MergeConfirmDialog from "./MergeConfirmDialog";
 import PreSignPanel from "./PreSignPanel";
 import SigningProgress from "./SigningProgress";
 import CosignExchange from "./CosignExchange";
@@ -95,6 +96,9 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     importCosignResponse,
     discardCosignRound,
     signingPrompt,
+    mergeConfirmation,
+    confirmMerge,
+    cancelMerge,
     submitPreAuthTransaction,
     checkUnconfirmed,
     retrySafe,
@@ -569,6 +573,14 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
   return (
     <div className="flex gap-5">
+      {/* Asked by a run, a cosigned resume or a pre-authorized submission alike. */}
+      {mergeConfirmation && (
+        <MergeConfirmDialog
+          confirmation={mergeConfirmation}
+          onConfirm={confirmMerge}
+          onCancel={cancelMerge}
+        />
+      )}
       {/* Sidebar */}
       <div className="w-52 shrink-0 hidden md:block">
         <div className="sticky top-20">

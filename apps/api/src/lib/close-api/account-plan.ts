@@ -491,7 +491,14 @@ export async function buildAccountPlan(
   if (transferProblems.length > 0) {
     buildResult.blockers = [
       ...buildResult.blockers,
-      ...transferProblems.map((p) => carryTexts(p, { code: p.code, message: p.message })),
+      ...transferProblems.map((p) =>
+        carryTexts(p, {
+          code: p.code,
+          message: p.message,
+          asset: p.asset,
+          destination: p.destination,
+        })
+      ),
     ];
   }
 

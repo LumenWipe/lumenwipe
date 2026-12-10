@@ -54,6 +54,12 @@ export class ApiRequestError extends Error {
 }
 
 /** The API refused a request because the account moved under its read; nothing was built. */
+/** The API ran a newer plan request for the same account in place of this one: the newer one
+ *  answers, so this one is neither an error nor retried. */
+export function isPlanSuperseded(err: unknown): boolean {
+  return err instanceof ApiRequestError && err.status === 429 && err.code === "plan_superseded";
+}
+
 export function isStateChanged(err: unknown): boolean {
   return err instanceof ApiRequestError && err.code === "state_changed";
 }
@@ -75,6 +81,7 @@ export const KEPT_ROUND_DECLINED: Notice = { key: "keptRoundDeclined" };
 export const KEPT_ROUND_TIMED_OUT: Notice = { key: "keptRoundTimedOut" };
 /** A partly signed transaction passed its time limit before it had enough signing weight. */
 export const PENDING_ROUND_EXPIRED: Notice = { key: "pendingRoundExpired" };
+export const MERGE_CONFIRM_EXPIRED: Notice = { key: "mergeConfirmExpired" };
 /** A run whose signer the screen dropped, stopped before its next signature. */
 export const SIGNER_RELEASED: Notice = { key: "signerReleased" };
 

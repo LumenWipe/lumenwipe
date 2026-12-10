@@ -151,7 +151,12 @@ export function assemblePlanResponse(args: {
     // A blocker with no code of its own reads as the generic one. Whether a blocker traps is
     // decided by its code, never by whether it has one.
     blockers: buildResult.blockers.map((b) =>
-      carryTexts(b, { code: b.code ?? "plan_blocker", message: b.message, helpUrl: b.helpUrl })
+      carryTexts(b, {
+        code: b.code ?? "plan_blocker",
+        message: b.message,
+        helpUrl: b.helpUrl,
+        ...(b.asset !== undefined && { asset: b.asset, destination: b.destination }),
+      })
     ),
     estimate,
     execution: toExecutionBreakdown(buildResult.steps, args.execution),

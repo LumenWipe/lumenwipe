@@ -127,7 +127,7 @@ test("the button is always there, and says exactly what is missing until it enab
   });
   expect(reasons()).toEqual(["Confirm the destination is a wallet you control"]);
 
-  await click(screen.getByLabelText(/This is a wallet I control/));
+  await click(screen.getByLabelText(/This address is a personal wallet/));
   expect(reasons()).toEqual([]);
   expect(button().disabled).toBe(false);
 });

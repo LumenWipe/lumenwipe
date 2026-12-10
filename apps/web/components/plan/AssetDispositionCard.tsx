@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, AlertTriangle, CheckCircle2, Send } from "lucide-react";
+import { ArrowRightLeft, AlertTriangle, Ban, RefreshCw, Send } from "lucide-react";
 import { formatStroops, type AssetConvertibility } from "@/lib/api/plan-adapters";
 import { classicFloorFromQuote } from "@/lib/api/close-decisions";
 import { convertFloorOf } from "@/lib/plan/asset-resolution";
@@ -11,7 +11,9 @@ import {
   isUsableTransferDestination,
   transferDestinationError,
 } from "@/lib/plan/transfer-destination";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
+import type { DefaultTransfer, RefusedDefault } from "@/store/demolish";
 import { ShortAddress } from "@/components/ui/short-address";
 import { DECISION_TAGS, DecisionCard, type DecisionOption } from "@/components/ui/decision-card";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -30,6 +32,12 @@ interface AssetDispositionCardProps {
   mergeDestination: string | null;
   onSetDisposition: (asset: string, disposition: AssetDisposition) => void;
   onSetTransferDestination: (asset: string, destination: string | null) => void;
+  /** The transfer the default rule set for this asset, while it stands. */
+  defaultTransfer?: DefaultTransfer;
+  /** Why a default to the merge destination was taken back, shown while that is still the
+   *  destination. */
+  refusedDefault?: RefusedDefault;
+  onCheckAgain?: (asset: string) => void;
 }
 
 /**
@@ -56,6 +64,9 @@ export default function AssetDispositionCard({
   mergeDestination,
   onSetDisposition,
   onSetTransferDestination,
+  defaultTransfer,
+  refusedDefault,
+  onCheckAgain,
 }: AssetDispositionCardProps) {
   const locale = useLocale();
   const T = DECISIONS[locale].asset;
@@ -63,7 +74,9 @@ export default function AssetDispositionCard({
   const isIssuer = disposition === "issuer";
   // A transfer is only resolved once its destination is a usable address. Until then the asset
   // counts as unresolved, exactly like an unconfirmed return-to-issuer.
-  const transferReady = isTransfer && isUsableTransferDestination(transferDestination, network);
+  const checking = isTransfer && defaultTransfer?.check === "pending";
+  const transferReady =
+    isTransfer && !checking && isUsableTransferDestination(transferDestination, network);
   // Without a floor there is no minimum to hold a swap to, so the swap is not offered and the
   // asset stays open until it is sent or returned (asset-resolution.ts).
   const swappable = item.convertible && convertFloorOf(item) !== undefined;
@@ -91,6 +104,68 @@ export default function AssetDispositionCard({
 
   const clawbackNote = item.clawbackEnabled ? (
     <p className="mt-2 pl-7 text-xs leading-relaxed text-fg-muted">{T.clawback(item.code)}</p>
+  ) : null;
+
+  // One plain sentence of what happens to the balance, ahead of the choices.
+  const outcomeText = isTransfer
+    ? checking
+      ? T.outcome.checking(item.code)
+      : !transferReady
+        ? T.outcome.transferOpen
+        : defaultTransfer
+          ? T.outcome.transferMerge(item.code)
+          : T.outcome.transfer(item.code)
+    : isIssuer
+      ? T.outcome.issuer
+      : item.convertible
+        ? unquoted
+          ? T.outcome.noQuote
+          : item.quote
+            ? T.outcome.convert(formatStroops(item.quote.estimatedReceive))
+            : T.outcome.convertNoEstimate
+        : item.dust
+          ? T.outcome.dust
+          : T.outcome.noRoute;
+  const outcome = (
+    <p className="mb-2 text-sm text-white" data-testid="asset-card-outcome">
+      {outcomeText}
+    </p>
+  );
+
+  // A default to the merge destination that its check refused, with the ways out. Worded from
+  // the plan's code, never from the API's own text.
+  const refusedHere =
+    refusedDefault !== undefined &&
+    mergeDestination !== null &&
+    refusedDefault.destination === mergeDestination &&
+    disposition === undefined;
+  const refusedKey = refusedDefault?.code ?? null;
+  const refusedLine =
+    refusedKey === null
+      ? T.refused.failed(item.code)
+      : refusedKey in T.refused && refusedKey !== "generic" && refusedKey !== "failed"
+        ? T.refused[refusedKey as keyof typeof T.refused](item.code)
+        : T.refused.generic(item.code);
+  const refusedNotice = refusedHere ? (
+    <Callout
+      tone="warning"
+      icon={<AlertTriangle className="h-4 w-4" />}
+      className="mb-2"
+      data-testid="default-refused"
+    >
+      <span className="block">{refusedLine}</span>
+      <span className="mt-1 block">{T.waysOut(item.code)}</span>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="mt-2"
+        onClick={() => onCheckAgain?.(item.asset)}
+        icon={<RefreshCw className="h-3.5 w-3.5" />}
+      >
+        {T.checkAgain}
+      </Button>
+    </Callout>
   ) : null;
 
   const transferOption: DecisionOption<AssetDisposition> = {
@@ -153,6 +228,7 @@ export default function AssetDispositionCard({
         onValueChange={choose}
         tone={resolved ? "success" : "warning"}
       >
+        {outcome}
         {unquoted ? (
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -180,9 +256,9 @@ export default function AssetDispositionCard({
                   {item.code} <span className="text-fg-subtle">→</span>{" "}
                   {isTransfer ? T.toAnotherAccount : isIssuer ? T.toIssuer : "XLM"}
                 </p>
-                <Badge tone="neutral" className="shrink-0 uppercase tracking-wide">
+                <span className="shrink-0 text-xs text-fg-subtle" data-testid="asset-status">
                   {isTransfer ? T.badges.send : isIssuer ? T.badges.return : T.badges.swap}
-                </Badge>
+                </span>
               </div>
               <p className="text-xs text-fg-muted">
                 {isTransfer
@@ -214,16 +290,19 @@ export default function AssetDispositionCard({
       onValueChange={choose}
       tone={resolved ? "neutral" : "warning"}
     >
-      <div className="flex items-start gap-3">
-        {resolved ? (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
-        ) : (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-        )}
+      {outcome}
+      {refusedNotice}
+      <div className="flex items-start gap-3" data-testid="no-route-heading">
+        <Ban
+          aria-hidden
+          className={`mt-0.5 h-4 w-4 shrink-0 ${resolved ? "text-fg-muted" : "text-warning"}`}
+        />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">
             {item.code} <span className="text-fg-subtle">·</span>{" "}
-            <span className="text-warning">{item.dust ? T.dust : T.noRoute}</span>
+            <span className={resolved ? "text-fg-muted" : "text-warning"}>
+              {item.dust ? T.dust : T.noRoute}
+            </span>
           </p>
           {issuerLine}
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">

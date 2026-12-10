@@ -152,12 +152,12 @@ test("a flagged quote shows why, is not tagged recommended, and asks for a confi
   fireEvent.click(box);
   expect(confirmed).toEqual([true]);
   // Not confirmed: the card still needs a decision.
-  expect(screen.getByText("Decide")).toBeTruthy();
+  expect(screen.getByText("Undecided")).toBeTruthy();
 });
 
 test("a confirmed flagged conversion reads as a swap", () => {
   renderCard(tokenItem({ quote: quote() }), "convert", () => {}, true);
-  expect(screen.getByText("Swap")).toBeTruthy();
+  expect(screen.getByText("Converting")).toBeTruthy();
 });
 
 test("disagreeing providers and an unmeasured impact each explain themselves", () => {

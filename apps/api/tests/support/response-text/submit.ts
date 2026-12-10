@@ -62,7 +62,7 @@ const RESULT_CODES = [
   "op_already_exist",
   "op_not_authorized",
   "path_payment_strict_send_too_few_offers",
-  "path_payment_strict_send_under_dest_min",
+  "path_payment_strict_send_under_destmin",
   "path_payment_strict_send_underfunded",
   "path_payment_strict_send_src_no_trust",
   "path_payment_strict_send_src_not_authorized",
@@ -169,8 +169,7 @@ function resultFor(code: string): xdr.TransactionResult | null {
   if (!operation) return null;
   const [, arm, union] = operation;
   const arms = (xdr as unknown as Record<string, Record<string, (v?: unknown) => unknown>>)[union];
-  // XDR spells this one arm "Destmin".
-  const make = arms?.[camel(code).replace("DestMin", "Destmin")];
+  const make = arms?.[camel(code)];
   const tr = (xdr.OperationResultTr as unknown as Record<string, (v: unknown) => unknown>)[arm];
   if (!make || !tr) return null;
   // The no-issuer arms carry the asset; every other failure arm ignores the argument.

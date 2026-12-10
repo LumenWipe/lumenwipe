@@ -59,11 +59,10 @@ const en = {
     tryAgain: "Try again",
     noSummary: "Account summary unavailable - the plan below is still accurate.",
   },
+  notRunYet: "Nothing has run yet. Each transaction runs only after you sign it.",
   hero: {
     explorer: "Explorer",
     explorerOf: (label: string): string => `: the ${label} on Stellar Expert`,
-    memoNone: "none",
-    bytes: (count: number): string => `(${n(count, "byte", "bytes")})`,
     exchangeRefused: (name: string): string =>
       `Recognized exchange: ${name}. It needs LumenWipe's shared relay account, which the exchange list in this browser does not allow for it, so this close will not be signed.`,
     exchange: (name: string): string => `Recognized exchange: ${name}`,
@@ -72,16 +71,13 @@ const en = {
     viaRelay: "sent through LumenWipe's shared relay account within the same close.",
     straight: "sent straight to the exchange.",
     confirmedWallet:
-      "A wallet you confirmed you control. If this is an exchange, the funds will be lost.",
+      "You confirmed this is a personal wallet, not an exchange or custodial account. If it is an exchange, the funds will be lost.",
     wallet:
       "LumenWipe does not recognize this address as an exchange. If it is one, the funds will be lost.",
-    closing: "You are closing",
     accountClosed: "account being closed",
     sendingTo: "You are sending to",
-    destinationAddress: "destination address",
     destination: "destination",
     lastChecked: (day: string): string => `Exchange list last checked ${day}.`,
-    memo: "Memo",
     receive: "You will receive about",
     noEstimate: "The amount you will receive could not be estimated for this plan.",
   },
@@ -247,11 +243,11 @@ const es: ReviewCopy = {
     tryAgain: "Intentar de nuevo",
     noSummary: "El resumen de la cuenta no está disponible. El plan de abajo sigue siendo exacto.",
   },
+  notRunYet:
+    "Todavía no se ha ejecutado nada. Cada transacción se ejecuta solo después de que la firmes.",
   hero: {
     explorer: "Explorador",
     explorerOf: (label) => `: ${label} en Stellar Expert`,
-    memoNone: "ninguno",
-    bytes: (count) => `(${nEs(count, "byte", "bytes")})`,
     exchangeRefused: (name) =>
       `Exchange reconocido: ${name}. Necesita la relay account (cuenta intermedia que reenvía el saldo) compartida de LumenWipe, que la lista de exchanges de este navegador no permite para él, así que este cierre no se firmará.`,
     exchange: (name) => `Exchange reconocido: ${name}`,
@@ -261,16 +257,13 @@ const es: ReviewCopy = {
       "se envía a través de la relay account (cuenta intermedia que reenvía el saldo) compartida de LumenWipe dentro del mismo cierre.",
     straight: "se envía directo al exchange.",
     confirmedWallet:
-      "Una billetera que confirmaste que controlas. Si es un exchange, los fondos se perderán.",
+      "Confirmaste que es una billetera personal, no un exchange ni una cuenta custodiada. Si es un exchange, los fondos se perderán.",
     wallet:
       "LumenWipe no reconoce esta dirección como un exchange. Si lo es, los fondos se perderán.",
-    closing: "Vas a cerrar",
     accountClosed: "la cuenta que se cierra",
     sendingTo: "Vas a enviar a",
-    destinationAddress: "dirección de destino",
     destination: "el destino",
     lastChecked: (day) => `La lista de exchanges se revisó por última vez el ${day}.`,
-    memo: "Memo",
     receive: "Recibirás unos",
     noEstimate: "No se pudo estimar el monto que recibirás con este plan.",
   },

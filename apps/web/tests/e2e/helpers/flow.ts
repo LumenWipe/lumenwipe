@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { noticeText } from "../../../lib/i18n/notice";
 import { PLAN_REFRESH_FAILED } from "../../../lib/utils/user-error";
 import { confirmDestinationControl } from "./destination";
+import { confirmMergesWhenAsked } from "./merge";
 import { copy, E2E_LOCALE } from "./copy";
 
 /**
@@ -53,8 +54,10 @@ export async function enterSourceAddress(page: Page, address: string): Promise<v
   await page.getByPlaceholder(copy(/G\.\.\. \(the account to merge\)/)).fill(address);
 }
 
-/** Opens the testnet home page and clears the risk notice. */
+/** Opens the testnet home page and clears the risk notice. Every merge confirmation the page
+ *  asks for is answered yes, unless a spec takes it back with `askAboutMerges`. */
 export async function openTestnetHome(page: Page): Promise<void> {
+  await confirmMergesWhenAsked(page);
   await page.goto("/testnet");
   await dismissRiskModal(page);
 }
