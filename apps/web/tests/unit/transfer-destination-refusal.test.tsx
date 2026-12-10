@@ -121,10 +121,10 @@ describe("asset resolution", () => {
   });
 
   test("a malformed address keeps its own message ahead of the exchange one", () => {
-    expect(transferDestinationError("GNOPE", "mainnet")).toBe(
+    expect(transferDestinationError("GNOPE", "mainnet", "en")).toBe(
       "A Stellar account address has 56 characters."
     );
-    expect(transferDestinationError(WALLET, "mainnet")).toBeNull();
+    expect(transferDestinationError(WALLET, "mainnet", "en")).toBeNull();
     expect(isUsableTransferDestination(undefined, "mainnet")).toBe(false);
     expect(isUsableTransferDestination(null, "mainnet")).toBe(false);
   });

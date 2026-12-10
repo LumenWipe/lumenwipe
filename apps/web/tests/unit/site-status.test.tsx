@@ -112,7 +112,9 @@ describe("no status is written by hand in a page", () => {
     const files = [
       ...sources("app/(marketing)"),
       ...sources("components/marketing"),
-      ...sources("lib/i18n/messages").filter((file) => !file.endsWith("site.ts")),
+      ...sources("lib/i18n/messages").filter(
+        (file) => !file.endsWith("site.ts") && !file.startsWith(join(WEB, "lib/i18n/messages/app"))
+      ),
     ];
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {

@@ -2,6 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { activeRegistry, bundledRegistry, setRegistry } from "@/lib/exchange-registry";
 import { confirmedMemo, memoBytes, memoField, refusesIdMemoEdit } from "@/lib/plan/memo-field";
+import { DESTINATION, type MemoProblem } from "@/lib/i18n/messages/app/destination";
+import type { Locale } from "@/lib/i18n/locale";
+
+/** The sentence the destination field shows for a memo problem. */
+function said(problem: MemoProblem | null, locale: Locale = "en"): string | null {
+  return problem && DESTINATION[locale].memoProblem(problem);
+}
 
 const UNLISTED = Keypair.random().publicKey();
 const original = activeRegistry();
@@ -41,7 +48,7 @@ test("a text memo of exactly 28 bytes passes and 29 does not", () => {
   expect(memoField(UNLISTED, "mainnet", "a".repeat(28), "text", false).error).toBeNull();
   const over = memoField(UNLISTED, "mainnet", "a".repeat(29), "text", false);
   expect(over.fact).toBe("invalid");
-  expect(over.error).toContain("29 bytes");
+  expect(said(over.error)).toContain("29 bytes");
 });
 
 test("a multibyte memo short in characters but over 28 bytes is refused with its byte count", () => {
@@ -50,13 +57,16 @@ test("a multibyte memo short in characters but over 28 bytes is refused with its
   const field = memoField(UNLISTED, "mainnet", memo, "text", false);
   expect(field.bytes).toBe(30);
   expect(field.fact).toBe("invalid");
-  expect(field.error).toBe("This memo is 30 bytes. A text memo holds at most 28.");
+  expect(said(field.error)).toBe("This memo is 30 bytes. A text memo holds at most 28.");
+  expect(said(field.error, "es")).toBe(
+    "Este memo ocupa 30 bytes. Un memo de texto admite como máximo 28."
+  );
   expect(memoField(UNLISTED, "mainnet", "€".repeat(9), "text", false).error).toBeNull();
 });
 
 test("an id memo is bounded by 2^64 - 1", () => {
   expect(memoField(UNLISTED, "mainnet", "18446744073709551615", "id", false).error).toBeNull();
-  expect(memoField(UNLISTED, "mainnet", "18446744073709551616", "id", false).error).toContain(
+  expect(said(memoField(UNLISTED, "mainnet", "18446744073709551616", "id", false).error)).toContain(
     "at most 18446744073709551615"
   );
   expect(memoField(UNLISTED, "mainnet", "0", "id", false).error).toBeNull();
@@ -65,13 +75,13 @@ test("an id memo is bounded by 2^64 - 1", () => {
 test("an id memo refuses leading zeros instead of dropping them", () => {
   const field = memoField(UNLISTED, "mainnet", "007", "id", false);
   expect(field.fact).toBe("invalid");
-  expect(field.error).toBe("An id memo cannot start with 0.");
+  expect(said(field.error)).toBe("An id memo cannot start with 0.");
   expect(field.normalized).toBe("007");
 });
 
 test("an id memo is digits only, and the value is never stripped", () => {
   const field = memoField(UNLISTED, "mainnet", "12a4", "id", false);
-  expect(field.error).toBe("An id memo is digits only.");
+  expect(said(field.error)).toBe("An id memo is digits only.");
   expect(field.normalized).toBe("12a4");
   expect(refusesIdMemoEdit("12a")).toBe(true);
   expect(refusesIdMemoEdit("-1")).toBe(true);
@@ -84,9 +94,10 @@ test("a required memo left empty is missing, with the exchange's wording", () =>
   expect(field).toMatchObject({
     required: true,
     fact: "missing",
-    error: "This exchange needs a memo.",
+    error: { kind: "required" },
     memoType: null,
   });
+  expect(said(field.error)).toBe("This exchange needs a memo.");
 });
 
 test("an optional memo left empty is fine and carries no type", () => {
@@ -104,7 +115,7 @@ test("a non-empty optional memo is validated too", () => {
 test("the registry's memo type wins over the user's choice", () => {
   const field = memoField(ID_EXCHANGE.address, "mainnet", "12345", "text", false);
   expect(field).toMatchObject({ type: "id", typeFixed: true, memoType: "id", error: null });
-  expect(memoField(ID_EXCHANGE.address, "mainnet", "abc", "text", false).error).toBe(
+  expect(said(memoField(ID_EXCHANGE.address, "mainnet", "abc", "text", false).error)).toBe(
     "An id memo is digits only."
   );
   expect(memoField(TEXT_EXCHANGE.address, "mainnet", "abc", "id", false)).toMatchObject({

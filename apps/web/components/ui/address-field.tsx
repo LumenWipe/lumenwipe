@@ -2,7 +2,8 @@
 
 import { useState, type ClipboardEvent, type ReactElement, type ReactNode } from "react";
 import { CheckCircle, XCircle } from "lucide-react";
-import { SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { ADDRESS } from "@/lib/i18n/messages/address";
 import { addressErrorMessage, couldBeSecretKey } from "@/lib/utils/validation";
 import { cn } from "@/lib/utils/cn";
@@ -25,7 +26,7 @@ interface AddressFieldProps {
   trailing?: ReactNode;
   groupClassName?: string;
   inputClassName?: string;
-  /** The language of the field's own messages. */
+  /** The language of the field's own messages, when it is not the app's. */
   locale?: Locale;
 }
 
@@ -43,8 +44,10 @@ export function AddressField({
   trailing,
   groupClassName,
   inputClassName,
-  locale = SITE_LOCALE,
+  locale: localeProp,
 }: AddressFieldProps): ReactElement {
+  const appLocale = useLocale();
+  const locale = localeProp ?? appLocale;
   const T = ADDRESS[locale];
   const [touched, setTouched] = useState(false);
   // Only that a key was refused is kept, never the key.

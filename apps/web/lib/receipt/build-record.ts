@@ -1,4 +1,5 @@
 import type { Network } from "@/config/networks";
+import { SITE_LOCALE } from "@/lib/i18n/locale";
 import { receiptAssetSummary, receiptTokenSummary } from "@/lib/api/close-decisions";
 import { describeDefiPosition, positionContracts } from "@/lib/plan/describe-position";
 import { shortAddr } from "@/lib/utils/short-id";
@@ -94,7 +95,7 @@ export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcom
         title: "DeFi positions exited",
         summary: `${plural(positions.length, "position", "positions")} in ${plural(contracts.length, "pool", "pools")}, settled and withdrawn before the close`,
         items: positions.map((p) => ({
-          text: describeDefiPosition(p, account.defiPositions.enrichment),
+          text: describeDefiPosition(p, account.defiPositions.enrichment, SITE_LOCALE),
           detail: p.display?.pool ? undefined : shortAddr(p.contractAddress),
         })),
       });
@@ -241,7 +242,7 @@ export function buildReceiptRecord(
     memo: { text: source.memo, type: source.memoType },
     transactions: buildTxLedger(confirmedStepsOf(source.executionPlan)).map((tx) => ({
       txHash: tx.txHash,
-      label: labelForTx(tx),
+      label: labelForTx(tx, SITE_LOCALE),
       stepTypes: [...tx.stepTypes],
       stepTitles: [...tx.stepTitles],
     })),

@@ -15,11 +15,27 @@ import { SECURITY } from "@/lib/i18n/messages/security";
 import { SECURITY_REPORTS } from "@/lib/i18n/messages/security-reports";
 import { SITE } from "@/lib/i18n/messages/site";
 import { nodeText } from "@/lib/site/node-text";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
+import { DECISIONS, type Holding } from "@/lib/i18n/messages/app/decisions";
+import { DESTINATION } from "@/lib/i18n/messages/app/destination";
+import { ENTRY } from "@/lib/i18n/messages/app/entry";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
+import { SHELL } from "@/lib/i18n/messages/app/shell";
+import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
+import { UI } from "@/lib/i18n/messages/app/ui";
 
 // The sections the navigation, footer, 404, landing, FAQ, security and how it works pages read, and
 // what the landing's own components read (the hero, the registry sentences, the trust statements,
-// the reserve figures).
+// the reserve figures), and the sections of the close app (lib/i18n/messages/app).
 const SECTIONS: Record<string, { en: unknown; es: unknown }> = {
+  "app-analyze": ANALYZE,
+  "app-decisions": DECISIONS,
+  "app-destination": DESTINATION,
+  "app-entry": ENTRY,
+  "app-plan": PLAN,
+  "app-shell": SHELL,
+  "app-steps": STEP_LABELS,
+  "app-ui": UI,
   address: ADDRESS,
   blog: BLOG,
   common: COMMON,
@@ -59,6 +75,16 @@ const SAME_IN_SPANISH = new Set([
   "trustlines",
   "relay account",
   "Relay account",
+  "testnet",
+  "mainnet",
+  "Trustlines",
+  "Data entries",
+  "Data entry",
+  "Signer",
+  "Offer",
+  "Vault",
+  "APY",
+  "bytes",
 ]);
 
 /** Whether `value` holds nothing but those names, numbers and separators. */
@@ -178,6 +204,146 @@ const CALLS: Record<string, unknown[][]> = {
   "site.structuredData.positionExits": [["Blend and Aquarius"]],
 };
 
+const HOLDING: Holding = { code: "AQUA", balance: "410.25", fromExit: false };
+const FROM_EXIT: Holding = { ...HOLDING, fromExit: true };
+const ONE_OR_MORE = [[1], [3]];
+
+// The close app's functions, with arguments like the ones the app passes.
+const APP_CALLS: Record<string, unknown[][]> = {
+  "app-ui.copy.button": [["issuer address"]],
+  "app-ui.copy.copiedStatus": [["issuer address"]],
+  "app-ui.copy.failedStatus": [["issuer address"]],
+  "app-entry.wallet.checking": [["GABC…WXYZ"]],
+  "app-entry.wallet.stale": [["GABC…WXYZ"]],
+  "app-entry.wallet.connected": [["GABC…WXYZ"]],
+  "app-entry.wallet.confirmNetwork": [["Testnet"]],
+  "app-plan.summaries.signers": ONE_OR_MORE,
+  "app-plan.summaries.sponsorships": ONE_OR_MORE,
+  "app-plan.summaries.data": ONE_OR_MORE,
+  "app-plan.summaries.offers": ONE_OR_MORE,
+  "app-plan.summaries.claims": ONE_OR_MORE,
+  "app-plan.summaries.positions": ONE_OR_MORE,
+  "app-plan.summaries.pools": ONE_OR_MORE,
+  "app-plan.summaries.assets": ONE_OR_MORE,
+  "app-plan.summaries.trustlines": ONE_OR_MORE,
+  "app-plan.signerWeight": [[1]],
+  "app-plan.sponsored.trustline": [["USDC"]],
+  "app-plan.sponsored.poolShare": [["GABC…WXYZ"]],
+  "app-plan.sponsored.offer": [["123"]],
+  "app-plan.sponsored.data": [["config"]],
+  "app-plan.sponsored.owner": [["GABC…WXYZ"]],
+  "app-plan.unreadablePosition": [["Blend", "timeout"]],
+  "app-plan.poolShares": [["10"]],
+  "app-plan.poolRetired": [["1.5", "AQUA"]],
+  "app-plan.poolAtLeast": [["1.5", "AQUA"]],
+  "app-plan.trustlineBalance": [["10"]],
+  "app-plan.issuerAddress": [["USDC"]],
+  "app-plan.positions.asCollateral": [["2.00"]],
+  "app-plan.positions.apy": [["3.99", true]],
+  "app-plan.positions.supply": [
+    ["Blend", "XLM", false],
+    ["Blend", "XLM", true],
+  ],
+  "app-plan.positions.borrow": [["Blend", "XLM"]],
+  "app-plan.positions.lp": [["Soroswap", "42"]],
+  "app-plan.positions.stake": [["Phoenix", "7"]],
+  "app-plan.positions.cdp": [["FxDAO", "USD", "100", "40"]],
+  "app-analyze.view.jump": ONE_OR_MORE,
+  "app-analyze.view.undo.restored": ONE_OR_MORE,
+  "app-analyze.view.undo.cleared": ONE_OR_MORE,
+  "app-analyze.view.undo.kept": ONE_OR_MORE,
+  "app-analyze.reasons.blockers": ONE_OR_MORE,
+  "app-analyze.reasons.open": [["2 assets"]],
+  "app-analyze.reasons.openKinds.asset": ONE_OR_MORE,
+  "app-analyze.reasons.openKinds.claim": ONE_OR_MORE,
+  "app-analyze.reasons.openKinds.confirmation": ONE_OR_MORE,
+  "app-analyze.reasons.unquoted": [["AQUA"]],
+  "app-analyze.reasons.left": ONE_OR_MORE,
+  "app-analyze.chips.needs": [[2]],
+  "app-analyze.estimate.unquoted": ONE_OR_MORE,
+  "app-analyze.estimate.flagged": ONE_OR_MORE,
+  "app-analyze.estimate.uncomputedExits": [["the Blend position in CABC…WXYZ"]],
+  "app-analyze.estimate.exitName": [["Blend", "CABC…WXYZ"]],
+  "app-analyze.estimate.exitsJoin": [[["one", "two"]], [["one", "two", "three"]]],
+  "app-analyze.leaveAck.value": [["12.50"]],
+  "app-analyze.leaveAck.title": [["Blend CABC…WXYZ", "about $12.50"]],
+  "app-analyze.leaveAck.instead": [["Blend"]],
+  "app-analyze.resumed.title": [["1 Nov 2026, 09:30"]],
+  "app-decisions.asset.legend": [["AQUA"]],
+  "app-decisions.asset.clawback": [["AQUA"]],
+  "app-decisions.asset.transfer": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.transferNotice": [["AQUA"]],
+  "app-decisions.asset.transferField": [["AQUA"]],
+  "app-decisions.asset.transferPlaceholder": [["AQUA"]],
+  "app-decisions.asset.issuer": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.swap": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.noQuoteBody": [["AQUA"]],
+  "app-decisions.asset.sent": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.returned": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.swapped": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.swapEstimate": [["10.5", "9.8"]],
+  "app-decisions.asset.dustBody": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.asset.noRouteBody": [[HOLDING], [FROM_EXIT]],
+  "app-decisions.token.highImpact": [["12.5"]],
+  "app-decisions.token.disagreement": [["Soroswap", "10", "xBull", "8"]],
+  "app-decisions.token.convert": [["10", "TKN"]],
+  "app-decisions.token.quote": [["10", "9", "Soroswap"]],
+  "app-decisions.token.impact": [["1.5"]],
+  "app-decisions.token.confirm": [["10", "TKN", "9"]],
+  "app-decisions.token.transfer": [["10", "TKN"]],
+  "app-decisions.token.leave": [["10", "TKN"]],
+  "app-decisions.token.contractAddress": [["TKN"]],
+  "app-decisions.claim.legend": [
+    ["10", "USDC", null],
+    ["10", "USDC", "GABC…WXYZ"],
+  ],
+  "app-decisions.claim.claimDetail": [["10", "USDC"]],
+  "app-decisions.claim.addTrustline": [["USDC"]],
+  "app-decisions.claim.addTrustlineDetail": [["10", "USDC"]],
+  "app-decisions.claim.unreadable": [["10", "USDC"]],
+  "app-decisions.claim.noTrustlineBody": [["USDC"]],
+  "app-decisions.claims.bulkResult": [
+    [1, "USDC", true],
+    [2, "USDC", false],
+  ],
+  "app-decisions.claims.answered": [[1, 3]],
+  "app-decisions.claims.group": [
+    ["USDC", null],
+    ["USDC", "GABC…WXYZ"],
+  ],
+  "app-decisions.claims.count": ONE_OR_MORE,
+  "app-decisions.claims.total": [["20", "USDC"]],
+  "app-decisions.claims.own": ONE_OR_MORE,
+  "app-decisions.claims.list": ONE_OR_MORE,
+  "app-destination.memoTypeServed": [["Example"]],
+  "app-destination.typeMismatch": [
+    ["Example", "id", "text"],
+    ["Example", "text", "id"],
+  ],
+  "app-destination.bytes": [[5, 28]],
+  "app-destination.requiresMemo": [["Example"]],
+  "app-destination.requiresTypedMemo": [
+    ["Example", "id"],
+    ["Example", "text"],
+  ],
+  "app-destination.rulesVerified": [
+    ["2026-11-01", false],
+    ["2026-11-01", true],
+  ],
+  "app-destination.rulesExpired": [["2026-11-01"]],
+  "app-destination.memoDisputed": [["Example"]],
+  "app-destination.memoProblem": [
+    [{ kind: "hash" }],
+    [{ kind: "id-digits" }],
+    [{ kind: "id-leading-zero" }],
+    [{ kind: "id-too-large" }],
+    [{ kind: "text-too-long", bytes: 30, max: 28 }],
+    [{ kind: "required" }],
+  ],
+  "app-destination.depositAddress": [["Example"]],
+};
+Object.assign(CALLS, APP_CALLS);
+
 const text = (value: unknown): string =>
   typeof value === "string" ? value : nodeText(value as ReactNode);
 
@@ -244,7 +410,7 @@ function untranslated(path: string, en: unknown, es: unknown): string[] {
   return [];
 }
 
-describe("the Spanish copy of the navigation, footer, 404 and marketing pages", () => {
+describe("the Spanish copy of the navigation, footer, 404, marketing pages and close app", () => {
   for (const [name, section] of Object.entries(SECTIONS)) {
     test(`${name}: every entry is filled and reads in Spanish`, () => {
       expect(untranslated(name, section.en, section.es)).toEqual([]);

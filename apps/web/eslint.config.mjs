@@ -155,6 +155,53 @@ export const DICTIONARY_COPY = [
   "lib/utils/validation.ts",
 ];
 
+// The app's files whose user-facing copy is read from the locale dictionary
+// (lib/i18n/messages/app), held to the same rule with the app's own styling rules.
+export const APP_DICTIONARY_COPY = [
+  "app/(app)/[network]/page.tsx",
+  "app/(app)/[network]/analyze/page.tsx",
+  "components/RiskDisclaimerModal.tsx",
+  "components/account-entry/AccountEntryForm.tsx",
+  "components/account-entry/DestinationInput.tsx",
+  "components/account-entry/SecretKeyInput.tsx",
+  "components/layout/NavBar.tsx",
+  "components/layout/NetworkBadge.tsx",
+  "components/plan/AccountContents.tsx",
+  "components/plan/AccountSummaryCard.tsx",
+  "components/plan/AssetDispositionCard.tsx",
+  "components/plan/BlockersPanel.tsx",
+  "components/plan/BusyRetryNotice.tsx",
+  "components/plan/ClaimBalancesSection.tsx",
+  "components/plan/ClaimableBalanceCard.tsx",
+  "components/plan/DefiPositionsAcknowledgement.tsx",
+  "components/plan/ExpectedReceiveBreakdown.tsx",
+  "components/plan/IssuerSupplyAcknowledgement.tsx",
+  "components/plan/LeavePositionAcknowledgement.tsx",
+  "components/plan/PlanAccordion.tsx",
+  "components/plan/PlanView.tsx",
+  "components/plan/ResumedCloseNotice.tsx",
+  "components/plan/TokenDispositionCard.tsx",
+  "components/stats/NetworkStats.tsx",
+  "components/ui/address-field.tsx",
+  "components/ui/copy-button.tsx",
+  "components/ui/decision-card.tsx",
+  "components/ui/identifier-display.tsx",
+  "components/wallet/WalletConnectPanel.tsx",
+  "lib/plan/describe-position.ts",
+  "lib/plan/destination-check.ts",
+  "lib/plan/group-steps.ts",
+  "lib/plan/memo-field.ts",
+  "lib/plan/memo-requirement.ts",
+  "lib/plan/open-items.ts",
+  "lib/utils/txLedger.ts",
+];
+
+/** The app files `keep` selects, as patterns that match their literal paths: a route segment such
+ *  as [network] would otherwise read as a character class. */
+function appCopy(keep) {
+  return APP_DICTIONARY_COPY.filter(keep).map((file) => file.replace(/[\\[\]]/g, "\\$&"));
+}
+
 const COPY_MESSAGE =
   "User-facing copy on these pages is read from the locale dictionary. Add it to lib/i18n/messages and read it from there.";
 
@@ -181,11 +228,11 @@ function shownLiterals(container) {
   });
 }
 
-// Prose: three words in a row. Class lists, inline styles, import paths, directives and error
-// messages are not shown to a reader.
+// Prose: three words in a row. Class lists, inline styles, import paths, directives, error
+// messages and console output are not shown to a reader.
 const PROSE = "[A-Za-z]+ [A-Za-z]+ [A-Za-z]+";
 const NOT_SHOWN =
-  ":not(JSXAttribute[name.name=/[cC]lassName$/] *, JSXAttribute[name.name=style] *, CallExpression[callee.name=/^(?:cn|clsx|cva)$/] *, ImportDeclaration *, ExportNamedDeclaration > Literal, ExportAllDeclaration > Literal, NewExpression[callee.name=/Error$/] *, ExpressionStatement[directive] > Literal)";
+  ":not(JSXAttribute[name.name=/[cC]lassName$/] *, JSXAttribute[name.name=style] *, CallExpression[callee.name=/^(?:cn|clsx|cva)$/] *, CallExpression[callee.object.name=console] *, ImportDeclaration *, ExportNamedDeclaration > Literal, ExportAllDeclaration > Literal, NewExpression[callee.name=/Error$/] *, ExpressionStatement[directive] > Literal)";
 
 const hardCodedCopy = [
   `JSXText[value=/^(?!\\s*XLM\\s*$)[\\s\\S]*${WORD}/]`,
@@ -366,9 +413,39 @@ const config = [
     files: DICTIONARY_COPY.filter((file) => file.startsWith("lib/")),
     rules: { "no-restricted-syntax": ["error", ...noTxBuilding, ...hardCodedCopy] },
   },
+
   {
     files: ["components/ui/**/*.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...noTxBuilding, ...dimWhiteText, ...goldAction] },
+  },
+  {
+    files: appCopy((file) => !file.startsWith("lib/") && !file.startsWith("components/ui/")),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noTxBuilding,
+        ...dimWhiteText,
+        ...rawStyling,
+        ...goldAction,
+        ...hardCodedCopy,
+      ],
+    },
+  },
+  {
+    files: appCopy((file) => file.startsWith("components/ui/")),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noTxBuilding,
+        ...dimWhiteText,
+        ...goldAction,
+        ...hardCodedCopy,
+      ],
+    },
+  },
+  {
+    files: appCopy((file) => file.startsWith("lib/")),
+    rules: { "no-restricted-syntax": ["error", ...noTxBuilding, ...hardCodedCopy] },
   },
   {
     files: ["tests/**/*.ts", "tests/**/*.tsx"],

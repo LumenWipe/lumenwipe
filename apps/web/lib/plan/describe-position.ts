@@ -1,5 +1,7 @@
 import type { AccountState, DefiPosition } from "@/types/account";
 import type { DefiProtocol } from "@lumenwipe/types";
+import type { Locale } from "@/lib/i18n/locale";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
 
 // Keyed by the full DefiProtocol union, not just DefiPosition["protocol"]: an allowance's
 // spenderProtocol and an UnrecognizedDefiPosition's protocol are both typed DefiProtocol, so
@@ -24,14 +26,6 @@ export function symbolFor(
   return enrichment[address]?.symbol ?? shortAddr(address);
 }
 
-const KIND_LABELS: Record<DefiPosition["positionType"], string> = {
-  supply: "Supply",
-  borrow: "Borrow",
-  lp: "LP position",
-  stake: "Stake",
-  cdp: "Vault",
-};
-
 /** A decimal string trimmed for reading: up to 7 decimals, at least 2, no trailing noise - but a
  *  nonzero amount is never rounded down to zero; a dust balance keeps every digit it has. */
 export function formatPositionAmount(amount: string): string {
@@ -54,45 +48,49 @@ export function formatPositionAmount(amount: string): string {
  */
 export function describeDefiPosition(
   position: DefiPosition,
-  enrichment: AccountState["defiPositions"]["enrichment"]
+  enrichment: AccountState["defiPositions"]["enrichment"],
+  locale: Locale
 ): string {
+  const T = PLAN[locale].positions;
   const protocol = PROTOCOL_LABELS[position.protocol];
   const display = position.display;
   if (display) {
     const kind =
       position.positionType === "supply" && position.isBackstop
-        ? "Backstop deposit"
-        : KIND_LABELS[position.positionType];
+        ? T.backstop
+        : T.kinds[position.positionType];
     const parts = [protocol, display.pool ?? shortAddr(position.contractAddress), kind];
     if (display.amount !== null) {
       let held = formatPositionAmount(display.amount);
       if (display.asset) held += ` ${display.asset}`;
       if (display.collateralAmount !== null && display.collateralAmount !== "0") {
-        held += ` (${formatPositionAmount(display.collateralAmount)} as collateral)`;
+        held += T.asCollateral(formatPositionAmount(display.collateralAmount));
       }
       parts.push(held);
     } else if (display.asset) {
       parts.push(display.asset);
     }
     if (display.yieldPct !== null) {
-      parts.push(`${display.yieldPct}% APY${display.yieldKind === "paid" ? " paid" : ""}`);
+      parts.push(T.apy(display.yieldPct, display.yieldKind === "paid"));
     }
     if (display.detail) parts.push(display.detail);
     return parts.join(" · ");
   }
   switch (position.positionType) {
     case "supply":
-      return `${protocol} supply · ${symbolFor(position.assetAddress, enrichment)}${
-        position.isBackstop ? " (backstop)" : ""
-      }`;
+      return T.supply(
+        protocol,
+        symbolFor(position.assetAddress, enrichment),
+        position.isBackstop === true
+      );
     case "borrow":
-      return `${protocol} borrow · ${symbolFor(position.assetAddress, enrichment)}`;
+      return T.borrow(protocol, symbolFor(position.assetAddress, enrichment));
     case "lp":
-      return `${protocol} LP position · ${position.shareAmount} shares`;
+      return T.lp(protocol, position.shareAmount);
     case "stake":
-      return `${protocol} stake · ${position.stakedAmount}`;
+      return T.stake(protocol, position.stakedAmount);
     case "cdp":
-      return `${protocol} vault · ${position.denomination} · collateral ${position.collateralAmount}, debt ${position.debtAmount}`;
+      return T.cdp(protocol, position.denomination, position.collateralAmount, position.debtAmount);
   }
 }
 

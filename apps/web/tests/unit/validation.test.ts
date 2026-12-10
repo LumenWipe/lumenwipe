@@ -8,7 +8,6 @@ import {
   isValidSecretKey,
   looksLikeSecretKey,
   MUXED_ADDRESS_MESSAGE,
-  SECRET_KEY_WARNING,
 } from "@/lib/utils/validation";
 
 const kp = Keypair.random();
@@ -77,7 +76,7 @@ test("looksLikeSecretKey › only the full seed shape matches", () => {
 
 test("addressErrorMessage › a secret-shaped value gets the warning, never echoed", () => {
   const message = addressErrorMessage(SECRET_SHAPED) as string;
-  expect(message).toBe(SECRET_KEY_WARNING);
+  expect(message).toBe(ENGLISH_REFUSALS["secret-key"]);
   expect(message).not.toContain("AAAA");
 });
 
@@ -133,7 +132,6 @@ test("addressProblem › names the reason, and addressErrorMessage keeps the Eng
     expect(addressProblem(input)).toBe(problem);
     expect(addressErrorMessage(input)).toBe(ENGLISH_REFUSALS[problem]);
   }
-  expect(SECRET_KEY_WARNING).toBe(ENGLISH_REFUSALS["secret-key"]);
   expect(MUXED_ADDRESS_MESSAGE).toBe(ENGLISH_REFUSALS.muxed);
 });
 

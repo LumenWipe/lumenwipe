@@ -10,6 +10,7 @@ import {
   GitMerge,
   KeyRound,
   Unlink,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,17 +20,19 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { SHELL, type RiskFeature } from "@/lib/i18n/messages/app/shell";
 
 const STORAGE_KEY = "lumenwipe_risk_accepted";
 
-const CONFIRMED_FEATURES = [
-  { icon: GitMerge, label: "Account merge (direct and via exchange relay account)" },
-  { icon: Unlink, label: "Trustline removal" },
-  { icon: ArrowLeftRight, label: "Asset-to-XLM conversion via DEX path payments" },
-  { icon: BookX, label: "DEX offer cancellation" },
-  { icon: Database, label: "Data entry removal" },
-  { icon: KeyRound, label: "Signer normalization and multisig cleanup" },
-  { icon: Target, label: "Claimable balance claiming" },
+const CONFIRMED_FEATURES: { icon: LucideIcon; feature: RiskFeature }[] = [
+  { icon: GitMerge, feature: "merge" },
+  { icon: Unlink, feature: "trustlines" },
+  { icon: ArrowLeftRight, feature: "conversion" },
+  { icon: BookX, feature: "offers" },
+  { icon: Database, feature: "data" },
+  { icon: KeyRound, feature: "signers" },
+  { icon: Target, feature: "claims" },
 ];
 
 type Decision = "unknown" | "pending" | "accepted";
@@ -60,6 +63,7 @@ function rememberAcceptance(): void {
 
 /** Keeps `children` inert, from the server's HTML on, until the notice is known to be accepted. */
 export default function RiskDisclaimerModal({ children }: { children: ReactNode }) {
+  const T = SHELL[useLocale()].risk;
   const stored = useSyncExternalStore(subscribeToNothing, readStoredDecision, readServerDecision);
   const [acceptedNow, setAcceptedNow] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -82,10 +86,8 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
               <AlertTriangle className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-semibold text-white">
-                Beta Software - Use at Your Own Risk
-              </DialogTitle>
-              <p className="mt-0.5 text-xs text-fg-subtle">LumenWipe is under active development</p>
+              <DialogTitle className="text-base font-semibold text-white">{T.title}</DialogTitle>
+              <p className="mt-0.5 text-xs text-fg-subtle">{T.subtitle}</p>
             </div>
           </div>
 
@@ -94,46 +96,32 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
             className="px-5 py-4 space-y-4 text-sm text-white/65 leading-relaxed"
           >
             <DialogDescription>
-              Closing a Stellar account is{" "}
-              <span className="font-medium text-white/80">permanent and irreversible</span> - always
-              verify your destination address before signing. Bugs may still exist; use at your own
-              risk.
+              {T.lead} <span className="font-medium text-white/80">{T.permanent}</span>
+              {T.rest}
             </DialogDescription>
 
             <div>
               <p className="text-xs uppercase tracking-wider text-fg-subtle mb-2.5 font-medium">
-                Confirmed working
+                {T.confirmed}
               </p>
               <ul className="space-y-2">
-                {CONFIRMED_FEATURES.map(({ icon: Icon, label }) => (
-                  <li key={label} className="flex items-center gap-2.5">
+                {CONFIRMED_FEATURES.map(({ icon: Icon, feature }) => (
+                  <li key={feature} className="flex items-center gap-2.5">
                     <Icon className="h-4 w-4 text-accent shrink-0" />
-                    <span className="text-white/75">{label}</span>
+                    <span className="text-white/75">{T.features[feature]}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <p className="text-xs text-fg-subtle">
-              Soroban DeFi positions: Blend pool positions (supply, collateral, debt) leave with the
-              close, BLND emissions claimed first; so do Aquarius liquidity pools, with their AQUA
-              rewards, Soroswap liquidity pools, and Phoenix liquidity pools, with staked shares
-              unbonded first. FxDAO vaults close on testnet, with the debt repaid and the XLM
-              collateral returned; on mainnet FxDAO&apos;s vaults no longer take repayments, so a
-              vault there blocks the close. Blend backstop deposits only leave once their withdrawal
-              cooldown has run out - Blend makes you queue and wait. Aquarius concentrated-liquidity
-              positions are detected but not exited. Anything that cannot be exited blocks the close
-              by name until you handle it yourself.
-            </p>
+            <p className="text-xs text-fg-subtle">{T.defi}</p>
           </DialogBody>
 
           <DialogFooter className="block border-t border-white/10 px-5 py-4">
             <Button onClick={handleAccept} className="w-full">
-              I understand, continue
+              {T.accept}
             </Button>
-            <p className="mt-2.5 text-center text-caption text-fg-subtle">
-              This notice appears once per browser session.
-            </p>
+            <p className="mt-2.5 text-center text-caption text-fg-subtle">{T.oncePerSession}</p>
           </DialogFooter>
         </Dialog>
       )}

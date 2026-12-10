@@ -8,12 +8,15 @@ import NetworkSwitcher from "./NetworkSwitcher";
 import NetworkBadge from "./NetworkBadge";
 import { LeaveLink } from "./LeaveGuard";
 import HistoryPanel from "@/components/history/HistoryPanel";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { SHELL } from "@/lib/i18n/messages/app/shell";
 
 interface NavBarProps {
   network: Network;
 }
 
 export default function NavBar({ network }: NavBarProps) {
+  const T = SHELL[useLocale()].nav;
   const [historyOpen, setHistoryOpen] = useState(false);
 
   return (
@@ -21,7 +24,7 @@ export default function NavBar({ network }: NavBarProps) {
       <header className="sticky top-0 z-50 print:hidden border-b border-white/10 bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <LeaveLink href="/" aria-label="LumenWipe home" className="shrink-0">
+            <LeaveLink href="/" aria-label={T.home} className="shrink-0">
               {/* The word gives way on a phone so the network badge and switcher fit beside it. */}
               <Logo wordClassName="hidden min-[400px]:inline" />
             </LeaveLink>
@@ -34,18 +37,18 @@ export default function NavBar({ network }: NavBarProps) {
               href="/how-it-works"
               className="hidden text-sm text-white/65 transition-colors hover:text-white sm:block"
             >
-              How it works
+              {T.howItWorks}
             </LeaveLink>
             <LeaveLink
               href="/blog"
               className="hidden text-sm text-white/65 transition-colors hover:text-white sm:block"
             >
-              Blog
+              {T.blog}
             </LeaveLink>
             <button
               onClick={() => setHistoryOpen(true)}
-              title="Close history"
-              aria-label="Close history"
+              title={T.history}
+              aria-label={T.history}
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-white/65 transition-colors hover:border-white/20 hover:text-white"
             >
               <History className="h-4 w-4" />

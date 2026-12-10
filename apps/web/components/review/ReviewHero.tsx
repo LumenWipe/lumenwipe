@@ -1,8 +1,12 @@
+"use client";
+
 import { ExternalLink } from "lucide-react";
 import { SE_EXPLORER_BASE, type Network } from "@/config/networks";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import { memoSegments, type DestinationKind, type MemoLine } from "@/lib/plan/destination-kind";
-import { FEES_EXCEED_BALANCE, receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
+import { receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FullAddress } from "@/components/ui/full-address";
@@ -98,6 +102,7 @@ export default function ReviewHero({
   memo,
   expected,
 }: ReviewHeroProps) {
+  const feesExceed = ANALYZE[useLocale()].estimate.feesExceed;
   return (
     <Card className="space-y-4 p-4" data-testid="review-hero">
       <div>
@@ -147,7 +152,7 @@ export default function ReviewHero({
               {receiveFigure(expected).xlm} XLM
             </span>
             {receiveFigure(expected).feesExceed && (
-              <span className="mt-1 block text-warning">{FEES_EXCEED_BALANCE}</span>
+              <span className="mt-1 block text-warning">{feesExceed}</span>
             )}
           </p>
         ) : (

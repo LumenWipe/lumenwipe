@@ -2,6 +2,8 @@
 
 import { useState, type ReactElement } from "react";
 import { Check, Copy } from "lucide-react";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { UI } from "@/lib/i18n/messages/app/ui";
 
 interface CopyButtonProps {
   /** Copied exactly as given. */
@@ -18,6 +20,7 @@ export function CopyButton({
   label,
   visibleFeedback = false,
 }: CopyButtonProps): ReactElement {
+  const T = UI[useLocale()].copy;
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   const copy = async (): Promise<void> => {
@@ -34,7 +37,7 @@ export function CopyButton({
       <button
         type="button"
         onClick={copy}
-        aria-label={`Copy ${label}`}
+        aria-label={T.button(label)}
         className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
       >
         {status === "copied" ? (
@@ -46,14 +49,14 @@ export function CopyButton({
       {visibleFeedback && status !== "idle" && (
         // The status region below already says it to assistive technology.
         <span aria-hidden="true" className="text-caption text-fg-subtle">
-          {status === "copied" ? "Copied" : "Could not copy"}
+          {status === "copied" ? T.copied : T.failed}
         </span>
       )}
       <span role="status" className="sr-only">
         {status === "copied"
-          ? `Copied the ${label}.`
+          ? T.copiedStatus(label)
           : status === "failed"
-            ? `Could not copy the ${label}.`
+            ? T.failedStatus(label)
             : ""}
       </span>
     </>

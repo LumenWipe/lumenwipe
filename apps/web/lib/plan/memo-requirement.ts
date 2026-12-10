@@ -1,9 +1,12 @@
 import type { MediatorCheckResult } from "@lumenwipe/types";
+import type { Locale } from "@/lib/i18n/locale";
+import { DESTINATION } from "@/lib/i18n/messages/app/destination";
 
 export function missingRequiredMemoError(
   check: Pick<MediatorCheckResult, "requiresMemo">,
-  memo: string
+  memo: string,
+  locale: Locale
 ): string | null {
   if (!check.requiresMemo || memo.trim() !== "") return null;
-  return "This account says every payment to it needs a memo. Add the memo it gave you, such as an exchange deposit memo, before continuing.";
+  return DESTINATION[locale].accountNeedsMemo;
 }

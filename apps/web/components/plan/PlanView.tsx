@@ -100,6 +100,9 @@ import { isStateChanged, toUserMessage } from "@/lib/utils/user-error";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 
 interface PlanViewProps {
   account: AccountState;
@@ -134,6 +137,8 @@ export default function PlanView({
   statusMessage = "",
 }: PlanViewProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const T = ANALYZE[locale].view;
   const {
     assetDispositions,
     setAssetDisposition,
@@ -293,7 +298,7 @@ export default function PlanView({
         cleared++;
       }
     }
-    announceAction(undoAnnouncement(restored, cleared, kept));
+    announceAction(undoAnnouncement(restored, cleared, kept, locale));
   }
 
   const assetsNeedingDecision =
@@ -481,25 +486,29 @@ export default function PlanView({
 
   // A re-plan in flight (a claim answer just changed) still owes this view its conversions and
   // their floors; a plan requested before they land is hashed without them and refused at build.
-  const reasons = proceedReasons({
-    replanning: loading,
-    planStale,
-    otherHardBlockers,
-    assetCardsWithheld,
-    openItems,
-    destination: destinationFact,
-    registryStale: registryBlocksExchange,
-    // The verifier refuses this close at signing; say so here, before the user gets that far.
-    registryMemoTypeDisputed: isCexAddress(destination, network) && memoTypeInDispute(destination),
-    memo: memoFact,
-    destinationUnacknowledged: !destinationAcknowledged,
-  });
+  const reasons = proceedReasons(
+    {
+      replanning: loading,
+      planStale,
+      otherHardBlockers,
+      assetCardsWithheld,
+      openItems,
+      destination: destinationFact,
+      registryStale: registryBlocksExchange,
+      // The verifier refuses this close at signing; say so here, before the user gets that far.
+      registryMemoTypeDisputed:
+        isCexAddress(destination, network) && memoTypeInDispute(destination),
+      memo: memoFact,
+      destinationUnacknowledged: !destinationAcknowledged,
+    },
+    locale
+  );
   const canProceed = reasons.length === 0;
   // The page's one live region says the latest of the page's own status and how many things are
   // left, never the list itself: a list re-read on every keystroke in the destination field would
   // drown out everything else. The count is first said when it changes, not over "Account
   // analyzed" on load.
-  const summary = reasonsSummary(reasons);
+  const summary = reasonsSummary(reasons, locale);
   const [announcement, setAnnouncement] = useState(statusMessage);
   useEffect(() => setAnnouncement(statusMessage), [statusMessage]);
   const firstSummary = useRef(summary);
@@ -544,7 +553,7 @@ export default function PlanView({
 
     try {
       const stop = busyWait.stopSignal();
-      const refusal = await destinationRefusal(network, destination, memoState.normalized, {
+      const refusal = await destinationRefusal(network, destination, memoState.normalized, locale, {
         stop,
         onWait: busyWait.reporter(),
       });
@@ -608,9 +617,7 @@ export default function PlanView({
       // the user through review and a secret key to a bare 422. Refresh instead, so the new
       // decision renders its card.
       if (plan.status === "needs_decisions") {
-        setError(
-          "This account changed while you were deciding: something new needs an answer. The plan has been refreshed - review the cards above."
-        );
+        setError(T.newDecision);
         onRefresh();
         return;
       }
@@ -632,9 +639,7 @@ export default function PlanView({
       goToReview(setPhase, router, network);
     } catch (err) {
       if (isStateChanged(err)) {
-        setError(
-          "This account changed while the plan was being prepared, so that plan was not used. The plan is being refreshed - review it, then continue."
-        );
+        setError(T.stateChanged);
         onRefresh();
         return;
       }
@@ -646,7 +651,7 @@ export default function PlanView({
 
   return (
     <div className="space-y-5">
-      <StatusMessage message={proceeding ? "Building your plan" : announcement} />
+      <StatusMessage message={proceeding ? T.building : announcement} />
       <AccountSummaryCard
         account={account}
         destinationAddress={isValidGAddress(destination) ? destination : null}
@@ -692,14 +697,14 @@ export default function PlanView({
 
       <Card>
         <CardHeader className="flex items-center justify-between">
-          <CardTitle>What this close will do</CardTitle>
+          <CardTitle>{T.whatItDoes}</CardTitle>
           <Button
             id={REFRESH_ID}
             variant="ghost"
             size="sm"
             onClick={onRefresh}
             disabled={loading}
-            aria-label="Refresh the plan"
+            aria-label={T.refresh}
             className="-my-3.5 px-2"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}
           />
@@ -732,11 +737,9 @@ export default function PlanView({
 
       <Card className="space-y-4 p-5">
         <div>
-          <CardTitle className="mb-1">Destination</CardTitle>
+          <CardTitle className="mb-1">{T.destination}</CardTitle>
           <p className="text-xs text-fg-subtle">
-            {destinationStepReady
-              ? "Every item is decided. Enter where the recovered XLM should go."
-              : "You can enter this now. The button below unlocks once every item above is decided."}
+            {destinationStepReady ? T.destinationReady : T.destinationEarly}
           </p>
         </div>
 
@@ -773,9 +776,7 @@ export default function PlanView({
             className="w-full"
             onClick={() => jumpTo(jumpToItem(openItems[0]))}
           >
-            {openItems.length === 1
-              ? "1 decision left, jump to it"
-              : `${openItems.length} decisions left, jump to next`}
+            {T.jump(openItems.length)}
           </Button>
         )}
 
@@ -787,11 +788,11 @@ export default function PlanView({
           className="w-full"
           iconEnd={<ArrowRight className="h-4 w-4" />}
         >
-          {proceeding ? "Building your plan..." : "Review the full plan"}
+          {proceeding ? T.buildingButton : T.review}
         </Button>
 
         {reasons.length > 0 && (
-          <ul id="plan-proceed-reasons" aria-label="Before you can review" className="space-y-1">
+          <ul id="plan-proceed-reasons" aria-label={T.reasonsLabel} className="space-y-1">
             {reasons.map((r) => (
               <li key={r.key} className="text-xs text-fg-muted">
                 {r.target ? (
@@ -828,23 +829,12 @@ function focusJumpTarget(selector: string): void {
   (control ?? el).focus();
 }
 
-function balances(n: number): string {
-  return `${n} ${n === 1 ? "balance" : "balances"}`;
-}
-
 /** What an undo did, in one sentence per outcome that happened. */
-function undoAnnouncement(restored: number, cleared: number, kept: number): string {
+function undoAnnouncement(restored: number, cleared: number, kept: number, locale: Locale): string {
+  const T = ANALYZE[locale].view.undo;
   const parts: string[] = [];
-  if (restored > 0) parts.push(`Restored the earlier answer for ${balances(restored)}.`);
-  if (cleared > 0) {
-    parts.push(
-      `${balances(cleared)} need${cleared === 1 ? "s" : ""} a new answer: the plan no longer offers the earlier one.`
-    );
-  }
-  if (kept > 0) {
-    parts.push(
-      `${balances(kept)} answered since then ${kept === 1 ? "keeps its" : "keep their"} answer.`
-    );
-  }
-  return parts.join(" ") || "Nothing to undo.";
+  if (restored > 0) parts.push(T.restored(restored));
+  if (cleared > 0) parts.push(T.cleared(cleared));
+  if (kept > 0) parts.push(T.kept(kept));
+  return parts.join(" ") || T.nothing;
 }

@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Eye, EyeOff, CheckCircle, ShieldAlert } from "lucide-react";
 import { couldBeSecretKey, isValidSecretKey } from "@/lib/utils/validation";
 import { Field, Input } from "@/components/ui/field";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ENTRY } from "@/lib/i18n/messages/app/entry";
 
 interface Props {
   label?: string;
@@ -24,12 +26,8 @@ const SECRET_KEY_LENGTH = 56;
  * Checked as it is typed: a value that can no longer become a key, or one at full length that does
  * not parse, is flagged at once; one still being typed is flagged only when the field is left.
  */
-export default function SecretKeyInput({
-  label = "Secret key",
-  secretKeyRef,
-  onValidityChange,
-  disabled,
-}: Props) {
+export default function SecretKeyInput({ label, secretKeyRef, onValidityChange, disabled }: Props) {
+  const T = ENTRY[useLocale()].secretKey;
   const inputRef = useRef<HTMLInputElement>(null);
   const [showKey, setShowKey] = useState(false);
   const [hasValue, setHasValue] = useState(false);
@@ -67,18 +65,14 @@ export default function SecretKeyInput({
 
   return (
     <Field
-      label={label}
+      label={label ?? T.label}
       required
-      error={showError ? "Not a valid Stellar secret key (must start with S)" : undefined}
-      status={showValid ? "Valid secret key" : undefined}
+      error={showError ? T.invalid : undefined}
+      status={showValid ? T.valid : undefined}
       helper={
         <span className="flex items-start gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" />
-          <span>
-            Anyone who has this key controls the account. Your secret key never leaves your browser.
-            It is held in memory only, never persisted, and cleared when you finish, leave, or click
-            Forget key.
-          </span>
+          <span>{T.helper}</span>
         </span>
       }
     >
@@ -99,7 +93,7 @@ export default function SecretKeyInput({
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
           <button
             type="button"
-            aria-label="Show secret key"
+            aria-label={T.show}
             aria-pressed={showKey}
             onClick={() => setShowKey((v) => !v)}
             className="text-fg-muted hover:text-white transition-colors p-1"
@@ -113,7 +107,7 @@ export default function SecretKeyInput({
       {showValid && (
         <p aria-hidden="true" className="flex items-center gap-1 text-xs text-success">
           <CheckCircle className="h-3 w-3 shrink-0" />
-          Valid secret key
+          {T.valid}
         </p>
       )}
     </Field>

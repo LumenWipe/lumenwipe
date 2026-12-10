@@ -12,6 +12,7 @@ import type { Network } from "@/config/networks";
 import { isValidGAddress } from "@/lib/utils/validation";
 import { bundledExchange, lookupExchange } from "@/lib/exchange-registry";
 import type { MemoFact } from "@/lib/plan/open-items";
+import type { MemoProblem } from "@/lib/i18n/messages/app/destination";
 
 export type ChosenMemoType = "text" | "id";
 
@@ -38,7 +39,7 @@ export interface MemoField {
   normalized: string;
   /** UTF-8 bytes of `normalized`; what the text memo limit counts. */
   bytes: number;
-  error: string | null;
+  error: MemoProblem | null;
   fact: MemoFact;
   /** The type that goes with the memo, or null when there is no memo. */
   memoType: "text" | "id" | "hash" | null;
@@ -48,21 +49,19 @@ export function memoBytes(memo: string): number {
   return new TextEncoder().encode(memo).length;
 }
 
-function valueError(memo: string, type: MemoField["type"]): string | null {
-  if (type === "hash") {
-    return "This exchange asks for a hash memo, which LumenWipe cannot send. Close to a personal wallet you control and send it from there.";
-  }
+function valueError(memo: string, type: MemoField["type"]): MemoProblem | null {
+  if (type === "hash") return { kind: "hash" };
   if (type === "id") {
-    if (!/^\d+$/.test(memo)) return "An id memo is digits only.";
+    if (!/^\d+$/.test(memo)) return { kind: "id-digits" };
     // The network stores the number, so "007" would go on chain as 7 and no longer match the
     // memo the user confirmed.
-    if (memo.length > 1 && memo.startsWith("0")) return "An id memo cannot start with 0.";
-    if (BigInt(memo) > UINT64_MAX) return "An id memo is at most 18446744073709551615.";
+    if (memo.length > 1 && memo.startsWith("0")) return { kind: "id-leading-zero" };
+    if (BigInt(memo) > UINT64_MAX) return { kind: "id-too-large" };
     return null;
   }
   const bytes = memoBytes(memo);
   return bytes > TEXT_MEMO_MAX_BYTES
-    ? `This memo is ${bytes} bytes. A text memo holds at most ${TEXT_MEMO_MAX_BYTES}.`
+    ? { kind: "text-too-long", bytes, max: TEXT_MEMO_MAX_BYTES }
     : null;
 }
 
@@ -95,7 +94,7 @@ export function memoField(
   const error =
     normalized === ""
       ? required
-        ? "This exchange needs a memo."
+        ? ({ kind: "required" } as const)
         : null
       : valueError(normalized, type);
   const typeMatters = !typeFixed && servedType !== null && (normalized !== "" || required);

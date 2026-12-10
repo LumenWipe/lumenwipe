@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils/cn";
 import { Card } from "@/components/ui/card";
 import { shortenAddress } from "@/components/ui/short-address";
 import { DECISION_TAGS, DecisionCard, type DecisionOption } from "@/components/ui/decision-card";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { DECISIONS } from "@/lib/i18n/messages/app/decisions";
 
 interface ClaimableBalanceCardProps {
   item: ClaimableBalanceDecision;
@@ -29,37 +31,36 @@ export default function ClaimableBalanceCard({
   selection,
   onSelect,
 }: ClaimableBalanceCardProps) {
+  const T = DECISIONS[useLocale()].claim;
   const predicateNote = describeClaimPredicate(item.predicate);
   const issuer = item.asset === "native" ? null : (item.asset.split(":")[1] ?? null);
-  const legend = `What happens to the ${item.amount} ${item.code} claimable balance${
-    issuer ? ` issued by ${shortenAddress(issuer)}` : ""
-  }`;
+  const legend = T.legend(item.amount, item.code, issuer ? shortenAddress(issuer) : null);
   const choose = (next: ClaimableBalanceSelection): void => onSelect(item.balanceId, next);
   const allOptions: DecisionOption<ClaimableBalanceSelection>[] = [
     {
       value: "claim",
-      label: "Claim it.",
+      label: T.claim,
       tag: DECISION_TAGS.recommended,
-      detail: `Adds the ${item.amount} ${item.code} to your account.`,
+      detail: T.claimDetail(item.amount, item.code),
     },
     {
       value: "add_trustline_then_claim",
-      label: `Add a ${item.code} trustline and claim it.`,
+      label: T.addTrustline(item.code),
       tag: DECISION_TAGS.keepBalance,
-      detail: `Recovers the ${item.amount} ${item.code}.`,
+      detail: T.addTrustlineDetail(item.amount, item.code),
     },
     {
       value: "forfeit",
-      label: "Leave it unclaimed.",
+      label: T.forfeit,
       tag: DECISION_TAGS.giveUpBalance,
       // Full contrast: giving value up is the consequence that must not be the dimmest text.
-      detail: <span className="text-fg">Inaccessible to this account once it is merged.</span>,
+      detail: <span className="text-fg">{T.forfeitDetail}</span>,
       // Not a `notice`: that one is a live region, and a bulk leave over a group would announce
       // it once per card. The bulk result is announced once instead.
       children: (
         <p className="flex items-start gap-1.5 text-xs text-fg">
           <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
-          This balance will be unreachable once the account is merged.
+          {T.forfeitWarning}
         </p>
       ),
     },
@@ -72,10 +73,7 @@ export default function ClaimableBalanceCard({
       <Card tone="warning" className="p-3">
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          <p className="text-sm text-fg">
-            {item.amount} {item.code}: the choices for this claimable balance could not be read.
-            Refresh the plan to answer it.
-          </p>
+          <p className="text-sm text-fg">{T.unreadable(item.amount, item.code)}</p>
         </div>
       </Card>
     );
@@ -99,11 +97,7 @@ export default function ClaimableBalanceCard({
             <p className="text-sm font-medium text-white">
               {item.amount} {item.code}
             </p>
-            <p className="text-xs text-fg-muted">
-              {forfeited
-                ? "This claimable balance will be left unclaimed."
-                : "This claimable balance will be claimed and added to your account."}
-            </p>
+            <p className="text-xs text-fg-muted">{forfeited ? T.willForfeit : T.willClaim}</p>
           </div>
         </div>
       </DecisionCard>
@@ -129,15 +123,12 @@ export default function ClaimableBalanceCard({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">
             {item.amount} {item.code} <span className="text-fg-subtle">·</span>{" "}
-            <span className="text-warning">
-              {canAddTrustline ? "no trustline for this asset" : "cannot be claimed in this close"}
-            </span>
+            <span className="text-warning">{canAddTrustline ? T.noTrustline : T.unclaimable}</span>
           </p>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
             {canAddTrustline
-              ? `This account is a claimant for this balance but holds no ${item.code} trustline. Add one to claim it, or leave it behind - it becomes permanently inaccessible once the account is merged.`
-              : (item.unclaimableNote ??
-                "This account cannot claim this balance in this close. Leaving it behind is the only answer, and it becomes permanently inaccessible once the account is merged.")}
+              ? T.noTrustlineBody(item.code)
+              : (item.unclaimableNote ?? T.unclaimableBody)}
           </p>
           {predicateNote && <p className="mt-1 text-xs text-fg-subtle">{predicateNote}</p>}
         </div>

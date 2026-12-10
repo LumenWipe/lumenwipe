@@ -16,14 +16,19 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
       "merges recorded",
       "account merges",
       "successfully merged",
+      "demoler",
     ],
   },
-  { concept: "the tool that closes accounts", preferred: "closer", banned: ["demolisher"] },
+  {
+    concept: "the tool that closes accounts",
+    preferred: "closer",
+    banned: ["demolisher", "demoledor"],
+  },
   { concept: "clearing key material from memory", preferred: "clear", banned: ["wipe"] },
   {
     concept: "the shared account an exchange close passes through",
     preferred: "relay account",
-    banned: ["mediator", "intermediary"],
+    banned: ["mediator", "intermediary", "mediador", "intermediario"],
   },
   { concept: "what the wallet asks the user to approve", preferred: "transaction", banned: [] },
 ];
@@ -40,6 +45,10 @@ const FORMS: Record<string, string> = {
   "merges recorded": "merges\\s+recorded",
   "account merges": "account\\s+merges",
   "successfully merged": "successfully\\s+merged",
+  demoler: "demol(?:er|ido|ida|idos|idas|iendo|ición|iciones)",
+  demoledor: "demoledor(?:a|es|as)?",
+  mediador: "mediador(?:a|es|as)?",
+  intermediario: "intermediari(?:o|a|os|as)",
 };
 
 const BRAND = /lumenwipe/gi;

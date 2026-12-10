@@ -18,6 +18,9 @@ import { Card } from "@/components/ui/card";
 import { chipLabel, type GroupChip, type PlanGroupType } from "@/lib/plan/open-items";
 import { FullAddress } from "@/components/ui/full-address";
 import { ShortAddress } from "@/components/ui/short-address";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { PLAN } from "@/lib/i18n/messages/app/plan";
+import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 
 interface PlanAccordionProps {
   network: Network;
@@ -87,6 +90,9 @@ export default function PlanAccordion({
   mediatorRequired,
 }: PlanAccordionProps) {
   const baseId = useId();
+  const locale = useLocale();
+  const T = PLAN[locale];
+  const titles = STEP_LABELS[locale];
 
   const groups: Group[] = [];
 
@@ -96,17 +102,17 @@ export default function PlanAccordion({
   if (needsSignerNormalization) {
     groups.push({
       type: "NORMALIZE_SIGNERS",
-      title: "Remove signers",
-      summary: `${extraSigners.length} extra signer${extraSigners.length === 1 ? "" : "s"}, reset thresholds`,
+      title: titles.NORMALIZE_SIGNERS,
+      summary: T.summaries.signers(extraSigners.length),
       body: (
         <ul className="space-y-1">
           {extraSigners.map((s) => (
             <li key={s.key} className="font-mono-address text-xs text-fg-muted">
-              {shortAddr(s.key)} <span className="text-fg-subtle">· weight {s.weight}</span>
+              {shortAddr(s.key)} <span className="text-fg-subtle">{T.signerWeight(s.weight)}</span>
             </li>
           ))}
           {extraSigners.length === 0 && (
-            <li className="text-xs text-fg-muted">Reset authorization thresholds to single-key.</li>
+            <li className="text-xs text-fg-muted">{T.resetThresholds}</li>
           )}
         </ul>
       ),
@@ -119,20 +125,22 @@ export default function PlanAccordion({
   if (revocableSponsorships.length > 0) {
     groups.push({
       type: "REVOKE_SPONSORSHIP",
-      title: "Revoke sponsorships",
-      summary: `${revocableSponsorships.length} sponsored entr${revocableSponsorships.length === 1 ? "y" : "ies"} on other accounts`,
+      title: titles.REVOKE_SPONSORSHIP,
+      summary: T.summaries.sponsorships(revocableSponsorships.length),
       body: (
         <ul className="space-y-1">
           {revocableSponsorships.map((entry, i) => (
             <li key={i} className="text-xs text-fg-muted">
-              {entry.kind === "trustline" && `Trustline for ${entry.asset.split(":")[0]}`}
+              {entry.kind === "trustline" && T.sponsored.trustline(entry.asset.split(":")[0] ?? "")}
               {entry.kind === "pool_share_trustline" &&
-                `Share trustline for liquidity pool ${shortAddr(entry.poolId)}`}
-              {entry.kind === "offer" && `Offer ${entry.offerId}`}
-              {entry.kind === "data_entry" && `Data entry "${entry.name}"`}
-              {entry.kind === "signer" && "Signer"}
-              {entry.kind === "account" && "Account creation"}{" "}
-              <span className="font-mono-address text-fg-subtle">on {shortAddr(entry.owner)}</span>
+                T.sponsored.poolShare(shortAddr(entry.poolId))}
+              {entry.kind === "offer" && T.sponsored.offer(entry.offerId)}
+              {entry.kind === "data_entry" && T.sponsored.data(entry.name)}
+              {entry.kind === "signer" && T.sponsored.signer}
+              {entry.kind === "account" && T.sponsored.account}{" "}
+              <span className="font-mono-address text-fg-subtle">
+                {T.sponsored.owner(shortAddr(entry.owner))}
+              </span>
             </li>
           ))}
         </ul>
@@ -143,8 +151,8 @@ export default function PlanAccordion({
   if (account.dataEntries.length > 0) {
     groups.push({
       type: "REMOVE_DATA_ENTRIES",
-      title: "Remove data",
-      summary: `${account.dataEntries.length} data entr${account.dataEntries.length === 1 ? "y" : "ies"}`,
+      title: titles.REMOVE_DATA_ENTRIES,
+      summary: T.summaries.data(account.dataEntries.length),
       body: (
         <ul className="space-y-1">
           {account.dataEntries.map((d) => (
@@ -160,8 +168,8 @@ export default function PlanAccordion({
   if (account.openOffers.length > 0) {
     groups.push({
       type: "CANCEL_OFFERS",
-      title: "Cancel offers",
-      summary: `${account.openOffers.length} open offer${account.openOffers.length === 1 ? "" : "s"}`,
+      title: titles.CANCEL_OFFERS,
+      summary: T.summaries.offers(account.openOffers.length),
       body: (
         <ul className="space-y-1">
           {account.openOffers.map((o) => (
@@ -179,8 +187,8 @@ export default function PlanAccordion({
   if (claimableBalanceDecisions.length > 0) {
     groups.push({
       type: "CLAIM_BALANCES",
-      title: "Claim balances",
-      summary: `${claimableBalanceDecisions.length} claimable balance${claimableBalanceDecisions.length === 1 ? "" : "s"}`,
+      title: titles.CLAIM_BALANCES,
+      summary: T.summaries.claims(claimableBalanceDecisions.length),
       body: (
         <ClaimBalancesSection
           decisions={claimableBalanceDecisions}
@@ -204,11 +212,11 @@ export default function PlanAccordion({
   if (positions.length > 0 || unrecognizedPositions.length > 0 || defiWarnings.length > 0) {
     const summary =
       positions.length > 0
-        ? `${positions.length} position${positions.length === 1 ? "" : "s"} detected`
-        : "Could not be confirmed - verify manually";
+        ? T.summaries.positions(positions.length)
+        : T.summaries.positionsUnconfirmed;
     groups.push({
       type: "DEFI_POSITIONS",
-      title: "DeFi positions",
+      title: T.defiTitle,
       summary,
       body: (
         <div className="space-y-2">
@@ -216,7 +224,7 @@ export default function PlanAccordion({
             <ul className="space-y-1">
               {positions.map((p, i) => (
                 <li key={i} className="text-xs text-fg-muted">
-                  {describeDefiPosition(p, account.defiPositions.enrichment)}
+                  {describeDefiPosition(p, account.defiPositions.enrichment, locale)}
                   {p.usdValue && <span className="text-fg-subtle"> · ≈ ${p.usdValue}</span>}
                 </li>
               ))}
@@ -226,8 +234,7 @@ export default function PlanAccordion({
             <ul className="space-y-1">
               {unrecognizedPositions.map((u: UnrecognizedDefiPosition, i) => (
                 <li key={i} className="text-xs text-warning">
-                  {PROTOCOL_LABELS[u.protocol]} position could not be read ({u.reason}) - verify
-                  manually.
+                  {T.unreadablePosition(PROTOCOL_LABELS[u.protocol], u.reason)}
                 </li>
               ))}
             </ul>
@@ -250,21 +257,19 @@ export default function PlanAccordion({
   if (pools.length > 0) {
     groups.push({
       type: "WITHDRAW_POOL_SHARES",
-      title: "Withdraw from liquidity pools",
-      summary: `${pools.length} pool${pools.length === 1 ? "" : "s"}, withdrawn before the close`,
+      title: titles.WITHDRAW_POOL_SHARES,
+      summary: T.summaries.pools(pools.length),
       body: (
         <ul className="space-y-1">
           {pools.map((p) => (
             <li key={p.poolId} className="text-xs text-fg-muted">
-              {p.pair} <span className="text-fg-subtle">· {p.shares} shares withdrawn</span>
+              {p.pair} <span className="text-fg-subtle">{T.poolShares(p.shares)}</span>
               <span className="block text-fg-subtle">
                 {p.sides
                   .map((s) =>
-                    s.retired
-                      ? `${s.minimum} ${s.code} retired, as you issue it`
-                      : `at least ${s.minimum} ${s.code}`
+                    s.retired ? T.poolRetired(s.minimum, s.code) : T.poolAtLeast(s.minimum, s.code)
                   )
-                  .join(" and ")}
+                  .join(T.poolSidesJoin)}
               </span>
             </li>
           ))}
@@ -276,8 +281,8 @@ export default function PlanAccordion({
   if (conversions.length > 0) {
     groups.push({
       type: "HANDLE_ASSETS",
-      title: "Handle assets",
-      summary: `${conversions.length} asset${conversions.length === 1 ? "" : "s"} with a balance`,
+      title: titles.HANDLE_ASSETS,
+      summary: T.summaries.assets(conversions.length),
       body: (
         <div className="space-y-2">
           {conversions.map((c) => (
@@ -315,17 +320,17 @@ export default function PlanAccordion({
   if (account.trustlines.length > 0) {
     groups.push({
       type: "REMOVE_TRUSTLINES",
-      title: "Remove trustlines",
-      summary: `${account.trustlines.length} trustline${account.trustlines.length === 1 ? "" : "s"}`,
+      title: titles.REMOVE_TRUSTLINES,
+      summary: T.summaries.trustlines(account.trustlines.length),
       body: (
         <ul className="space-y-1">
           {account.trustlines.map((tl) => (
             <li key={tl.asset} className="text-xs text-fg-muted">
-              {tl.code} <span className="text-fg-subtle">· balance {tl.balance}</span>
+              {tl.code} <span className="text-fg-subtle">{T.trustlineBalance(tl.balance)}</span>
               {tl.issuer && (
                 <span className="text-fg-subtle">
                   {" "}
-                  · issued by <ShortAddress value={tl.issuer} label={`${tl.code} issuer address`} />
+                  {T.issuedBy} <ShortAddress value={tl.issuer} label={T.issuerAddress(tl.code)} />
                 </span>
               )}
             </li>
@@ -337,39 +342,26 @@ export default function PlanAccordion({
 
   groups.push({
     type: "MERGE",
-    title: "Merge account",
+    title: titles.MERGE,
     summary: destinationAddress
       ? mediatorRequired
-        ? "via relay account, 2 transactions"
-        : "directly to your destination"
-      : "Destination: to be entered",
+        ? T.summaries.mergeRelay
+        : T.summaries.mergeDirect
+      : T.summaries.mergePending,
     body: destinationAddress ? (
       <div className="space-y-1 text-xs text-fg-muted">
         <p>
-          Destination:{" "}
+          {T.destination}{" "}
           <FullAddress
             value={destinationAddress}
-            label="destination address"
+            label={T.destinationAddress}
             className="text-white/70"
           />
         </p>
-        {mediatorRequired ? (
-          <p>
-            Your destination is an exchange. The merge is routed through a shared relay account,
-            which passes your funds on to the exchange, as a co-signed transfer. This is a second
-            transaction after the cleanup.
-          </p>
-        ) : (
-          <p>
-            Your account is merged directly into the destination, removing it from the Stellar
-            ledger.
-          </p>
-        )}
+        {mediatorRequired ? <p>{T.mergeRelay}</p> : <p>{T.mergeDirect}</p>}
       </div>
     ) : (
-      <p className="text-xs text-fg-muted">
-        The destination is entered after every item above is decided.
-      </p>
+      <p className="text-xs text-fg-muted">{T.mergePending}</p>
     ),
   });
 
@@ -402,7 +394,7 @@ export default function PlanAccordion({
                 </span>
               </span>
               <span className="ml-auto shrink-0">
-                <Badge tone={CHIP_TONE[chip.kind]}>{chipLabel(chip)}</Badge>
+                <Badge tone={CHIP_TONE[chip.kind]}>{chipLabel(chip, locale)}</Badge>
               </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 text-accent transition-transform duration-300 ${

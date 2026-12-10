@@ -62,6 +62,9 @@ import { convertFloorOf } from "@/lib/plan/asset-resolution";
 import { REPLAN_DELAY_MS } from "@/lib/plan/replan-delay";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE, type AnalyzeStatus } from "@/lib/i18n/messages/app/analyze";
 
 /** Everything a plan request is answering. A change re-plans; the account is not read again. */
 function planAnswersKey(state: ReturnType<typeof useDemolishStore.getState>): string {
@@ -73,10 +76,8 @@ function planAnswersKey(state: ReturnType<typeof useDemolishStore.getState>): st
   ].join("#");
 }
 
-function planFailureText(err: unknown): string {
-  return isStateChanged(err)
-    ? "This account changed while the plan was being prepared, so that plan was not used. Refresh the plan to try again."
-    : toUserMessage(err, "analyze");
+function planFailureText(err: unknown, locale: Locale): string {
+  return isStateChanged(err) ? ANALYZE[locale].page.stateChanged : toUserMessage(err, "analyze");
 }
 
 /** How an asset is named in a notice: its code, or a token's symbol. */
@@ -90,6 +91,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   const { network: routeNetwork } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const locale = useLocale();
+  const T = ANALYZE[locale].page;
 
   const source = searchParams.get("source");
 
@@ -117,7 +120,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // Which plan request failed after a plan was already on screen: that plan may not answer the
   // latest choices, so it is not reviewed until a retry succeeds.
   const [staleFrom, setStaleFrom] = useState<"replan" | "reload" | null>(null);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<AnalyzeStatus | null>(null);
   const [changedAssets, setChangedAssets] = useState<string[]>([]);
   const [goneRecordCleared, setGoneRecordCleared] = useState(false);
   const [askedAgain, setAskedAgain] = useState(false);
@@ -255,7 +258,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       setLoading(true);
     } else {
       setReplanning(true);
-      setStatus("Updating plan");
+      setStatus("updating");
     }
     setError(null);
     const seq = ++fetchSeq.current;
@@ -323,10 +326,10 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       if (isStale()) return;
       showPlan(plan);
       setStaleFrom(null);
-      setStatus(firstLoad ? "Account analyzed" : "Plan updated");
+      setStatus(firstLoad ? "analyzed" : "updated");
     } catch (err) {
       if (!isStale()) {
-        setError(accountError ?? planFailureText(err));
+        setError(accountError ?? planFailureText(err, locale));
         if (!firstLoad) setStaleFrom("reload");
       }
       // The close of an account the network no longer has cannot go on: its saved record goes,
@@ -352,12 +355,21 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         loadedSource.current = effectiveSource;
       }
     }
-  }, [effectiveSource, routeNetwork, router, setAccountState, requestPlan, showPlan, waitFor]);
+  }, [
+    effectiveSource,
+    routeNetwork,
+    router,
+    setAccountState,
+    requestPlan,
+    showPlan,
+    waitFor,
+    locale,
+  ]);
 
   const replan = useCallback(
     async (tokens: readonly string[]) => {
       setReplanning(true);
-      setStatus("Updating plan");
+      setStatus("updating");
       setError(null);
       const seq = ++fetchSeq.current;
       const isStale = () => fetchSeq.current !== seq;
@@ -374,10 +386,10 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         if (isStale()) return;
         showPlan(plan);
         setStaleFrom(null);
-        setStatus("Plan updated");
+        setStatus("updated");
       } catch (err) {
         if (isStale()) return;
-        setError(planFailureText(err));
+        setError(planFailureText(err, locale));
         setStaleFrom("replan");
       } finally {
         if (!isStale()) {
@@ -386,7 +398,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         }
       }
     },
-    [requestPlan, showPlan, waitFor]
+    [requestPlan, showPlan, waitFor, locale]
   );
 
   // This tab's saved inputs for the account go back in before the plan is requested, so the first
@@ -439,7 +451,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       <div className="max-w-2xl mx-auto px-4 py-20 flex flex-col items-center gap-4">
         <div role="status" className="flex flex-col items-center gap-4">
           <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-accent" />
-          <p className="text-fg-muted text-sm">Analyzing account...</p>
+          <p className="text-fg-muted text-sm">{T.analyzing}</p>
           <p className="text-xs text-fg-muted/60 font-mono truncate max-w-xs">{effectiveSource}</p>
         </div>
         <BusyRetryNotice seconds={busySeconds} onStop={stopWaiting} />
@@ -456,7 +468,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         <Callout
           tone="danger"
           icon={<AlertTriangle className="h-8 w-8" />}
-          title="Analysis failed"
+          title={T.failed}
           className="flex-col items-center p-6 text-center"
           action={
             <div className="flex flex-wrap items-center justify-center gap-4">
@@ -468,13 +480,13 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
                   void reload();
                 }}
               >
-                Try again
+                {T.tryAgain}
               </Button>
               <Link
                 href={`/${routeNetwork}`}
                 className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
               >
-                <ArrowLeft className="h-3.5 w-3.5" /> Go back
+                <ArrowLeft className="h-3.5 w-3.5" /> {T.goBack}
               </Link>
             </div>
           }
@@ -492,7 +504,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     <div className="max-w-2xl mx-auto px-4 py-8">
       <div className="flex items-center gap-2 mb-6">
         <Button asChild variant="ghost" size="icon">
-          <Link href={`/${routeNetwork}`} aria-label="Back to account entry">
+          <Link href={`/${routeNetwork}`} aria-label={T.backToEntry}>
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
@@ -501,7 +513,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           tabIndex={-1}
           className="mkt-display text-xl font-bold text-white outline-none"
         >
-          Decide what happens to each item
+          {T.heading}
         </h1>
       </div>
 
@@ -544,7 +556,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         <Callout
           tone="warning"
           icon={<AlertTriangle className="h-4 w-4" />}
-          title="The plan below may not reflect your last answer"
+          title={T.staleTitle}
           className="mb-4"
           data-testid="stale-plan"
           action={
@@ -556,11 +568,11 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
                 void (staleFrom === "replan" ? replan(knownTokens.current ?? []) : reload())
               }
             >
-              Retry
+              {T.retry}
             </Button>
           }
         >
-          {error ?? "Updating the plan"}
+          {error ?? T.updatingPlan}
         </Callout>
       ) : (
         error && (
@@ -581,7 +593,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         onRefresh={reload}
         loading={replanning}
         planStale={staleFrom !== null}
-        statusMessage={status}
+        statusMessage={status ? T.status[status] : ""}
       />
     </div>
   );

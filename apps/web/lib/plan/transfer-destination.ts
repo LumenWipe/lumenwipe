@@ -1,18 +1,30 @@
 import type { Network } from "@/config/networks";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { addressErrorMessage, isValidGAddress } from "@/lib/utils/validation";
+import type { Locale } from "@/lib/i18n/locale";
+import { DESTINATION } from "@/lib/i18n/messages/app/destination";
 import type { AssetDisposition } from "@/types/plan";
 
 /** Why the address cannot receive a transfer, or null. A transfer outside the merge carries no
  *  deposit memo, so an exchange the registry lists could not credit it. */
-export function depositAddressMessage(destination: string, network: Network): string | null {
+export function depositAddressMessage(
+  destination: string,
+  network: Network,
+  locale: Locale
+): string | null {
   const exchange = lookupExchange(destination, network);
   if (!exchange) return null;
-  return `This is a ${exchange.name} deposit address. A transfer in a close carries no deposit memo, so ${exchange.name} could not credit it. Send it to a wallet you control.`;
+  return DESTINATION[locale].depositAddress(exchange.name);
 }
 
-export function transferDestinationError(destination: string, network: Network): string | null {
-  return addressErrorMessage(destination) ?? depositAddressMessage(destination, network);
+export function transferDestinationError(
+  destination: string,
+  network: Network,
+  locale: Locale
+): string | null {
+  return (
+    addressErrorMessage(destination, locale) ?? depositAddressMessage(destination, network, locale)
+  );
 }
 
 export function isUsableTransferDestination(

@@ -389,7 +389,7 @@ describe("a resumed transfer to an address the registry now lists", () => {
           transferDestinations: state.transferDestinations,
         })
       ).toBe(false);
-      expect(transferDestinationError(PAYEE, "mainnet")).toContain(
+      expect(transferDestinationError(PAYEE, "mainnet", "en")).toContain(
         "Example Exchange deposit address"
       );
     } finally {

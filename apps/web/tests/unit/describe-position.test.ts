@@ -20,14 +20,14 @@ const supply: DefiPosition = {
 };
 
 test("names the asset from the enrichment map, and falls back to a short contract id without it", () => {
-  expect(describeDefiPosition(supply, { [XLM_SAC]: XLM })).toBe("Blend supply · XLM");
-  expect(describeDefiPosition(supply, {})).toBe(
+  expect(describeDefiPosition(supply, { [XLM_SAC]: XLM }, "en")).toBe("Blend supply · XLM");
+  expect(describeDefiPosition(supply, {}, "en")).toBe(
     `Blend supply · ${XLM_SAC.slice(0, 8)}…${XLM_SAC.slice(-8)}`
   );
 });
 
 test("a backstop deposit says so, and a borrow is a borrow", () => {
-  expect(describeDefiPosition({ ...supply, isBackstop: true }, {})).toContain("(backstop)");
+  expect(describeDefiPosition({ ...supply, isBackstop: true }, {}, "en")).toContain("(backstop)");
   const borrow: DefiPosition = {
     protocol: "blend",
     positionType: "borrow",
@@ -36,7 +36,7 @@ test("a backstop deposit says so, and a borrow is a borrow", () => {
     dTokenAmount: "1",
     usdValue: null,
   };
-  expect(describeDefiPosition(borrow, { [XLM_SAC]: XLM })).toBe("Blend borrow · XLM");
+  expect(describeDefiPosition(borrow, { [XLM_SAC]: XLM }, "en")).toBe("Blend borrow · XLM");
 });
 
 test("LP, stake, and vault positions each read as what they are", () => {
@@ -64,9 +64,9 @@ test("LP, stake, and vault positions each read as what they are", () => {
     debtAmount: "40",
     usdValue: null,
   };
-  expect(describeDefiPosition(lp, {})).toBe("Soroswap LP position · 42 shares");
-  expect(describeDefiPosition(stake, {})).toBe("Phoenix stake · 7");
-  expect(describeDefiPosition(cdp, {})).toBe("FxDAO vault · USD · collateral 100, debt 40");
+  expect(describeDefiPosition(lp, {}, "en")).toBe("Soroswap LP position · 42 shares");
+  expect(describeDefiPosition(stake, {}, "en")).toBe("Phoenix stake · 7");
+  expect(describeDefiPosition(cdp, {}, "en")).toBe("FxDAO vault · USD · collateral 100, debt 40");
 });
 
 test("positionContracts lists each pool once, in first-seen order", () => {
@@ -89,7 +89,7 @@ test("with display data it reads the way the protocol's own UI would", () => {
       yieldKind: "earned",
     },
   };
-  expect(describeDefiPosition(shown, {})).toBe(
+  expect(describeDefiPosition(shown, {}, "en")).toBe(
     "Blend · Comet · Supply · 10.0100015 XLM (2.00 as collateral) · 3.99% APY"
   );
   const debt: DefiPosition = {
@@ -108,7 +108,7 @@ test("with display data it reads the way the protocol's own UI would", () => {
       yieldKind: "paid",
     },
   };
-  expect(describeDefiPosition(debt, {})).toBe(
+  expect(describeDefiPosition(debt, {}, "en")).toBe(
     `Blend · ${POOL.slice(0, 8)}…${POOL.slice(-8)} · Borrow · 1,000.00 USDC · 5.50% APY paid`
   );
 });
@@ -126,7 +126,7 @@ test("display gaps degrade one field at a time, never to a wrong number", () => 
       yieldKind: null,
     },
   };
-  expect(describeDefiPosition(partial, {})).toBe("Blend · Comet · Backstop deposit");
+  expect(describeDefiPosition(partial, {}, "en")).toBe("Blend · Comet · Backstop deposit");
 });
 
 test("formatPositionAmount keeps up to seven decimals, at least two, with thousands separators", () => {

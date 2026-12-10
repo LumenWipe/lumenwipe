@@ -173,7 +173,7 @@ test("no sentence of the estimate makes a claim about a close", async () => {
   await estimateFor(VALID);
   await screen.findByText(CAVEAT);
   const text = document.body.textContent ?? "";
-  for (const [claim, pattern] of Object.entries(CLAIM_PATTERNS)) {
+  for (const [claim, pattern] of Object.entries(CLAIM_PATTERNS.en)) {
     expect({ claim, matches: pattern.test(text) }).toEqual({ claim, matches: false });
   }
 });

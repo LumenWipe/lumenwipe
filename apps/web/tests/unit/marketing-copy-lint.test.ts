@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "path";
 import fs from "fs";
 import { ESLint } from "eslint";
-import { DICTIONARY_COPY } from "../../eslint.config.mjs";
+import { APP_DICTIONARY_COPY, DICTIONARY_COPY } from "../../eslint.config.mjs";
 
 const root = process.cwd();
 const eslint = new ESLint({ cwd: root });
@@ -81,6 +81,7 @@ describe("hard-coded marketing copy lint", () => {
         "function fail(id: string): never {",
         "  throw new Error(`Unknown feature in the registry ${id}`);",
         "}",
+        'const log = (e: unknown) => console.error("[close-flow] could not read it:", e);',
       ].join("\n")
     );
     expect(await copyMessages(code, COMPONENT)).toEqual([]);
@@ -88,8 +89,19 @@ describe("hard-coded marketing copy lint", () => {
 
   test("a literal added to any file whose copy moved to the dictionary fails", async () => {
     const missed: string[] = [];
-    for (const file of DICTIONARY_COPY.filter((f) => f.endsWith(".tsx"))) {
+    for (const file of [...DICTIONARY_COPY, ...APP_DICTIONARY_COPY].filter((f) =>
+      f.endsWith(".tsx")
+    )) {
       const code = `${fs.readFileSync(path.join(root, file), "utf8")}\nexport function Added() {\n  return <p>Hello there</p>;\n}\n`;
+      if ((await copyMessages(code, file)).length !== 1) missed.push(file);
+    }
+    expect(missed).toEqual([]);
+  }, 60_000);
+
+  test("prose added to an app module whose copy moved to the dictionary fails", async () => {
+    const missed: string[] = [];
+    for (const file of APP_DICTIONARY_COPY.filter((f) => f.endsWith(".ts"))) {
+      const code = `${fs.readFileSync(path.join(root, file), "utf8")}\nexport const ADDED = "Hello there friend";\n`;
       if ((await copyMessages(code, file)).length !== 1) missed.push(file);
     }
     expect(missed).toEqual([]);
@@ -97,7 +109,7 @@ describe("hard-coded marketing copy lint", () => {
 
   test("every file whose copy moved to the dictionary passes", async () => {
     const flagged: string[] = [];
-    for (const file of DICTIONARY_COPY) {
+    for (const file of [...DICTIONARY_COPY, ...APP_DICTIONARY_COPY]) {
       const code = fs.readFileSync(path.join(root, file), "utf8");
       flagged.push(...(await copyMessages(code, file)).map(() => file));
     }

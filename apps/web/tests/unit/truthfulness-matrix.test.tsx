@@ -19,6 +19,8 @@ import * as closeExecution from "@/hooks/useCloseExecution";
 import * as sessionRecovery from "@/hooks/useSessionRecovery";
 import * as walletKit from "@/hooks/useWalletKitConnection";
 import { CLAIM_PATTERNS, allows, permittedClaims, type ClaimKey } from "@/lib/journey/claims";
+import { LOCALES, type Locale } from "@/lib/i18n/locale";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 import {
   deriveJourneyState,
   journeyOf,
@@ -109,14 +111,15 @@ function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function claimsIn(text: string): ClaimKey[] {
+function claimsIn(text: string, locale: Locale = "en"): ClaimKey[] {
   const flat = normalised(text);
-  return (Object.keys(CLAIM_PATTERNS) as ClaimKey[]).filter((c) => CLAIM_PATTERNS[c].test(flat));
+  const patterns = CLAIM_PATTERNS[locale];
+  return (Object.keys(patterns) as ClaimKey[]).filter((c) => patterns[c].test(flat));
 }
 
 /** The claims a rendered text makes that its journey does not allow. */
-function claimViolations(text: string, journey: Journey): ClaimKey[] {
-  return claimsIn(text).filter((claim) => !allows(journey, claim));
+function claimViolations(text: string, journey: Journey, locale: Locale = "en"): ClaimKey[] {
+  return claimsIn(text, locale).filter((claim) => !allows(journey, claim));
 }
 
 interface Cell {
@@ -129,6 +132,8 @@ interface Cell {
 interface Surface {
   name: string;
   cells: Cell[];
+  /** The languages its copy is in. A surface still in English only is checked in English. */
+  locales?: readonly Locale[];
 }
 
 function seed(store: Store): void {
@@ -137,9 +142,12 @@ function seed(store: Store): void {
   useDemolishStore.setState(store);
 }
 
+/** The language the cell being checked renders in. */
+let shownLocale: Locale = "en";
+
 async function show(ui: ReactElement): Promise<void> {
   await act(async () => {
-    render(ui);
+    render(<LocaleProvider locale={shownLocale}>{ui}</LocaleProvider>);
   });
 }
 
@@ -578,6 +586,7 @@ const MATRIX: Surface[] = [
   {
     name: "execute secret key field",
     cells: [executeSecretKey("signing"), executeSecretKey("partial")],
+    locales: LOCALES,
   },
   {
     name: "review multisig statement",
@@ -644,6 +653,7 @@ const MATRIX: Surface[] = [
       analyzePage({ resumedClose: RESUMED, reloadNotice: REVIEW_RESTORED }, ["recorded-progress"]),
       analyzePage({ resumedClose: { ...RESUMED, completedSteps: [] } }, ["recorded-progress"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "resumed review line",
@@ -694,15 +704,26 @@ afterEach(() => mock.restore());
 
 describe("truthfulness matrix", () => {
   const cells = MATRIX.flatMap((surface) =>
-    surface.cells.map((cell, i) => ({ label: `${surface.name} #${i + 1} (${cell.state})`, cell }))
+    (surface.locales ?? ["en"]).flatMap((locale) =>
+      surface.cells.map((cell, i) => ({
+        label: `${surface.name} #${i + 1} (${cell.state}, ${locale})`,
+        cell,
+        locale,
+      }))
+    )
   );
 
-  test.each(cells)("$label", async ({ cell }) => {
+  afterEach(() => {
+    shownLocale = "en";
+  });
+
+  test.each(cells)("$label", async ({ cell, locale }) => {
+    shownLocale = locale;
     const journey = await cell.show();
     const text = document.body.textContent ?? "";
     expect(journey.state).toBe(cell.state);
-    expect(claimViolations(text, journey)).toEqual([]);
-    for (const claim of cell.required) expect(claimsIn(text)).toContain(claim);
+    expect(claimViolations(text, journey, locale)).toEqual([]);
+    for (const claim of cell.required) expect(claimsIn(text, locale)).toContain(claim);
   });
 
   test("every journey state is rendered on the route error page", () => {
@@ -816,7 +837,7 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   "components/layout/LeaveGuard.tsx": {
     "can-resume": { count: 1, shownBy: "leave dialog" },
   },
-  "components/account-entry/SecretKeyInput.tsx": {
+  "lib/i18n/messages/app/entry.ts": {
     "key-stays-in-browser": { count: 2, shownBy: "execute secret key field" },
   },
   "lib/i18n/messages/faq.tsx": {
@@ -843,7 +864,7 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
     "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },
   },
-  "components/plan/ResumedCloseNotice.tsx": {
+  "lib/i18n/messages/app/analyze.ts": {
     "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },
   },
   "lib/stellar/cosign-requirement.ts": {
@@ -887,10 +908,11 @@ function readable(source: string): string {
   );
 }
 
-function claimCounts(text: string): Partial<Record<ClaimKey, number>> {
+function claimCounts(text: string, locale: Locale = "en"): Partial<Record<ClaimKey, number>> {
+  const patterns = CLAIM_PATTERNS[locale];
   const counts: Partial<Record<ClaimKey, number>> = {};
-  for (const claim of Object.keys(CLAIM_PATTERNS) as ClaimKey[]) {
-    const global = new RegExp(CLAIM_PATTERNS[claim].source, "gi");
+  for (const claim of Object.keys(patterns) as ClaimKey[]) {
+    const global = new RegExp(patterns[claim].source, "gi");
     const found = text.match(global)?.length ?? 0;
     if (found > 0) counts[claim] = found;
   }
@@ -899,9 +921,13 @@ function claimCounts(text: string): Partial<Record<ClaimKey, number>> {
 
 describe("claim strings in the source", () => {
   const found: Record<string, Partial<Record<ClaimKey, number>>> = {};
+  const foundInSpanish: Record<string, Partial<Record<ClaimKey, number>>> = {};
   for (const file of SCANNED.flatMap((dir) => sourceFiles(join(WEB, dir)))) {
-    const counts = claimCounts(readable(readFileSync(file, "utf8")));
+    const text = readable(readFileSync(file, "utf8"));
+    const counts = claimCounts(text);
     if (Object.keys(counts).length > 0) found[relative(WEB, file)] = counts;
+    const spanish = claimCounts(text, "es");
+    if (Object.keys(spanish).length > 0) foundInSpanish[relative(WEB, file)] = spanish;
   }
 
   test("every claim string is sanctioned, and only those", () => {
@@ -924,6 +950,18 @@ describe("claim strings in the source", () => {
         }
       }
     }
+  });
+
+  test("the app's Spanish copy makes the same claims as its English, and nothing else does", () => {
+    const app = join("lib", "i18n", "messages", "app");
+    const appFiles = Object.keys({ ...found, ...foundInSpanish }).filter((f) => f.startsWith(app));
+    for (const file of appFiles) {
+      expect({ file, claims: foundInSpanish[file] }).toEqual({ file, claims: found[file] });
+    }
+    const outsideMessages = Object.keys(foundInSpanish).filter(
+      (f) => !f.startsWith(join("lib", "i18n", "messages"))
+    );
+    expect(outsideMessages).toEqual([]);
   });
 
   test("a new claim string fails the scan", () => {

@@ -1,6 +1,10 @@
+"use client";
+
 import { AlertTriangle } from "lucide-react";
 import type { LeavablePosition } from "@/lib/api/plan-adapters";
 import { Callout } from "@/components/ui/callout";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 
 interface LeavePositionAcknowledgementProps {
   position: LeavablePosition;
@@ -20,20 +24,18 @@ export default function LeavePositionAcknowledgement({
   onLeftBehindChange,
 }: LeavePositionAcknowledgementProps) {
   const where = `${position.protocol} ${position.contract.slice(0, 4)}…${position.contract.slice(-4)}`;
-  const value = position.usdValue === null ? "value unknown" : `about $${position.usdValue}`;
+  const T = ANALYZE[useLocale()].leaveAck;
+  const value = position.usdValue === null ? T.unknownValue : T.value(position.usdValue);
   return (
     <Callout
       tone="warning"
       announce={false}
       icon={<AlertTriangle className="h-4 w-4" />}
-      title={`LumenWipe cannot exit the ${where} position (${value}).`}
+      title={T.title(where, value)}
     >
       <div className="space-y-2">
         {position.reason && <p className="text-xs text-white/60">{position.reason}</p>}
-        <p className="text-xs text-white/60">
-          To withdraw it instead, close it through {position.protocol} and analyze this account
-          again.
-        </p>
+        <p className="text-xs text-white/60">{T.instead(position.protocol)}</p>
         <label className="flex cursor-pointer items-start gap-2 text-xs text-white/80">
           <input
             type="checkbox"
