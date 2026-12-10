@@ -183,7 +183,10 @@ describe("the fee table matches the code it cites", () => {
       'test("rejects an aggregator swap that names a fee partner"'
     );
     expect(read("apps/api/src/lib/close-api/token-conversion-round.ts")).toContain(
-      'throw new Error("the swap names a fee partner")'
+      'throw new CheckFailed(text("check.feePartner"))'
+    );
+    expect(read("apps/api/src/i18n/messages/checks.ts")).toMatch(
+      /"check\.feePartner": message\(\s*\(\) => "the swap names a fee partner",/
     );
   });
 

@@ -1,4 +1,5 @@
 import type { PlanBlocker } from "@lumenwipe/types";
+import { codedMessage, text } from "@/i18n/text";
 import { WITHDRAWAL_KINDS, type ExitStepKind } from "./adapter";
 
 /**
@@ -97,22 +98,19 @@ export function assessHealthFactor(inputs: HealthInputs): PlanBlocker[] {
   const hf = healthFactorBps(inputs);
   if (hf === null || hf >= inputs.minHealthFactorBps) return [];
   return [
-    {
-      code: "vault_undercollateralized",
-      message:
-        `This position's health factor (${(hf / 100).toFixed(2)}%) is below the ` +
-        `${(inputs.minHealthFactorBps / 100).toFixed(2)}% liquidation threshold. ` +
-        `Withdrawing collateral before repaying debt would push it toward liquidation.`,
-    },
+    codedMessage(
+      "vault_undercollateralized",
+      text("exit.healthFactor", {
+        health: (hf / 100).toFixed(2),
+        threshold: (inputs.minHealthFactorBps / 100).toFixed(2),
+      })
+    ),
   ];
 }
 
-const WITHDRAW_BEFORE_REPAY: PlanBlocker = {
-  code: "withdraw_before_repay",
-  message:
-    "This position has outstanding debt. Collateral cannot be withdrawn before the debt " +
-    "is repaid.",
-};
+function withdrawBeforeRepay(): PlanBlocker {
+  return codedMessage("withdraw_before_repay", text("exit.withdrawBeforeRepay"));
+}
 
 /**
  * Repay-before-withdraw, ordering: when a plan repays anything, every withdrawal-kind step must
@@ -123,7 +121,7 @@ export function assessRepayBeforeWithdraw(kinds: readonly ExitStepKind[]): PlanB
   const lastRepay = kinds.lastIndexOf("repay");
   if (lastRepay === -1) return [];
   const early = kinds.findIndex((k, i) => i < lastRepay && WITHDRAWAL_KINDS.includes(k));
-  return early === -1 ? [] : [WITHDRAW_BEFORE_REPAY];
+  return early === -1 ? [] : [withdrawBeforeRepay()];
 }
 
 /**
@@ -138,7 +136,7 @@ export function assessRepayPlanned(
   if (!hasDebt(health)) return [];
   const withdraws = kinds.some((k) => WITHDRAWAL_KINDS.includes(k));
   const repays = kinds.includes("repay");
-  return withdraws && !repays ? [WITHDRAW_BEFORE_REPAY] : [];
+  return withdraws && !repays ? [withdrawBeforeRepay()] : [];
 }
 
 export interface BackstopQueue {
@@ -155,14 +153,7 @@ export interface BackstopQueue {
  */
 export function assessBackstopQueue(share: BackstopQueue, now: Date): PlanBlocker[] {
   if (share.queuedForWithdrawalAt === null) {
-    return [
-      {
-        code: "backstop_withdrawal_not_queued",
-        message:
-          "This backstop share has not been queued for withdrawal. Blend's backstop requires " +
-          "queuing (Q4W) before a withdrawal can execute - it cannot be withdrawn immediately.",
-      },
-    ];
+    return [codedMessage("backstop_withdrawal_not_queued", text("exit.backstop.notQueued"))];
   }
   const queuedAtMs = Date.parse(share.queuedForWithdrawalAt);
   if (
@@ -170,25 +161,16 @@ export function assessBackstopQueue(share: BackstopQueue, now: Date): PlanBlocke
     !Number.isFinite(share.cooldownSeconds) ||
     share.cooldownSeconds < 0
   ) {
-    return [
-      {
-        code: "backstop_withdrawal_not_queued",
-        message:
-          "This backstop share's withdrawal queue could not be read, so its cooldown cannot be " +
-          "confirmed. It cannot be withdrawn in this close.",
-      },
-    ];
+    return [codedMessage("backstop_withdrawal_not_queued", text("exit.backstop.unreadable"))];
   }
   const elapsedSeconds = (now.getTime() - queuedAtMs) / 1000;
   if (elapsedSeconds < share.cooldownSeconds) {
     const remaining = Math.ceil(share.cooldownSeconds - elapsedSeconds);
     return [
-      {
-        code: "backstop_withdrawal_cooling_down",
-        message:
-          `This backstop share's withdrawal was queued but is still cooling down - ` +
-          `${remaining} second(s) remain before it can execute.`,
-      },
+      codedMessage(
+        "backstop_withdrawal_cooling_down",
+        text("exit.backstop.coolingDown", { remaining })
+      ),
     ];
   }
   return [];

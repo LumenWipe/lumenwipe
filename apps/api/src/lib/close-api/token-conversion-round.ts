@@ -40,6 +40,9 @@ import {
   type XBullBuildDeps,
 } from "./xbull-conversion-round";
 import { defaultXBullConversionDeps, quoteTokenToXlmViaXBull } from "@/lib/xbull/conversion-quotes";
+import { CheckFailed, checkReason } from "@/i18n/check-failed";
+import { messageOf, text } from "@/i18n/text";
+import { withSummary } from "@/lib/stellar/intent/summary";
 
 /**
  * The Soroban token conversion round (#161): one transaction per token the user chose to convert,
@@ -130,8 +133,8 @@ export async function resolveXBullPath(
   const pathArg = args[4]!;
   const tuples = scValToNative(pathArg) as number[][];
   if (tuples.length > MAX_XBULL_PATH_HOPS) {
-    throw new Error(
-      `xBull's path has ${tuples.length} hops, more than the ${MAX_XBULL_PATH_HOPS} it may resolve`
+    throw new CheckFailed(
+      text("check.pathHops", { hops: tuples.length, max: MAX_XBULL_PATH_HOPS })
     );
   }
   const contract = new Contract(Address.fromScAddress(contractArgs.contractAddress).toString());
@@ -141,7 +144,7 @@ export async function resolveXBullPath(
   for (let i = 0; i < tuples.length; i++) {
     const hop = tuples[i]!;
     if (i > 0 && hop[IN_INDEX_POSITION] !== tuples[i - 1]![OUT_INDEX_POSITION]) {
-      throw new Error(`xBull's path is disconnected: hop ${i} does not continue from hop ${i - 1}`);
+      throw new CheckFailed(text("check.pathDisconnected", { hop: i, previous: i - 1 }));
     }
     indices.add(hop[IN_INDEX_POSITION]!);
     indices.add(hop[OUT_INDEX_POSITION]!);
@@ -159,9 +162,9 @@ export async function resolveXBullPath(
       )
     );
     const entry = entries.entries?.[0];
-    if (!entry) throw new Error(`xBull's asset map has no entry for index ${index}`);
+    if (!entry) throw new CheckFailed(text("check.assetMapMissing", { index }));
     if (entry.val.type !== "contractData") {
-      throw new Error(`xBull's asset map entry for index ${index} is not contract data`);
+      throw new CheckFailed(text("check.assetMapNotData", { index }));
     }
     resolved.set(index, scValToNative(entry.val.contractData.val) as string);
   }
@@ -196,46 +199,44 @@ function assertSwapArgs(
   expected: ExpectedConversion
 ): void {
   if (kind === "router") {
-    if (args.length !== 5)
-      throw new Error(`the router swap takes 5 arguments, found ${args.length}`);
+    if (args.length !== 5) throw new CheckFailed(text("check.routerArgs", { found: args.length }));
     // Router: (amount_in, amount_out_min, path, to, deadline).
     const [amountIn, minOut, path, to, deadline] = args;
     if (bigOf(amountIn!) !== expected.amountIn)
-      throw new Error("amount_in is not the live balance");
+      throw new CheckFailed(text("check.amountInNotLive"));
     const min = bigOf(minOut!);
-    if (min === null || min < expected.minOut)
-      throw new Error("amount_out_min is below your floor");
-    if (path!.type !== "scvVec") throw new Error("path is not a list");
+    if (min === null || min < expected.minOut) throw new CheckFailed(text("check.amountOutMin"));
+    if (path!.type !== "scvVec") throw new CheckFailed(text("check.pathNotList"));
     const hops = (path!.vec ?? []).map(addressOf);
     if (hops.length < 2 || hops[0] !== expected.token || hops[hops.length - 1] !== expected.xlm) {
-      throw new Error("the route does not go from this token to XLM");
+      throw new CheckFailed(text("check.routeEnds"));
     }
     if (hops.some((h) => h === null || !CONTRACT_ID.test(h))) {
-      throw new Error("the route names something that is not a token contract");
+      throw new CheckFailed(text("check.routeNotToken"));
     }
-    if (addressOf(to!) !== expected.account) throw new Error("the swap does not pay this account");
+    if (addressOf(to!) !== expected.account) throw new CheckFailed(text("check.notPayingAccount"));
     const dl = bigOf(deadline!);
     // The same signing buffer the transaction-level timebounds require: a deadline the
     // contract itself will already refuse by the time the user can sign is not a usable swap.
     if (dl === null || dl < BigInt(expected.nowSeconds) + SIGNING_BUFFER_SECONDS) {
-      throw new Error("the deadline leaves no time to sign");
+      throw new CheckFailed(text("check.deadline"));
     }
     return;
   }
   // Aggregator: (user, token_in, amount_in, token_out, min_out, routes, partner). It pays `user`
   // and has no deadline of its own; the transaction's time bounds are the only expiry.
   if (args.length !== 7)
-    throw new Error(`the aggregator swap takes 7 arguments, found ${args.length}`);
+    throw new CheckFailed(text("check.aggregatorArgs", { found: args.length }));
   const [user, tokenIn, amountIn, tokenOut, minOut, routes, partner] = args;
-  if (addressOf(user!) !== expected.account) throw new Error("the swap does not pay this account");
-  if (addressOf(tokenIn!) !== expected.token) throw new Error("token_in is not this token");
-  if (bigOf(amountIn!) !== expected.amountIn) throw new Error("amount_in is not the live balance");
-  if (addressOf(tokenOut!) !== expected.xlm) throw new Error("token_out is not XLM");
+  if (addressOf(user!) !== expected.account) throw new CheckFailed(text("check.notPayingAccount"));
+  if (addressOf(tokenIn!) !== expected.token) throw new CheckFailed(text("check.tokenIn"));
+  if (bigOf(amountIn!) !== expected.amountIn) throw new CheckFailed(text("check.amountInNotLive"));
+  if (addressOf(tokenOut!) !== expected.xlm) throw new CheckFailed(text("check.tokenOut"));
   const min = bigOf(minOut!);
-  if (min === null || min < expected.minOut) throw new Error("min_out is below your floor");
-  if (routes!.type !== "scvVec") throw new Error("routes is not a list");
+  if (min === null || min < expected.minOut) throw new CheckFailed(text("check.minOut"));
+  if (routes!.type !== "scvVec") throw new CheckFailed(text("check.routesNotList"));
   if (partner!.type !== "scvVoid" && !isZeroFeePartner(partner!)) {
-    throw new Error("the swap names a fee partner");
+    throw new CheckFailed(text("check.feePartner"));
   }
 }
 
@@ -272,10 +273,10 @@ function walkAuth(
   expected: ExpectedConversion,
   depth: number
 ): bigint {
-  if (depth > MAX_AUTH_DEPTH) throw new Error("the authorization tree nests deeper than a swap");
+  if (depth > MAX_AUTH_DEPTH) throw new CheckFailed(text("check.authTooDeep"));
   const fn = node.function;
   if (fn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-    throw new Error("the signature would authorize something other than a contract call");
+    throw new CheckFailed(text("check.authNotCall"));
   }
   const call = fn.contractFn;
   const contract = Address.fromScAddress(call.contractAddress).toString();
@@ -287,32 +288,28 @@ function walkAuth(
     expected.token,
   ]);
   if (!reachable.has(contract)) {
-    throw new Error(
-      `the signature would authorize a call on ${short(contract)}, which no swap needs`
-    );
+    throw new CheckFailed(text("check.authUnneededContract", { contract: short(contract) }));
   }
   let moved = 0n;
   if (contract !== expected.token && !name.startsWith("swap")) {
     // A prefix rather than an exact name: the aggregator, its adapters, and the router each have
     // their own swap entry points, and a route may legitimately use any of them. What this rules
     // out is everything that is not a swap at all - an admin call, an upgrade, an approval.
-    throw new Error(
-      `the signature would authorize ${name} on ${short(contract)}, which is not a swap`
-    );
+    throw new CheckFailed(text("check.authNotSwap", { fn: name, contract: short(contract) }));
   }
   if (contract === expected.token) {
-    if (name !== "transfer") throw new Error(`the signature would authorize ${name} on the token`);
+    if (name !== "transfer") throw new CheckFailed(text("check.authOnToken", { fn: name }));
     const args = call.args;
-    if (args.length !== 3) throw new Error("a token transfer takes three arguments");
+    if (args.length !== 3) throw new CheckFailed(text("check.transferThreeArgs"));
     if (addressOf(args[0]!) !== expected.account) {
-      throw new Error("a token transfer would spend a balance other than this account's");
+      throw new CheckFailed(text("check.transferFromOther"));
     }
     const to = addressOf(args[1]!);
     if (to === null || !CONTRACT_ID.test(to)) {
-      throw new Error("a token transfer would pay a Stellar account, not a pool");
+      throw new CheckFailed(text("check.transferToAccountNotPool"));
     }
     const amount = bigOf(args[2]!);
-    if (amount === null || amount <= 0n) throw new Error("a token transfer has no readable amount");
+    if (amount === null || amount <= 0n) throw new CheckFailed(text("check.transferNoAmount"));
     moved += amount;
   }
   for (const arg of call.args) {
@@ -329,13 +326,13 @@ function walkAuth(
  */
 export function withCloseExpiry(tx: Transaction, nowSeconds: number): Transaction {
   const envelope = tx.toEnvelope();
-  if (envelope.type !== "envelopeTypeTx") throw new Error("not a plain transaction");
+  if (envelope.type !== "envelopeTypeTx") throw new CheckFailed(text("check.notPlain"));
   const inner = envelope.v1.tx;
   if (inner.cond.type !== "precondTime" && inner.cond.type !== "precondNone") {
-    throw new Error("the swap carries preconditions beyond a time bound");
+    throw new CheckFailed(text("check.preconditions"));
   }
   const minTime = inner.cond.type === "precondTime" ? inner.cond.timeBounds.minTime : 0n;
-  if (minTime > BigInt(nowSeconds)) throw new Error("the swap is not valid yet");
+  if (minTime > BigInt(nowSeconds)) throw new CheckFailed(text("check.notValidYet"));
   const rebuilt = xdr.TransactionEnvelope.envelopeTypeTx(
     new xdr.TransactionV1Envelope({
       tx: new xdr.Transaction({
@@ -360,26 +357,26 @@ export function withCloseExpiry(tx: Transaction, nowSeconds: number): Transactio
  * coverage; the round below calls it on every build before offering the transaction.
  */
 export function assertConversionShape(tx: Transaction, expected: ExpectedConversion): void {
-  if (tx.source !== expected.account) throw new Error("the transaction is not this account's");
+  if (tx.source !== expected.account) throw new CheckFailed(text("check.notThisAccount"));
   if (tx.sequence !== (BigInt(expected.sequence) + 1n).toString()) {
-    throw new Error("the transaction is not this account's next transaction");
+    throw new CheckFailed(text("check.notNextTransaction"));
   }
-  if (tx.memo.type !== "none") throw new Error("the swap carries a memo");
+  if (tx.memo.type !== "none") throw new CheckFailed(text("check.swapMemo"));
   if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
-    throw new Error("the fee exceeds what a swap can need");
+    throw new CheckFailed(text("check.swapFee"));
   }
   // A swap must expire, and not before it can be signed. Without an upper time bound a signed
   // swap stays submittable indefinitely, at whatever rate the market reaches later.
   const maxTime = tx.timeBounds ? BigInt(tx.timeBounds.maxTime) : 0n;
-  if (maxTime === 0n) throw new Error("the swap never expires");
+  if (maxTime === 0n) throw new CheckFailed(text("check.swapNeverExpires"));
   if (maxTime < BigInt(expected.nowSeconds) + SIGNING_BUFFER_SECONDS) {
-    throw new Error("the transaction expires before it can be signed");
+    throw new CheckFailed(text("check.expiresBeforeSigning"));
   }
   if (maxTime > BigInt(expected.nowSeconds) + BigInt(TX_TIMEOUT_SECONDS) + SIGNING_BUFFER_SECONDS) {
-    throw new Error("the swap stays valid for longer than a close transaction may");
+    throw new CheckFailed(text("check.swapTooLong"));
   }
   const ops = envelopeOps(tx);
-  if (ops.length !== 1) throw new Error(`expected one operation, found ${ops.length}`);
+  if (ops.length !== 1) throw new CheckFailed(text("check.operationCount", { found: ops.length }));
   const op = ops[0]!;
   const src = op.sourceAccount;
   if (src) {
@@ -387,16 +384,16 @@ export function assertConversionShape(tx: Transaction, expected: ExpectedConvers
       src.type !== "keyTypeEd25519" ||
       Address.account(src.ed25519.toBytes()).toString() !== expected.account
     ) {
-      throw new Error("the operation acts for another account");
+      throw new CheckFailed(text("check.operationSource"));
     }
   }
   if (op.body.type !== "invokeHostFunction") {
-    throw new Error("the operation is not a contract invocation");
+    throw new CheckFailed(text("check.notInvocation"));
   }
   const host = op.body.invokeHostFunctionOp;
   const fn = host.hostFunction;
   if (fn.type !== "hostFunctionTypeInvokeContract") {
-    throw new Error("the invocation is not a contract call");
+    throw new CheckFailed(text("check.notContractCall"));
   }
   const call = fn.invokeContract;
   const contract = Address.fromScAddress(call.contractAddress).toString();
@@ -406,38 +403,41 @@ export function assertConversionShape(tx: Transaction, expected: ExpectedConvers
       ? "router"
       : null;
   if (kind === null) {
-    throw new Error(
-      `the swap is not a call on Soroswap's aggregator or router (${short(contract)})`
-    );
+    throw new CheckFailed(text("check.soroswapContract", { contract: short(contract) }));
   }
   const swapFunction = kind === "aggregator" ? AGGREGATOR_SWAP_FUNCTION : SWAP_FUNCTION;
   if (call.functionName.toString() !== swapFunction) {
-    throw new Error(`the call is ${call.functionName.toString()}, not ${swapFunction}`);
+    throw new CheckFailed(
+      text("check.wrongFunction", {
+        called: call.functionName.toString(),
+        expected: swapFunction,
+      })
+    );
   }
   assertSwapArgs(call.args, kind, expected);
 
-  if (host.auth.length === 0) throw new Error("the build produced no authorization for the swap");
+  if (host.auth.length === 0) throw new CheckFailed(text("check.noSwapAuth"));
   let moved = 0n;
   for (const auth of host.auth) {
     if (auth.credentials.type !== "sorobanCredentialsSourceAccount") {
-      throw new Error("an authorization entry carries credentials other than the account's own");
+      throw new CheckFailed(text("check.foreignCredentials"));
     }
     const root = auth.rootInvocation;
     const rootFn = root.function;
     if (rootFn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-      throw new Error("an authorization entry is not a plain contract call");
+      throw new CheckFailed(text("check.authNotContractCall"));
     }
     const rootCall = rootFn.contractFn;
     if (
       Address.fromScAddress(rootCall.contractAddress).toString() !== contract ||
       rootCall.functionName.toString() !== swapFunction
     ) {
-      throw new Error("an authorization entry authorizes a call other than this swap");
+      throw new CheckFailed(text("check.authOtherThanSwap"));
     }
     moved += walkAuth(root, expected, 1);
   }
   if (moved > expected.amountIn) {
-    throw new Error("the signature would let more of the token leave than the swap spends");
+    throw new CheckFailed(text("check.tokenLeaves"));
   }
 }
 
@@ -446,7 +446,7 @@ async function conversionInclusionFee(rpc: TokenConversionRoundDeps["rpc"]): Pro
     return await sorobanInclusionFee(rpc);
   } catch (err) {
     if (err instanceof SorobanFeeSurgeError) {
-      throw new TokenTransferBlockedError("soroban_token_conversion_failed", err.message);
+      throw new TokenTransferBlockedError("soroban_token_conversion_failed", messageOf(err));
     }
     throw err;
   }
@@ -482,8 +482,7 @@ export async function buildTokenConversionRound(
   if (unaccounted.length > 0) {
     throw new TokenTransferBlockedError(
       "soroban_token_unreadable",
-      `The ${unaccounted.map(short).join(", ")} token balance could not be re-read, so its ` +
-        "conversion cannot be built. Retry the analysis."
+      text("conversion.unaccounted", { names: unaccounted.map(short).join(", ") })
     );
   }
   const due = (read?.tokens ?? []).map((t) => t.contract).filter((c) => answered.includes(c));
@@ -503,8 +502,7 @@ export async function buildTokenConversionRound(
       // that answers it anyway is refused rather than shown a figure nobody can read.
       throw new TokenTransferBlockedError(
         "soroban_token_conversion_unavailable",
-        `The ${name} token does not report its symbol and decimals, so it cannot be exchanged. ` +
-          "Send it to another account, or leave it on record."
+        text("conversion.noMetadata", { name })
       );
     }
     const pinned = floors[token]; // { minAmountOut, provider }, never a bare string (Step 4)
@@ -520,8 +518,7 @@ export async function buildTokenConversionRound(
     if (balance === null) {
       throw new TokenTransferBlockedError(
         "soroban_token_unreadable",
-        `The ${name} token would not report this account's balance, so its conversion cannot be ` +
-          "built. Retry the analysis."
+        text("conversion.balanceUnreadable", { name })
       );
     }
     if (balance <= 0n) continue;
@@ -533,25 +530,26 @@ export async function buildTokenConversionRound(
       if (allowedXBull.router.length === 0) {
         throw new TokenTransferBlockedError(
           "soroban_token_conversion_unavailable",
-          `Converting ${name} through xBull is not available right now: the contract registry ` +
-            "has no verified xBull entry for this network. Send it to another account, or leave it on record."
+          text("conversion.xbullUnavailable", { name })
         );
       }
       const quote = await quoteTokenToXlmViaXBull(token, balance, network, deps.xbull.xbull);
       if (!quote) {
         throw new TokenTransferBlockedError(
           "soroban_token_route_lost",
-          `There is no longer a route through xBull to exchange ${name} for XLM. Send it to ` +
-            "another account, or leave it on record."
+          text("conversion.xbullRouteLost", { name })
         );
       }
       const freshFloor = BigInt(quote.minAmountOut);
       if (freshFloor < floor) {
         throw new TokenTransferBlockedError(
           "quote_drifted",
-          `The market moved: exchanging ${formatTokenAmount(balance.toString(), meta.decimals)} ${name} ` +
-            `now delivers at least ${stroopsToXlm(quote.minAmountOut)} XLM, below the ` +
-            `${stroopsToXlm(pinned.minAmountOut)} XLM you agreed to. Review the plan again to accept the new rate.`
+          text("conversion.drifted", {
+            amount: formatTokenAmount(balance.toString(), meta.decimals),
+            name,
+            fresh: stroopsToXlm(quote.minAmountOut),
+            agreed: stroopsToXlm(pinned.minAmountOut),
+          })
         );
       }
       const built = await buildXBullConversion(
@@ -570,15 +568,14 @@ export async function buildTokenConversionRound(
       if (!built) {
         throw new TokenTransferBlockedError(
           "soroban_token_conversion_failed",
-          `The swap for ${name} could not be built through xBull right now. Retry, send the ` +
-            "balance to another account, or leave it on record."
+          text("conversion.xbullBuildFailed", { name })
         );
       }
       const xdrBase64 = built.xdr;
       let tx: Transaction;
       try {
         tx = TransactionBuilder.fromXDR(xdrBase64, passphrase) as Transaction;
-        if (!("operations" in tx)) throw new Error("not a plain transaction");
+        if (!("operations" in tx)) throw new CheckFailed(text("check.notPlain"));
         // resolvePath takes the raw contractArgsXDR buildXBullConversion fetched from xBull,
         // never the assembled transaction XDR - a different, smaller XDR structure that
         // resolvePath's own implementation (resolveXBullPath, above) parses directly.
@@ -604,14 +601,12 @@ export async function buildTokenConversionRound(
           resolved.protocol !== "xbull" ||
           resolved.kind !== "router"
         ) {
-          throw new Error("the contract behind the swap is not the code the registry verified");
+          throw new CheckFailed(text("check.liveCode"));
         }
       } catch (err) {
         throw new TokenTransferBlockedError(
           "soroban_token_conversion_unsafe",
-          `The swap for ${name} could not be offered for signing: ` +
-            `${err instanceof Error ? err.message : String(err)}. Send the balance to another ` +
-            "account, or leave it on record."
+          text("conversion.unsafe", { name, reason: checkReason(err) })
         );
       }
       return {
@@ -625,12 +620,15 @@ export async function buildTokenConversionRound(
           validUntilLedger,
           covers: ["HANDLE_ASSETS"],
           coversTargets: [token],
-          intent: {
-            ...intentFromXdr(xdrBase64, passphrase),
-            summary:
-              `Exchange ${formatTokenAmount(balance.toString(), meta.decimals)} ${name} for at least ` +
-              `${stroopsToXlm(pinned.minAmountOut)} XLM through xBull`,
-          },
+          intent: withSummary(
+            intentFromXdr(xdrBase64, passphrase),
+            text("summary.exchange", {
+              amount: formatTokenAmount(balance.toString(), meta.decimals),
+              name,
+              xlm: stroopsToXlm(pinned.minAmountOut),
+              provider: "xBull",
+            })
+          ),
         },
         remainingSteps: due.length - i - 1,
       };
@@ -644,24 +642,25 @@ export async function buildTokenConversionRound(
     if (!quote) {
       throw new TokenTransferBlockedError(
         "soroban_token_route_lost",
-        `There is no longer a route to exchange ${name} for XLM. Send it to another account, or ` +
-          "leave it on record."
+        text("conversion.routeLost", { name })
       );
     }
     const freshFloor = BigInt(quote.minAmountOut);
     if (freshFloor < floor) {
       throw new TokenTransferBlockedError(
         "quote_drifted",
-        `The market moved: exchanging ${formatTokenAmount(balance.toString(), meta.decimals)} ${name} ` +
-          `now delivers at least ${stroopsToXlm(quote.minAmountOut)} XLM, below the ` +
-          `${stroopsToXlm(pinned.minAmountOut)} XLM you agreed to. Review the plan again to accept the new rate.`
+        text("conversion.drifted", {
+          amount: formatTokenAmount(balance.toString(), meta.decimals),
+          name,
+          fresh: stroopsToXlm(quote.minAmountOut),
+          agreed: stroopsToXlm(pinned.minAmountOut),
+        })
       );
     }
     if (allowed.aggregator.length === 0 && allowed.routers.length === 0) {
       throw new TokenTransferBlockedError(
         "soroban_token_conversion_unavailable",
-        `Converting ${name} is not available right now: the contract registry has no verified ` +
-          "Soroswap entries for this network. Send it to another account, or leave it on record."
+        text("conversion.soroswapUnavailable", { name })
       );
     }
     const inclusionFee = await conversionInclusionFee(deps.rpc);
@@ -669,15 +668,14 @@ export async function buildTokenConversionRound(
     if (!xdrBase64) {
       throw new TokenTransferBlockedError(
         "soroban_token_conversion_failed",
-        `The swap for ${name} could not be built right now. Retry, send the balance to another ` +
-          "account, or leave it on record."
+        text("conversion.buildFailed", { name })
       );
     }
     let tx: Transaction;
     try {
       const nowSeconds = Math.floor(deps.conversion.now() / 1000);
       const built = TransactionBuilder.fromXDR(xdrBase64, passphrase);
-      if (!(built instanceof Transaction)) throw new Error("not a plain transaction");
+      if (!(built instanceof Transaction)) throw new CheckFailed(text("check.notPlain"));
       tx = withInclusionFee(withCloseExpiry(built, nowSeconds), inclusionFee);
       assertConversionShape(tx, {
         token,
@@ -703,14 +701,12 @@ export async function buildTokenConversionRound(
         resolved.protocol !== "soroswap" ||
         (resolved.kind !== "aggregator" && resolved.kind !== "router")
       ) {
-        throw new Error("the contract behind the swap is not the code the registry verified");
+        throw new CheckFailed(text("check.liveCode"));
       }
     } catch (err) {
       throw new TokenTransferBlockedError(
         "soroban_token_conversion_unsafe",
-        `The swap for ${name} could not be offered for signing: ` +
-          `${err instanceof Error ? err.message : String(err)}. Send the balance to another ` +
-          "account, or leave it on record."
+        text("conversion.unsafe", { name, reason: checkReason(err) })
       );
     }
     return {
@@ -724,12 +720,15 @@ export async function buildTokenConversionRound(
         validUntilLedger,
         covers: ["HANDLE_ASSETS"],
         coversTargets: [token],
-        intent: {
-          ...intentFromXdr(tx.toXDR(), passphrase),
-          summary:
-            `Exchange ${formatTokenAmount(balance.toString(), meta.decimals)} ${name} for at least ` +
-            `${stroopsToXlm(pinned.minAmountOut)} XLM through Soroswap`,
-        },
+        intent: withSummary(
+          intentFromXdr(tx.toXDR(), passphrase),
+          text("summary.exchange", {
+            amount: formatTokenAmount(balance.toString(), meta.decimals),
+            name,
+            xlm: stroopsToXlm(pinned.minAmountOut),
+            provider: "Soroswap",
+          })
+        ),
       },
       remainingSteps: due.length - i - 1,
     };

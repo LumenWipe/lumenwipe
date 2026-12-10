@@ -1,5 +1,5 @@
 import type { ErrorCode } from "@lumenwipe/types";
-import { carryTexts } from "@/i18n/text";
+import { carryTexts, english, localized, text } from "@/i18n/text";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -150,11 +150,13 @@ export const TRANSACTION_ERRORS: readonly DomainErrorEntry[] = [
   LEDGER_READ_FAILED,
   LIVE_READ_FAILED,
   UPSTREAM_FAILED,
-  entry(AssetRouteLostError, () => ({
-    code: "quote_drifted",
-    status: 409,
-    message: "A conversion route is no longer available; re-plan and retry.",
-  })),
+  entry(AssetRouteLostError, () => {
+    const message = text("tx.routeLost");
+    return localized(
+      { code: "quote_drifted" as const, status: 409, message: english(message) },
+      { message }
+    );
+  }),
   UNSUPPORTED_TRANSFER_DESTINATION,
   entry(MissingTransferDestinationError, (e) => ({
     code: "transfer_destination_missing",

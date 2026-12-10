@@ -18,6 +18,8 @@ import {
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { entriesForNetwork, type ContractRegistryEntry } from "@/lib/contract-registry";
 import { describeError } from "@/lib/utils/errors";
+import type { AllowanceScan } from "@/i18n/messages/account";
+import { codedMessage, text } from "@/i18n/text";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import {
   bundledListCandidates,
@@ -601,6 +603,11 @@ async function indexerAllowanceCandidates(
  *  ground truth for a specific pair, so it is never dropped ahead of a registry-widened guess.
  *  The indexer's pairs are real approvals too, but from a third party, so they come after the
  *  ledger's own events. */
+/** The scan a fallback source's warning names: anything but the event scan is the known-contract one. */
+function scanOf(source: AllowanceSource): AllowanceScan {
+  return source === "events" ? "events" : "registry";
+}
+
 const SOURCE_PRIORITY: AllowanceSource[] = ["events", "indexer", "registry"];
 
 interface PairCandidate {
@@ -892,48 +899,51 @@ export async function discoverAllowances(
   // one. A source that failed or was never consulted is said out loud here. A `detail` is always
   // parenthetical - it is a diagnostic string ("time budget", an RPC error), never a clause that
   // can be dropped into the middle of a sentence.
-  const sourceName = (source: AllowanceSource): string =>
-    source === "events" ? "approval event" : "known-contract";
   // When StellarIndex answered it is the whole discovery, so only its own early stop warns. When
   // it did not, the fallback scans warn as they always have and its failure stays in coverage.
   if (viaIndexer) {
     const entry = coverage.find((c) => c.source === "indexer");
     if (entry?.detail) {
-      warnings.push({
-        code: "allowances_scan_incomplete",
-        message:
-          `The StellarIndex scan stopped early (${entry.detail}), so an older approval may be ` +
-          "missing from this list.",
-      });
+      warnings.push(
+        codedMessage(
+          "allowances_scan_incomplete",
+          text("account.allowances.indexerStoppedEarly", { detail: entry.detail })
+        )
+      );
     }
   }
   for (const entry of coverage) {
     if (viaIndexer || entry.source === "indexer") continue;
     if (entry.status === "failed") {
-      warnings.push({
-        code: "allowances_source_failed",
-        message:
-          `The ${sourceName(entry.source)} scan did not finish` +
-          `${entry.detail ? ` (${entry.detail})` : ""}, so this list may be incomplete.`,
-      });
+      warnings.push(
+        codedMessage(
+          "allowances_source_failed",
+          text("account.allowances.scanFailed", {
+            scan: scanOf(entry.source),
+            detail: entry.detail,
+          })
+        )
+      );
     } else if (entry.status === "skipped") {
-      warnings.push({
-        code: "allowances_source_skipped",
-        message:
-          `The ${sourceName(entry.source)} scan was not run` +
-          `${entry.detail ? ` (${entry.detail})` : ""}, so this list may be incomplete.`,
-      });
+      warnings.push(
+        codedMessage(
+          "allowances_source_skipped",
+          text("account.allowances.scanSkipped", {
+            scan: scanOf(entry.source),
+            detail: entry.detail,
+          })
+        )
+      );
     } else if (entry.source === "events" && entry.detail) {
       // Only the event scan warns on a partial pass: it drops approvals it actually saw, and
       // stops reading older ledger windows. The registry source's own truncation is recorded in
       // coverage instead - see the comment where it is pushed.
-      warnings.push({
-        code: "allowances_scan_incomplete",
-        message:
-          `The approval event scan stopped early (${entry.detail}), so this list may be ` +
-          `incomplete - both newer approvals in the window it was reading and anything in the ` +
-          `older windows it never reached.`,
-      });
+      warnings.push(
+        codedMessage(
+          "allowances_scan_incomplete",
+          text("account.allowances.eventScanStoppedEarly", { detail: entry.detail })
+        )
+      );
     }
   }
 
@@ -944,12 +954,15 @@ export async function discoverAllowances(
   // the events source alone would exceed it, which is exactly when the warning below should fire.
   const kept = ordered.slice(0, MAX_CANDIDATES);
   if (ordered.length > kept.length) {
-    warnings.push({
-      code: "allowances_capped",
-      message:
-        `${ordered.length - kept.length} possible (token, spender) pair(s) were not checked: at ` +
-        `most ${MAX_CANDIDATES} are read per request.`,
-    });
+    warnings.push(
+      codedMessage(
+        "allowances_capped",
+        text("account.allowances.capped", {
+          skipped: ordered.length - kept.length,
+          max: MAX_CANDIDATES,
+        })
+      )
+    );
   }
 
   const reads = await mapConcurrent(kept, ALLOWANCE_CONCURRENCY, (candidate) =>
@@ -978,12 +991,12 @@ export async function discoverAllowances(
   });
 
   if (unreadable.length > 0) {
-    warnings.push({
-      code: "allowances_unreadable",
-      message:
-        `${unreadable.length} candidate token/spender pair(s) did not answer allowance() and ` +
-        "could not be checked. An outstanding approval there would not be shown here.",
-    });
+    warnings.push(
+      codedMessage(
+        "allowances_unreadable",
+        text("account.allowances.unreadable", { unreadable: unreadable.length })
+      )
+    );
   }
 
   allowances.sort((a, b) => a.token.localeCompare(b.token) || a.spender.localeCompare(b.spender));

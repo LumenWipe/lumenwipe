@@ -20,6 +20,7 @@ import {
   StatsFeedDto,
   StatsTotalsDto,
 } from "./dto/stats.dto";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const TX_HASH_RE = /^[a-fA-F0-9]{64}$/;
 
@@ -27,6 +28,7 @@ const TX_HASH_RE = /^[a-fA-F0-9]{64}$/;
 @ApiParam({ name: "network", enum: ["testnet", "mainnet"] })
 @ApiErrorResponse(503, "The stats store is unreachable.", ["stats_unavailable"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network/stats")
 export class StatsController {
   private readonly logger = new Logger(StatsController.name);

@@ -4,16 +4,16 @@ import {
   MAX_SOROBAN_INCLUSION_FEE_STROOPS,
   SOROBAN_FEE_STATS_TTL_MS,
 } from "@/config/constants";
+import { english, localized, text } from "@/i18n/text";
 
 export type FeeStatsRpc = Pick<rpc.Server, "getFeeStats">;
 
 /** The network is pricing Soroban inclusion above what LumenWipe bids for one transaction. */
 export class SorobanFeeSurgeError extends Error {
   constructor() {
-    super(
-      "Soroban network fees are surging above what LumenWipe pays for one transaction " +
-        `(${MAX_SOROBAN_INCLUSION_FEE_STROOPS} stroops), so nothing was built. Retry in a few minutes.`
-    );
+    const message = text("exit.feeSurge", { max: String(MAX_SOROBAN_INCLUSION_FEE_STROOPS) });
+    super(english(message));
+    localized(this, { message });
     this.name = "SorobanFeeSurgeError";
   }
 }

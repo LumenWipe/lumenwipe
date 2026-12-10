@@ -34,7 +34,15 @@ import type { Network } from "@/config/networks";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { addAmounts, poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
-import { codedMessage, english, localized, optionNote, text, type Text } from "@/i18n/text";
+import {
+  carryTexts,
+  codedMessage,
+  english,
+  localized,
+  optionNote,
+  text,
+  type Text,
+} from "@/i18n/text";
 import { shortContract, type LeavableExitTarget } from "@/lib/defi-exits/plan-exits";
 
 /**
@@ -171,7 +179,7 @@ export function deriveLeavePositionDecisionPoints(
   return leavable.map((target) => ({
     id: leavePositionDecisionId(address, target.contract),
     type: "confirmation" as const,
-    subject: {
+    subject: carryTexts(target, {
       kind: "defi_position_leave",
       address,
       protocol: target.protocol,
@@ -180,7 +188,7 @@ export function deriveLeavePositionDecisionPoints(
       positionCount: target.positionCount,
       usdValue: target.usdValue,
       reason: target.reason,
-    },
+    }),
     options: [
       optionNote(
         LEAVE_POSITION_CHOICE,

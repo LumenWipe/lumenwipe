@@ -7,6 +7,7 @@ import {
 } from "@nestjs/swagger";
 import { Public } from "./auth/public.decorator";
 import { API_CATALOG, API_CATALOG_CONTENT_TYPE, type ApiCatalog } from "./common/discovery-links";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const LINKSET_CONTENT: ApiResponseCommonMetadata["content"] = {
   "application/linkset+json": {
@@ -36,6 +37,7 @@ const LINKSET_CONTENT: ApiResponseCommonMetadata["content"] = {
 };
 
 @ApiTags("service")
+@ApiLocaleHeader()
 @Controller(".well-known")
 export class WellKnownController {
   // Public and unthrottled like `/`: a static description a client reads before it has a key.

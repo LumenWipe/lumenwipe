@@ -3,10 +3,13 @@ import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import type { Network } from "@/config/networks";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { BASE_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
+import { english, localized, text } from "@/i18n/text";
 
 export class ForwardBelowFeeError extends Error {
   constructor() {
-    super("The account balance is too small to cover the network fee for this transfer.");
+    const message = text("tx.forwardBelowFee");
+    super(english(message));
+    localized(this, { message });
     this.name = "ForwardBelowFeeError";
   }
 }

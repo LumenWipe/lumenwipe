@@ -39,6 +39,8 @@ import { PathResponseDto, RevokeAllowanceResponseDto } from "./dto/account-respo
 import { AllowancesResultDto } from "./dto/allowance-responses.dto";
 import { AccountStateDto } from "./dto/account-state-response.dto";
 import { analyzeAccount } from "./analyze-account";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { messageOf, text } from "@/i18n/text";
 
 @ApiTags("account")
 @ApiBearerAuth("api-key")
@@ -46,6 +48,7 @@ import { analyzeAccount } from "./analyze-account";
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network")
 export class AccountController {
   private readonly logger = new Logger(AccountController.name);
@@ -66,7 +69,7 @@ export class AccountController {
   @ApiErrorResponse(503, "The data provider is unavailable or too slow. Retry.", [
     "service_unavailable",
   ])
-  @UseGuards(new NetworkFirstGuard("Invalid network"))
+  @UseGuards(new NetworkFirstGuard(text("envelope.invalidNetworkBare")))
   @Get("account/:address")
   @ApiOperation({
     summary: "Read full on-chain account state (balances, trustlines, offers, signers).",
@@ -87,8 +90,8 @@ export class AccountController {
   // `${Network}` rather than the alias: the alias emits an Object param type, which drops the path
   // parameter schema from the generated OpenAPI spec.
   async account(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
-    @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
+    @Param("address", new GAddressPipe("invalid_address", text("account.invalidAddress")))
     address: string,
     @Query("tokens") tokens?: string
   ) {
@@ -110,7 +113,7 @@ export class AccountController {
     "unsupported_address_type",
   ])
   @ApiErrorResponse(500, "Allowances could not be read.", ["allowances_read_failed"])
-  @UseGuards(new NetworkFirstGuard("Invalid network"))
+  @UseGuards(new NetworkFirstGuard(text("envelope.invalidNetworkBare")))
   @Get("allowances/:address")
   @ApiOperation({
     summary:
@@ -123,8 +126,8 @@ export class AccountController {
     type: AllowancesResultDto,
   })
   async allowances(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
-    @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
+    @Param("address", new GAddressPipe("invalid_address", text("account.invalidAddress")))
     address: string
   ) {
     try {
@@ -134,7 +137,7 @@ export class AccountController {
         "allowance discovery failed",
         err instanceof Error ? err.stack : String(err)
       );
-      fail("allowances_read_failed", "Failed to read allowances", 500);
+      fail("allowances_read_failed", text("account.allowancesReadFailed"), 500);
     }
   }
 
@@ -177,7 +180,7 @@ export class AccountController {
     type: RevokeAllowanceResponseDto,
   })
   async revokeAllowance(
-    @Param("network", new NetworkPipe("Invalid network")) network: Network,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: Network,
     @Body() body: { owner?: unknown; token?: unknown; spender?: unknown }
   ) {
     const owner = typeof body.owner === "string" ? body.owner : "";
@@ -196,20 +199,20 @@ export class AccountController {
       return { transaction: built.xdr };
     } catch (err) {
       if (err instanceof RevokeAllowanceBlockedError) {
-        fail(err.code, err.message, 422);
+        fail(err.code, messageOf(err), 422);
       }
-      if (err instanceof SorobanFeeSurgeError) fail("revoke_build_failed", err.message, 500);
+      if (err instanceof SorobanFeeSurgeError) fail("revoke_build_failed", messageOf(err), 500);
       // The SDK's own not-found error for a nonexistent owner account, thrown by getAccount()
       // before this function ever reaches its own error handling - surfaced by name rather than
       // as a generic failure, the same reasoning as account.controller.ts's own account() handler.
       if (err instanceof Error && err.message.startsWith("Account not found")) {
-        fail("owner_not_found", "The owner account does not exist on this network", 404);
+        fail("owner_not_found", text("account.revoke.ownerNotFound"), 404);
       }
       this.logger.error(
         "revoke allowance build failed",
         err instanceof Error ? err.stack : String(err)
       );
-      fail("revoke_build_failed", "Failed to build the revocation transaction", 500);
+      fail("revoke_build_failed", text("account.revoke.buildFailed"), 500);
     }
   }
 
@@ -231,7 +234,7 @@ export class AccountController {
     type: PathResponseDto,
   })
   async paths(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
     @Query("fromAsset") fromAsset?: string,
     @Query("amount") amount?: string
   ) {
@@ -243,13 +246,13 @@ export class AccountController {
       const result = await fetchConversionPath(fromAsset, amount, network);
       if (result.kind === "unavailable") {
         this.logger.warn({ message: "path lookup unavailable", kind: result.error.kind });
-        fail("service_unavailable", result.error.message, 503);
+        fail("service_unavailable", messageOf(result.error), 503);
       }
       return { path: result.kind === "route" ? result.path : null };
     } catch (err) {
       if (err instanceof HttpException) throw err;
       this.logger.error("path fetch failed", err instanceof Error ? err.stack : String(err));
-      fail("path_lookup_failed", "Failed to fetch conversion path", 500);
+      fail("path_lookup_failed", text("account.pathLookupFailed"), 500);
     }
   }
 }

@@ -1,5 +1,6 @@
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import type { getRpcServer } from "@/lib/stellar/rpc";
+import { text } from "@/i18n/text";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 
 type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
@@ -9,7 +10,7 @@ export async function readAccountSequence(
   server: LedgerReader,
   account: string
 ): Promise<bigint | null> {
-  const label = "The account to sponsor";
+  const label = text("relay.accountToSponsor");
   const key = xdr.LedgerKey.account(
     new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(account).xdrAccountId() })
   );

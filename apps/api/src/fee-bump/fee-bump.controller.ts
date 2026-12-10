@@ -33,6 +33,8 @@ import { LiveReadError } from "@/lib/stellar/live-trustline";
 import type { AuthedRequest } from "@/auth/api-key.guard";
 import { validityProblem, VALIDITY_MESSAGES } from "@/lib/stellar/validity-window";
 import { SPONSORSHIP_BUDGET, type SponsorshipBudget } from "./sponsorship-budget";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { messageOf, text } from "@/i18n/text";
 
 /**
  * Sponsors the fee of a wind-down transaction for an account that cannot pay its own way
@@ -58,6 +60,7 @@ import { SPONSORSHIP_BUDGET, type SponsorshipBudget } from "./sponsorship-budget
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network/fee-bump")
 export class FeeBumpController {
   constructor(
@@ -99,51 +102,39 @@ export class FeeBumpController {
     type: FeeBumpSponsorResponseDto,
   })
   async sponsor(
-    @Param("network", new NetworkPipe("Invalid network")) network: Network,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: Network,
     @Body() body: { transaction?: string },
     @Req() req: Pick<AuthedRequest, "apiKeyLabel">,
     @Res({ passthrough: true }) res?: { setHeader(name: string, value: string): unknown }
   ) {
     if (!readKillSwitches(network).feeSponsorship) {
-      fail(
-        "fee_sponsorship_paused",
-        "Fee sponsorship is paused right now. Analyze the account again to see what it needs.",
-        503
-      );
+      fail("fee_sponsorship_paused", text("relay.sponsorPaused"), 503);
     }
     const feeAccount = getFeeAccountKeypair(network);
     if (!feeAccount) {
-      fail(
-        "fee_bump_not_configured",
-        "Sponsored-fee closes are not configured on this server.",
-        503
-      );
+      fail("fee_bump_not_configured", text("relay.sponsorNotConfigured"), 503);
     }
 
-    if (!body?.transaction) fail("missing_transaction", "Missing transaction", 400);
+    if (!body?.transaction) fail("missing_transaction", text("relay.missingTransaction"), 400);
 
     const passphrase = NETWORK_PASSPHRASES[network];
     let parsed: Transaction | FeeBumpTransaction;
     try {
       parsed = TransactionBuilder.fromXDR(body.transaction, passphrase);
     } catch {
-      fail("invalid_transaction_xdr", "Invalid transaction XDR", 400);
+      fail("invalid_transaction_xdr", text("relay.invalidTransactionXdr"), 400);
     }
     // A fee-bump envelope cannot itself be wrapped in another fee-bump - CAP-15 has no such
     // construct, and buildFeeBumpTransaction below only accepts a plain Transaction.
     if (!(parsed instanceof Transaction)) {
-      fail("invalid_transaction_xdr", "A fee-bump envelope cannot itself be sponsored", 400);
+      fail("invalid_transaction_xdr", text("relay.feeBumpNotSponsorable"), 400);
     }
     const tx: Transaction = parsed;
 
     // The whole point of sponsorship: the inner transaction pays nothing itself, so the account
     // never needs to hold enough to cover its own fee.
     if (tx.fee !== "0") {
-      fail(
-        "inner_fee_not_zero",
-        "The transaction to sponsor must have its own fee set to zero.",
-        400
-      );
+      fail("inner_fee_not_zero", text("relay.innerFeeNotZero"), 400);
     }
 
     const now = this.clock();
@@ -157,22 +148,14 @@ export class FeeBumpController {
     }
 
     if (tx.operations.length === 0 || !tx.operations.every(isAllowedWindDownOperation)) {
-      fail(
-        "operation_not_sponsorable",
-        "This transaction contains an operation the sponsored-fee flow does not cover.",
-        400
-      );
+      fail("operation_not_sponsorable", text("relay.operationNotCovered"), 400);
     }
 
     // Every operation must act for the transaction's own source: Stellar lets each operation
     // name its own, so without this a caller could bundle wind-down-shaped operations for
     // several unrelated accounts into one envelope, each passing the check above in isolation.
     if (!actsForOneAccount(tx)) {
-      fail(
-        "operation_not_sponsorable",
-        "Every operation in a sponsored transaction must act for the same account.",
-        400
-      );
+      fail("operation_not_sponsorable", text("relay.operationsOtherAccount"), 400);
     }
 
     // Only the next transaction of an existing account can land, so nothing else is worth a
@@ -182,15 +165,13 @@ export class FeeBumpController {
     try {
       sequence = await this.sequences(source, network);
     } catch (err) {
-      if (err instanceof LiveReadError) fail("service_unavailable", err.message, 503);
+      if (err instanceof LiveReadError) {
+        fail("service_unavailable", messageOf(err), 503);
+      }
       throw err;
     }
     if (sequence === null || BigInt(tx.sequence) !== sequence + 1n) {
-      fail(
-        "sponsor_source_unusable",
-        "The account to sponsor does not exist, or this transaction is not its next one. Request a new transaction and sign it again.",
-        400
-      );
+      fail("sponsor_source_unusable", text("relay.sponsorSourceUnusable"), 400);
     }
 
     const feeBumpTx = TransactionBuilder.buildFeeBumpTransaction(
@@ -204,7 +185,7 @@ export class FeeBumpController {
     // ceiling, but checked explicitly anyway: the documented mitigation is a fee cap, not an
     // inference from how the fee happens to be computed today.
     if (BigInt(feeBumpTx.fee) > BigInt(MAX_FEE_BUMP_STROOPS)) {
-      fail("fee_bump_exceeds_cap", "The sponsored fee exceeds what this endpoint will cover", 400);
+      fail("fee_bump_exceeds_cap", text("relay.feeBumpExceedsCap"), 400);
     }
 
     feeBumpTx.sign(feeAccount);
@@ -222,12 +203,9 @@ export class FeeBumpController {
     );
     if (exhausted) {
       res?.setHeader("Retry-After", String(secondsUntilNextUtcDay(now)));
-      fail(
-        "sponsorship_budget_exhausted",
-        "Sponsored fees for this request have reached today's limit. Try again tomorrow, or fund the account so it can pay its own fee.",
-        429,
-        { scope: exhausted }
-      );
+      fail("sponsorship_budget_exhausted", text("relay.budgetExhausted"), 429, {
+        scope: exhausted,
+      });
     }
     return { transaction: envelope };
   }

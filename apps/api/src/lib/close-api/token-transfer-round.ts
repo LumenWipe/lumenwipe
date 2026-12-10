@@ -24,8 +24,11 @@ import {
 } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
+import { withSummary } from "@/lib/stellar/intent/summary";
 import { SorobanFeeSurgeError, sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { formatTokenAmount } from "@/lib/utils/token-amounts";
+import { CheckFailed, checkReason } from "@/i18n/check-failed";
+import { english, localized, messageOf, text, Text } from "@/i18n/text";
 
 /**
  * The Soroban token round (architecture.md §10, #161): one transaction per token the user chose
@@ -50,9 +53,10 @@ import { formatTokenAmount } from "@/lib/utils/token-amounts";
 export class TokenTransferBlockedError extends Error {
   constructor(
     readonly code: ErrorCode,
-    message: string
+    message: string | Text
   ) {
-    super(message);
+    super(message instanceof Text ? english(message) : message);
+    if (message instanceof Text) localized(this, { message });
     this.name = "TokenTransferBlockedError";
   }
 }
@@ -89,7 +93,7 @@ export function assertTokenDestination(
   if (!destination) {
     throw new TokenTransferBlockedError(
       "transfer_destination_missing",
-      `Transferring the ${describeToken(accountState, token)} balance needs the account to send it to.`
+      text("token.destinationMissing", { name: describeToken(accountState, token) })
     );
   }
   return destination;
@@ -131,53 +135,53 @@ export function assertPlainTransfer(
   expected: { token: string; from: string; to: string; amount: bigint }
 ): void {
   const ops = envelopeOps(tx);
-  if (ops.length !== 1) throw new Error(`expected one operation, found ${ops.length}`);
+  if (ops.length !== 1) throw new CheckFailed(text("check.operationCount", { found: ops.length }));
   const op = ops[0]!;
   if (op.body.type !== "invokeHostFunction") {
-    throw new Error("the operation is not a contract invocation");
+    throw new CheckFailed(text("check.notInvocation"));
   }
   const host = op.body.invokeHostFunctionOp;
   const fn = host.hostFunction;
   if (fn.type !== "hostFunctionTypeInvokeContract") {
-    throw new Error("the invocation is not a contract call");
+    throw new CheckFailed(text("check.notContractCall"));
   }
   const call = fn.invokeContract;
   if (Address.fromScAddress(call.contractAddress).toString() !== expected.token) {
-    throw new Error("the call targets a different contract");
+    throw new CheckFailed(text("check.otherContract"));
   }
-  if (call.functionName.toString() !== "transfer") throw new Error("the call is not transfer");
+  if (call.functionName.toString() !== "transfer") throw new CheckFailed(text("check.notTransfer"));
   const args = call.args;
-  if (args.length !== 3) throw new Error(`transfer takes three arguments, found ${args.length}`);
+  if (args.length !== 3) throw new CheckFailed(text("check.transferArgs", { found: args.length }));
   const [from, to, amount] = args;
   if (Address.fromScVal(from!).toString() !== expected.from)
-    throw new Error("from is not the account");
+    throw new CheckFailed(text("check.fromNotAccount"));
   if (Address.fromScVal(to!).toString() !== expected.to)
-    throw new Error("to is not the destination");
+    throw new CheckFailed(text("check.toNotDestination"));
   const amountNative: unknown = scValToNative(amount!);
   if (typeof amountNative !== "bigint" || amountNative !== expected.amount) {
-    throw new Error("the amount is not the live balance");
+    throw new CheckFailed(text("check.amountNotBalance"));
   }
   if (host.auth.length === 0) {
-    throw new Error("the simulation produced no authorization for the transfer");
+    throw new CheckFailed(text("check.noTransferAuth"));
   }
   for (const entry of host.auth) {
     if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
-      throw new Error("an authorization entry carries credentials other than the account's own");
+      throw new CheckFailed(text("check.foreignCredentials"));
     }
     const root = entry.rootInvocation;
     if (root.subInvocations.length > 0) {
-      throw new Error("the token asks the account to authorize a nested call");
+      throw new CheckFailed(text("check.nestedCall"));
     }
     const rootFn = root.function;
     if (rootFn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-      throw new Error("an authorization entry is not a plain contract call");
+      throw new CheckFailed(text("check.authNotContractCall"));
     }
     const authorized = rootFn.contractFn;
     if (
       Address.fromScAddress(authorized.contractAddress).toString() !== expected.token ||
       authorized.functionName.toString() !== "transfer"
     ) {
-      throw new Error("an authorization entry authorizes a call other than this transfer");
+      throw new CheckFailed(text("check.authOtherThanTransfer"));
     }
     const authorizedArgs = authorized.args;
     if (
@@ -186,11 +190,11 @@ export function assertPlainTransfer(
       Address.fromScVal(authorizedArgs[1]!).toString() !== expected.to ||
       scValToNative(authorizedArgs[2]!) !== expected.amount
     ) {
-      throw new Error("an authorization entry authorizes a transfer with different arguments");
+      throw new CheckFailed(text("check.transferDifferentArgs"));
     }
   }
   if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
-    throw new Error("the fee exceeds what a token transfer can need");
+    throw new CheckFailed(text("check.transferFee"));
   }
 }
 
@@ -228,9 +232,9 @@ export async function buildTokenTransferRound(
   if (unaccounted.length > 0) {
     throw new TokenTransferBlockedError(
       "soroban_token_unreadable",
-      `The ${unaccounted.map((c) => describeToken(accountState, c)).join(", ")} token balance ` +
-        "could not be re-read, so the transfer you chose cannot be built. Retry the analysis; if " +
-        "it persists, move the balance through the token's own interface before continuing."
+      text("token.transferUnaccounted", {
+        names: unaccounted.map((c) => describeToken(accountState, c)).join(", "),
+      })
     );
   }
   const due = (read?.tokens ?? [])
@@ -249,9 +253,7 @@ export async function buildTokenTransferRound(
     if (balance === null) {
       throw new TokenTransferBlockedError(
         "soroban_token_unreadable",
-        `The ${name} token (${shortContract(token)}) would not report this account's balance, ` +
-          "so its transfer cannot be built. Retry the analysis; if it persists, move the balance " +
-          "through the token's own interface before continuing."
+        text("token.transferBalanceUnreadable", { name, contract: shortContract(token) })
       );
     }
     // Already moved (a previous round confirmed): nothing left here, look at the next token.
@@ -260,8 +262,7 @@ export async function buildTokenTransferRound(
     if (balance > I128_MAX) {
       throw new TokenTransferBlockedError(
         "soroban_token_unreadable",
-        `The ${name} token reports a balance larger than a transfer can carry; move it through the ` +
-          "token's own interface, or leave it on record."
+        text("token.balanceTooLarge", { name })
       );
     }
 
@@ -270,7 +271,7 @@ export async function buildTokenTransferRound(
       inclusionFee = await sorobanInclusionFee(deps.rpc);
     } catch (err) {
       if (!(err instanceof SorobanFeeSurgeError)) throw err;
-      throw new TokenTransferBlockedError("soroban_token_transfer_failed", err.message);
+      throw new TokenTransferBlockedError("soroban_token_transfer_failed", messageOf(err));
     }
     const raw = new TransactionBuilder(new Account(account, sequence), {
       fee: inclusionFee.toString(),
@@ -290,16 +291,16 @@ export async function buildTokenTransferRound(
     if (stellarRpc.Api.isSimulationRestore(simulation)) {
       throw new TokenTransferBlockedError(
         "soroban_token_needs_restore",
-        `The ${name} token's ledger entries are archived and must be restored before its balance ` +
-          "can move. Restore them through the token's own interface, then retry."
+        text("token.needsRestore", { name })
       );
     }
     if (!stellarRpc.Api.isSimulationSuccess(simulation)) {
       throw new TokenTransferBlockedError(
         "soroban_token_transfer_failed",
-        `The network refused a transfer of the ${name} balance to ${destination.slice(0, 4)}…` +
-          `${destination.slice(-4)} when simulated. The token may restrict who can receive it; ` +
-          "choose another destination or leave the balance on record."
+        text("token.transferRefused", {
+          name,
+          destination: `${destination.slice(0, 4)}…${destination.slice(-4)}`,
+        })
       );
     }
     let signable: Transaction;
@@ -309,9 +310,7 @@ export async function buildTokenTransferRound(
     } catch (err) {
       throw new TokenTransferBlockedError(
         "soroban_token_transfer_unsafe",
-        `The ${name} token's transfer could not be offered for signing: ` +
-          `${err instanceof Error ? err.message : String(err)}. Move this balance through the ` +
-          "token's own interface, or leave it on record."
+        text("token.transferUnsafe", { name, reason: checkReason(err) })
       );
     }
     const xdrBase64 = signable.toXDR();
@@ -326,10 +325,14 @@ export async function buildTokenTransferRound(
         validUntilLedger,
         covers: ["HANDLE_ASSETS"],
         coversTargets: [token],
-        intent: {
-          ...intentFromXdr(xdrBase64, passphrase),
-          summary: `Send ${formatTokenAmount(balance.toString(), tokenDecimals(accountState, token))} ${name} to ${destination.slice(0, 4)}…${destination.slice(-4)}`,
-        },
+        intent: withSummary(
+          intentFromXdr(xdrBase64, passphrase),
+          text("summary.tokenSend", {
+            amount: formatTokenAmount(balance.toString(), tokenDecimals(accountState, token)),
+            name,
+            destination: `${destination.slice(0, 4)}…${destination.slice(-4)}`,
+          })
+        ),
       },
       remainingSteps: due.length - i - 1,
     };

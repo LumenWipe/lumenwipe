@@ -18,6 +18,8 @@ import {
   type XBullConversionDeps,
 } from "@/lib/xbull/conversion-quotes";
 import { withTimeout } from "@/lib/utils/with-timeout";
+import { CheckFailed } from "@/i18n/check-failed";
+import { text } from "@/i18n/text";
 
 /**
  * The xBull PathPayment router's `strict_send` shape (spec §5.4): `(from, to, amount,
@@ -47,23 +49,23 @@ export function assertXBullConversionShape(
   tx: Transaction,
   expected: ExpectedXBullConversion
 ): void {
-  if (tx.source !== expected.account) throw new Error("the transaction is not this account's");
+  if (tx.source !== expected.account) throw new CheckFailed(text("check.notThisAccount"));
   if (tx.sequence !== (BigInt(expected.sequence) + 1n).toString()) {
-    throw new Error("the transaction is not this account's next transaction");
+    throw new CheckFailed(text("check.notNextTransaction"));
   }
-  if (tx.memo.type !== "none") throw new Error("the swap carries a memo");
+  if (tx.memo.type !== "none") throw new CheckFailed(text("check.swapMemo"));
   if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
-    throw new Error("the fee exceeds what a swap can need");
+    throw new CheckFailed(text("check.swapFee"));
   }
   const maxTime = tx.timeBounds ? BigInt(tx.timeBounds.maxTime) : 0n;
   if (maxTime === 0n || maxTime < BigInt(expected.nowSeconds) + SIGNING_BUFFER_SECONDS) {
-    throw new Error("the swap never expires, or expires before it can be signed");
+    throw new CheckFailed(text("check.swapExpiry"));
   }
   if (maxTime > BigInt(expected.nowSeconds) + BigInt(TX_TIMEOUT_SECONDS) + SIGNING_BUFFER_SECONDS) {
-    throw new Error("the swap stays valid for longer than a close transaction may");
+    throw new CheckFailed(text("check.swapTooLong"));
   }
   const ops = envelopeOps(tx);
-  if (ops.length !== 1) throw new Error(`expected one operation, found ${ops.length}`);
+  if (ops.length !== 1) throw new CheckFailed(text("check.operationCount", { found: ops.length }));
   const op = ops[0]!;
   const src = op.sourceAccount;
   if (src) {
@@ -71,78 +73,84 @@ export function assertXBullConversionShape(
       src.type !== "keyTypeEd25519" ||
       Address.account(src.ed25519.toBytes()).toString() !== expected.account
     ) {
-      throw new Error("the operation acts for another account");
+      throw new CheckFailed(text("check.operationSource"));
     }
   }
   if (op.body.type !== "invokeHostFunction") {
-    throw new Error("the operation is not a contract invocation");
+    throw new CheckFailed(text("check.notInvocation"));
   }
   const host = op.body.invokeHostFunctionOp;
   const fn = host.hostFunction;
   if (fn.type !== "hostFunctionTypeInvokeContract") {
-    throw new Error("the invocation is not a contract call");
+    throw new CheckFailed(text("check.notContractCall"));
   }
   const call = fn.invokeContract;
   const contract = Address.fromScAddress(call.contractAddress).toString();
   if (!expected.allowed.router.includes(contract)) {
-    throw new Error(`the swap is not a call on xBull's registered router (${contract})`);
+    throw new CheckFailed(text("check.xbullRouter", { contract }));
   }
   if (call.functionName.toString() !== XBULL_SWAP_FUNCTION) {
-    throw new Error(`the call is ${call.functionName.toString()}, not ${XBULL_SWAP_FUNCTION}`);
+    throw new CheckFailed(
+      text("check.wrongFunction", {
+        called: call.functionName.toString(),
+        expected: XBULL_SWAP_FUNCTION,
+      })
+    );
   }
   const args = call.args;
-  if (args.length !== 6) throw new Error(`strict_send takes 6 arguments, found ${args.length}`);
+  if (args.length !== 6)
+    throw new CheckFailed(text("check.strictSendArgs", { found: args.length }));
   const [from, to, amount, minToGet, path, refs] = args;
   if (addressOf(from!) !== expected.account)
-    throw new Error("the swap does not spend this account's balance");
-  if (addressOf(to!) !== expected.account) throw new Error("the swap does not pay this account");
-  if (bigOf(amount!) !== expected.amountIn) throw new Error("amount is not the live balance");
+    throw new CheckFailed(text("check.notSpendingAccount"));
+  if (addressOf(to!) !== expected.account) throw new CheckFailed(text("check.notPayingAccount"));
+  if (bigOf(amount!) !== expected.amountIn) throw new CheckFailed(text("check.amountNotLive"));
   const min = bigOf(minToGet!);
-  if (min === null || min < expected.minOut) throw new Error("min_to_get is below your floor");
+  if (min === null || min < expected.minOut) throw new CheckFailed(text("check.minToGet"));
   if (refs!.type !== "scvVec" || (refs!.vec ?? []).length !== 0) {
-    throw new Error("the swap would pay a referral fee to an address you never agreed to");
+    throw new CheckFailed(text("check.referralFee"));
   }
-  if (path!.type !== "scvVec") throw new Error("path is not a list");
+  if (path!.type !== "scvVec") throw new CheckFailed(text("check.pathNotList"));
   const hopCount = (path!.vec ?? []).length;
   if (hopCount === 0 || hopCount !== expected.resolvedPath.length - 1) {
     // resolvedPath names every asset the route touches, so it has one more entry than the
     // number of hops between them; a mismatch means the resolution the caller supplied is
     // stale against the path actually being signed.
-    throw new Error("the resolved route does not match this transaction's path");
+    throw new CheckFailed(text("check.resolvedRoute"));
   }
   if (
     expected.resolvedPath[0] !== expected.token ||
     expected.resolvedPath.at(-1) !== expected.xlm
   ) {
-    throw new Error("the route does not go from this token to XLM");
+    throw new CheckFailed(text("check.routeEnds"));
   }
   if (expected.resolvedPath.some((hop) => !CONTRACT_ID.test(hop))) {
-    throw new Error("the route names something that is not a token contract");
+    throw new CheckFailed(text("check.routeNotToken"));
   }
 
-  if (host.auth.length === 0) throw new Error("the build produced no authorization for the swap");
+  if (host.auth.length === 0) throw new CheckFailed(text("check.noSwapAuth"));
   let moved = 0n;
   for (const auth of host.auth) {
     if (auth.credentials.type !== "sorobanCredentialsSourceAccount") {
-      throw new Error("an authorization entry carries credentials other than the account's own");
+      throw new CheckFailed(text("check.foreignCredentials"));
     }
     const root = auth.rootInvocation;
     const rootFn = root.function;
     if (rootFn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-      throw new Error("an authorization entry is not a plain contract call");
+      throw new CheckFailed(text("check.authNotContractCall"));
     }
     const rootCall = rootFn.contractFn;
     if (
       Address.fromScAddress(rootCall.contractAddress).toString() !== contract ||
       rootCall.functionName.toString() !== XBULL_SWAP_FUNCTION
     ) {
-      throw new Error("an authorization entry authorizes a call other than this swap");
+      throw new CheckFailed(text("check.authOtherThanSwap"));
     }
     for (const arg of rootCall.args) collectAccounts(arg, expected.account);
     for (const sub of root.subInvocations) moved += walkXBullAuth(sub, expected, 1);
   }
   if (moved > expected.amountIn) {
-    throw new Error("the signature would let more of the token leave than the swap spends");
+    throw new CheckFailed(text("check.tokenLeaves"));
   }
 }
 
@@ -163,30 +171,30 @@ function walkXBullAuth(
   expected: ExpectedXBullConversion,
   depth: number
 ): bigint {
-  if (depth > MAX_AUTH_DEPTH) throw new Error("the authorization tree nests deeper than a swap");
+  if (depth > MAX_AUTH_DEPTH) throw new CheckFailed(text("check.authTooDeep"));
   const fn = node.function;
   if (fn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-    throw new Error("the signature would authorize something other than a contract call");
+    throw new CheckFailed(text("check.authNotCall"));
   }
   const call = fn.contractFn;
   const contract = Address.fromScAddress(call.contractAddress).toString();
   if (contract !== expected.token) {
-    throw new Error(`the signature would authorize a call on ${contract}, which no swap needs`);
+    throw new CheckFailed(text("check.authUnneededContract", { contract }));
   }
   if (call.functionName.toString() !== "transfer") {
-    throw new Error(`the signature would authorize ${call.functionName.toString()} on the token`);
+    throw new CheckFailed(text("check.authOnToken", { fn: call.functionName.toString() }));
   }
   const args = call.args;
-  if (args.length !== 3) throw new Error("a token transfer takes three arguments");
+  if (args.length !== 3) throw new CheckFailed(text("check.transferThreeArgs"));
   if (addressOf(args[0]!) !== expected.account) {
-    throw new Error("a token transfer would spend a balance other than this account's");
+    throw new CheckFailed(text("check.transferFromOther"));
   }
   const to = addressOf(args[1]!);
   if (to === null || !CONTRACT_ID.test(to)) {
-    throw new Error("a token transfer would pay a Stellar account, not the router");
+    throw new CheckFailed(text("check.transferToAccountNotRouter"));
   }
   const amount = bigOf(args[2]!);
-  if (amount === null || amount <= 0n) throw new Error("a token transfer has no readable amount");
+  if (amount === null || amount <= 0n) throw new CheckFailed(text("check.transferNoAmount"));
   for (const arg of call.args) collectAccounts(arg, expected.account);
   let moved = amount;
   for (const sub of node.subInvocations) moved += walkXBullAuth(sub, expected, depth + 1);

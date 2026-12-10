@@ -13,6 +13,8 @@ import {
 import { MAX_SOROBAN_EXIT_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
+import { CheckFailed, checkReason } from "@/i18n/check-failed";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 /**
  * The allowance inspector's revocation side (architecture.md §12, #163): a standalone
@@ -29,9 +31,10 @@ import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 export class RevokeAllowanceBlockedError extends Error {
   constructor(
     readonly code: ErrorCode,
-    message: string
+    message: Text
   ) {
-    super(message);
+    super(english(message));
+    localized(this, { message });
     this.name = "RevokeAllowanceBlockedError";
   }
 }
@@ -51,55 +54,58 @@ export function assertPlainRevoke(
   expected: { token: string; owner: string; spender: string }
 ): void {
   const ops = envelopeOps(tx);
-  if (ops.length !== 1) throw new Error(`expected one operation, found ${ops.length}`);
+  if (ops.length !== 1)
+    throw new CheckFailed(text("account.revokeCheck.operationCount", { found: ops.length }));
   const op = ops[0]!;
   if (op.body.type !== "invokeHostFunction") {
-    throw new Error("the operation is not a contract invocation");
+    throw new CheckFailed(text("account.revokeCheck.notInvocation"));
   }
   const host = op.body.invokeHostFunctionOp;
   const fn = host.hostFunction;
   if (fn.type !== "hostFunctionTypeInvokeContract") {
-    throw new Error("the invocation is not a contract call");
+    throw new CheckFailed(text("account.revokeCheck.notContractCall"));
   }
   const call = fn.invokeContract;
   if (Address.fromScAddress(call.contractAddress).toString() !== expected.token) {
-    throw new Error("the call targets a different contract");
+    throw new CheckFailed(text("account.revokeCheck.otherContract"));
   }
-  if (call.functionName.toString() !== "approve") throw new Error("the call is not approve");
+  if (call.functionName.toString() !== "approve")
+    throw new CheckFailed(text("account.revokeCheck.notApprove"));
   const args = call.args;
-  if (args.length !== 4) throw new Error(`approve takes four arguments, found ${args.length}`);
+  if (args.length !== 4)
+    throw new CheckFailed(text("account.revokeCheck.argumentCount", { found: args.length }));
   const [from, spender, amount] = args;
   if (Address.fromScVal(from!).toString() !== expected.owner) {
-    throw new Error("from is not the account");
+    throw new CheckFailed(text("account.revokeCheck.fromNotAccount"));
   }
   if (Address.fromScVal(spender!).toString() !== expected.spender) {
-    throw new Error("spender is not the one being revoked");
+    throw new CheckFailed(text("account.revokeCheck.otherSpender"));
   }
   const amountNative: unknown = scValToNative(amount!);
   if (typeof amountNative !== "bigint" || amountNative !== 0n) {
-    throw new Error("the amount is not zero - this is not a revocation");
+    throw new CheckFailed(text("account.revokeCheck.amountNotZero"));
   }
   if (host.auth.length === 0) {
-    throw new Error("the simulation produced no authorization for the revocation");
+    throw new CheckFailed(text("account.revokeCheck.noAuthorization"));
   }
   for (const entry of host.auth) {
     if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
-      throw new Error("an authorization entry carries credentials other than the account's own");
+      throw new CheckFailed(text("account.revokeCheck.foreignCredentials"));
     }
     const root = entry.rootInvocation;
     if (root.subInvocations.length > 0) {
-      throw new Error("the token asks the account to authorize a nested call");
+      throw new CheckFailed(text("account.revokeCheck.nestedCall"));
     }
     const rootFn = root.function;
     if (rootFn.type !== "sorobanAuthorizedFunctionTypeContractFn") {
-      throw new Error("an authorization entry is not a plain contract call");
+      throw new CheckFailed(text("account.revokeCheck.notPlainCall"));
     }
     const authorized = rootFn.contractFn;
     if (
       Address.fromScAddress(authorized.contractAddress).toString() !== expected.token ||
       authorized.functionName.toString() !== "approve"
     ) {
-      throw new Error("an authorization entry authorizes a call other than this revocation");
+      throw new CheckFailed(text("account.revokeCheck.otherCall"));
     }
     const authorizedArgs = authorized.args;
     if (
@@ -108,11 +114,11 @@ export function assertPlainRevoke(
       Address.fromScVal(authorizedArgs[1]!).toString() !== expected.spender ||
       scValToNative(authorizedArgs[2]!) !== 0n
     ) {
-      throw new Error("an authorization entry authorizes an approve call with different arguments");
+      throw new CheckFailed(text("account.revokeCheck.otherArguments"));
     }
   }
   if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
-    throw new Error("the fee exceeds what a revocation can need");
+    throw new CheckFailed(text("account.revokeCheck.feeTooHigh"));
   }
 }
 
@@ -159,15 +165,13 @@ export async function buildRevokeAllowanceTransaction(
   if (stellarRpc.Api.isSimulationRestore(simulation)) {
     throw new RevokeAllowanceBlockedError(
       "revoke_needs_restore",
-      "This token's ledger entries are archived and must be restored before the allowance can " +
-        "be revoked. Restore them through the token's own interface, then retry."
+      text("account.revoke.needsRestore")
     );
   }
   if (!stellarRpc.Api.isSimulationSuccess(simulation)) {
     throw new RevokeAllowanceBlockedError(
       "revoke_simulation_failed",
-      "The network refused this revocation when simulated. The token or spender contract may no " +
-        "longer exist, or the allowance may already be gone."
+      text("account.revoke.simulationFailed")
     );
   }
 
@@ -178,8 +182,7 @@ export async function buildRevokeAllowanceTransaction(
   } catch (err) {
     throw new RevokeAllowanceBlockedError(
       "revoke_unsafe",
-      `This revocation could not be offered for signing: ` +
-        `${err instanceof Error ? err.message : String(err)}.`
+      text("account.revoke.unsafe", { reason: checkReason(err) })
     );
   }
 

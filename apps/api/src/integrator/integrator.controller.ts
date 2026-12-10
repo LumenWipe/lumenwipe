@@ -64,6 +64,7 @@ import {
   verifyChallenge,
 } from "./wallet-auth";
 import { USED_CHALLENGE_STORE, type UsedChallengeStore } from "./used-challenge-store";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const MAX_ACTIVE_KEYS_PER_OWNER = 5;
 
@@ -86,6 +87,7 @@ function toDto(record: ApiKeyRecord) {
 @ApiTags("integrator")
 @Public()
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/integrator")
 export class IntegratorController {
   constructor(

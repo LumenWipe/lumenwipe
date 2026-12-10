@@ -1,6 +1,7 @@
 import type { DefiPosition, DefiProtocol, Network, PlanBlocker } from "@lumenwipe/types";
 import type { Transaction, rpc, xdr } from "@stellar/stellar-sdk";
 import type { ContractKind } from "@/lib/contract-registry";
+import { english, localized, type Text } from "@/i18n/text";
 import type { HealthInputs } from "./invariants";
 
 /**
@@ -91,6 +92,11 @@ export interface ExitStep {
   minReceived: MinReceived[];
   /** Plain-language line for the plan review screen. */
   description: string;
+}
+
+/** A step whose description is kept for the response boundary to write in its language. */
+export function describedStep(step: Omit<ExitStep, "description">, description: Text): ExitStep {
+  return localized({ ...step, description: english(description) }, { description });
 }
 
 export interface ExitPlan {

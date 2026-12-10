@@ -5,7 +5,9 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { xdr } from "@stellar/stellar-sdk";
 import type { AuthedRequest } from "@/auth/api-key.guard";
 import { REQUEST_DEADLINE_MS } from "@/config/constants";
-import { DEFAULT_LOCALE, negotiateLocale, type Locale } from "@/i18n/locale";
+import { negotiateLocale } from "@/i18n/locale";
+import { localize } from "@/i18n/localize";
+import { TextScope } from "@/i18n/text-scope";
 import { createDeadline, type Deadline } from "./deadline";
 
 export const REQUEST_ID_HEADER = "x-request-id";
@@ -15,7 +17,6 @@ export const STRICT_TRANSPORT_SECURITY = "max-age=63072000; includeSubDomains";
 
 interface RequestContext {
   requestId: string;
-  locale: Locale;
   sensitive: Set<string>;
   deadline: Deadline;
   providerPins: Map<string, unknown>;
@@ -27,12 +28,6 @@ const storage = new AsyncLocalStorage<RequestContext>();
 
 export function currentRequestId(): string | undefined {
   return storage.getStore()?.requestId;
-}
-
-/** The language the request asked for; English outside a request. Read only where text is
- *  rendered for the response, never by a builder, a hash or a cache. */
-export function currentLocale(): Locale {
-  return storage.getStore()?.locale ?? DEFAULT_LOCALE;
 }
 
 export function currentSensitiveLiterals(): Iterable<string> {
@@ -72,7 +67,6 @@ export function runInOwnContext<T>(deadlineMs: number, fn: () => T): T {
   return storage.run(
     {
       requestId: randomUUID(),
-      locale: DEFAULT_LOCALE,
       sensitive: new Set(),
       deadline: createDeadline(deadlineMs),
       providerPins: new Map(),
@@ -99,9 +93,11 @@ function severityMethod(status: number): "log" | "warn" | "error" {
 /**
  * Gives every request an id and its locale before anything that can answer it, sets the headers
  * every response carries (`x-request-id`, `Cache-Control: no-store`, `Strict-Transport-Security`,
- * `X-Content-Type-Options: nosniff`, `Vary: Accept-Language`), copies the id into any error
- * envelope, and writes one access line when the response finishes. The access line never carries
- * the `Accept-Language` value: it is caller-controlled text.
+ * `X-Content-Type-Options: nosniff`, `Vary: Accept-Language`), writes every JSON body's localized
+ * text in the negotiated language, copies the id into any error envelope, and writes one access
+ * line when the response finishes. The locale is read here and nowhere else: a builder, a hash or
+ * a cache never sees it. The access line never carries the `Accept-Language` value: it is
+ * caller-controlled text.
  *
  * The id is always generated here: a caller-supplied one would let a client forge or inject
  * into the log line it is meant to be matched against. The access line carries the matched route
@@ -120,9 +116,14 @@ export function requestContextMiddleware(deadlineMs: number = REQUEST_DEADLINE_M
     const upstreamCalls = new Map<string, number>();
     const upstreamMs = new Map<string, number>();
 
+    const locale = negotiateLocale(req.headers["accept-language"]);
+    const texts = new TextScope();
     const json = res.json.bind(res);
-    res.json = ((body?: unknown) =>
-      json(res.statusCode >= 400 ? withRequestId(body, requestId) : body)) as Response["json"];
+    // Localized first: the request id's copy of an error envelope drops the messages kept beside it.
+    res.json = ((body?: unknown) => {
+      const written = texts.carriesText ? localize(body, locale) : body;
+      return json(res.statusCode >= 400 ? withRequestId(written, requestId) : written);
+    }) as Response["json"];
 
     res.on("finish", () => {
       if (req.path === "/health") return;
@@ -142,17 +143,18 @@ export function requestContextMiddleware(deadlineMs: number = REQUEST_DEADLINE_M
       });
     });
 
-    storage.run(
-      {
-        requestId,
-        locale: negotiateLocale(req.headers["accept-language"]),
-        sensitive: new Set(),
-        deadline: createDeadline(deadlineMs),
-        providerPins: new Map(),
-        upstreamCalls,
-        upstreamMs,
-      },
-      next
+    texts.run(() =>
+      storage.run(
+        {
+          requestId,
+          sensitive: new Set(),
+          deadline: createDeadline(deadlineMs),
+          providerPins: new Map(),
+          upstreamCalls,
+          upstreamMs,
+        },
+        next
+      )
     );
   };
 }

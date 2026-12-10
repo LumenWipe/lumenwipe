@@ -6,6 +6,7 @@ import type {
   PlanBlocker,
 } from "@lumenwipe/types";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { codedMessage, text, type Text } from "@/i18n/text";
 import {
   EXIT_POSITION_GONE,
   type BuiltExitStep,
@@ -13,6 +14,7 @@ import {
   type ExitPlan,
   type ExitRpc,
   type ExitStep,
+  describedStep,
 } from "./adapter";
 import { minReceivedFromQuote } from "./invariants";
 import { contractAddressOf, contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
@@ -255,8 +257,8 @@ function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function manualReview(code: string, message: string): ExitPlan {
-  return { steps: [], blockers: [{ code, message }] };
+function manualReview(code: string, message: Text): ExitPlan {
+  return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
 export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> {
@@ -385,63 +387,43 @@ export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> 
       if (live.status === "not_pool") {
         return manualReview(
           "phoenix_contract_not_pool",
-          `The Phoenix contract ${pool} holding this position is registered as a ${live.kind}, not ` +
-            "a liquidity pool. No exit was built; this position needs manual review."
+          text("exit.phoenix.notPool", { pool, kind: live.kind })
         );
       }
       if (live.status === "shares_unreadable") {
         return manualReview(
           "phoenix_shares_unreadable",
-          `This account's share balance in Phoenix pool ${pool} is not on the ledger, although the ` +
-            "position was detected there. No exit was built so the shares are not left behind; " +
-            "retry the analysis, and if it persists withdraw through Phoenix before continuing."
+          text("exit.phoenix.sharesUnreadable", { pool })
         );
       }
       if (live.status === "stakes_unreadable") {
         return manualReview(
           "phoenix_stakes_unreadable",
-          `This account's staked position in Phoenix pool ${pool} is not on the ledger, although ` +
-            "the stake was detected there. No exit was built so the stake is not left behind; " +
-            "retry the analysis, and if it persists unbond through Phoenix before continuing."
+          text("exit.phoenix.stakesUnreadable", { pool })
         );
       }
       if (live.status === "no_staking") {
         return manualReview(
           "phoenix_pool_has_no_staking",
-          `Phoenix pool ${pool} has no staking, so this account cannot hold a stake in it and ` +
-            "nothing was unbonded. No exit was built; this position needs manual review."
+          text("exit.phoenix.noStaking", { pool })
         );
       }
       if (live.status === "unreadable") {
-        return manualReview(
-          "phoenix_pool_unreadable",
-          `The Phoenix pool ${pool} could not be read as a liquidity pool right now, so no exit was ` +
-            "built. Retry the analysis; if it keeps failing this position needs manual review."
-        );
+        return manualReview("phoenix_pool_unreadable", text("exit.phoenix.unreadable", { pool }));
       }
       if (live.shares === 0n && live.stakes.length === 0) {
-        return manualReview(
-          EXIT_POSITION_GONE,
-          `This account no longer holds shares or stakes in Phoenix pool ${pool}; the position was ` +
-            "already withdrawn."
-        );
+        return manualReview(EXIT_POSITION_GONE, text("exit.phoenix.gone", { pool }));
       }
       if (live.shares > live.totalShares) {
         return manualReview(
           "phoenix_pool_unreadable",
-          `The Phoenix pool ${pool} reports fewer shares in total than this account holds, so the ` +
-            "position cannot be valued. No exit was built; this position needs manual review."
+          text("exit.phoenix.sharesExceedTotal", { pool })
         );
       }
 
       // An empty pool pays nothing for its shares, so neither an unbond nor a withdrawal is built.
       if (live.reserveA === 0n || live.reserveB === 0n) {
-        return manualReview(
-          "phoenix_pool_empty",
-          `The Phoenix pool ${pool} has nothing left of one or both of its tokens, so withdrawing ` +
-            "this position would pay nothing back. No exit was built; this position needs manual " +
-            "review."
-        );
+        return manualReview("phoenix_pool_empty", text("exit.phoenix.empty", { pool }));
       }
 
       // Every stake unbonds before anything is withdrawn: only once the account holds its shares
@@ -451,23 +433,27 @@ export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> 
         if (live.unbondToken !== live.shareToken) {
           return manualReview(
             "phoenix_stake_token_mismatch",
-            `The stake contract of Phoenix pool ${pool} does not pay back this pool's own LP token ` +
-              "when unbonding, so its stake cannot be followed by a withdrawal from this pool. No " +
-              "exit was built; this position needs manual review through Phoenix."
+            text("exit.phoenix.stakeTokenMismatch", { pool })
           );
         }
-        const steps: ExitStep[] = live.stakes.map((stake) => ({
-          kind: "unstake",
-          contract: live.stakeContract,
-          function: "unbond",
-          asset: live.shareToken,
-          amount: stake.amount.toString(),
-          ceiling: stake.amount.toString(),
-          minReceived: [],
-          description:
-            `Unbond ${stake.amount} LP shares staked in Phoenix pool ${pool} ` +
-            `(staked at unix time ${stake.timestamp})`,
-        }));
+        const steps: ExitStep[] = live.stakes.map((stake) =>
+          describedStep(
+            {
+              kind: "unstake",
+              contract: live.stakeContract,
+              function: "unbond",
+              asset: live.shareToken,
+              amount: stake.amount.toString(),
+              ceiling: stake.amount.toString(),
+              minReceived: [],
+            },
+            text("exit.phoenix.unbond", {
+              amount: stake.amount.toString(),
+              pool,
+              timestamp: stake.timestamp.toString(),
+            })
+          )
+        );
         return { steps, blockers: [] };
       }
 
@@ -481,9 +467,7 @@ export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> 
       ) {
         return manualReview(
           "phoenix_pool_liquidity_delegated",
-          `Phoenix pool ${pool} has lent part of its reserves out, and what it holds right now is ` +
-            "less than this withdrawal would pay. No exit was built; retry once the pool holds " +
-            "enough, or withdraw through Phoenix."
+          text("exit.phoenix.delegated", { pool })
         );
       }
 
@@ -493,43 +477,43 @@ export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> 
       const blockers: PlanBlocker[] = [];
       for (const token of [live.tokenA, live.tokenB]) {
         if (!needsTrustline(token)) continue;
-        blockers.push({
-          code: "phoenix_trustline_missing",
-          message:
-            `Withdrawing from Phoenix pool ${pool} pays out an asset (token contract ` +
-            `${shortAddress(token)}) this account has no authorized trustline for, so the ` +
-            "withdrawal would fail at the ledger. Add or re-authorize the trustline first, or " +
-            "withdraw through Phoenix before continuing.",
-        });
+        blockers.push(
+          codedMessage(
+            "phoenix_trustline_missing",
+            text("exit.phoenix.trustlineMissing", { pool, token: shortAddress(token) })
+          )
+        );
       }
       if (blockers.length > 0) return { steps: [], blockers };
 
       const minA = minReceivedFromQuote(payoutA.toString(), ctx.slippageBps);
       const minB = minReceivedFromQuote(payoutB.toString(), ctx.slippageBps);
       if (minA === "0" || minB === "0") {
-        return manualReview(
-          "phoenix_position_too_small",
-          `This account's shares of Phoenix pool ${pool} are worth less than one base unit of one ` +
-            "of its tokens after the slippage margin, so no meaningful minimum can be set. Withdraw " +
-            "the liquidity through Phoenix before continuing."
-        );
+        return manualReview("phoenix_position_too_small", text("exit.phoenix.tooSmall", { pool }));
       }
 
-      const step: ExitStep = {
-        kind: "lp_withdraw",
-        contract: live.pool,
-        function: "withdraw_liquidity",
-        asset: live.pool,
-        amount: live.shares.toString(),
-        ceiling: live.shares.toString(),
-        minReceived: [
-          { asset: live.tokenA, amount: minA },
-          { asset: live.tokenB, amount: minB },
-        ],
-        description:
-          `Withdraw all liquidity from Phoenix pool ${pool}: ${live.shares} LP tokens for at least ` +
-          `${minA} of ${shortAddress(live.tokenA)} and ${minB} of ${shortAddress(live.tokenB)}`,
-      };
+      const step = describedStep(
+        {
+          kind: "lp_withdraw",
+          contract: live.pool,
+          function: "withdraw_liquidity",
+          asset: live.pool,
+          amount: live.shares.toString(),
+          ceiling: live.shares.toString(),
+          minReceived: [
+            { asset: live.tokenA, amount: minA },
+            { asset: live.tokenB, amount: minB },
+          ],
+        },
+        text("exit.phoenix.withdraw", {
+          pool,
+          shares: live.shares.toString(),
+          minA,
+          tokenA: shortAddress(live.tokenA),
+          minB,
+          tokenB: shortAddress(live.tokenB),
+        })
+      );
       return { steps: [step], blockers: [] };
     },
 

@@ -1,7 +1,7 @@
 import { TransactionBuilder, type rpc, xdr } from "@stellar/stellar-sdk";
 import { getRpcServer, nextRpcServer } from "./rpc";
 import {
-  translateRpcError,
+  rpcErrorText,
   TxPendingError,
   TxSubmitError,
   TxUnsettledError,
@@ -134,7 +134,7 @@ export async function submitAndWait(
   if (sendResult.status === "ERROR") {
     const raw = sendResult.errorResult != null ? sendResult.errorResult.toXDR("base64") : "";
     const code = extractResultCode(raw);
-    const rejection = new TxSubmitError(translateRpcError("ERROR", raw), code);
+    const rejection = new TxSubmitError(rpcErrorText("ERROR", raw), code);
     if (code === null || !MAY_ALREADY_HAVE_LANDED.has(code)) throw rejection;
     return settledOrThrow(await settleByHash(check, nextServerFor(network)), txHash, () => {
       throw rejection;
@@ -204,7 +204,7 @@ async function settleByHash(check: HashCheck, next: rpc.Server | null): Promise<
 
 function rejectedBy(resultXdr: unknown): TxSubmitError {
   const raw = serializeResultXdr(resultXdr);
-  return new TxSubmitError(translateRpcError("FAILED", raw), extractResultCode(raw));
+  return new TxSubmitError(rpcErrorText("FAILED", raw), extractResultCode(raw));
 }
 
 export function serializeResultXdr(resultXdr: unknown): string {
