@@ -2,6 +2,7 @@ import { Controller, Get } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Public } from "./auth/public.decorator";
 import { API_VERSION } from "./openapi";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 /** What `/` answers: enough to identify the service and find its documentation, nothing more. */
 export interface ServiceIndex {
@@ -15,6 +16,7 @@ export interface ServiceIndex {
 }
 
 @ApiTags("service")
+@ApiLocaleHeader()
 @Controller()
 export class RootController {
   // Public and unthrottled (rate-limiter.ts's isUnthrottledPath) for the same reason /health is: this is what someone gets for typing

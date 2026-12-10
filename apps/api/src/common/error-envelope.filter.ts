@@ -2,8 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from "@n
 import type { ErrorCode } from "@lumenwipe/types";
 import type { Response } from "express";
 import { SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS } from "@/config/constants";
-import { localize } from "@/i18n/localize";
-import { currentLocale } from "./request-context";
+import { codedMessage, text } from "@/i18n/text";
 
 /** Every 503 tells the client when to retry, unless whoever answered already did. */
 export function setServiceUnavailableRetryAfter(res: Response, status: number): void {
@@ -23,14 +22,11 @@ export function setServiceUnavailableRetryAfter(res: Response, status: number): 
  * kept the split alive at exactly the wrong place.
  *
  * Bodies that already carry the envelope pass through untouched, so nothing a controller says
- * is rewritten here. On a route whose text follows the request locale, a localized message in
- * one is written in the request's language.
+ * is rewritten here. The request context writes every message in the request's language.
  */
 @Catch()
 export class ErrorEnvelopeFilter implements ExceptionFilter {
   private readonly logger = new Logger("errors");
-
-  constructor(private readonly localized = false) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
@@ -44,7 +40,7 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
         const inner = (body as { error: unknown }).error;
         // Already the envelope - emit verbatim rather than re-wrapping a message into a code.
         if (typeof inner === "object" && inner !== null) {
-          res.status(status).json(this.localized ? localize(body, currentLocale()) : body);
+          res.status(status).json(body);
           return;
         }
       }
@@ -53,11 +49,9 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
         typeof body === "string"
           ? body
           : ((body as { message?: unknown }).message ?? exception.message);
+      const original = Array.isArray(message) ? message.join("; ") : String(message);
       res.status(status).json({
-        error: {
-          code: codeForStatus(status),
-          message: Array.isArray(message) ? message.join("; ") : String(message),
-        },
+        error: codedMessage(codeForStatus(status), text("envelope.status", { original, status })),
       });
       return;
     }
@@ -69,9 +63,7 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
       "Unhandled exception",
       exception instanceof Error ? exception.stack : String(exception)
     );
-    res.status(500).json({
-      error: { code: "internal_error", message: "Something went wrong. Please try again." },
-    });
+    res.status(500).json({ error: codedMessage("internal_error", text("envelope.internal")) });
   }
 }
 

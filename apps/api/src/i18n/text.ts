@@ -1,6 +1,7 @@
 import { MESSAGES } from "./messages";
 import type { Message } from "./messages/define";
 import type { Locale } from "./locale";
+import { noteLocalizedText } from "./text-scope";
 
 type Catalog = typeof MESSAGES;
 
@@ -50,6 +51,7 @@ type Texts = Readonly<Record<string, Text>>;
  * says so with `carryTexts`.
  */
 export function localized<T extends object>(value: T, texts: { [F in keyof T]?: Text }): T {
+  noteLocalizedText();
   Object.defineProperty(value, TEXTS, {
     value: { ...textsOf(value), ...texts },
     configurable: true,

@@ -3,6 +3,7 @@ import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Public } from "../auth/public.decorator";
 import { servedRegistry, type ServedRegistry } from "@/lib/exchange-registry";
 import { ServedRegistryDto } from "./dto/registry-responses.dto";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 /**
  * Serves the exchange registry.
@@ -17,6 +18,7 @@ import { ServedRegistryDto } from "./dto/registry-responses.dto";
  * attacker guarantees the case that needs nobody.
  */
 @ApiTags("config")
+@ApiLocaleHeader()
 @Controller("v1/config")
 export class RegistryController {
   @Public()

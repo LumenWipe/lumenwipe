@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { fail } from "@/common/fail";
+import { codedMessage, text } from "@/i18n/text";
 import { KeyActivityService } from "@/metering/key-activity.service";
 import { ApiKeyDirectory, type ResolvedApiKey } from "./api-key-directory";
 import { IS_NETWORK_AGNOSTIC_KEY } from "./network-agnostic.decorator";
@@ -42,11 +43,11 @@ export class ApiKeyGuard implements CanActivate {
     const resolved = key ? await this.apiKeys.resolve(key) : null;
     if (!resolved) {
       throw new UnauthorizedException({
-        error: { code: "unauthorized", message: "A valid API key is required." },
+        error: codedMessage("unauthorized", text("envelope.unauthorized")),
       });
     }
     if (!this.inScope(resolved, req.params?.network, context)) {
-      fail("key_network_not_allowed", "This API key is not allowed on this network.", 403);
+      fail("key_network_not_allowed", text("envelope.keyNetwork"), 403);
     }
 
     req.apiKeyLabel = resolved.label;

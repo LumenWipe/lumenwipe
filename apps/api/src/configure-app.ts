@@ -8,6 +8,7 @@ import { discoveryLinkMiddleware } from "./common/discovery-links";
 import { JsonLogger } from "./common/json-logger";
 import { legacyAliasMiddleware } from "./common/legacy-aliases";
 import { registerRequestSecrets, requestContextMiddleware } from "./common/request-context";
+import { codedMessage, text, type Text } from "./i18n/text";
 
 export const JSON_BODY_LIMIT = "100kb";
 
@@ -15,26 +16,26 @@ export const TRUSTED_PROXY_HOPS = 1;
 
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
-const BODY_PARSER_ERRORS: Record<string, { status: number; code: ErrorCode; message: string }> = {
+const BODY_PARSER_ERRORS: Record<string, { status: number; code: ErrorCode; message: Text }> = {
   "entity.parse.failed": {
     status: 400,
     code: "invalid_body",
-    message: "Request body must be valid JSON.",
+    message: text("envelope.invalidJson"),
   },
   "entity.too.large": {
     status: 413,
     code: "payload_too_large",
-    message: `Request body must be at most ${JSON_BODY_LIMIT}.`,
+    message: text("envelope.tooLarge", { limit: JSON_BODY_LIMIT }),
   },
   "charset.unsupported": {
     status: 415,
     code: "unsupported_media_type",
-    message: "Request body must be UTF-8 encoded JSON.",
+    message: text("envelope.charset"),
   },
   "encoding.unsupported": {
     status: 415,
     code: "unsupported_media_type",
-    message: "Request body must not use a content encoding.",
+    message: text("envelope.encoding"),
   },
 };
 
@@ -94,7 +95,7 @@ export function configureApp(
       next(err);
       return;
     }
-    res.status(mapped.status).json({ error: { code: mapped.code, message: mapped.message } });
+    res.status(mapped.status).json({ error: codedMessage(mapped.code, mapped.message) });
   };
   app.use(onJsonError);
 
@@ -107,20 +108,15 @@ export function configureApp(
     const hasContent =
       req.headers["content-type"] !== undefined && req.headers["content-length"] !== "0";
     if (hasContent && req.is("json") === false) {
-      res.status(415).json({
-        error: {
-          code: "unsupported_media_type",
-          message: "Request body must be JSON (Content-Type: application/json).",
-        },
-      });
+      res
+        .status(415)
+        .json({ error: codedMessage("unsupported_media_type", text("envelope.notJson")) });
       return;
     }
     if (req.body === undefined) {
       req.body = {};
     } else if (typeof req.body !== "object" || req.body === null || Array.isArray(req.body)) {
-      res
-        .status(400)
-        .json({ error: { code: "invalid_body", message: "Request body must be a JSON object." } });
+      res.status(400).json({ error: codedMessage("invalid_body", text("envelope.notObject")) });
       return;
     }
     next();

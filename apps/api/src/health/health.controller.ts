@@ -15,6 +15,7 @@ import { defiPositionsDepsFor } from "@/lib/stellar/account-state";
 import { buildRpcServer } from "@/lib/stellar/rpc";
 import type { Network } from "@/config/networks";
 import { VALID_NETWORKS } from "@/config/networks";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const RPC_HEALTH_TIMEOUT_MS = 3000;
 // This route is public and unthrottled by design (an uptime monitor needs no API key), which
@@ -42,6 +43,7 @@ function hostOnly(text: string): string {
 }
 
 @ApiTags("health")
+@ApiLocaleHeader()
 @Controller("health")
 export class HealthController {
   private cachedDeepCheck: {

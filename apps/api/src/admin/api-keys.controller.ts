@@ -23,6 +23,7 @@ import { AuditLogger } from "@/common/audit-logger";
 import { fail } from "@/common/fail";
 import { AdminGuard } from "./admin.guard";
 import { ApiKeyRecordDto } from "./dto/api-key-admin.dto";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 /** One shared operator token authenticates the admin API, so no finer actor exists to log. */
 const ADMIN_ACTOR = "admin";
@@ -72,6 +73,7 @@ function parseRateLimit(input: unknown): RateLimitOverride | null {
 @ApiExcludeController()
 @Public()
 @UseGuards(AdminGuard)
+@ApiLocaleHeader()
 @Controller("admin/api-keys")
 export class ApiKeysAdminController {
   constructor(

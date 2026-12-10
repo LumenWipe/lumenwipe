@@ -29,6 +29,7 @@ import { horizonDepsFor } from "@/lib/stellar/account-state";
 import { horizonGet } from "@/lib/stellar/horizon-http";
 import { horizonFallbacksFor, withHorizonFailover } from "@/lib/stellar/provider-failover";
 import { requireGAddress } from "@/common/require-g-address";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const TX_HASH = /^[0-9a-f]{64}$/i;
 
@@ -70,6 +71,7 @@ function parseHashes(raw: unknown): string[] | null {
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network")
 export class TransactionsController {
   constructor(@Inject(RPC_SERVER_FACTORY) private readonly serverFor: RpcServerFactory) {}

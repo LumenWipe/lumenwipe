@@ -168,7 +168,7 @@ export class CloseService {
     }
   ) {
     const { source, destination } = body;
-    requireGAddress(source, "invalid_source", "A valid source account (G...) is required.");
+    requireGAddress(source, "invalid_source", text("error.invalidSource"));
     requireGAddress(
       destination,
       "invalid_destination",

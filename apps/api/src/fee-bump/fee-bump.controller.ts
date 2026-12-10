@@ -33,6 +33,8 @@ import { LiveReadError } from "@/lib/stellar/live-trustline";
 import type { AuthedRequest } from "@/auth/api-key.guard";
 import { validityProblem, VALIDITY_MESSAGES } from "@/lib/stellar/validity-window";
 import { SPONSORSHIP_BUDGET, type SponsorshipBudget } from "./sponsorship-budget";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { text } from "@/i18n/text";
 
 /**
  * Sponsors the fee of a wind-down transaction for an account that cannot pay its own way
@@ -58,6 +60,7 @@ import { SPONSORSHIP_BUDGET, type SponsorshipBudget } from "./sponsorship-budget
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network/fee-bump")
 export class FeeBumpController {
   constructor(
@@ -99,7 +102,7 @@ export class FeeBumpController {
     type: FeeBumpSponsorResponseDto,
   })
   async sponsor(
-    @Param("network", new NetworkPipe("Invalid network")) network: Network,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: Network,
     @Body() body: { transaction?: string },
     @Req() req: Pick<AuthedRequest, "apiKeyLabel">,
     @Res({ passthrough: true }) res?: { setHeader(name: string, value: string): unknown }

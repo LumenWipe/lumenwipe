@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  HttpCode,
-  Param,
-  Post,
-  UseFilters,
-  UseInterceptors,
-} from "@nestjs/common";
+import { Body, Controller, HttpCode, Param, Post, UseFilters } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -28,12 +20,7 @@ import { ApiErrorResponse, ApiBodyErrorResponses } from "@/common/api-error-resp
 import type { Network } from "@/config/networks";
 import { NetworkPipe } from "@/common/pipes/network.pipe";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
-import { LocalizedTextInterceptor } from "@/i18n/localized-text.interceptor";
-import {
-  PlanErrorFilter,
-  PlanHttpErrorFilter,
-  TransactionErrorFilter,
-} from "./domain-error.filters";
+import { PlanErrorFilter, TransactionErrorFilter } from "./domain-error.filters";
 import { CloseService } from "./close.service";
 
 @ApiTags("close")
@@ -42,6 +29,7 @@ import { CloseService } from "./close.service";
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network")
 export class CloseController {
   constructor(private readonly close: CloseService) {}
@@ -74,9 +62,7 @@ export class CloseController {
     ["destination_read_failed", "issuer_read_failed", "service_unavailable"]
   )
   @ApiBodyErrorResponses()
-  @ApiLocaleHeader()
-  @UseInterceptors(LocalizedTextInterceptor)
-  @UseFilters(PlanErrorFilter, PlanHttpErrorFilter)
+  @UseFilters(PlanErrorFilter)
   @Post("close/plan")
   @HttpCode(200)
   @ApiOperation({ summary: "Build a deterministic close plan with decision points and estimates." })
@@ -102,9 +88,6 @@ export class CloseController {
     "invalid_body",
   ])
   @ApiBodyErrorResponses()
-  @ApiLocaleHeader()
-  @UseInterceptors(LocalizedTextInterceptor)
-  @UseFilters(PlanHttpErrorFilter)
   @Post("close/batch-plan")
   @HttpCode(200)
   @ApiOperation({

@@ -15,6 +15,8 @@ import { MediatorSigningService } from "./mediator-signing.service";
 import { NetworkFirstGuard } from "@/common/guards/network-first.guard";
 import { GAddressPipe } from "@/common/pipes/g-address.pipe";
 import { NetworkPipe } from "@/common/pipes/network.pipe";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { text } from "@/i18n/text";
 
 @ApiTags("mediator")
 @ApiBearerAuth("api-key")
@@ -22,6 +24,7 @@ import { NetworkPipe } from "@/common/pipes/network.pipe";
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network/mediator")
 export class MediatorController {
   constructor(private readonly signing: MediatorSigningService) {}
@@ -63,7 +66,7 @@ export class MediatorController {
     type: MediatorSignResponseDto,
   })
   async sign(
-    @Param("network", new NetworkPipe("Invalid network")) network: Network,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: Network,
     @Body() body: { transaction?: string }
   ) {
     return this.signing.sign(network, body);
@@ -75,7 +78,7 @@ export class MediatorController {
     "unsupported_address_type",
   ])
   @ApiErrorResponse(503, "The destination could not be read.", ["service_unavailable"])
-  @UseGuards(new NetworkFirstGuard("Invalid network"))
+  @UseGuards(new NetworkFirstGuard(text("envelope.invalidNetworkBare")))
   @Get("check/:address")
   @ApiOperation({ summary: "Check whether a destination needs the mediator flow and/or a memo." })
   @ApiParam({ name: "address", description: "Destination account (G...)." })
@@ -85,7 +88,7 @@ export class MediatorController {
     type: MediatorCheckResultDto,
   })
   async check(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
     @Param("address", new GAddressPipe("invalid_address", "Invalid address")) address: string
   ) {
     return this.signing.checkDestination(network, address);

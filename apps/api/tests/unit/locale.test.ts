@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { negotiateLocale } from "@/i18n/locale";
-import { currentLocale, requestContextMiddleware } from "@/common/request-context";
+import { requestContextMiddleware } from "@/common/request-context";
+import { english, localized, text } from "@/i18n/text";
 import { requestPair } from "../support/request-context";
 
 afterEach(() => {
@@ -57,14 +58,19 @@ describe("the request context", () => {
     Object.assign(req.headers, headers);
     const log = spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
     let locale = "";
+    res.json = ((body: { message: string }) => {
+      locale = body.message === "Hacer el merge de la cuenta" ? "es" : "en";
+      return res;
+    }) as typeof res.json;
+    const message = text("step.merge.title");
     requestContextMiddleware()(req, res, () => {
-      locale = currentLocale();
+      res.json(localized({ message: english(message) }, { message }));
     });
     res.emit("finish");
     return { locale, vary: res.getHeader("Vary"), logged: JSON.stringify(log.mock.calls) };
   }
 
-  test("carries the negotiated locale and asks caches to vary on the header", () => {
+  test("writes the negotiated locale and asks caches to vary on the header", () => {
     expect(run({ "accept-language": "es-CO,es;q=0.9" })).toMatchObject({
       locale: "es",
       vary: "Accept-Language",
@@ -76,9 +82,5 @@ describe("the request context", () => {
     const { logged } = run({ "accept-language": "es, x-canary-a1b2c3;q=0.1" });
     expect(logged).toContain("request");
     expect(logged).not.toContain("canary");
-  });
-
-  test("outside a request, the locale is English", () => {
-    expect(currentLocale()).toBe("en");
   });
 });

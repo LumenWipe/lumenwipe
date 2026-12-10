@@ -39,6 +39,8 @@ import { PathResponseDto, RevokeAllowanceResponseDto } from "./dto/account-respo
 import { AllowancesResultDto } from "./dto/allowance-responses.dto";
 import { AccountStateDto } from "./dto/account-state-response.dto";
 import { analyzeAccount } from "./analyze-account";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { text } from "@/i18n/text";
 
 @ApiTags("account")
 @ApiBearerAuth("api-key")
@@ -46,6 +48,7 @@ import { analyzeAccount } from "./analyze-account";
 @ApiErrorResponse(401, "Missing or invalid API key.", ["unauthorized"])
 @ApiErrorResponse(403, "The API key is not scoped to this network.", ["key_network_not_allowed"])
 @ApiErrorResponse(429, "Rate limit exceeded for this key.", ["rate_limited"])
+@ApiLocaleHeader()
 @Controller("v1/:network")
 export class AccountController {
   private readonly logger = new Logger(AccountController.name);
@@ -66,7 +69,7 @@ export class AccountController {
   @ApiErrorResponse(503, "The data provider is unavailable or too slow. Retry.", [
     "service_unavailable",
   ])
-  @UseGuards(new NetworkFirstGuard("Invalid network"))
+  @UseGuards(new NetworkFirstGuard(text("envelope.invalidNetworkBare")))
   @Get("account/:address")
   @ApiOperation({
     summary: "Read full on-chain account state (balances, trustlines, offers, signers).",
@@ -87,7 +90,7 @@ export class AccountController {
   // `${Network}` rather than the alias: the alias emits an Object param type, which drops the path
   // parameter schema from the generated OpenAPI spec.
   async account(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
     @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
     address: string,
     @Query("tokens") tokens?: string
@@ -110,7 +113,7 @@ export class AccountController {
     "unsupported_address_type",
   ])
   @ApiErrorResponse(500, "Allowances could not be read.", ["allowances_read_failed"])
-  @UseGuards(new NetworkFirstGuard("Invalid network"))
+  @UseGuards(new NetworkFirstGuard(text("envelope.invalidNetworkBare")))
   @Get("allowances/:address")
   @ApiOperation({
     summary:
@@ -123,7 +126,7 @@ export class AccountController {
     type: AllowancesResultDto,
   })
   async allowances(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
     @Param("address", new GAddressPipe("invalid_address", "Invalid Stellar address"))
     address: string
   ) {
@@ -177,7 +180,7 @@ export class AccountController {
     type: RevokeAllowanceResponseDto,
   })
   async revokeAllowance(
-    @Param("network", new NetworkPipe("Invalid network")) network: Network,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: Network,
     @Body() body: { owner?: unknown; token?: unknown; spender?: unknown }
   ) {
     const owner = typeof body.owner === "string" ? body.owner : "";
@@ -231,7 +234,7 @@ export class AccountController {
     type: PathResponseDto,
   })
   async paths(
-    @Param("network", new NetworkPipe("Invalid network")) network: `${Network}`,
+    @Param("network", new NetworkPipe(text("envelope.invalidNetworkBare"))) network: `${Network}`,
     @Query("fromAsset") fromAsset?: string,
     @Query("amount") amount?: string
   ) {

@@ -13,7 +13,7 @@ function walk(value: unknown, locale: Locale): unknown {
   const texts = textsOf(value);
   const out: Record<string, unknown> = {};
   for (const [field, item] of Object.entries(value)) {
-    const t = texts?.[field];
+    const t = texts && Object.hasOwn(texts, field) ? texts[field] : undefined;
     // Defined, not assigned: an own `__proto__` key must stay a key, never set the copy's prototype.
     Object.defineProperty(out, field, {
       value: t ? render(t, locale) : walk(item, locale),
