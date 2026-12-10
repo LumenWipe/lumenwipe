@@ -28,7 +28,10 @@ export default function UnconfirmedPanel({
         {noticeText(stillUnconfirmed ? STILL_UNCONFIRMED_NOTICE : UNCONFIRMED_NOTICE, locale)}
       </Callout>
       <p className="text-xs text-fg-subtle">
-        {T.hash} <span className="font-mono break-all text-white/70">{hash}</span>
+        {T.hash}{" "}
+        <span translate="no" className="font-mono break-all text-white/70">
+          {hash}
+        </span>
       </p>
       <Button onClick={onCheck} className="w-full">
         {T.checkAgain}

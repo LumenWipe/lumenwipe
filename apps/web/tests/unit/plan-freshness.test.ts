@@ -370,3 +370,25 @@ test.each([
     kind: "authority",
   });
 });
+
+test("a plan asked for in another language is no change, however its steps are worded", () => {
+  const spanish = STEPS.map((s) => ({ ...s, title: `${s.type} (es)`, description: "Descripción" }));
+  const asked = fresh(freshPlan(spanish), ACCOUNT, CONVERTING, "es");
+  expect(asked.locale).toBe("es");
+  expect(reviewed.locale).toBe("en");
+  expect(comparePlans(reviewed, asked)).toEqual([]);
+});
+
+test("in the same language, a reworded step is still a change", () => {
+  const reworded = STEPS.map((s, i) => (i === 0 ? { ...s, title: "Something else" } : s));
+  expect(comparePlans(reviewed, fresh(freshPlan(reworded), ACCOUNT, CONVERTING, "en"))).toEqual([
+    { kind: "steps" },
+  ]);
+});
+
+test("in another language, a step that does something else is still a change", () => {
+  const other = [step(0, "CANCEL_OFFERS"), step(1, "MERGE")];
+  expect(comparePlans(reviewed, fresh(freshPlan(other), ACCOUNT, CONVERTING, "es"))).toEqual([
+    { kind: "steps" },
+  ]);
+});

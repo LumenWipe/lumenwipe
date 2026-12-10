@@ -7,6 +7,7 @@ import {
   TESTNET_ANALYZE_TIMEOUT,
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
 
@@ -27,14 +28,14 @@ async function analyzeFreshAccountToDestinationStep(page: Page): Promise<string>
 
   await enterSourceAddress(page, source.publicKey());
 
-  const analyzeButton = page.getByRole("button", { name: /Analyze account/i });
+  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
 
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: 30_000 });
 
   // The destination step is present once assets are resolved.
-  await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toBeVisible({
+  await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toBeVisible({
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
 
@@ -53,17 +54,17 @@ test("old /public route redirects to /mainnet", async ({ page }) => {
 test("home page renders the entry form and headline", async ({ page }) => {
   await page.goto("/testnet");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Close your Stellar account" })
+    page.getByRole("heading", { level: 1, name: copy("Close your Stellar account") })
   ).toBeVisible();
-  await expect(page.getByText("Account details")).toBeVisible();
+  await expect(page.getByText(copy("Account details"))).toBeVisible();
   // "Non-custodial" appears both in the hero badge and a feature card; assert the
   // unambiguous badge copy to avoid a strict-mode multiple-match.
-  await expect(page.getByText("Non-custodial · Client-side signing only")).toBeVisible();
+  await expect(page.getByText(copy("Non-custodial · Client-side signing only"))).toBeVisible();
 });
 
 test("Analyze button is disabled until all inputs are valid", async ({ page }) => {
   await page.goto("/testnet");
-  const button = page.getByRole("button", { name: /Analyze account/i });
+  const button = page.getByRole("button", { name: copy(/Analyze account/i) });
   await expect(button).toBeDisabled();
 });
 
@@ -75,26 +76,26 @@ test("same source and destination shows warning and keeps the begin button disab
 
   // Entering the source account as its own destination must surface the warning
   // and keep "Review the full plan" disabled.
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(address);
+  await page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/)).fill(address);
   await confirmDestinationControl(page);
 
-  await expect(page.getByText(/Source and destination are the same/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Review the full plan/i })).toBeDisabled();
+  await expect(page.getByText(copy(/Source and destination are the same/i))).toBeVisible();
+  await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
 });
 
 test("testnet page shows testnet badge in navbar", async ({ page }) => {
   await page.goto("/testnet");
-  await expect(page.locator("header")).toContainText(/testnet/i);
+  await expect(page.locator("header")).toContainText(copy(/testnet/i));
 });
 
 test("mainnet page shows mainnet badge in navbar", async ({ page }) => {
   await page.goto("/mainnet");
-  await expect(page.locator("header")).toContainText(/mainnet/i);
+  await expect(page.locator("header")).toContainText(copy(/mainnet/i));
 });
 
 test("irreversible warning is visible on home page", async ({ page }) => {
   await page.goto("/testnet");
-  await expect(page.getByText(/Irreversible action/i)).toBeVisible();
+  await expect(page.getByText(copy(/Irreversible action/i))).toBeVisible();
 });
 
 test("analyze page redirects to home when no source param", async ({ page }) => {
@@ -104,7 +105,7 @@ test("analyze page redirects to home when no source param", async ({ page }) => 
 
 test("source address input rejects invalid input visually", async ({ page }) => {
   await openTestnetHome(page);
-  const button = page.getByRole("button", { name: /Analyze account/i });
+  const button = page.getByRole("button", { name: copy(/Analyze account/i) });
 
   // Assert the enabled state first. "Disabled" is also what an empty field, a mistargeted
   // fill, or a deleted validator produce, so without a positive control this test passes no
@@ -112,7 +113,7 @@ test("source address input rejects invalid input visually", async ({ page }) => 
   await enterSourceAddress(page, Keypair.random().publicKey());
   await expect(button).toBeEnabled();
 
-  await page.getByPlaceholder(/G\.\.\. \(the account to merge\)/).fill("NOTANADDRESS");
+  await page.getByPlaceholder(copy(/G\.\.\. \(the account to merge\)/)).fill("NOTANADDRESS");
   await expect(button).toBeDisabled();
 });
 
@@ -122,12 +123,12 @@ test("exchange destination shows memo field requirement", async ({ page }) => {
 
   // Coinbase Deposits address - verified in Stellar Expert directory as coinbase.com, memo-required
   const coinbaseAddress = "GB5CLRWUCBQ6DFK2LR5ZMWJ7QCVEB3XKMPTQUYCDIYB4DRZJBEW6M26D";
-  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(coinbaseAddress);
+  await page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/)).fill(coinbaseAddress);
 
   // The registry-driven memo requirement should surface, and a registry address is never
   // asked to confirm control - the registry already knows what it is.
-  await expect(page.getByText(/requires a .* memo/i)).toBeVisible();
+  await expect(page.getByText(copy(/requires a .* memo/i))).toBeVisible();
   await expect(
-    page.getByRole("checkbox", { name: /wallet I control, not an exchange/i })
+    page.getByRole("checkbox", { name: copy(/wallet I control, not an exchange/i) })
   ).toHaveCount(0);
 });

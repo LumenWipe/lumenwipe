@@ -14,6 +14,7 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 // E2E coverage for the fused single-transaction fast-path, exercised end-to-end
 // against TESTNET through the real secret-key UI (not the custodial playground
@@ -133,7 +134,7 @@ async function driveFusedClose(
   // Per-step confirmation checkbox.
   await page.getByRole("checkbox").check();
 
-  const signButton = page.getByRole("button", { name: /Sign & execute close/i });
+  const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();
 

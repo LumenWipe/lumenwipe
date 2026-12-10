@@ -18,6 +18,17 @@ on:
         required: false
         default: ""
         type: string
+      locale:
+        # The language the web suite runs the app in. Nights alternate between English and
+        # Spanish by the day of the year; a manual run can pin one to confirm a fix in it.
+        description: Language the web suite runs the close app in
+        required: false
+        default: alternate
+        type: choice
+        options:
+          - alternate
+          - en
+          - es
 
 concurrency:
   group: e2e-testnet
@@ -31,6 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       suite: ${{ steps.suite.outcome }}
+      locale: ${{ steps.locale.outputs.locale }}
     # Run 42844639885 took 31.2 minutes for 69 tests on two workers, including `retries: 2`
     # spent on 3 failed and 5 flaky tests, so 90 leaves room for a much slower night. A kill
     # here is reported as a plain failure with no artifact, which is indistinguishable from the
@@ -56,10 +68,26 @@ jobs:
         run: bunx playwright install chromium
         working-directory: apps/web
 
+      # English on odd days of the year, Spanish on even ones, unless a manual run pins one.
+      - name: Pick the language
+        id: locale
+        env:
+          CHOSEN: ${{ inputs.locale || 'alternate' }}
+        run: |
+          set -euo pipefail
+          case "$CHOSEN" in
+            en | es) LOCALE="$CHOSEN" ;;
+            *) if [ $((10#$(date -u +%j) % 2)) -eq 0 ]; then LOCALE=es; else LOCALE=en; fi ;;
+          esac
+          echo "The web suite runs the app in: $LOCALE"
+          echo "locale=$LOCALE" >> "$GITHUB_OUTPUT"
+
       - name: Run the suite
         id: suite
         working-directory: apps/web
         env:
+          # The language the browser asks for and the specs read the page's copy in.
+          E2E_LOCALE: ${{ steps.locale.outputs.locale }}
           # Public testnet endpoints. No secret is needed for the paths under test: the
           # exchange/mediator flow needs a server-side mediator key and runs in the nightly SDK
           # example (sdk-example-nightly.yml) with a per-run testnet key, so nothing here signs
@@ -299,6 +327,7 @@ jobs:
           RESULT: ${{ needs[matrix.job].result }}
           SUITE: ${{ needs[matrix.job].outputs.suite }}
           REPLAY: ${{ needs[matrix.job].outputs.seed }}
+          LOCALE: ${{ needs[matrix.job].outputs.locale }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NAME: ${{ matrix.name }}
           ASSIGNEE: ${{ matrix.assignee }}
@@ -343,10 +372,17 @@ jobs:
               "Actions tab with that code as its seed, or in the playground's Replay a seed box.")
           fi
 
+          # Only the web suite runs in a chosen language; its night's language is part of the report.
+          LOCALE_NOTE=""
+          if [ -n "${LOCALE:-}" ]; then
+            LOCALE_NOTE=$(printf '\n\n%s' \
+              "The app ran in: $LOCALE. Rerun this workflow with that locale to reproduce it.")
+          fi
+
           BODY=$(printf '%s\n' \
             "$FAILED" \
             "" \
-            "Run: $RUN_URL$REPLAY_NOTE" \
+            "Run: $RUN_URL$REPLAY_NOTE$LOCALE_NOTE" \
             "" \
             "$MEANING" \
             "" \
@@ -356,6 +392,7 @@ jobs:
           if [ -n "$EXISTING" ]; then
             STILL="Still failing: $RUN_URL"
             if [ -n "${REPLAY:-}" ]; then STILL="$STILL (random wallet replay code: $REPLAY)"; fi
+            if [ -n "${LOCALE:-}" ]; then STILL="$STILL (the app ran in: $LOCALE)"; fi
             gh issue comment "$EXISTING" --repo "$REPO" --body "$STILL"
           else
             # Assigned, not just labelled: an unassigned issue in the backlog is the same

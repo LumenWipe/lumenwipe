@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { CloseTransactionsRequest, Network } from "@lumenwipe/sdk";
+import { apiLocaleOf } from "@/lib/api/app-locale";
 import { getApiClient } from "@/lib/api/server-client";
 import { proxy } from "@/lib/api/proxy";
 import { rateLimitProxy } from "@/lib/api/rate-limit";
@@ -25,5 +26,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ net
     );
   }
 
-  return proxy(() => getApiClient().closeTransactions(body, network as Network));
+  return proxy(() => getApiClient().closeTransactions(body, network as Network, apiLocaleOf(req)));
 }

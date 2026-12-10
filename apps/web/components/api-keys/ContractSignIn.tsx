@@ -15,9 +15,10 @@ import { accountEntryXdr, withSignedEntry } from "@/lib/integrator/contract-sign
 import { WalletSignInError } from "@/lib/integrator/wallet-sign-in";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { API_KEYS, type ContractSignInProblem } from "@/lib/i18n/messages/app/api-keys";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 
 /** A refusal this form words, or the API's own message, shown as it arrived. */
-type Refusal = { problem: ContractSignInProblem } | { api: string };
+type Refusal = { problem: ContractSignInProblem } | { api: Notice };
 
 export interface ContractSignInProps {
   disabled: boolean;
@@ -31,7 +32,7 @@ function refusalOf(e: unknown): Refusal {
   if (e instanceof IntegratorRequestError) {
     return e.code === "contract_sign_in_unavailable"
       ? { problem: "unavailable" }
-      : { api: e.message };
+      : { api: e.notice };
   }
   return { problem: "other" };
 }
@@ -45,13 +46,15 @@ export default function ContractSignIn({
   initial,
   onSignIn,
 }: ContractSignInProps): ReactElement {
-  const T = API_KEYS[useLocale()].contract;
+  const locale = useLocale();
+  const T = API_KEYS[locale].contract;
   const [address, setAddress] = useState(initial?.address ?? "");
   const [network, setNetwork] = useState<Network>(initial?.network ?? "mainnet");
   const [challenge, setChallenge] = useState<ContractChallenge | null>(null);
   const [signed, setSigned] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const error = refusal && ("api" in refusal ? refusal.api : T.problems[refusal.problem]);
+  const error =
+    refusal && ("api" in refusal ? noticeText(refusal.api, locale) : T.problems[refusal.problem]);
   const [busy, setBusy] = useState(false);
 
   const account = address.trim();
@@ -93,7 +96,10 @@ export default function ContractSignIn({
           {T.instructions(account, network, challenge.validUntilLedger)}
         </p>
         <div className="flex items-start gap-2">
-          <code className="mkt-mono block max-h-32 min-w-0 flex-1 overflow-y-auto break-all rounded-control bg-black/30 p-3 text-xs text-white/90">
+          <code
+            translate="no"
+            className="mkt-mono block max-h-32 min-w-0 flex-1 overflow-y-auto break-all rounded-control bg-black/30 p-3 text-xs text-white/90"
+          >
             {accountEntryXdr(challenge, account)}
           </code>
           <CopyButton value={accountEntryXdr(challenge, account)} label={T.entry} />

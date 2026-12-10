@@ -10,6 +10,11 @@ import { useDemolishStore } from "@/store/demolish";
 import type { AccountState } from "@/types/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+
+/** A refusal as an English reader sees it. */
+const worded = (notice: Notice | null): string | null =>
+  notice === null ? null : noticeText(notice, "en");
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -128,21 +133,23 @@ test("two answers that both pass leave the same store and the same plan request"
 
 test("an answer that disagrees with the bundled registry is refused", async () => {
   answering({ requiresMediator: true, available: true });
-  expect(await destinationRefusal("testnet", DEST, "", "en")).toContain("could not be confirmed");
+  expect(await destinationRefusal("testnet", DEST, "").then(worded)).toContain(
+    "could not be confirmed"
+  );
 });
 
 test("a listed exchange with no relay available is refused", async () => {
   const exchange = activeRegistry().entries.find((e) => e.requiresMediator);
   answering({ requiresMediator: true, available: false });
-  expect(await destinationRefusal("testnet", exchange?.address ?? "", "", "en")).toContain(
+  expect(await destinationRefusal("testnet", exchange?.address ?? "", "").then(worded)).toContain(
     "isn't available right now"
   );
 });
 
 test("a destination that needs a memo is refused without one and passes with one", async () => {
   answering({ requiresMediator: false, requiresMemo: true });
-  expect(await destinationRefusal("testnet", DEST, "", "en")).toContain("needs a memo");
-  expect(await destinationRefusal("testnet", DEST, "123", "en")).toBeNull();
+  expect(await destinationRefusal("testnet", DEST, "").then(worded)).toContain("needs a memo");
+  expect(await destinationRefusal("testnet", DEST, "123").then(worded)).toBeNull();
 });
 
 test("a failed check throws the API's answer, so the caller can say what went wrong", async () => {
@@ -155,7 +162,9 @@ test("a failed check throws the API's answer, so the caller can say what went wr
         })
     )
   );
-  const err = await destinationRefusal("testnet", DEST, "", "en").catch((e: unknown) => e);
+  const err = await destinationRefusal("testnet", DEST, "")
+    .then(worded)
+    .catch((e: unknown) => e);
   expect(err).toBeInstanceOf(ApiRequestError);
   expect((err as ApiRequestError).status).toBe(503);
   expect((err as ApiRequestError).retryAfterSeconds).toBe(30);

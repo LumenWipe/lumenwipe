@@ -52,6 +52,7 @@ import {
   CONFIRMATIONS_ASKED_AGAIN,
   changedAssetsNotice,
   choicesResetNotice,
+  ANALYZE_STATE_CHANGED,
   GONE_RECORD_CLEARED,
   isAccountGone,
   isStateChanged,
@@ -63,8 +64,10 @@ import { REPLAN_DELAY_MS } from "@/lib/plan/replan-delay";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { Locale } from "@/lib/i18n/locale";
+import { appLocale } from "@/lib/i18n/app-locale";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { noticeText, shownText, type Shown } from "@/lib/i18n/notice";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { relocalizesOnSwitch } from "@/lib/plan/relocalize";
 import { ANALYZE, type AnalyzeStatus } from "@/lib/i18n/messages/app/analyze";
 
 /** Everything a plan request is answering. A change re-plans; the account is not read again. */
@@ -77,8 +80,8 @@ function planAnswersKey(state: ReturnType<typeof useDemolishStore.getState>): st
   ].join("#");
 }
 
-function planFailureText(err: unknown, locale: Locale): Shown {
-  return isStateChanged(err) ? ANALYZE[locale].page.stateChanged : toUserMessage(err, "analyze");
+function planFailureText(err: unknown): Notice {
+  return isStateChanged(err) ? ANALYZE_STATE_CHANGED : toUserMessage(err, "analyze");
 }
 
 /** How an asset is named in a notice: its code, or a token's symbol. */
@@ -117,7 +120,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // re-plans, and blanking the page under someone who just clicked a radio button loses their
   // scroll position and reads as a crash. The panel's own refresh indicator is enough.
   const [replanning, setReplanning] = useState(false);
-  const [error, setError] = useState<Shown | null>(null);
+  const [error, setError] = useState<Notice | null>(null);
   // Which plan request failed after a plan was already on screen: that plan may not answer the
   // latest choices, so it is not reviewed until a retry succeeds.
   const [staleFrom, setStaleFrom] = useState<"replan" | "reload" | null>(null);
@@ -154,6 +157,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // Null until an account is on screen: a failed first read has nothing to re-plan.
   const knownTokens = useRef<string[] | null>(null);
   const plannedAnswers = useRef<string | null>(null);
+  // The language the latest plan was asked for in: its blockers and cards read in it.
+  const askedLocale = useRef<Locale | null>(null);
   const replanInFlight = useRef(false);
   const readTarget = useRef<string | null>(null);
   const { seconds: busySeconds, reporter, stopSignal, stop: stopWaiting } = useBusyWait();
@@ -178,6 +183,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     ): Promise<PlanResponse> => {
       const state = useDemolishStore.getState();
       plannedAnswers.current = planAnswersKey(state);
+      const locale = appLocale();
+      askedLocale.current = locale;
       const planSource = effectiveSource as string;
       return fetchClosePlan(
         {
@@ -198,7 +205,8 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         },
         routeNetwork,
         busy?.signal,
-        busy
+        busy,
+        locale
       );
     },
     [effectiveSource, routeNetwork]
@@ -272,7 +280,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
 
     // Set when the account read itself failed, so its own message survives the catch below
     // instead of being flattened into the generic one.
-    let accountError: Shown | null = null;
+    let accountError: Notice | null = null;
 
     try {
       const { plan } = await loadAnalysis({
@@ -330,7 +338,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       setStatus(firstLoad ? "analyzed" : "updated");
     } catch (err) {
       if (!isStale()) {
-        setError(accountError ?? planFailureText(err, locale));
+        setError(accountError ?? planFailureText(err));
         if (!firstLoad) setStaleFrom("reload");
       }
       // The close of an account the network no longer has cannot go on: its saved record goes,
@@ -356,16 +364,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         loadedSource.current = effectiveSource;
       }
     }
-  }, [
-    effectiveSource,
-    routeNetwork,
-    router,
-    setAccountState,
-    requestPlan,
-    showPlan,
-    waitFor,
-    locale,
-  ]);
+  }, [effectiveSource, routeNetwork, router, setAccountState, requestPlan, showPlan, waitFor]);
 
   const replan = useCallback(
     async (tokens: readonly string[]) => {
@@ -390,7 +389,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         setStatus("updated");
       } catch (err) {
         if (isStale()) return;
-        setError(planFailureText(err, locale));
+        setError(planFailureText(err));
         setStaleFrom("replan");
       } finally {
         if (!isStale()) {
@@ -399,7 +398,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         }
       }
     },
-    [requestPlan, showPlan, waitFor, locale]
+    [requestPlan, showPlan, waitFor]
   );
 
   // This tab's saved inputs for the account go back in before the plan is requested, so the first
@@ -447,13 +446,28 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     return () => clearTimeout(timer);
   }, [answersKey, effectiveSource, replan]);
 
+  // A switch of language made on this page asks for the plan again, with the same answers, so
+  // the API's text reads in the new language too. Only while the close is still being planned;
+  // the request records the language it asked in, so a failure is not asked again.
+  const shownIn = useRef(locale);
+  useEffect(() => {
+    if (shownIn.current === locale) return;
+    if (loading || replanning || account === null || askedLocale.current === null) return;
+    shownIn.current = locale;
+    if (askedLocale.current === locale) return;
+    if (!relocalizesOnSwitch(useDemolishStore.getState())) return;
+    void replan(knownTokens.current ?? []);
+  }, [locale, loading, replanning, account, replan]);
+
   if (loading) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 flex flex-col items-center gap-4">
         <div role="status" className="flex flex-col items-center gap-4">
           <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-accent" />
           <p className="text-fg-muted text-sm">{T.analyzing}</p>
-          <p className="text-xs text-fg-muted/60 font-mono truncate max-w-xs">{effectiveSource}</p>
+          <p translate="no" className="text-xs text-fg-muted/60 font-mono truncate max-w-xs">
+            {effectiveSource}
+          </p>
         </div>
         <BusyRetryNotice seconds={busySeconds} onStop={stopWaiting} />
       </div>
@@ -492,7 +506,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
             </div>
           }
         >
-          {shownText(error, locale)}
+          {noticeText(error, locale)}
           {goneRecordCleared && <p className="mt-2">{noticeText(GONE_RECORD_CLEARED, locale)}</p>}
         </Callout>
       </div>
@@ -573,12 +587,12 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
             </Button>
           }
         >
-          {error ? shownText(error, locale) : T.updatingPlan}
+          {error ? noticeText(error, locale) : T.updatingPlan}
         </Callout>
       ) : (
         error && (
           <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />} className="mb-4">
-            {shownText(error, locale)}
+            {noticeText(error, locale)}
           </Callout>
         )
       )}

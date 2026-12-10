@@ -17,6 +17,8 @@ import {
   untilDoneWithOneRetry,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
+import { copy, ANY_VALUE, phrase } from "./helpers/copy";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // A close of more than one transaction, signed through the shared wallet stub, watched while it
 // runs: the step list and the progress line must follow each transaction, not stay on step 1.
@@ -58,7 +60,7 @@ async function submitOps(kp: Keypair, ops: xdr.Operation[]): Promise<void> {
 
 /** The step list on screen: the desktop sidebar at this viewport, the mobile one is hidden. */
 function stepList(page: Page): Locator {
-  return page.getByRole("list", { name: "Plan steps" }).filter({ visible: true });
+  return page.getByRole("list", { name: copy("Plan steps") }).filter({ visible: true });
 }
 
 /** Funds an account holding a claimable balance of a throwaway asset, which forces a claim
@@ -80,9 +82,17 @@ async function multiTransactionClose(page: Page, owner: Keypair): Promise<void> 
   ]);
 
   await enterSourceAndAnalyze(page, owner.publicKey());
-  await page.getByRole("radio", { name: /Add a STEP trustline and claim it/ }).check();
   await page
-    .getByRole("radio", { name: /Return my .*STEP to the issuer/ })
+    .getByRole("radio", { name: phrase(DECISIONS, (d) => d.claim.addTrustline, "STEP") })
+    .check();
+  await page
+    .getByRole("radio", {
+      name: phrase(DECISIONS, (d) => d.asset.issuer, {
+        code: "STEP",
+        balance: ANY_VALUE,
+        fromExit: false,
+      }),
+    })
     .check({ timeout: TESTNET_STEP_TIMEOUT });
   await enterDestinationAndBegin(page, receiver.publicKey());
   await connectStubWallet(page);
@@ -100,33 +110,33 @@ test("the step list, progress line and confirmed hash follow each transaction of
   });
   await multiTransactionClose(page, owner);
 
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await wallet.waitForSignRequest(TESTNET_PLAN_TIMEOUT);
   // The first request was answered when it arrived; the next one is left open.
   wallet.set({ sign: { kind: "never" } });
 
   const list = stepList(page);
-  await expect(list.locator("li").first()).toContainText("Confirmed", { timeout: 60_000 });
+  await expect(list.locator("li").first()).toContainText(copy("Confirmed"), { timeout: 60_000 });
   // The second round is built only now, through the API. A build the service refuses for the
   // moment (a 503 while its data provider is throttled) stops the close saying the service is
   // busy, with a Retry, which re-reads the account and builds the round again.
-  const refusal = page.getByRole("alert").filter({ hasText: /busy or not answering/ });
+  const refusal = page.getByRole("alert").filter({ hasText: copy(/busy or not answering/) });
   await untilDoneWithOneRetry({
     step: "second transaction's sign request",
     done: () => wallet.signRequests.length === 2,
     refusal,
-    retry: page.getByRole("button", { name: "Retry", exact: true }),
+    retry: page.getByRole("button", { name: copy("Retry"), exact: true }),
     timeout: TESTNET_PLAN_TIMEOUT,
   });
 
   await expect(
     page
       .locator('[role="status"]')
-      .filter({ hasText: /^Transaction 2 of (at least )?\d+: approve in your wallet/ })
+      .filter({ hasText: copy(/^Transaction 2 of (at least )?\d+: approve in your wallet/) })
   ).toHaveCount(1);
   const current = list.locator("li[aria-current='step']");
   await expect(current).toHaveCount(1);
-  await expect(current).toContainText("Signing");
+  await expect(current).toContainText(copy("Signing"));
   // The active step moved off the first one, which is confirmed.
   await expect(list.locator("li").first()).not.toHaveAttribute("aria-current", "step");
 
@@ -134,7 +144,7 @@ test("the step list, progress line and confirmed hash follow each transaction of
   const link = list
     .locator("li")
     .first()
-    .getByRole("link", { name: /^View transaction/ });
+    .getByRole("link", { name: copy(/^View transaction/) });
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   const href = await link.getAttribute("href");
   const hash = /^https:\/\/stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})$/.exec(

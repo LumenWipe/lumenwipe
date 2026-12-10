@@ -38,7 +38,9 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
   return (
     <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
       <span className="shrink-0 text-fg-muted">{label}</span>
-      <span className="min-w-0 text-right font-mono-address text-xs text-white/85">{children}</span>
+      <span translate="no" className="min-w-0 text-right font-mono-address text-xs text-white/85">
+        {children}
+      </span>
     </div>
   );
 }
@@ -103,7 +105,8 @@ export default function Receipt({
                   <div className="min-w-0 flex-1 space-y-1">
                     <p
                       className="text-sm font-medium text-white/85"
-                      title={tx.stepTitles.join(" · ")}
+                      // The API's own titles, shown only to a reader of the language they are in.
+                      title={record.titlesLocale === locale ? tx.stepTitles.join(" · ") : undefined}
                     >
                       {label}
                     </p>

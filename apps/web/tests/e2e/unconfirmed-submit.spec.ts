@@ -7,6 +7,7 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 // The confirmation is lost after the transaction reached the network: the submit goes through
 // for real, and the browser is told the connection dropped. The screen has to reach completion
@@ -43,11 +44,13 @@ test("a confirmation lost after the send still reaches the completed state", asy
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 120_000 });
   expect(submits).toBeGreaterThan(1);
-  await expect(page.getByText(/could not be completed|could not be confirmed/i)).toHaveCount(0);
+  await expect(page.getByText(copy(/could not be completed|could not be confirmed/i))).toHaveCount(
+    0
+  );
 
   const merged = await fetch(`${HORIZON}/accounts/${source.publicKey()}`);
   expect(merged.status).toBe(404);

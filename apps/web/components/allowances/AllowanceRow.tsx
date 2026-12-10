@@ -32,7 +32,11 @@ export default function AllowanceRow({ allowance, onRevoke }: AllowanceRowProps)
             {tokenLabel}
           </span>
           <span className="text-fg-disabled">→</span>
-          <span className="font-mono-address text-xs text-white/70" title={allowance.spender}>
+          <span
+            translate="no"
+            className="font-mono-address text-xs text-white/70"
+            title={allowance.spender}
+          >
             {shortAddress(allowance.spender)}
           </span>
           {protocolLabel && (

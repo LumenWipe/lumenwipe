@@ -8,7 +8,9 @@ import NetworkSwitcher from "./NetworkSwitcher";
 import NetworkBadge from "./NetworkBadge";
 import { LeaveLink } from "./LeaveGuard";
 import HistoryPanel from "@/components/history/HistoryPanel";
+import AppLanguageSwitch from "./AppLanguageSwitch";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { localeHref } from "@/lib/site/pages";
 import { SHELL } from "@/lib/i18n/messages/app/shell";
 
 interface NavBarProps {
@@ -16,15 +18,16 @@ interface NavBarProps {
 }
 
 export default function NavBar({ network }: NavBarProps) {
-  const T = SHELL[useLocale()].nav;
+  const locale = useLocale();
+  const T = SHELL[locale].nav;
   const [historyOpen, setHistoryOpen] = useState(false);
 
   return (
     <>
       <header className="sticky top-0 z-50 print:hidden border-b border-white/10 bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <LeaveLink href="/" aria-label={T.home} className="shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LeaveLink href={localeHref(locale, "/")} aria-label={T.home} className="shrink-0">
               {/* The word gives way on a phone so the network badge and switcher fit beside it. */}
               <Logo wordClassName="hidden min-[400px]:inline" />
             </LeaveLink>
@@ -32,15 +35,15 @@ export default function NavBar({ network }: NavBarProps) {
             <NetworkBadge network={network} />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-1.5 sm:gap-4">
             <LeaveLink
-              href="/how-it-works"
+              href={localeHref(locale, "/how-it-works")}
               className="hidden text-sm text-white/65 transition-colors hover:text-white sm:block"
             >
               {T.howItWorks}
             </LeaveLink>
             <LeaveLink
-              href="/blog"
+              href={localeHref(locale, "/blog")}
               className="hidden text-sm text-white/65 transition-colors hover:text-white sm:block"
             >
               {T.blog}
@@ -53,6 +56,7 @@ export default function NavBar({ network }: NavBarProps) {
             >
               <History className="h-4 w-4" />
             </button>
+            <AppLanguageSwitch />
             <NetworkSwitcher currentNetwork={network} />
           </div>
         </div>

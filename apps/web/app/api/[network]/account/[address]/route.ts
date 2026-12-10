@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import type { Network } from "@lumenwipe/sdk";
+import { apiLocaleOf } from "@/lib/api/app-locale";
 import { getApiClient } from "@/lib/api/server-client";
 import { proxy } from "@/lib/api/proxy";
 import { rateLimitProxy } from "@/lib/api/rate-limit";
@@ -19,5 +20,5 @@ export async function GET(
   const limited = await rateLimitProxy(req, "account", { params });
   if (limited) return limited;
   const { network, address } = await params;
-  return proxy(() => getApiClient().getAccount(address, network as Network));
+  return proxy(() => getApiClient().getAccount(address, network as Network, apiLocaleOf(req)));
 }

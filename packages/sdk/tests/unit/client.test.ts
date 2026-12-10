@@ -442,3 +442,23 @@ test("a path segment is percent-encoded and the network is checked before the pa
     "https://x/v1/mainnet/mediator/check/G%20B",
   ]);
 });
+
+test("a call's locale is sent as Accept-Language, and none is sent without one", async () => {
+  const { fetch, calls } = mockFetch(200, {});
+  const client = new LumenWipeClient({
+    baseUrl: "https://x",
+    apiKey: "k",
+    network: "testnet",
+    fetch,
+  });
+
+  await client.getAccount("GABC", undefined, { locale: "es" });
+  await client.closePlan({ source: "GABC" }, undefined, { locale: "es-CO" });
+  await client.getAccount("GABC");
+  await client.getAccount("GABC", undefined, { locale: "" });
+
+  const sent = calls.map(
+    (c) => (c.init?.headers as Record<string, string | undefined>)["Accept-Language"]
+  );
+  expect(sent).toEqual(["es", "es-CO", undefined, undefined]);
+});

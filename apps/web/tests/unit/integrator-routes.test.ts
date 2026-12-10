@@ -9,6 +9,7 @@ import * as rotateRoute from "@/app/api/integrator/keys/[id]/rotate/route";
 import * as testnetChallengeRoute from "@/app/api/integrator/auth/contract/testnet/challenge/route";
 import * as mainnetSessionRoute from "@/app/api/integrator/auth/contract/mainnet/session/route";
 import { SESSION_COOKIE } from "@/lib/integrator/session-cookie";
+import { APP_LOCALE_HEADER } from "@/lib/i18n/locale";
 import { fakeFetch } from "./fixtures/fetch";
 
 const SITE = "https://www.lumenwipe.com";
@@ -58,6 +59,7 @@ interface Options {
   contentType?: string | null;
   cookie?: string;
   authorization?: string;
+  locale?: string;
   body?: string;
 }
 
@@ -68,6 +70,7 @@ function request(path: string, options: Options = {}): NextRequest {
   const contentType = options.contentType === undefined ? "application/json" : options.contentType;
   if (contentType !== null && method === "POST") headers["content-type"] = contentType;
   if (options.authorization) headers.authorization = options.authorization;
+  if (options.locale !== undefined) headers[APP_LOCALE_HEADER] = options.locale;
   const req = new NextRequest(`${SITE}/api/integrator/${path}`, {
     method,
     headers,
@@ -280,6 +283,17 @@ describe("the keys routes", () => {
     const [call] = upstreamCalls();
     expect(call.url).toBe(`${UPSTREAM}/v1/integrator/keys`);
     expect((call.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${session}`);
+  });
+
+  test("ask the API in the tab's language, and in English for one the app does not have", async () => {
+    const session = token();
+    await keysRoute.GET(request("keys", { cookie: session, locale: "es" }));
+    await keysRoute.GET(request("keys", { cookie: session, locale: "fr" }));
+    await keysRoute.GET(request("keys", { cookie: session }));
+    const sent = upstreamCalls().map(
+      (call) => (call.init.headers as Record<string, string>)["Accept-Language"]
+    );
+    expect(sent).toEqual(["es", "en", "en"]);
   });
 
   test("ignore an Authorization header the browser sends", async () => {

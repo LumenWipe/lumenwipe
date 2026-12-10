@@ -93,6 +93,7 @@ function groups(over: Partial<ReceiptSource> = {}): ReceiptGroup[] {
       destinationAddress: DEST,
       memo: null,
       memoType: null,
+      planSignature: null,
       mediatorRequired: true,
       accountState: account,
       assetDispositions: { [`USDC:${ISSUER}`]: "transfer" },

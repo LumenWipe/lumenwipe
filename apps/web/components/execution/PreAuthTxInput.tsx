@@ -78,7 +78,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
 
   return (
     <Card className="flex flex-col gap-2 p-3">
-      <p className="font-mono-address text-xs text-fg-muted">
+      <p translate="no" className="font-mono-address text-xs text-fg-muted">
         {shortAddr(signer.key)} <span className="text-fg-subtle">{T.weight(signer.weight)}</span>
       </p>
       <p className="flex items-start gap-1.5 text-xs text-fg-muted">
@@ -132,7 +132,9 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
           >
             <p>
               {T.source}{" "}
-              <span className="font-mono-address break-all text-white/80">{summary.source}</span>
+              <span translate="no" className="font-mono-address break-all text-white/80">
+                {summary.source}
+              </span>
             </p>
             <p>{T.operations(summary.operations.length)}</p>
             <ol aria-label={T.operationsLabel} className="list-decimal space-y-1 pl-5">
@@ -148,7 +150,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
             <p>
               {T.mergeDestination}{" "}
               {summary.mergeDestination ? (
-                <span className="font-mono-address break-all text-white/80">
+                <span translate="no" className="font-mono-address break-all text-white/80">
                   {summary.mergeDestination}
                 </span>
               ) : (

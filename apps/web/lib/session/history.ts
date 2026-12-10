@@ -1,6 +1,7 @@
 import { getDb, HISTORY_STORE_NAME } from "./store";
 import { RECORD_VERSION } from "@/types/session";
 import type { LegacyHistoryEntry, ReceiptRecord } from "@/types/history";
+import { DEFAULT_APP_LOCALE, isLocale } from "@/lib/i18n/locale";
 
 type StoredEntry = ReceiptRecord | LegacyHistoryEntry;
 
@@ -25,6 +26,7 @@ export function normaliseHistory(raw: StoredEntry): ReceiptRecord {
         stepTypes: [r.type],
         stepTitles: [r.title],
       })),
+      titlesLocale: DEFAULT_APP_LOCALE,
       groups: null,
       feeLumens: raw.totalFeeLumens ?? null,
       receivedLumens: null,
@@ -36,6 +38,7 @@ export function normaliseHistory(raw: StoredEntry): ReceiptRecord {
     version: RECORD_VERSION,
     memo: current.memo ?? null,
     transactions: current.transactions ?? [],
+    titlesLocale: isLocale(current.titlesLocale) ? current.titlesLocale : DEFAULT_APP_LOCALE,
     groups: current.groups ?? null,
     feeLumens: current.feeLumens ?? null,
     receivedLumens: current.receivedLumens ?? null,

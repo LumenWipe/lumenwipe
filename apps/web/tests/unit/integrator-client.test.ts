@@ -8,6 +8,9 @@ import {
   listKeys,
 } from "@/lib/integrator/client";
 import { buildUpstreamRequest } from "@/lib/integrator/upstream";
+import { setAppLocale } from "@/lib/i18n/app-locale";
+import { APP_LOCALE_HEADER } from "@/lib/i18n/locale";
+import { noticeText } from "@/lib/i18n/notice";
 import { fakeFetch } from "./fixtures/fetch";
 
 const realFetch = globalThis.fetch;
@@ -32,7 +35,8 @@ describe("buildUpstreamRequest", () => {
       "keys",
       "GET",
       "Bearer lws.session",
-      ""
+      "",
+      "en"
     );
     const headers = init.headers as Record<string, string>;
     expect(url).toBe("http://api.test/v1/integrator/keys");
@@ -41,13 +45,25 @@ describe("buildUpstreamRequest", () => {
   });
 
   test("sends no authorization when the caller has none", () => {
-    const { init } = buildUpstreamRequest("http://api.test", "auth/challenge", "POST", null, "{}");
+    const { init } = buildUpstreamRequest(
+      "http://api.test",
+      "auth/challenge",
+      "POST",
+      null,
+      "{}",
+      "en"
+    );
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(init.body).toBe("{}");
   });
 
+  test("asks the API for the tab's language", () => {
+    const { init } = buildUpstreamRequest("http://api.test", "keys", "GET", null, "", "es");
+    expect((init.headers as Record<string, string>)["Accept-Language"]).toBe("es");
+  });
+
   test("never sends a body on GET", () => {
-    const { init } = buildUpstreamRequest("http://api.test", "keys", "GET", null, "ignored");
+    const { init } = buildUpstreamRequest("http://api.test", "keys", "GET", null, "ignored", "en");
     expect(init.body).toBeUndefined();
   });
 });
@@ -96,14 +112,38 @@ describe("integrator client", () => {
     stubFetch(409, { error: { code: "key_limit_reached", message: "Revoke one first." } });
     const error = await createKey().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(IntegratorRequestError);
-    expect((error as IntegratorRequestError).message).toBe("Revoke one first.");
+    expect((error as IntegratorRequestError).notice).toEqual({ text: "Revoke one first." });
     expect((error as IntegratorRequestError).status).toBe(409);
   });
 
-  test("asks the user to sign in again on 401 without a message", async () => {
+  test("asks the user to sign in again on 401 without a message, in either language", async () => {
     stubFetch(401, {});
-    const error = await listKeys().catch((e: unknown) => e);
-    expect((error as IntegratorRequestError).message).toBe("Your session expired. Sign in again.");
+    const error = (await listKeys().catch((e: unknown) => e)) as IntegratorRequestError;
+    expect(noticeText(error.notice, "en")).toBe(
+      "Your session ended. Sign in again to manage your keys."
+    );
+    expect(noticeText(error.notice, "es")).toBe(
+      "Tu sesión terminó. Vuelve a iniciar sesión para gestionar tus claves."
+    );
+  });
+
+  test("words the relay's own refusals in the reader's language, not the relay's English", async () => {
+    stubFetch(502, {
+      error: { code: "api_unavailable", message: "The API is currently unavailable." },
+    });
+    const error = (await listKeys().catch((e: unknown) => e)) as IntegratorRequestError;
+    expect(error.notice).toEqual({ key: "unavailable" });
+  });
+
+  test("sends the tab's language", async () => {
+    const { calls } = stubFetch(200, { keys: [], usage: { today: 0, last30Days: 0 } });
+    setAppLocale("es");
+    try {
+      await listKeys();
+    } finally {
+      setAppLocale("en");
+    }
+    expect((calls[0].init.headers as Record<string, string>)[APP_LOCALE_HEADER]).toBe("es");
   });
 
   test("reports a network failure in plain language", async () => {
@@ -111,6 +151,6 @@ describe("integrator client", () => {
       throw new TypeError("fetch failed");
     });
     const error = await listKeys().catch((e: unknown) => e);
-    expect((error as IntegratorRequestError).message).toContain("Could not reach LumenWipe");
+    expect((error as IntegratorRequestError).notice).toEqual({ key: "unreachable" });
   });
 });

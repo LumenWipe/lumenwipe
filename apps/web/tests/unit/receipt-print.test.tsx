@@ -43,6 +43,7 @@ function record(): ReceiptRecord {
       stepTypes: [i === 0 ? "CANCEL_OFFERS" : "MERGE"],
       stepTitles: [],
     })),
+    titlesLocale: "en",
     groups: [
       {
         type: "HANDLE_ASSETS",

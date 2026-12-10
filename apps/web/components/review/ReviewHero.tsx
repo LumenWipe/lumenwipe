@@ -55,7 +55,7 @@ export function MemoValue({ memo }: { memo: MemoLine }) {
   return (
     <>
       {memo.label}:{" "}
-      <bdi className="font-mono-address whitespace-pre-wrap break-all">
+      <bdi translate="no" className="font-mono-address whitespace-pre-wrap break-all">
         {memoSegments(memo.value).map((segment, i) =>
           segment.escaped ? (
             <span key={i} className="text-warning" data-testid="memo-escape">

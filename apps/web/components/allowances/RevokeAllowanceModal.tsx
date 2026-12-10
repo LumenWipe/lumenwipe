@@ -37,6 +37,7 @@ import {
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { ALLOWANCES } from "@/lib/i18n/messages/app/allowances";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 interface RevokeAllowanceModalProps {
   network: Network;
@@ -127,7 +128,7 @@ export default function RevokeAllowanceModal({
 
       const res = await fetch(`/api/${network}/allowances/revoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...appLocaleHeaders() },
         body: JSON.stringify({ owner, token: allowance.token, spender: allowance.spender }),
       });
       if (!res.ok) throw await readApiError(res);
@@ -208,11 +209,13 @@ export default function RevokeAllowanceModal({
           <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 space-y-1.5 text-xs">
             <div className="flex justify-between gap-3">
               <span className="text-fg-subtle">{T.token}</span>
-              <span className="font-mono-address text-white/80">{tokenLabel}</span>
+              <span translate="no" className="font-mono-address text-white/80">
+                {tokenLabel}
+              </span>
             </div>
             <div className="flex justify-between gap-3">
               <span className="text-fg-subtle">{T.spender}</span>
-              <span className="font-mono-address text-white/80">
+              <span translate="no" className="font-mono-address text-white/80">
                 {shortAddress(allowance.spender)}
                 {spenderLabel && <span className="ml-1 text-fg-muted">({spenderLabel})</span>}
               </span>

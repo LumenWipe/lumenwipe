@@ -18,7 +18,10 @@ version number before 0.4.0. Neither has a git tag.
   result messages, relay and fee-sponsor refusals, account and allowance warnings, and every error
   envelope's `message`. Without the header, or with any other language, responses are
   byte-identical to before. Error `code`s, statuses, amounts, hashes and transaction XDR never
-  change with it, and the client does not send the header.
+  change with it.
+- `RequestOptions.locale`: the language the API words a call's text in, sent as
+  `Accept-Language`. The API answers in English or Spanish, and in English for anything else.
+  Omitted, no `Accept-Language` is sent, as before.
 - `ErrorCode` gains `plan_superseded`. `POST /v1/{network}/close/plan` runs one plan at a time per
   source account and answers `429 plan_superseded` to a request that a newer one for the same
   account replaced before it ran. The client never repeats it, whatever `retry` allows: the newer

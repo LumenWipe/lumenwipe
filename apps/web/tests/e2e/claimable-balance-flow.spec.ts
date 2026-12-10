@@ -16,6 +16,8 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
+import { copy, phrase } from "./helpers/copy";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // E2E coverage for issue #70: a claimable balance for an asset the account holds no trustline
 // for is no longer an unconditional blocker. The guided flow offers "add a trustline and
@@ -119,7 +121,7 @@ async function signMultiRoundCloseOnce(page: Page, source: Keypair): Promise<voi
 
   await page.getByRole("checkbox").check();
 
-  const signButton = page.getByRole("button", { name: /Sign & execute close/i });
+  const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();
 
@@ -181,15 +183,19 @@ test("redesigned flow: add a trustline and claim an otherwise-unreachable balanc
   // The claimable-balance card renders in its amber "needs a decision" state: no authorized
   // trustline for the asset, so neither "claim" nor a swap label applies yet.
   // The group opens on its own: it holds the first decision still open.
-  await expect(page.getByText("Claim balances", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/no trustline for this asset/)).toBeVisible();
+  await expect(page.getByText(copy("Claim balances"), { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(copy(/no trustline for this asset/))).toBeVisible();
 
   // Until a remediation is chosen, the destination step is gated.
-  await expect(page.getByRole("button", { name: /Review the full plan/i })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Open: 1 claimable balance" })).toBeVisible();
+  await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
+  await expect(page.getByRole("button", { name: copy("Open: 1 claimable balance") })).toBeVisible();
 
   // Choose "add a trustline and claim it".
-  const addTrustlineOption = page.getByRole("radio", { name: /Add a USDC trustline and claim it/ });
+  const addTrustlineOption = page.getByRole("radio", {
+    name: phrase(DECISIONS, (d) => d.claim.addTrustline, "USDC"),
+  });
   await addTrustlineOption.check();
 
   // With the claim resolved, the destination step appears (no pre-existing trustline balance

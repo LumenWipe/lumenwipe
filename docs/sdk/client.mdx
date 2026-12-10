@@ -33,7 +33,7 @@ Keep the API key server-side. Never ship it to a browser.
 
 ## Methods
 
-Every method on a network route takes an optional trailing `network` that overrides the client default. Every method then takes an optional `{ signal }` (an `AbortSignal`) to cancel the request. All of them call the `/v1` paths; `health()` and `healthDeep()` call the unversioned operational routes.
+Every method on a network route takes an optional trailing `network` that overrides the client default. Every method then takes optional request options: `signal` (an `AbortSignal`) cancels the request, and `locale` (such as `"es"`) is sent as `Accept-Language`, so the API words its text in Spanish or English, and in English for any other language. All of them call the `/v1` paths; `health()` and `healthDeep()` call the unversioned operational routes.
 
 | Method                                               | Description                                                                                                |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |

@@ -391,3 +391,9 @@
     overflow: visible !important;
   }
 }
+
+/* The close app stays hidden while it switches to the language stored in this browser, so the
+   server's language never flashes (lib/i18n/app-locale-boot.ts). */
+html[data-locale-pending] #app-root {
+  visibility: hidden;
+}

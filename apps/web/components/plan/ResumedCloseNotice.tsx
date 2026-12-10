@@ -35,6 +35,7 @@ export default function ResumedCloseNotice({
               <li key={step.txHash}>
                 {STEP_LABELS[locale][step.type as StepType] ?? step.type}:{" "}
                 <a
+                  translate="no"
                   href={`${SE_EXPLORER_BASE[network]}/tx/${step.txHash}`}
                   target="_blank"
                   rel="noopener noreferrer"

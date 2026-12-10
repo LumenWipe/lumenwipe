@@ -1233,6 +1233,7 @@ export interface RecordMergeResponse {
 
 // @public (undocumented)
 export interface RequestOptions {
+    locale?: string;
     signal?: AbortSignal;
 }
 

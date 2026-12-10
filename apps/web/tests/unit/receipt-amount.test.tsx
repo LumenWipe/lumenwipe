@@ -62,6 +62,7 @@ function record(over: Partial<ReceiptRecord> = {}): ReceiptRecord {
       },
       { txHash: MERGE_HASH, label: "Merge", stepTypes: ["MERGE"], stepTitles: ["Merge"] },
     ],
+    titlesLocale: "en",
     groups: [
       {
         type: "CANCEL_OFFERS",

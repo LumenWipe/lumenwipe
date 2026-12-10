@@ -4,6 +4,7 @@ import type { AccountState } from "@/types/account";
 import type { ClaimableBalanceSelection } from "@/types/plan";
 import { readApiError, UserFacingError } from "@/lib/utils/user-error";
 import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
+import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 /** The claim answers the analysis carries, keyed by claimable-balance id. */
 export type ClaimAnswers = Record<string, ClaimableBalanceSelection>;
@@ -37,7 +38,10 @@ export async function readAccount(
   busy?: BusyRetryOptions
 ): Promise<AccountState> {
   const once = async (): Promise<AccountState> => {
-    const res = await fetch(`/api/${network}/account/${source}`, { signal }).catch(() => {
+    const res = await fetch(`/api/${network}/account/${source}`, {
+      signal,
+      headers: appLocaleHeaders(),
+    }).catch(() => {
       throw new UserFacingError({ key: "networkConnectFailed" });
     });
     if (!res.ok) throw await readApiError(res);

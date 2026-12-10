@@ -1,5 +1,6 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
+import { apiLocaleOf } from "@/lib/api/app-locale";
 import { errorEnvelope } from "@/lib/api/error-body";
 import { NOT_CONFIGURED_HEADERS } from "@/lib/api/proxy-error";
 import { rateLimitProxy } from "@/lib/api/rate-limit";
@@ -115,7 +116,14 @@ export async function relayIntegrator(
   }
 
   const bodyText = method === "POST" ? await req.text() : "";
-  const { url, init } = buildUpstreamRequest(baseUrl, path, method, authorization, bodyText);
+  const { url, init } = buildUpstreamRequest(
+    baseUrl,
+    path,
+    method,
+    authorization,
+    bodyText,
+    apiLocaleOf(req).locale
+  );
 
   let upstream: Response;
   try {

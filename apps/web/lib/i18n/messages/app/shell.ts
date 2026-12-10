@@ -10,6 +10,7 @@ const en = {
     howItWorks: "How it works",
     blog: "Blog",
     history: "Close history",
+    language: "Language",
   },
   networkDetail: {
     mainnet: "MAINNET: real funds",
@@ -69,6 +70,7 @@ const es: ShellCopy = {
     howItWorks: "Cómo funciona",
     blog: "Blog",
     history: "Historial de cierres",
+    language: "Idioma",
   },
   networkDetail: {
     mainnet: "MAINNET: fondos reales",

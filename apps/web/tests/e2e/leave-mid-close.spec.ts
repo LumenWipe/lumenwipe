@@ -13,6 +13,7 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
+import { copy } from "./helpers/copy";
 
 // Leaving a close mid-way is a decision: on /execute, after the review confirm, the logo and
 // the network switcher ask first, and declining keeps the wizard where it was.
@@ -67,17 +68,17 @@ test("leaving a multi-step close asks first, and declining keeps the wizard moun
   await enterDestinationAndBegin(page, destination.publicKey());
   await expectSigningPanel(page);
 
-  await page.getByRole("link", { name: "LumenWipe home" }).click();
+  await page.getByRole("link", { name: copy("LumenWipe home") }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("A close is in progress");
-  await dialog.getByRole("button", { name: "Stay" }).click();
+  await expect(dialog).toContainText(copy(/A close is in progress/));
+  await dialog.getByRole("button", { name: copy("Stay") }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/testnet\/execute$/);
   await expectSigningPanel(page);
 
-  await page.getByRole("link", { name: "Mainnet" }).click();
-  await expect(dialog).toContainText("A close is in progress");
-  await dialog.getByRole("button", { name: "Stay" }).click();
+  await page.getByRole("link", { name: copy("Mainnet") }).click();
+  await expect(dialog).toContainText(copy(/A close is in progress/));
+  await dialog.getByRole("button", { name: copy("Stay") }).click();
   await expect(page).toHaveURL(/\/testnet\/execute$/);
   await expectSigningPanel(page);
 });
