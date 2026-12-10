@@ -172,6 +172,7 @@ test("the resume banner's buttons say what they do", async () => {
       createdAt: "2026-10-01T00:00:00.000Z",
     }),
     checked: true,
+    unreadable: false,
     clearSession: () => {},
     reload: async () => {},
   }));

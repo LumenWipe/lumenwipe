@@ -38,6 +38,7 @@ import {
 import PlanView from "@/components/plan/PlanView";
 import ResumedCloseNotice from "@/components/plan/ResumedCloseNotice";
 import OtherCloseNotice from "@/components/plan/OtherCloseNotice";
+import RecentCloseActivityNotice from "@/components/plan/RecentCloseActivityNotice";
 import { adoptSavedClose } from "@/lib/session/resume";
 import { clearRecordsOfGoneAccount } from "@/lib/session/recovery";
 import StatusMessage from "@/components/a11y/StatusMessage";
@@ -543,8 +544,10 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         </h1>
       </div>
 
-      {resumedClose?.source === effectiveSource && (
+      {resumedClose?.source === effectiveSource ? (
         <ResumedCloseNotice resumed={resumedClose} network={routeNetwork} />
+      ) : (
+        <RecentCloseActivityNotice activity={account.recentCloseActivity} />
       )}
       {effectiveSource && <OtherCloseNotice network={routeNetwork} source={effectiveSource} />}
       {reloadNotice && (

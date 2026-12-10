@@ -107,7 +107,7 @@ test("resuming the saved close record re-plans from /analyze, never the discarde
     createdAt: "2026-10-31T00:00:00.000Z",
     updatedAt: "2026-10-31T00:00:00.000Z",
   };
-  spyOn(recovery, "findResumableSession").mockResolvedValue(record);
+  spyOn(recovery, "findResumableSession").mockResolvedValue({ kind: "found", session: record });
   await act(async () => {
     render(<HomePage params={settled({ network: "testnet" as const })} />);
   });

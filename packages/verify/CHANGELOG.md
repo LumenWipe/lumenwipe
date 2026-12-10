@@ -7,6 +7,12 @@ release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- `AccountState` has an optional `recentCloseActivity` field (`{ transactions, lastAt }` or null):
+  the account analysis sets it when recent transactions of the account removed entries the way a
+  close does. It is informational and verification does not read it.
+
 ### Changed
 
 - The bundled contract registry (version `2026-12-08`) re-pins the testnet Aquarius router

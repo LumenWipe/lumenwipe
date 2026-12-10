@@ -154,6 +154,15 @@ export interface SorobanTokensResult {
   warnings: PlanBlocker[];
 }
 
+/** Recent transactions of an account that removed entries the way a close does: what a close
+ *  started in another browser, or one whose saved record is gone, leaves on the chain. */
+export interface RecentCloseActivity {
+  /** How many of the account's latest transactions, within the last seven days, were shaped so. */
+  transactions: number;
+  /** When the latest of them was applied, as an ISO timestamp. */
+  lastAt: string;
+}
+
 export interface AccountState {
   address: string;
   network: Network;
@@ -218,6 +227,10 @@ export interface AccountState {
    *  account reads produced before this field existed; a consumer treats absence as "nothing
    *  known", never as "nothing held". */
   sorobanTokens?: SorobanTokensResult;
+  /** Set by the account analysis only: its recent transactions that removed entries the way a
+   *  close does, or null when there were none or they could not be read. Informational: the plan
+   *  is always built from what the account holds now. Absent on any other read. */
+  recentCloseActivity?: RecentCloseActivity | null;
 }
 
 export interface MediatorCheckResult {

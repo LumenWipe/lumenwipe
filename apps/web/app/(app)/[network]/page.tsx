@@ -46,7 +46,7 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
   const router = useRouter();
   const locale = useLocale();
   const T = ENTRY[locale].home;
-  const { session, checked, clearSession, reload } = useSessionRecovery(network);
+  const { session, checked, unreadable, clearSession, reload } = useSessionRecovery(network);
   const [recoveryNotice, setRecoveryNotice] = useState<Notice | null>(null);
   const [checking, setChecking] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -104,6 +104,11 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
       )}
       {checked && session && unconfirmed && !recoveryNotice && (
         <p className="mb-2 text-sm text-white/70">{noticeText(UNCONFIRMED_NOTICE, locale)}</p>
+      )}
+      {checked && unreadable && (
+        <p role="status" className="mb-6 text-sm text-white/70">
+          {ENTRY[locale].resume.unreadable}
+        </p>
       )}
       {checked && session && (
         <ResumeBanner

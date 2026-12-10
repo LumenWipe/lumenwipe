@@ -361,6 +361,7 @@ function resumeBanner(
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session,
         checked: true,
+        unreadable: false,
         clearSession: () => {},
         reload: async () => {},
       }));
@@ -500,6 +501,7 @@ function reloadReset(): Cell {
       spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
         session: null,
         checked: true,
+        unreadable: false,
         clearSession: () => {},
         reload: async () => {},
       }));

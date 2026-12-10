@@ -11126,199 +11126,6 @@
           "counted"
         ]
       },
-      "SponsoredAccountDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "account"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "owner"
-        ]
-      },
-      "SponsoredTrustlineDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "trustline"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "asset": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "owner",
-          "asset"
-        ]
-      },
-      "SponsoredPoolShareTrustlineDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "pool_share_trustline"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "poolId": {
-            "type": "string",
-            "description": "64-character hex pool id."
-          }
-        },
-        "required": [
-          "kind",
-          "owner",
-          "poolId"
-        ]
-      },
-      "SponsoredOfferDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "offer"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "offerId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "owner",
-          "offerId"
-        ]
-      },
-      "SponsoredDataEntryDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "data_entry"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "owner",
-          "name"
-        ]
-      },
-      "SponsoredSignerDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "signer"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "signerKey": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "owner",
-          "signerKey"
-        ]
-      },
-      "SponsoredClaimableBalanceDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "claimable_balance"
-            ]
-          },
-          "balanceId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "balanceId"
-        ]
-      },
-      "ClaimPredicateDto": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "unconditional",
-              "and",
-              "or",
-              "not",
-              "before_absolute_time",
-              "before_relative_time"
-            ]
-          },
-          "predicates": {
-            "description": "\"and\"/\"or\" only: the combined sub-predicates.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClaimPredicateDto"
-            }
-          },
-          "predicate": {
-            "description": "\"not\" only: the negated sub-predicate.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ClaimPredicateDto"
-              }
-            ]
-          },
-          "absBeforeEpoch": {
-            "type": "string",
-            "description": "\"before_absolute_time\" only: Unix epoch seconds, as a string."
-          },
-          "relBeforeSeconds": {
-            "type": "string",
-            "description": "\"before_relative_time\" only: seconds after claim creation."
-          },
-          "deadlineEpoch": {
-            "type": "string",
-            "description": "\"before_relative_time\" only: absolute deadline this resolves to."
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
       "DataEntryDto": {
         "type": "object",
         "properties": {
@@ -12324,6 +12131,216 @@
           "warnings"
         ]
       },
+      "SponsoredAccountDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "account"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner"
+        ]
+      },
+      "SponsoredTrustlineDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "trustline"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "asset": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "asset"
+        ]
+      },
+      "SponsoredPoolShareTrustlineDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pool_share_trustline"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "poolId": {
+            "type": "string",
+            "description": "64-character hex pool id."
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "poolId"
+        ]
+      },
+      "SponsoredOfferDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "offer"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "offerId"
+        ]
+      },
+      "SponsoredDataEntryDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "data_entry"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "name"
+        ]
+      },
+      "SponsoredSignerDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "signer"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "signerKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "signerKey"
+        ]
+      },
+      "SponsoredClaimableBalanceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "claimable_balance"
+            ]
+          },
+          "balanceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "balanceId"
+        ]
+      },
+      "ClaimPredicateDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unconditional",
+              "and",
+              "or",
+              "not",
+              "before_absolute_time",
+              "before_relative_time"
+            ]
+          },
+          "predicates": {
+            "description": "\"and\"/\"or\" only: the combined sub-predicates.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimPredicateDto"
+            }
+          },
+          "predicate": {
+            "description": "\"not\" only: the negated sub-predicate.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClaimPredicateDto"
+              }
+            ]
+          },
+          "absBeforeEpoch": {
+            "type": "string",
+            "description": "\"before_absolute_time\" only: Unix epoch seconds, as a string."
+          },
+          "relBeforeSeconds": {
+            "type": "string",
+            "description": "\"before_relative_time\" only: seconds after claim creation."
+          },
+          "deadlineEpoch": {
+            "type": "string",
+            "description": "\"before_relative_time\" only: absolute deadline this resolves to."
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "RecentCloseActivityDto": {
+        "type": "object",
+        "properties": {
+          "transactions": {
+            "type": "number",
+            "description": "How many of the account's latest transactions, within the last seven days, removed entries the way a close does."
+          },
+          "lastAt": {
+            "type": "string",
+            "description": "When the latest of them was applied (ISO 8601)."
+          }
+        },
+        "required": [
+          "transactions",
+          "lastAt"
+        ]
+      },
       "AccountStateDto": {
         "type": "object",
         "properties": {
@@ -12467,6 +12484,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/SorobanTokensResultDto"
+              }
+            ]
+          },
+          "recentCloseActivity": {
+            "nullable": true,
+            "description": "The account's recent transactions (the latest 20, within seven days) that removed entries the way a close does: a close started elsewhere may be under way. Null when there are none or they could not be read. Informational only: the plan is always built from what the account holds now.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecentCloseActivityDto"
               }
             ]
           }

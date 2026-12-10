@@ -45,6 +45,8 @@ const en = {
     keep: "Keep the record",
     discardConfirm: "Discard",
     startDifferent: "Start a different close",
+    unreadable:
+      "This browser could not read its saved closes, so a close you started here may not be listed. Enter the account below: the analysis reads it from the network and says when recent transactions on it look like a close.",
   },
   form: {
     modes: { wallet: "Connect wallet", address: "Paste address" },
@@ -131,6 +133,8 @@ const es: EntryCopy = {
     keep: "Conservar el registro",
     discardConfirm: "Descartar",
     startDifferent: "Empezar otro cierre",
+    unreadable:
+      "Este navegador no pudo leer sus cierres guardados, así que puede que no aparezca un cierre que empezaste aquí. Escribe la cuenta abajo: el análisis la lee de la red y avisa cuando sus transacciones recientes parecen las de un cierre.",
   },
   form: {
     modes: { wallet: "Conectar billetera", address: "Pegar dirección" },

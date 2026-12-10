@@ -95,6 +95,7 @@ async function home(
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session,
     checked: true,
+    unreadable: false,
     clearSession: () => {},
     reload,
   }));

@@ -323,6 +323,10 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-analyze.leaveAck.instead": [["Blend"]],
   "app-analyze.resumed.title": [["1 Nov 2026, 09:30"]],
   "app-analyze.resumed.otherAccount": [["GABC…WXYZ"]],
+  "app-analyze.resumed.recentActivity": [
+    [1, "1 Nov 2026, 09:30"],
+    [3, "1 Nov 2026, 09:30"],
+  ],
   "app-decisions.asset.legend": [["AQUA"]],
   "app-decisions.asset.clawback": [["AQUA"]],
   "app-decisions.asset.transfer": [[HOLDING], [FROM_EXIT]],

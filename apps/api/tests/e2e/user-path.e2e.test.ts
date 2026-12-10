@@ -76,7 +76,11 @@ test("both steps passing answers 200 through the code the keyed routes run", asy
 
   const { source, destination } = USER_PATH_FIXTURE;
   expect(analyze.mock.calls).toEqual([
-    [source, "mainnet", { manualTokenCandidates: [], scanTokenEvents: true }],
+    [
+      source,
+      "mainnet",
+      { manualTokenCandidates: [], scanTokenEvents: true, recentCloseActivity: true },
+    ],
   ]);
   expect(plan.mock.calls).toHaveLength(1);
   expect(plan.mock.calls[0]!.slice(0, 4)).toEqual([

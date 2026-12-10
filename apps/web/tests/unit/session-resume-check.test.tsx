@@ -36,6 +36,7 @@ beforeEach(() => {
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session: SESSION,
     checked: true,
+    unreadable: false,
     clearSession,
     reload: async () => {},
   }));
@@ -97,6 +98,7 @@ test("a hash that appeared after the banner loaded stops the dismiss and is read
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session: { ...SESSION, unconfirmed: undefined },
     checked: true,
+    unreadable: false,
     clearSession,
     reload,
   }));

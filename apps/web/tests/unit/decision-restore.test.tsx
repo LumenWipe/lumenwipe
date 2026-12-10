@@ -672,6 +672,7 @@ describe("the start page after execute lost its plan to a reload", () => {
     spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
       session,
       checked: true,
+      unreadable: false,
       clearSession: () => {},
       reload: async () => {},
     }));

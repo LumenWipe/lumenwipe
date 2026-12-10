@@ -36,6 +36,9 @@ export async function analyzeAccount(
     return await getAccountState(address, network, {
       manualTokenCandidates,
       scanTokenEvents: true,
+      // What a close started elsewhere left on the chain, said beside the plan when this browser
+      // holds no saved record of it. One more Horizon read, made alongside the others.
+      recentCloseActivity: true,
     });
   } catch (err) {
     if (err instanceof HttpException) throw err;
