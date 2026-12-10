@@ -19,6 +19,8 @@ import {
   readRecentCloseActivity,
   type HorizonTransactionRecord,
 } from "@/lib/stellar/recent-close-activity";
+import { horizonGet } from "@/lib/stellar/horizon-http";
+import { resetUpstreamHolds } from "@/lib/stellar/upstream-client";
 import { fakeFetch } from "../support/fetch";
 
 const OWNER = Keypair.random();
@@ -29,7 +31,10 @@ const NOW = Date.parse("2026-12-10T12:00:00Z");
 /** What the analysis returns is not read here, only what it asked for. */
 const UNREAD: unknown = {};
 
-afterEach(() => mock.restore());
+afterEach(() => {
+  mock.restore();
+  resetUpstreamHolds();
+});
 
 function envelope(ops: xdr.Operation[], source: Keypair = OWNER): string {
   const builder = new TransactionBuilder(new Account(source.publicKey(), "1"), {
@@ -74,7 +79,7 @@ describe("a transaction is close-shaped", () => {
     ["an offer cancel", [cancelOffer]],
     ["a data entry deletion", [deleteData]],
     ["a signer removal with the threshold reset", [removeSigner, resetThresholds]],
-    ["a claim round: a trustline added, then the claim", [addTrustline, claim]],
+    ["a claim beside an own entry removed", [claim, deleteData]],
     ["a return to the issuer, then the trustline removal", [returnToIssuer, removeTrustline]],
   ])("%s", (_name, ops) => {
     expect(isCloseShaped(envelope(ops), OWNER.publicKey(), "testnet")).toBe(true);
@@ -91,6 +96,8 @@ describe("a transaction is not close-shaped", () => {
   test.each([
     ["a payment alone, which removes nothing", [returnToIssuer]],
     ["a trustline added alone", [addTrustline]],
+    ["a claim alone (an airdrop picked up)", [claim]],
+    ["a trustline added, then a claim, as any wallet does it", [addTrustline, claim]],
     [
       "a removal beside a new offer",
       [
@@ -156,6 +163,7 @@ describe("the activity counts recent, successful close-shaped transactions", () 
         created_at: at(3_600_000),
         envelope_xdr: envelope([addTrustline, claim]),
       },
+      { successful: true, created_at: at(5_400_000), envelope_xdr: envelope([cancelOffer]) },
       { successful: true, created_at: at(7_200_000), envelope_xdr: envelope([returnToIssuer]) },
     ];
     expect(closeActivityOf(records, OWNER.publicKey(), "testnet", NOW)).toEqual({
@@ -206,6 +214,19 @@ describe("the activity counts recent, successful close-shaped transactions", () 
       })
     ).toBeNull();
   });
+});
+
+test("a refused read is no activity, and holds nothing back from the reads that follow", async () => {
+  let refuse = true;
+  const fetch = fakeFetch(async () =>
+    refuse
+      ? new Response("slow down", { status: 429, headers: { "Retry-After": "60" } })
+      : Response.json({ ok: true })
+  );
+  const deps = { baseUrl: "https://horizon.example", fetch };
+  expect(await readRecentCloseActivity(OWNER.publicKey(), "testnet", deps)).toBeNull();
+  refuse = false;
+  expect(await horizonGet(`/accounts/${OWNER.publicKey()}`, deps)).toEqual({ ok: true });
 });
 
 test("the account analysis asks the read for the activity", async () => {

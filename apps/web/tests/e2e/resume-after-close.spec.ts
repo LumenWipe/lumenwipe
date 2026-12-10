@@ -28,13 +28,15 @@ import {
   openTestnetHome,
 } from "./helpers/flow";
 
-// A close interrupted between its rounds, then picked up again with the tab gone.
+// A close interrupted partway, then picked up again with the tab gone.
 //
-// The account holds only a claimable balance of an asset issued by this spec, so the close takes
-// two rounds: the claim (a trustline added, then the claim), then the return to the issuer, the
-// trustline removal and the merge. The first round is signed and confirmed; the second is held
-// back by holding its build request, and the browser context is closed. A new context opens the
-// site with what the first one saved, or with its storage blocked.
+// The first case: an account that holds only a claimable balance of an asset this spec issues, so
+// the close takes two rounds (the claim, then the return to the issuer, the trustline removal and
+// the merge). The first round is confirmed, the second's build is held, and the context is closed;
+// a new context opens the site with what the first one saved.
+//
+// The second case: an account with more data entries than one transaction removes. The first
+// transaction lands, the second is held, and a new context with its storage blocked analyzes it.
 //
 // Testnet only. Every account is a throwaway made here and its keys live only in memory; the one
 // asset is issued by an account of this spec.
@@ -216,11 +218,61 @@ test("a close interrupted after its first round is resumed with its answers", as
   await context.close();
 });
 
+/** Data entries enough that the close's cleanup takes two transactions (100 operations each). */
+const DATA_ENTRIES = 105;
+
+async function dataEntryCount(id: string): Promise<number> {
+  const res = await fetch(`${HORIZON}/accounts/${id}`);
+  if (!res.ok) return -1;
+  return Object.keys(((await res.json()) as { data?: object }).data ?? {}).length;
+}
+
+/** Starts a close of an account with more data entries than one transaction removes, lets the
+ *  first transaction (100 data entries removed) land, holds the second and closes the context. */
+async function removeSomeAndInterrupt(browser: Browser): Promise<Keypair> {
+  const source = Keypair.random();
+  const destination = Keypair.random();
+  await Promise.all([source, destination].map((kp) => fund(kp.publicKey())));
+  const names = Array.from({ length: DATA_ENTRIES }, (_, i) => `lw-resume-${i}`);
+  for (let at = 0; at < names.length; at += 100) {
+    await submitOps(
+      source,
+      names.slice(at, at + 100).map((name) => Operation.manageData({ name, value: "1" }))
+    );
+  }
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await enterSourceAndAnalyze(page, source.publicKey());
+
+  // The first transaction is sent; the second is held, so the close stops between them.
+  let sent = 0;
+  const held: Route[] = [];
+  await page.route("**/api/v1/testnet/submit", (route) => {
+    sent += 1;
+    if (sent === 1) return route.continue();
+    held.push(route);
+  });
+
+  await enterDestinationAndBegin(page, destination.publicKey());
+  await expectSigningPanel(page);
+  await enterSecretKey(page, source.secret());
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+
+  await expect
+    .poll(() => dataEntryCount(source.publicKey()), { timeout: 120_000 })
+    .toBe(DATA_ENTRIES - 100);
+  await expect.poll(() => held.length, { timeout: 60_000 }).toBeGreaterThan(0);
+  await context.close();
+  return source;
+}
+
 test("with storage blocked, analysis says a close was started and plans from the chain", async ({
   browser,
 }) => {
   test.setTimeout(300_000);
-  const { source } = await startAndInterrupt(browser);
+  const source = await removeSomeAndInterrupt(browser);
 
   // A browser that refuses IndexedDB (a strict privacy setting): nothing saved can be read.
   const context = await browser.newContext();
@@ -242,11 +294,9 @@ test("with storage blocked, analysis says a close was started and plans from the
   await enterSourceAndAnalyze(page, source.publicKey());
   const notice = page.getByTestId("recent-close-activity");
   await expect(notice).toContainText("This account may be partly closed");
+  await expect(notice).toContainText("A transaction on this account in the last 7 days");
   await expect(notice).toContainText("continues from what is left on the account");
-  // The plan is the account as the first round left it: the claim is done, the asset is held.
-  await expect(page.getByRole("radio", { name: /trustline and claim it/ })).toHaveCount(0);
-  await expect(
-    page.getByRole("radio", { name: new RegExp(`Return .*${CODE} to the issuer`, "i") })
-  ).toBeVisible();
+  // The plan is the account as the first transaction left it: only the last entries remain.
+  expect(await dataEntryCount(source.publicKey())).toBe(DATA_ENTRIES - 100);
   await context.close();
 });

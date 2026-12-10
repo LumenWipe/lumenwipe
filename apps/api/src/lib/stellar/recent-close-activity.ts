@@ -35,7 +35,9 @@ interface DecodedOperation {
   inflationDest?: string;
 }
 
-/** An operation that removes an entry of the account the way a close round does. */
+/** An operation that removes one of the account's own entries the way a close round does: a
+ *  trustline, an offer, a data entry or a signer. A claim is not one: it removes the claimable
+ *  balance, which any wallet's claim (an airdrop picked up) does too. */
 function removesEntry(op: DecodedOperation): boolean {
   switch (op.type) {
     case "changeTrust":
@@ -48,9 +50,6 @@ function removesEntry(op: DecodedOperation): boolean {
       return op.value === undefined || op.value === null;
     case "setOptions":
       return op.signer !== undefined && op.signer.weight === 0;
-    case "claimClaimableBalance":
-      // Claiming deletes the claimable balance entry; a close's claim round is only this.
-      return true;
     default:
       return false;
   }
@@ -64,6 +63,7 @@ function accompaniesClose(op: DecodedOperation): boolean {
     case "payment":
     case "pathPaymentStrictSend":
     case "changeTrust":
+    case "claimClaimableBalance":
     case "liquidityPoolWithdraw":
     case "revokeSponsorship":
       return true;
@@ -134,7 +134,9 @@ export async function readRecentCloseActivity(
   try {
     const page = await horizonGet<TransactionsPage>(
       `/accounts/${account}/transactions?order=desc&limit=${RECENT_CLOSE_READ_LIMIT}`,
-      deps
+      deps,
+      // A hint: its 429 must not hold the provider for the reads the close itself needs.
+      { holdOnRateLimit: false }
     );
     return closeActivityOf(page?._embedded?.records ?? [], account, network, now());
   } catch {
