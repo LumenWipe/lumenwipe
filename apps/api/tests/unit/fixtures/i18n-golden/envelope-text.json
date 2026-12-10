@@ -1,0 +1,110 @@
+{
+  "invalidJson": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_body",
+        "message": "Request body must be valid JSON."
+      }
+    }
+  },
+  "tooLarge": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "payload_too_large",
+        "message": "Request body must be at most 100kb."
+      }
+    }
+  },
+  "charset": {
+    "status": 415,
+    "body": {
+      "error": {
+        "code": "unsupported_media_type",
+        "message": "Request body must be UTF-8 encoded JSON."
+      }
+    }
+  },
+  "encoding": {
+    "status": 415,
+    "body": {
+      "error": {
+        "code": "unsupported_media_type",
+        "message": "Request body must not use a content encoding."
+      }
+    }
+  },
+  "corruptEncoding": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "bad_request",
+        "message": "Decompression failed"
+      }
+    }
+  },
+  "notJson": {
+    "status": 415,
+    "body": {
+      "error": {
+        "code": "unsupported_media_type",
+        "message": "Request body must be JSON (Content-Type: application/json)."
+      }
+    }
+  },
+  "notObject": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_body",
+        "message": "Request body must be a JSON object."
+      }
+    }
+  },
+  "unauthorized": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "unauthorized",
+        "message": "A valid API key is required."
+      }
+    }
+  },
+  "unknownRoute": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "Cannot GET /no/such/route"
+      }
+    }
+  },
+  "unexpected": {
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal_error",
+        "message": "Something went wrong. Please try again."
+      }
+    }
+  },
+  "rateLimited": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": "rate_limited",
+        "message": "ThrottlerException: Too Many Requests"
+      }
+    }
+  },
+  "limiterFailed": {
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal_error",
+        "message": "Something went wrong. Please try again."
+      }
+    }
+  }
+}
