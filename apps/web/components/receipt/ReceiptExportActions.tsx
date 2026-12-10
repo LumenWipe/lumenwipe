@@ -6,6 +6,8 @@ import { downloadReceipt } from "@/lib/receipt/download";
 import { receiptText } from "@/lib/receipt/export";
 import { cn } from "@/lib/utils/cn";
 import type { ReceiptRecord } from "@/types/history";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 interface ReceiptExportActionsProps {
   record: ReceiptRecord;
@@ -24,12 +26,14 @@ export default function ReceiptExportActions({
   context,
   className,
 }: ReceiptExportActionsProps) {
+  const locale = useLocale();
+  const T = RECEIPT[locale].exports;
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const which = context ? <span className="sr-only"> {context}</span> : null;
 
   async function copySummary(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(receiptText(record));
+      await navigator.clipboard.writeText(receiptText(record, locale));
       setCopy("copied");
     } catch {
       setCopy("failed");
@@ -40,22 +44,21 @@ export default function ReceiptExportActions({
     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 print:hidden", className)}>
       <button type="button" onClick={copySummary} className={ACTION}>
         <Copy className="h-3.5 w-3.5" aria-hidden />
-        Copy summary{which}
+        {T.copy}
+        {which}
       </button>
       <button type="button" onClick={() => downloadReceipt(record, "json")} className={ACTION}>
         <Download className="h-3.5 w-3.5" aria-hidden />
-        Download JSON{which}
+        {T.json}
+        {which}
       </button>
       <button type="button" onClick={() => downloadReceipt(record, "csv")} className={ACTION}>
         <Download className="h-3.5 w-3.5" aria-hidden />
-        Download CSV{which}
+        {T.csv}
+        {which}
       </button>
       <span role="status" className="text-xs text-fg-muted">
-        {copy === "copied"
-          ? "Summary copied."
-          : copy === "failed"
-            ? "Could not copy the summary. Download a file instead."
-            : ""}
+        {copy === "copied" ? T.copied : copy === "failed" ? T.copyFailed : ""}
       </span>
     </div>
   );

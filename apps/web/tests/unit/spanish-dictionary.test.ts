@@ -22,6 +22,7 @@ import { ENTRY } from "@/lib/i18n/messages/app/entry";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 import { NOTICES } from "@/lib/i18n/messages/app/notices";
 import { PLAN } from "@/lib/i18n/messages/app/plan";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { SHELL } from "@/lib/i18n/messages/app/shell";
 import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
@@ -38,6 +39,7 @@ const SECTIONS: Record<string, { en: unknown; es: unknown }> = {
   "app-execute": EXECUTE,
   "app-notices": NOTICES,
   "app-plan": PLAN,
+  "app-receipt": RECEIPT,
   "app-review": REVIEW,
   "app-shell": SHELL,
   "app-steps": STEP_LABELS,
@@ -95,8 +97,12 @@ const SAME_IN_SPANISH = new Set([
   "Memo",
 ]);
 
+// Words spelled the same in both languages.
+const SAME_WORD = new Set(["no"]);
+
 /** Whether `value` holds nothing but those names, numbers and separators. */
 function onlyNames(value: string): boolean {
+  if (SAME_WORD.has(value)) return true;
   const names = [...SAME_IN_SPANISH].sort((a, b) => b.length - a.length);
   const rest = names.reduce((left, name) => left.split(name).join(" "), value);
   return /^[\s\d.,·:()-]*$/.test(rest);
@@ -414,6 +420,29 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-execute.recorded.steps": [[1, 3]],
   "app-execute.recorded.transactions": ONE_OR_MORE,
   "app-execute.recorded.interrupted": [["1 of 3 steps confirmed, as recorded in this browser"]],
+  "app-receipt.groups.positions.summary": [
+    [1, 1],
+    [3, 2],
+  ],
+  "app-receipt.groups.signers.summary": ONE_OR_MORE,
+  "app-receipt.groups.signers.weight": [[1]],
+  "app-receipt.groups.data.summary": ONE_OR_MORE,
+  "app-receipt.groups.offers.summary": ONE_OR_MORE,
+  "app-receipt.groups.claims.summary": ONE_OR_MORE,
+  "app-receipt.groups.assets.summary": ONE_OR_MORE,
+  "app-receipt.groups.assets.transfer": [["GABC…WXYZ"]],
+  "app-receipt.groups.trustlines.summary": ONE_OR_MORE,
+  "app-receipt.groups.merge.viaRelay": [["GABC…WXYZ"]],
+  "app-receipt.groups.merge.direct": [["GABC…WXYZ"]],
+  "app-receipt.receipt.transactions": [[2]],
+  "app-receipt.receipt.hashOf": [["Merge account"]],
+  "app-receipt.receipt.transactionTarget": [["abcd…wxyz"]],
+  "app-receipt.receipt.utc": [["2026-11-01 09:30"]],
+  "app-receipt.headline.received": [["12.5"]],
+  "app-receipt.completion.incomplete": [[1, 2]],
+  "app-receipt.actions.viewDestinationOf": [["GABC…WXYZ"]],
+  "app-receipt.actions.accountTarget": [["GABC…WXYZ"]],
+  "app-receipt.history.of": [["Nov 1, 2026"]],
   "app-notices.weightNeeded": [[{ weight: 1 }]],
 };
 Object.assign(CALLS, APP_CALLS);

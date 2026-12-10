@@ -9,6 +9,8 @@ import { useDemolishStore } from "@/store/demolish";
 import { shortAddr } from "@/lib/utils/short-id";
 import { Button } from "@/components/ui/button";
 import { ExplorerLink } from "@/components/ui/explorer-link";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 /** The actions after a finished close: the destination on an explorer as the one primary action,
  *  starting another close as the secondary, and the second explorer as a text link. */
@@ -19,6 +21,7 @@ export default function ReceiptActions({
   network: Network;
   destinationAddress: string;
 }) {
+  const T = RECEIPT[useLocale()].actions;
   function closeAnother(): void {
     // Only a finished close is cleared: a receipt reopened from history mid-close leaves the
     // close this tab holds alone.
@@ -35,22 +38,22 @@ export default function ReceiptActions({
           target="_blank"
           rel="noopener noreferrer"
         >
-          View destination on Stellar Expert
-          <span className="sr-only"> - account {short}, opens in a new tab</span>
+          {T.viewDestination}
+          <span className="sr-only">{T.viewDestinationOf(short)}</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </a>
       </Button>
       <Button asChild variant="secondary">
         <Link href={`/${network}`} onClick={closeAnother}>
-          Close another account
+          {T.closeAnother}
         </Link>
       </Button>
       <ExplorerLink
         href={`${SV_EXPLORER_BASE[network]}/account/${encodeURIComponent(destinationAddress)}`}
-        target={`account ${short}`}
+        target={T.accountTarget(short)}
         className="self-center sm:ml-auto"
       >
-        View on StellarView
+        {T.stellarView}
       </ExplorerLink>
     </div>
   );

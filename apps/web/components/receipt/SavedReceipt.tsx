@@ -16,6 +16,8 @@ import ReceiptExportActions from "@/components/receipt/ReceiptExportActions";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { ReceiptRecord } from "@/types/history";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 type Load =
   | { state: "loading" }
@@ -27,6 +29,7 @@ type Load =
  *  one in the page address, linked to no account; the record itself never leaves the device. */
 export default function SavedReceipt({ network, id }: { network: Network; id: string }) {
   const router = useRouter();
+  const R = RECEIPT[useLocale()];
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   const read = useCallback(() => {
@@ -63,16 +66,14 @@ export default function SavedReceipt({ network, id }: { network: Network; id: st
   useEffect(() => {
     if (load.state === "found") {
       document.title =
-        load.record.outcome === "closed"
-          ? "Account closed | LumenWipe"
-          : "Close incomplete | LumenWipe";
+        load.record.outcome === "closed" ? R.completion.titleClosed : R.completion.titleIncomplete;
     } else if (load.state !== "loading") {
-      document.title = "Receipt | LumenWipe";
+      document.title = R.saved.title;
     }
-  }, [load]);
+  }, [load, R]);
 
   if (load.state === "loading" || wrongNetwork) {
-    return <p className="py-12 text-center text-sm text-fg-muted">Loading the receipt…</p>;
+    return <p className="py-12 text-center text-sm text-fg-muted">{R.saved.loading}</p>;
   }
   if (load.state === "error") return <ReadFailed onRetry={read} network={network} />;
   if (load.state === "missing") return <NotOnThisDevice network={network} />;
@@ -89,13 +90,11 @@ export default function SavedReceipt({ network, id }: { network: Network; id: st
       received={received}
       onRetryReceived={retry}
     >
-      <p className="text-xs text-fg-muted print:hidden">
-        Kept in this browser only. Deleting it from the history removes it from this device.
-      </p>
+      <p className="text-xs text-fg-muted print:hidden">{R.saved.keptHere}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 print:hidden">
         <Button size="sm" variant="secondary" onClick={() => window.print()}>
           <Printer className="h-3.5 w-3.5" aria-hidden />
-          Print or save as PDF
+          {R.saved.print}
         </Button>
         <ReceiptExportActions record={record} />
       </div>
@@ -117,16 +116,17 @@ function Heading({ children }: { children: React.ReactNode }) {
 
 /** The outcome as the receipt recorded it when the close page was reached. */
 function SavedBanner({ record }: { record: ReceiptRecord }) {
+  const R = RECEIPT[useLocale()];
   if (record.outcome === "closed") {
     return (
       <Callout
         tone="success"
         announce="status"
         icon={<CheckCircle className="h-12 w-12" />}
-        title={<Heading>Account closed</Heading>}
+        title={<Heading>{R.completion.closed}</Heading>}
         className="flex-col items-center gap-3 p-6 text-center"
       >
-        The merge transaction confirmed and the account was removed from the Stellar ledger.
+        {R.saved.closedBody}
       </Callout>
     );
   }
@@ -135,7 +135,7 @@ function SavedBanner({ record }: { record: ReceiptRecord }) {
       tone="warning"
       announce="status"
       icon={<AlertTriangle className="h-12 w-12" />}
-      title={<Heading>Close not finished</Heading>}
+      title={<Heading>{R.completion.notFinished}</Heading>}
       className="flex-col items-center gap-3 p-6 text-center"
       action={
         <Button asChild variant="secondary">
@@ -144,46 +144,41 @@ function SavedBanner({ record }: { record: ReceiptRecord }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            View the account on Stellar Expert
-            <span className="sr-only"> (opens in a new tab)</span>
+            {R.completion.viewAccount}
+            <span className="sr-only">{R.completion.newTab}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden />
           </Link>
         </Button>
       }
     >
-      This receipt was saved before the merge confirmed. The close may have been finished since: the
-      explorer shows the account as it is now.
+      {R.saved.incompleteBody}
     </Callout>
   );
 }
 
 function NotOnThisDevice({ network }: { network: Network }) {
+  const T = RECEIPT[useLocale()].saved;
   return (
     <div className="space-y-4 text-center">
-      <Heading>Receipt not found in this browser</Heading>
-      <p className="text-sm text-fg-muted">
-        Receipts are stored only in the browser that made them, and are never uploaded. This one is
-        not here: it may have been made on another device or browser, or deleted from the history.
-      </p>
+      <Heading>{T.notFound}</Heading>
+      <p className="text-sm text-fg-muted">{T.notFoundBody}</p>
       <Button asChild variant="secondary">
-        <Link href={`/${network}`}>Back to the start</Link>
+        <Link href={`/${network}`}>{T.backToStart}</Link>
       </Button>
     </div>
   );
 }
 
 function ReadFailed({ network, onRetry }: { network: Network; onRetry: () => void }) {
+  const T = RECEIPT[useLocale()].saved;
   return (
     <div className="space-y-4 text-center">
-      <Heading>The receipt could not be read</Heading>
-      <p className="text-sm text-fg-muted">
-        This browser&apos;s storage could not be opened, which happens when it is blocked or in some
-        private windows. Nothing is known about this receipt until it can be read.
-      </p>
+      <Heading>{T.readFailed}</Heading>
+      <p className="text-sm text-fg-muted">{T.readFailedBody}</p>
       <div className="flex justify-center gap-3">
-        <Button onClick={onRetry}>Try again</Button>
+        <Button onClick={onRetry}>{T.tryAgain}</Button>
         <Button asChild variant="secondary">
-          <Link href={`/${network}`}>Back to the start</Link>
+          <Link href={`/${network}`}>{T.backToStart}</Link>
         </Button>
       </div>
     </div>

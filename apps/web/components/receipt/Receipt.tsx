@@ -12,8 +12,9 @@ import ReceiptGroupRow from "@/components/receipt/ReceiptGroupRow";
 import ReceiptHeadline from "@/components/receipt/ReceiptHeadline";
 import type { ReceivedState } from "@/hooks/useReceivedLumens";
 import type { ReceiptRecord } from "@/types/history";
-
-const NOT_RECORDED = "Not recorded";
+import { receiptGroupView, transactionLabel } from "@/lib/receipt/groups";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { EXPLORERS, RECEIPT } from "@/lib/i18n/messages/app/receipt";
 
 interface ReceiptProps {
   record: ReceiptRecord;
@@ -26,10 +27,11 @@ interface ReceiptProps {
   children?: ReactNode;
 }
 
-function completedAtUtc(iso: string): string {
+/** The UTC time the close was recorded, or null when the record holds no valid one. */
+function completedAtUtc(iso: string): string | null {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return NOT_RECORDED;
-  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 16).replace("T", " ");
 }
 
 function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
@@ -50,7 +52,10 @@ export default function Receipt({
   onRetryReceived,
   children,
 }: ReceiptProps) {
+  const locale = useLocale();
+  const T = RECEIPT[locale].receipt;
   const svExplorerBase = SV_EXPLORER_BASE[record.network];
+  const recordedAt = completedAtUtc(record.completedAt);
   const { groups, transactions: ledger, memo } = record;
   const closed = record.outcome === "closed";
 
@@ -62,20 +67,20 @@ export default function Receipt({
 
       {groups === null ? (
         <Card className="p-4 text-sm">
-          <p className="font-medium text-white/85">What was done</p>
+          <p className="font-medium text-white/85">{T.whatWasDone}</p>
           <p className="mt-1 text-xs text-fg-muted">
-            {NOT_RECORDED}: this receipt was saved before the details of each step were kept.
+            {T.notRecorded}: {T.groupsNotRecorded}
           </p>
         </Card>
       ) : (
         groups.length > 0 && (
           <Card className="overflow-hidden">
             <CardHeader>
-              <CardTitle>What was done</CardTitle>
+              <CardTitle>{T.whatWasDone}</CardTitle>
             </CardHeader>
             <div className="divide-y divide-white/8">
               {groups.map((g) => (
-                <ReceiptGroupRow key={g.type} group={g} />
+                <ReceiptGroupRow key={g.type} group={receiptGroupView(g, locale)} />
               ))}
             </div>
           </Card>
@@ -86,68 +91,75 @@ export default function Receipt({
         <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle>
-              {ledger.length === 1 ? "Transaction" : `Transactions · ${ledger.length}`}
+              {ledger.length === 1 ? T.transaction : T.transactions(ledger.length)}
             </CardTitle>
           </CardHeader>
           <div className="divide-y divide-white/8">
-            {ledger.map((tx) => (
-              <div key={tx.txHash} className="flex items-start gap-2.5 px-4 py-3.5">
-                <Link2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent/70" />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p
-                    className="text-sm font-medium text-white/85"
-                    title={tx.stepTitles.join(" · ")}
-                  >
-                    {tx.label}
-                  </p>
-                  <IdentifierDisplay
-                    value={tx.txHash}
-                    kind="hash"
-                    label={`hash of ${tx.label}`}
-                    className="text-xs text-fg-muted"
-                  />
-                  <p className="flex flex-wrap gap-x-3 print:hidden">
-                    <ExplorerLink
-                      href={explorerTxUrl(record.network, tx.txHash)}
-                      target={`transaction ${shortHash(tx.txHash)}`}
+            {ledger.map((tx) => {
+              const label = transactionLabel(tx, locale);
+              return (
+                <div key={tx.txHash} className="flex items-start gap-2.5 px-4 py-3.5">
+                  <Link2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent/70" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p
+                      className="text-sm font-medium text-white/85"
+                      title={tx.stepTitles.join(" · ")}
                     >
-                      Stellar Expert
-                    </ExplorerLink>
-                    <ExplorerLink
-                      href={`${svExplorerBase}/tx/${encodeURIComponent(tx.txHash)}`}
-                      target={`transaction ${shortHash(tx.txHash)}`}
-                    >
-                      StellarView
-                    </ExplorerLink>
-                  </p>
-                  <p data-print-only className="break-all text-xs">
-                    {explorerTxUrl(record.network, tx.txHash)}
-                  </p>
+                      {label}
+                    </p>
+                    <IdentifierDisplay
+                      value={tx.txHash}
+                      kind="hash"
+                      label={T.hashOf(label)}
+                      className="text-xs text-fg-muted"
+                    />
+                    <p className="flex flex-wrap gap-x-3 print:hidden">
+                      <ExplorerLink
+                        href={explorerTxUrl(record.network, tx.txHash)}
+                        target={T.transactionTarget(shortHash(tx.txHash))}
+                      >
+                        {EXPLORERS.stellarExpert}
+                      </ExplorerLink>
+                      <ExplorerLink
+                        href={`${svExplorerBase}/tx/${encodeURIComponent(tx.txHash)}`}
+                        target={T.transactionTarget(shortHash(tx.txHash))}
+                      >
+                        {EXPLORERS.stellarView}
+                      </ExplorerLink>
+                    </p>
+                    <p data-print-only className="break-all text-xs">
+                      {explorerTxUrl(record.network, tx.txHash)}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
 
       <Card className="space-y-3 p-4">
-        <SummaryRow label="Source account">
-          <IdentifierDisplay value={record.sourceAddress} kind="address" label="source account" />
+        <SummaryRow label={T.source}>
+          <IdentifierDisplay value={record.sourceAddress} kind="address" label={T.sourceLabel} />
         </SummaryRow>
         {!closed && (
-          <SummaryRow label="Destination">
+          <SummaryRow label={T.destination}>
             <IdentifierDisplay
               value={record.destinationAddress}
               kind="address"
-              label="destination address"
+              label={T.destinationAddress}
             />
           </SummaryRow>
         )}
-        <SummaryRow label="Memo">{memo === null ? NOT_RECORDED : (memo.text ?? "None")}</SummaryRow>
-        <SummaryRow label="Total fees paid">
-          {record.feeLumens === null ? NOT_RECORDED : formatXlm(record.feeLumens)}
+        <SummaryRow label={T.memo}>
+          {memo === null ? T.notRecorded : (memo.text ?? T.noMemo)}
         </SummaryRow>
-        <SummaryRow label="Recorded">{completedAtUtc(record.completedAt)}</SummaryRow>
+        <SummaryRow label={T.fees}>
+          {record.feeLumens === null ? T.notRecorded : formatXlm(record.feeLumens)}
+        </SummaryRow>
+        <SummaryRow label={T.recorded}>
+          {recordedAt === null ? T.notRecorded : T.utc(recordedAt)}
+        </SummaryRow>
       </Card>
 
       {children}

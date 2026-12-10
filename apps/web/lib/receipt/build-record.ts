@@ -1,11 +1,11 @@
 import type { Network } from "@/config/networks";
-import { SITE_LOCALE } from "@/lib/i18n/locale";
 import { receiptAssetSummary, receiptTokenSummary } from "@/lib/api/close-decisions";
-import { describeDefiPosition, positionContracts } from "@/lib/plan/describe-position";
+import { positionContracts, positionLine } from "@/lib/plan/describe-position";
 import { shortAddr } from "@/lib/utils/short-id";
 import { buildTxLedger, labelForTx } from "@/lib/utils/txLedger";
+import { describeReceiptGroup } from "@/lib/receipt/groups";
 import type { useDemolishStore } from "@/store/demolish";
-import type { ReceiptGroup, ReceiptOutcome, ReceiptRecord } from "@/types/history";
+import type { ReceiptGroup, ReceiptGroupKey, ReceiptOutcome, ReceiptRecord } from "@/types/history";
 import type { AssetDisposition, PlannedStep } from "@/types/plan";
 import { RECORD_VERSION } from "@/types/session";
 
@@ -49,32 +49,14 @@ function assetCode(asset: string): string {
   return asset === "native" ? "XLM" : asset.split(":")[0];
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-function dispositionLabel(disposition: AssetDisposition | null, destination?: string): string {
-  // "transfer" is named, not folded into the fallback: it is the one disposition that sent the
-  // balance to a third party, the outcome a user is most likely to need to look up later.
-  switch (disposition) {
-    case "issuer":
-      return "returned to issuer";
-    case "convert":
-      return "swapped to XLM";
-    case "transfer":
-      return destination ? `sent to ${shortAddr(destination)}` : "sent to another account";
-    case "leave":
-      return "left with this address";
-    default:
-      return "resolved";
-  }
-}
-
-/** The "what was done" groups of a close, as plain data. */
-export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcome): ReceiptGroup[] {
+/** What each "what was done" group of a close says, as the values it shows. */
+export function receiptGroupKeys(
+  source: ReceiptSource,
+  outcome: ReceiptOutcome
+): ReceiptGroupKey[] {
   const confirmedSteps = confirmedStepsOf(source.executionPlan);
   const account = source.accountState;
-  const groups: ReceiptGroup[] = [];
+  const keys: ReceiptGroupKey[] = [];
 
   if (account) {
     // Only positions a confirmed exit step actually left. A position the user exited by hand in
@@ -89,48 +71,35 @@ export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcom
       exitedContracts.has(p.contractAddress)
     );
     if (positions.length > 0) {
-      const contracts = positionContracts(positions);
-      groups.push({
+      keys.push({
         type: "EXIT_POSITIONS",
-        title: "DeFi positions exited",
-        summary: `${plural(positions.length, "position", "positions")} in ${plural(contracts.length, "pool", "pools")}, settled and withdrawn before the close`,
-        items: positions.map((p) => ({
-          text: describeDefiPosition(p, account.defiPositions.enrichment, SITE_LOCALE),
-          detail: p.display?.pool ? undefined : shortAddr(p.contractAddress),
+        pools: positionContracts(positions).length,
+        positions: positions.map((p) => ({
+          line: positionLine(p, account.defiPositions.enrichment),
+          contract: p.display?.pool ? null : shortAddr(p.contractAddress),
         })),
       });
     }
 
     const extraSigners = account.signers.filter((s) => s.key !== account.address);
     if (extraSigners.length > 0) {
-      groups.push({
+      keys.push({
         type: "NORMALIZE_SIGNERS",
-        title: "Signers removed",
-        summary: `${plural(extraSigners.length, "extra signer", "extra signers")}, thresholds reset`,
-        items: extraSigners.map((s) => ({
-          text: shortAddr(s.key),
-          detail: `weight ${s.weight}`,
-          mono: true,
-        })),
+        signers: extraSigners.map((s) => ({ key: shortAddr(s.key), weight: s.weight })),
       });
     }
 
     if (account.dataEntries.length > 0) {
-      groups.push({
-        type: "REMOVE_DATA_ENTRIES",
-        title: "Data removed",
-        summary: plural(account.dataEntries.length, "data entry", "data entries"),
-        items: account.dataEntries.map((d) => ({ text: d.key, mono: true })),
-      });
+      keys.push({ type: "REMOVE_DATA_ENTRIES", names: account.dataEntries.map((d) => d.key) });
     }
 
     if (account.openOffers.length > 0) {
-      groups.push({
+      keys.push({
         type: "CANCEL_OFFERS",
-        title: "Offers cancelled",
-        summary: plural(account.openOffers.length, "open offer", "open offers"),
-        items: account.openOffers.map((o) => ({
-          text: `${o.amount} ${assetCode(o.selling)} → ${assetCode(o.buying)}`,
+        offers: account.openOffers.map((o) => ({
+          amount: o.amount,
+          selling: assetCode(o.selling),
+          buying: assetCode(o.buying),
         })),
       });
     }
@@ -140,11 +109,9 @@ export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcom
       (b) => source.claimableBalanceSelections[b.id] !== "forfeit"
     );
     if (claimedBalances.length > 0) {
-      groups.push({
+      keys.push({
         type: "CLAIM_BALANCES",
-        title: "Balances claimed",
-        summary: plural(claimedBalances.length, "claimable balance", "claimable balances"),
-        items: claimedBalances.map((b) => ({ text: `${b.amount} ${assetCode(b.asset)}` })),
+        balances: claimedBalances.map((b) => ({ amount: b.amount, code: assetCode(b.asset) })),
       });
     }
 
@@ -171,46 +138,46 @@ export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcom
     };
 
     if (handledBalances.length > 0) {
-      groups.push({
+      keys.push({
         type: "HANDLE_ASSETS",
-        title: "Assets handled",
-        summary: `${plural(handledBalances.length, "asset", "assets")} with a balance`,
-        items: handledBalances.map((b) => ({
-          text: `${b.code} → ${dispositionLabel(dispositionFor(b.asset), source.transferDestinations[b.asset])}`,
-        })),
+        assets: handledBalances.map((b) => {
+          const disposition = dispositionFor(b.asset);
+          // "transfer" is the one disposition that sent the balance to a third party, the outcome
+          // a user is most likely to need to look up later, so its destination is kept.
+          const destination = source.transferDestinations[b.asset];
+          return {
+            code: b.code,
+            disposition,
+            destination: disposition === "transfer" && destination ? shortAddr(destination) : null,
+          };
+        }),
       });
     }
 
     if (removedTrustlines.length > 0) {
-      groups.push({
-        type: "REMOVE_TRUSTLINES",
-        title: "Trustlines removed",
-        summary: plural(removedTrustlines.length, "trustline", "trustlines"),
-        items: removedTrustlines.map((t) => ({ text: t.code })),
-      });
+      keys.push({ type: "REMOVE_TRUSTLINES", codes: removedTrustlines.map((t) => t.code) });
     }
   }
 
   if (outcome === "closed") {
     const destination = source.destinationAddress;
-    groups.push({
+    keys.push({
       type: "MERGE",
-      title: "Account merged",
-      summary: destination
-        ? source.mediatorRequired
-          ? `via relay account to ${shortAddr(destination)}`
-          : `to ${shortAddr(destination)}`
-        : "merged to destination",
-      items: destination
-        ? [{ text: shortAddr(destination), detail: "destination", mono: true }]
-        : [],
-      note: source.mediatorRequired
-        ? "The merge was routed through a shared relay account, which passes your funds on to the exchange, as a co-signed transfer."
-        : "The account was merged into the destination and removed from the Stellar ledger.",
+      destination: destination ? shortAddr(destination) : null,
+      relay: source.mediatorRequired,
     });
   }
 
-  return groups;
+  return keys;
+}
+
+/** The "what was done" groups of a close, as plain data: the English text, and the key that
+ *  words it again in the reader's language. */
+export function buildReceiptGroups(source: ReceiptSource, outcome: ReceiptOutcome): ReceiptGroup[] {
+  return receiptGroupKeys(source, outcome).map((key) => ({
+    ...describeReceiptGroup(key, "en"),
+    key,
+  }));
 }
 
 interface ReceiptIdentity {
@@ -242,7 +209,7 @@ export function buildReceiptRecord(
     memo: { text: source.memo, type: source.memoType },
     transactions: buildTxLedger(confirmedStepsOf(source.executionPlan)).map((tx) => ({
       txHash: tx.txHash,
-      label: labelForTx(tx, SITE_LOCALE),
+      label: labelForTx(tx, "en"),
       stepTypes: [...tx.stepTypes],
       stepTitles: [...tx.stepTitles],
     })),
