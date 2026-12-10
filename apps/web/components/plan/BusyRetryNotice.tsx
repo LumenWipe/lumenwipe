@@ -5,6 +5,7 @@ import { Callout } from "@/components/ui/callout";
 import { busyRetryNotice } from "@/lib/utils/user-error";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
+import { noticeText } from "@/lib/i18n/notice";
 
 interface BusyRetryNoticeProps {
   seconds: number | null;
@@ -13,7 +14,8 @@ interface BusyRetryNoticeProps {
 
 /** The wait before an automatic retry, which the user can stop to get the busy answer now. */
 export default function BusyRetryNotice({ seconds, onStop }: BusyRetryNoticeProps) {
-  const T = ANALYZE[useLocale()].busy;
+  const locale = useLocale();
+  const T = ANALYZE[locale].busy;
   if (seconds === null) return null;
   return (
     <Callout
@@ -26,7 +28,7 @@ export default function BusyRetryNotice({ seconds, onStop }: BusyRetryNoticeProp
         </Button>
       }
     >
-      {busyRetryNotice(seconds)}
+      {noticeText(busyRetryNotice(seconds), locale)}
     </Callout>
   );
 }

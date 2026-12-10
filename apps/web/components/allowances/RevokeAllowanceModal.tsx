@@ -34,6 +34,8 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 
 interface RevokeAllowanceModalProps {
   network: Network;
@@ -75,7 +77,8 @@ export default function RevokeAllowanceModal({
   const secretKeyRef = useRef<string>("");
   const [keyValid, setKeyValid] = useState(false);
   const [step, setStep] = useState<Step>("confirm");
-  const [error, setError] = useState<string | null>(null);
+  const locale = useLocale();
+  const [error, setError] = useState<Notice | null>(null);
   const walletConnection = useWalletKitConnection(network);
 
   const tokenLabel = allowance.tokenSymbol ?? shortAddress(allowance.token);
@@ -109,16 +112,14 @@ export default function RevokeAllowanceModal({
       let signer: TransactionSigner;
       if (mode === "wallet") {
         if (!walletConnection.address || !walletUsable) {
-          throw new UserFacingError("Connect the wallet that owns this account first.");
+          throw new UserFacingError({ key: "ownerWalletNeeded" });
         }
         // No hash is shown here, so a Ledger is only ever asked to show the whole transaction.
         signer = walletKitSigner(network, walletConnection.address, { fingerprintShown: false });
       } else {
         signer = new SecretKeySigner(secretKeyRef.current);
         if (signer.publicKey !== owner) {
-          throw new UserFacingError(
-            "That secret key does not match the account this allowance belongs to."
-          );
+          throw new UserFacingError({ key: "ownerKeyMismatch" });
         }
       }
 
@@ -129,8 +130,7 @@ export default function RevokeAllowanceModal({
       });
       if (!res.ok) throw await readApiError(res);
       const data = (await res.json().catch(() => ({}))) as { transaction?: string };
-      if (!data.transaction)
-        throw new UserFacingError("The server returned no transaction to sign.");
+      if (!data.transaction) throw new UserFacingError({ key: "noTransactionToSign" });
 
       const passphrase = NETWORK_PASSPHRASES[network];
       // The trust anchor for this action - see verify-revoke-allowance.ts. Every expected value
@@ -153,7 +153,7 @@ export default function RevokeAllowanceModal({
       // signed by the right key. Only what was verified is sent.
       if (toHex(signedTx.hash()) !== verifiedHash) throw new UserFacingError(SIGNED_NOT_APPROVED);
       if (signedTx.signatures.length === 0) {
-        throw new UserFacingError("The signer did not add a signature.");
+        throw new UserFacingError({ key: "signerAddedNothing" });
       }
 
       await submitViaApi(signedXdr, network);
@@ -272,7 +272,7 @@ export default function RevokeAllowanceModal({
             {error && (
               <p className="flex items-start gap-1.5 text-xs text-danger-fg">
                 <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                {error}
+                {noticeText(error, locale)}
               </p>
             )}
           </>

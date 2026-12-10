@@ -4,13 +4,14 @@ import {
   TransactionBuilder,
   type Transaction,
 } from "@stellar/stellar-sdk";
+import type { Notice } from "@/lib/i18n/notice";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 
 /** Thrown when a user-supplied pre-authorized transaction is malformed or its hash does not
- *  match a pre-auth-tx signer's key. Message is plain language per CLAUDE.md's user-facing-
- *  errors rule. */
-export class InvalidPreAuthTxError extends Error {
-  constructor(message: string) {
-    super(message);
+ *  match a pre-auth-tx signer's key. */
+export class InvalidPreAuthTxError extends UserFacingError {
+  constructor(notice: Notice) {
+    super(notice);
     this.name = "InvalidPreAuthTxError";
   }
 }
@@ -31,21 +32,15 @@ export function verifyPreAuthTxHash(
   try {
     tx = TransactionBuilder.fromXdr(xdr, networkPassphrase);
   } catch {
-    throw new InvalidPreAuthTxError(
-      "This does not look like a valid transaction. Paste the exact XDR you pre-authorized."
-    );
+    throw new InvalidPreAuthTxError({ key: "preAuthInvalid" });
   }
 
   if (tx instanceof FeeBumpTransaction) {
-    throw new InvalidPreAuthTxError(
-      "A fee-bump transaction cannot be used here - paste the inner transaction you pre-authorized."
-    );
+    throw new InvalidPreAuthTxError({ key: "preAuthFeeBump" });
   }
 
   if (StrKey.encodePreAuthTx(tx.hash()) !== signerKey) {
-    throw new InvalidPreAuthTxError(
-      "This transaction's hash does not match the pre-auth-tx signer's key. Double-check you pasted the exact transaction you pre-authorized for this close."
-    );
+    throw new InvalidPreAuthTxError({ key: "preAuthHashMismatch" });
   }
 
   return tx;

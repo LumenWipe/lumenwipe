@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
-import { UserFacingError } from "@/lib/utils/user-error";
+import type { Notice } from "@/lib/i18n/notice";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 import type { PollarSignInProps } from "./PollarSignIn";
 
 export type PollarSignInComponent = ComponentType<PollarSignInProps>;
 
-export const POLLAR_LOAD_FAILED =
-  "Google, GitHub and email sign-in could not load. Check your connection and try again.";
+export const POLLAR_LOAD_FAILED: Notice = { key: "pollarLoadFailed" };
 
 /** The Pollar sign-in code could not be loaded. */
 export class PollarLoadError extends UserFacingError {

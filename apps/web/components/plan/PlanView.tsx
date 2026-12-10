@@ -97,6 +97,7 @@ import { useBusyWait } from "@/hooks/useBusyWait";
 import BusyRetryNotice from "./BusyRetryNotice";
 import { keepDestinationDraft } from "@/lib/session/restore-decisions";
 import { isStateChanged, toUserMessage } from "@/lib/utils/user-error";
+import { shownText, type Shown } from "@/lib/i18n/notice";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -178,7 +179,7 @@ export default function PlanView({
   // type is theirs to state (one only the served registry lists) is asked again on a new page.
   const [memoTypeChosenFor, setMemoTypeChosenFor] = useState<string | null>(null);
   const [proceeding, setProceeding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Shown | null>(null);
   const busyWait = useBusyWait();
 
   // Auto-set convertible assets to "convert" so they feed the builder without user action -
@@ -764,7 +765,7 @@ export default function PlanView({
 
         {error && (
           <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-            {error}
+            {shownText(error, locale)}
           </Callout>
         )}
         <BusyRetryNotice seconds={busyWait.seconds} onStop={busyWait.stop} />

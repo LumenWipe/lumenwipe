@@ -51,7 +51,7 @@ import {
 } from "@/lib/stellar/signature-weight";
 import { lookupViaApi, submitViaApi } from "@/lib/stellar/submit-via-api";
 import { readAccount } from "@/lib/api/analyze-client";
-import { CosignArtifactError, parseCosignArtifact } from "@/lib/cosign/artifact";
+import { parseCosignArtifact } from "@/lib/cosign/artifact";
 import {
   assertStillSignable,
   COSIGN_REFUSED,
@@ -102,7 +102,7 @@ import {
   type CloseFailureStage,
 } from "@/lib/utils/user-error";
 import { toHex } from "@/lib/stellar/hex";
-import type { Notice } from "@/lib/i18n/notice";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { signingPromptFor, type SigningPrompt } from "@/lib/execution/signing-prompt";
 import {
   refusedTransferAsset,
@@ -376,7 +376,7 @@ export function useCloseExecution() {
       ) {
         pendingRoundRef.current = null;
         setSignatureStatus(null);
-        setLastError({ text: PENDING_ROUND_EXPIRED });
+        setLastError(PENDING_ROUND_EXPIRED);
         setPhase("STEP_FAILED");
         return;
       }
@@ -701,7 +701,11 @@ export function useCloseExecution() {
                 const live = await readAccount(network, sourceAddress);
                 const state = parseRoundSignerState(live);
                 try {
-                  if (!state) throw new UserFacingError(COSIGN_REFUSED.signersChanged);
+                  if (!state)
+                    throw new UserFacingError({
+                      key: "cosignRefused",
+                      params: { reason: COSIGN_REFUSED.signersChanged },
+                    });
                   assertStillSignable({
                     envelopeXdr: xdr,
                     passphrase,
@@ -735,12 +739,10 @@ export function useCloseExecution() {
                 const cosignedXdr = await requestMediatorCosignature(xdr, network);
                 const cosigned = TransactionBuilder.fromXdr(cosignedXdr, passphrase);
                 if (toHex(cosigned.hash()) !== approvedHash) {
-                  throw new UserFacingError(
-                    "The co-signed transaction does not match what you approved."
-                  );
+                  throw new UserFacingError({ key: "cosignedMismatch" });
                 }
                 if (cosigned.signatures.length <= preCosignCount) {
-                  throw new UserFacingError("The relay account did not add its signature.");
+                  throw new UserFacingError({ key: "relayNoSignature" });
                 }
                 finalXdr = cosignedXdr;
               }
@@ -766,29 +768,23 @@ export function useCloseExecution() {
                 // never covers - so the signature count is checked separately to catch a sponsor
                 // that reconstructs the same body but drops the signatures already on it.
                 if (!(sponsored instanceof FeeBumpTransaction)) {
-                  throw new UserFacingError("The sponsor did not return a fee-bump transaction.");
+                  throw new UserFacingError({ key: "sponsorNoFeeBump" });
                 }
                 if (toHex(sponsored.innerTransaction.hash()) !== approvedHash) {
-                  throw new UserFacingError(
-                    "The sponsored transaction does not match what you approved."
-                  );
+                  throw new UserFacingError({ key: "sponsoredMismatch" });
                 }
                 if (sponsored.innerTransaction.signatures.length < approvedSignatureCount) {
-                  throw new UserFacingError(
-                    "The sponsor dropped a signature already on this transaction."
-                  );
+                  throw new UserFacingError({ key: "sponsorDroppedSignature" });
                 }
                 if (sponsored.signatures.length === 0) {
-                  throw new UserFacingError("The sponsor did not add its signature.");
+                  throw new UserFacingError({ key: "sponsorNoSignature" });
                 }
                 finalXdr = sponsoredXdr;
               }
 
               // A transaction with no end could land at any time, so it could never be given up on.
               if (submissionValidUntil(finalXdr, passphrase) === null) {
-                throw new UserFacingError(
-                  "This transaction has no time limit, so it was not sent. Nothing changed."
-                );
+                throw new UserFacingError({ key: "noTimeLimit" });
               }
               return finalXdr;
             },
@@ -856,7 +852,7 @@ export function useCloseExecution() {
         if (mergeConfirmed) {
           setPhase("COMPLETE");
         } else if (!closeFinished()) {
-          setLastError({ text: NO_MERGE_CONFIRMED });
+          setLastError(NO_MERGE_CONFIRMED);
           setPhase("STEP_FAILED");
         }
       } catch (err) {
@@ -968,10 +964,10 @@ export function useCloseExecution() {
           resumedRound !== null &&
           !roundExpired(resumedRound.xdr, passphrase, Date.now())
         ) {
-          pauseFor(resumedRound, {
-            text:
-              err instanceof WalletSigningTimeoutError ? KEPT_ROUND_TIMED_OUT : KEPT_ROUND_DECLINED,
-          });
+          pauseFor(
+            resumedRound,
+            err instanceof WalletSigningTimeoutError ? KEPT_ROUND_TIMED_OUT : KEPT_ROUND_DECLINED
+          );
           return;
         }
         if (err instanceof CloseStateChangedError) {
@@ -1021,10 +1017,15 @@ export function useCloseExecution() {
         // Sent and not refused, the transaction may still land: its steps stay submitted, never
         // failed. Every other stage is a transaction that did not, or will not, take effect.
         if (stopped && failedAt !== "submitted") {
-          markCoveredStatus(stopped.covers, stopped.coversTargets, "failed", message);
+          markCoveredStatus(
+            stopped.covers,
+            stopped.coversTargets,
+            "failed",
+            noticeText(message, "en")
+          );
         }
         setRetrySafe(closeRetryIsSafe(err, failedAt, carried));
-        setLastError({ text: message }, requestIdOf(err));
+        setLastError(message, requestIdOf(err));
         setPhase("STEP_FAILED");
       } finally {
         showProgress(null);
@@ -1077,14 +1078,9 @@ export function useCloseExecution() {
       const failure = new CloseTransactionFailedError(submission, settled.message);
       markCoveredStatus(submission.covers, submission.coversTargets, "failed");
       setRetrySafe(closeRetryIsSafe(failure, "refused", carried));
-      setLastError({
-        text: closeFailureMessage(
-          failure,
-          "refused",
-          useDemolishStore.getState().executionPlan,
-          carried
-        ),
-      });
+      setLastError(
+        closeFailureMessage(failure, "refused", useDemolishStore.getState().executionPlan, carried)
+      );
       setPhase("STEP_FAILED");
       return;
     }
@@ -1125,7 +1121,7 @@ export function useCloseExecution() {
   const submitPreAuthTransaction = useCallback(
     async (signer: AccountSigner, xdr: string): Promise<PreAuthSubmission> => {
       if (!sourceAddress || !destinationAddress) {
-        throw new UserFacingError("Missing account or destination.");
+        throw new UserFacingError({ key: "missingInputs" });
       }
 
       const passphrase = NETWORK_PASSPHRASES[network];
@@ -1202,14 +1198,10 @@ export function useCloseExecution() {
         covers: [...new Set(covered.filter((s) => !s.target).map((s) => s.type))],
         validUntil: submissionValidUntil(xdr, passphrase),
       };
-      const unsettled = new UserFacingError(
-        `This transaction may already be on the network. Look up ${hash} on an explorer before trying again.`
-      );
+      const unsettled = new UserFacingError({ key: "mayBeOnNetwork", params: { hash } });
       // A run of the close and this submission never overlap: each holds the store's one flag.
       if (useDemolishStore.getState().signingRun) {
-        throw new UserFacingError(
-          "Another step of this close is still running. Wait for it to finish, then try again."
-        );
+        throw new UserFacingError({ key: "stepStillRunning" });
       }
       useDemolishStore.getState().setSigningRun(true);
       try {
@@ -1287,7 +1279,7 @@ export function useCloseExecution() {
         return { key: "stepRunning" };
       }
       const passphrase = NETWORK_PASSPHRASES[network];
-      if (roundExpired(round.xdr, passphrase, Date.now())) return { text: PENDING_ROUND_EXPIRED };
+      if (roundExpired(round.xdr, passphrase, Date.now())) return PENDING_ROUND_EXPIRED;
       try {
         const artifact = parseCosignArtifact(text, "response");
         const held =
@@ -1336,9 +1328,7 @@ export function useCloseExecution() {
         );
         return null;
       } catch (err) {
-        if (err instanceof CosignArtifactError || err instanceof UserFacingError) {
-          return { text: err.message };
-        }
+        if (err instanceof UserFacingError) return err.notice;
         console.error("[cosign] could not read the response:", err);
         return { key: "responseUnreadable" };
       }

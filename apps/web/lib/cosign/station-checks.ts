@@ -15,7 +15,7 @@ import {
   evaluateSignatureContributions,
 } from "@/lib/stellar/signature-weight";
 import { VerificationError, verifyCloseTransaction } from "@/lib/stellar/verify";
-import { UserFacingError } from "@/lib/utils/user-error";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 import type { AccountSigner, AccountState, AccountThresholds } from "@/types/account";
 import type { IntentOperation } from "@/types/close-api";
 
@@ -29,25 +29,39 @@ import type { IntentOperation } from "@/types/close-api";
 export const IMPORT_FLOOR_SECONDS = 90;
 export const SIGNING_FLOOR_SECONDS = 60;
 
-export const REFUSED = {
-  network: "This request is for another network.",
-  account: "This request is for another account.",
-  sequence: "This transaction can no longer be used.",
-  expiresSoon: "This request expires too soon. Ask for a new one.",
-  notYetValid: "This request is not valid yet. Ask for a new one.",
-  notNormalization: "This step cannot be signed on another device.",
-  closeBlocked:
-    "This account has a setting that permanently stops it from being closed, so this step cannot be signed here.",
-  masterWeightZero:
-    "The master key on this account has weight 0. Removing the other signers would leave no key able to act on the account, so this step cannot be signed.",
-  unreachable:
-    "This account's signers cannot reach the weight this step needs, so it can never be completed. Do not sign.",
-  fingerprint: "The characters do not match. Do not sign. Check them with the initiator.",
-  notSigner: "This key is not one of the account's signers.",
-  tooLittleTime: "Too little time is left. Ask for a new request.",
-  notApproved: "The signed transaction does not match what you approved.",
-  alreadySigned: "This request already carries signatures. Ask for a new one.",
-} as const;
+/** Why the station refused a request or a signature; the notice words each one. */
+export type StationRefusal =
+  | "network"
+  | "account"
+  | "sequence"
+  | "expiresSoon"
+  | "notYetValid"
+  | "notNormalization"
+  | "closeBlocked"
+  | "masterWeightZero"
+  | "unreachable"
+  | "fingerprint"
+  | "notSigner"
+  | "tooLittleTime"
+  | "notApproved"
+  | "alreadySigned";
+
+export const REFUSED: { readonly [R in StationRefusal]: R } = {
+  network: "network",
+  account: "account",
+  sequence: "sequence",
+  expiresSoon: "expiresSoon",
+  notYetValid: "notYetValid",
+  notNormalization: "notNormalization",
+  closeBlocked: "closeBlocked",
+  masterWeightZero: "masterWeightZero",
+  unreachable: "unreachable",
+  fingerprint: "fingerprint",
+  notSigner: "notSigner",
+  tooLittleTime: "tooLittleTime",
+  notApproved: "notApproved",
+  alreadySigned: "alreadySigned",
+};
 
 /** What the station read about the account, live, before anything was imported. */
 export type LiveAccount = Pick<
@@ -75,8 +89,8 @@ export interface CheckedRequest {
   summary: NormalizationSummary;
 }
 
-function refuse(message: string): never {
-  throw new UserFacingError(message);
+function refuse(reason: StationRefusal): never {
+  throw new UserFacingError({ key: "stationRefused", params: { reason } });
 }
 
 /** The 16 characters the initiator reads out: the first and last eight of the hash. */
@@ -251,7 +265,7 @@ export function checkRequest(input: {
       },
     });
   } catch (err) {
-    if (err instanceof VerificationError) refuse(err.message);
+    if (err instanceof VerificationError) throw new UserFacingError({ text: err.message });
     throw err;
   }
   return {

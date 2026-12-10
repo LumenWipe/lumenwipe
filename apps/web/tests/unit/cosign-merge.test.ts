@@ -89,7 +89,10 @@ function refusalOf(run: () => unknown): string {
   try {
     run();
   } catch (err) {
-    if (err instanceof UserFacingError) return err.message;
+    if (err instanceof UserFacingError) {
+      const { notice } = err;
+      return "params" in notice && "reason" in notice.params ? notice.params.reason : err.message;
+    }
     throw err;
   }
   throw new Error("accepted");

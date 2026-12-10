@@ -12,8 +12,6 @@ import * as sessionRecovery from "@/hooks/useSessionRecovery";
 import * as snapshots from "@/lib/session/decision-snapshot";
 import {
   DECISIONS_VERSION,
-  OTHER_ACCOUNT,
-  OTHER_VERSION,
   UNREADABLE,
   type DecisionSnapshot,
 } from "@/lib/session/decision-snapshot";
@@ -531,14 +529,22 @@ describe("a reload of review", () => {
     await mount(<ReviewPage params={params} />);
     expect(screen.getByRole("status").textContent).toContain("Loading the review");
     expect(replace).toHaveBeenCalledWith(`/testnet/analyze?source=${encodeURIComponent(SOURCE)}`);
-    expect(useDemolishStore.getState().reloadNotice).toEqual({ text: REVIEW_RESTORED });
+    expect(useDemolishStore.getState().reloadNotice).toEqual(REVIEW_RESTORED);
     expect(useDemolishStore.getState().executionPlan).toEqual([]);
   });
 
   const failures: Array<[string, string, string]> = [
-    ["a corrupt value", "{not json", UNREADABLE],
-    ["another version", JSON.stringify({ ...snapshot(), v: 99 }), OTHER_VERSION],
-    ["another account", JSON.stringify(snapshot({ source: PAYEE })), OTHER_ACCOUNT],
+    ["a corrupt value", "{not json", "this tab's saved choices could not be read"],
+    [
+      "another version",
+      JSON.stringify({ ...snapshot(), v: 99 }),
+      "this tab's saved choices are from another version of LumenWipe",
+    ],
+    [
+      "another account",
+      JSON.stringify(snapshot({ source: PAYEE })),
+      "this tab's saved choices are for another account",
+    ],
   ];
 
   test.each(failures)(
@@ -573,7 +579,8 @@ describe("a reload of review", () => {
     await mount(<ReviewPage params={params} />);
     expect(replace).toHaveBeenCalledWith("/testnet");
     expect(useDemolishStore.getState().reloadNotice).toEqual({
-      text: `Your review was reset because the page was reloaded: ${UNREADABLE}. Make your choices again, then continue to review.`,
+      key: "reviewReset",
+      params: { reason: UNREADABLE },
     });
   });
 });

@@ -38,7 +38,7 @@ export async function readAccount(
 ): Promise<AccountState> {
   const once = async (): Promise<AccountState> => {
     const res = await fetch(`/api/${network}/account/${source}`, { signal }).catch(() => {
-      throw new UserFacingError("Failed to connect to the Stellar network. Please try again.");
+      throw new UserFacingError({ key: "networkConnectFailed" });
     });
     if (!res.ok) throw await readApiError(res);
     return (await res.json()) as AccountState;

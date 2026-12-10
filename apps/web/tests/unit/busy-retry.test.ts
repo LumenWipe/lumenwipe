@@ -1,3 +1,4 @@
+import { en } from "./fixtures/notice";
 import { expect, test } from "bun:test";
 import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
 import { ApiRequestError, busyRetryNotice } from "@/lib/utils/user-error";
@@ -120,9 +121,9 @@ test("a retry cut off by leaving answers with the busy reply, not the cut-off", 
 });
 
 test("the notice keeps the busy copy and says when the page asks again", () => {
-  expect(busyRetryNotice(30)).toBe(
+  expect(en(busyRetryNotice(30))).toBe(
     "The service LumenWipe reads the Stellar network through is busy or not answering right now. This is not a problem with your connection. LumenWipe will try again on its own in about 30 seconds."
   );
-  expect(busyRetryNotice(1)).toEndWith("in about 1 second.");
-  expect(busyRetryNotice(0)).toEndWith("on its own now.");
+  expect(en(busyRetryNotice(1))).toEndWith("in about 1 second.");
+  expect(en(busyRetryNotice(0))).toEndWith("on its own now.");
 });

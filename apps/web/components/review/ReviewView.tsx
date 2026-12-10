@@ -40,6 +40,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FullAddress } from "@/components/ui/full-address";
 import { shortenAddress } from "@/components/ui/short-address";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { REVIEW, type ReviewCopy } from "@/lib/i18n/messages/app/review";
 
 /** How long the confirm waits for the close to be saved: a blocked database never answers. */
@@ -62,7 +63,7 @@ export const PREPARED_TICK_MS = 30_000;
 type RefreshNote =
   | Exclude<RefreshOutcome, { kind: "unchanged" | "failed" }>
   | { kind: "same" }
-  | { kind: "failed"; message: string; fromConfirm: boolean };
+  | { kind: "failed"; message: Notice; fromConfirm: boolean };
 
 /** The current time, brought up to date every tick, for a line that says how old something is. */
 function useNow(tickMs: number): number {
@@ -129,7 +130,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
 
   const [confirming, setConfirming] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
-  const [held, setHeld] = useState<string | null>(null);
+  const [held, setHeld] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<RefreshNote | null>(null);
   // Set synchronously, so a second click before the first one's render cannot start a second
@@ -493,7 +494,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
             </Button>
           }
         >
-          {note.message}
+          {noticeText(note.message, locale)}
         </Callout>
       )}
       {note?.kind === "failed" && (
@@ -511,12 +512,12 @@ export default function ReviewView({ network }: ReviewViewProps) {
             </Button>
           }
         >
-          {note.message}
+          {noticeText(note.message, locale)}
         </Callout>
       )}
       {held && (
         <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
-          <p>{held}</p>
+          <p>{noticeText(held, locale)}</p>
           {held === CONFIRM_SAVE_FAILED && (
             <Button
               variant="secondary"

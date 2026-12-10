@@ -27,6 +27,10 @@ import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { SHELL } from "@/lib/i18n/messages/app/shell";
 import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 import { UI } from "@/lib/i18n/messages/app/ui";
+import type { CosignArtifactErrorCode } from "@/lib/cosign/artifact";
+import { COSIGN_REFUSED, COSIGN_UNAVAILABLE } from "@/lib/cosign/merge";
+import { REFUSED as STATION_REFUSED } from "@/lib/cosign/station-checks";
+import { REVOKE_ALLOWANCE_VERIFICATION_ERROR_CODES } from "@/lib/stellar/verify-revoke-allowance";
 
 // The sections the navigation, footer, 404, landing, FAQ, security and how it works pages read, and
 // what the landing's own components read (the hero, the registry sentences, the trust statements,
@@ -217,6 +221,27 @@ const CALLS: Record<string, unknown[][]> = {
   "site.metadata.blogName": [["LumenWipe"]],
   "site.structuredData.positionExits": [["Blend and Aquarius"]],
 };
+
+const CONTEXTS = ["analyze", "review", "execute", "wallet", "generic"] as const;
+const SNAPSHOT_PROBLEMS = ["unreadable", "otherVersion", "otherAccount", "nothingSaved"] as const;
+const COSIGN_FILE_CODES: CosignArtifactErrorCode[] = [
+  "too_large",
+  "not_json",
+  "unknown_field",
+  "missing_field",
+  "duplicate_field",
+  "wrong_type",
+  "unknown_format",
+  "unknown_version",
+  "unknown_direction",
+  "wrong_direction",
+  "unknown_network",
+  "invalid_account",
+  "invalid_envelope",
+  "fee_bump",
+  "request_signed",
+  "response_unsigned",
+];
 
 const HOLDING: Holding = { code: "AQUA", balance: "410.25", fromExit: false };
 const FROM_EXIT: Holding = { ...HOLDING, fromExit: true };
@@ -444,6 +469,33 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-receipt.actions.accountTarget": [["GABC…WXYZ"]],
   "app-receipt.history.of": [["Nov 1, 2026"]],
   "app-notices.weightNeeded": [[{ weight: 1 }]],
+  "app-notices.fallback": CONTEXTS.map((context) => [{ context }]),
+  "app-notices.walletAccountMismatch": [[{ reported: "GABC…WXYZ", expected: "GDEF…WXYZ" }]],
+  "app-notices.walletWrongNetwork": [[{ network: "TESTNET" }]],
+  "app-notices.walletNetworkChanged": [[{ network: "MAINNET" }]],
+  "app-notices.walletNetworkUnconfirmed": [[{ network: "TESTNET" }]],
+  "app-notices.retrySeconds": [[{ count: 1 }], [{ count: 30 }]],
+  "app-notices.retryMinutes": [[{ count: 1 }], [{ count: 5 }]],
+  "app-notices.autoRetryIn": [[{ count: 1 }], [{ count: 12 }]],
+  "app-notices.reviewReset": SNAPSHOT_PROBLEMS.map((reason) => [{ reason }]),
+  "app-notices.choicesReset": SNAPSHOT_PROBLEMS.map((reason) => [{ reason }]),
+  "app-notices.changedAssets": [[{ assets: ["USDC", "AQUA"] }]],
+  "app-notices.refused": [[{ retrySafe: true }], [{ retrySafe: false }]],
+  "app-notices.lastUnconfirmed": [[{ retrySafe: true }], [{ retrySafe: false }]],
+  "app-notices.confirmedSoFar": [
+    [{ confirmed: 1, total: 3, closed: false }],
+    [{ confirmed: 3, total: 3, closed: true }],
+  ],
+  "app-notices.closeNotConverged": [[{ rounds: 12, bound: 10 }]],
+  "app-notices.revokeRefused": REVOKE_ALLOWANCE_VERIFICATION_ERROR_CODES.filter(
+    (code) => code !== "revoke_operation_count"
+  ).map((code) => [{ code }]),
+  "app-notices.revokeOperationCount": [[{ count: 2 }]],
+  "app-notices.mayBeOnNetwork": [[{ hash: "abcd1234" }]],
+  "app-notices.cosignRefused": Object.values(COSIGN_REFUSED).map((reason) => [{ reason }]),
+  "app-notices.cosignUnavailable": Object.values(COSIGN_UNAVAILABLE).map((reason) => [{ reason }]),
+  "app-notices.stationRefused": Object.values(STATION_REFUSED).map((reason) => [{ reason }]),
+  "app-notices.cosignFile": COSIGN_FILE_CODES.map((code) => [{ code }]),
 };
 Object.assign(CALLS, APP_CALLS);
 
@@ -513,12 +565,53 @@ function untranslated(path: string, en: unknown, es: unknown): string[] {
   return [];
 }
 
+// Arguments that pick a sentence rather than appear in one.
+const SELECTORS = new Set(["reason", "code", "context", "kind"]);
+
+/** The strings and numbers among a call's arguments, however deep. */
+function shownValues(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() === "" ? [] : [value];
+  if (typeof value === "number") return [String(value)];
+  if (Array.isArray(value)) return value.flatMap(shownValues);
+  if (typeof value === "object" && value !== null && !isValidElement(value)) {
+    return Object.entries(value).flatMap(([key, v]) => (SELECTORS.has(key) ? [] : shownValues(v)));
+  }
+  return [];
+}
+
+/** Every argument a function's English sentence shows that its Spanish sentence leaves out. */
+function droppedValues(): string[] {
+  const at = (path: string, locale: "en" | "es"): unknown =>
+    path
+      .split(".")
+      .slice(1)
+      .reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)[key],
+        SECTIONS[path.split(".")[0]!]![locale]
+      );
+  return Object.entries(CALLS).flatMap(([path, calls]) => {
+    const en = at(path, "en") as (...args: unknown[]) => unknown;
+    const es = at(path, "es") as (...args: unknown[]) => unknown;
+    return calls.flatMap((args) => {
+      const english = JSON.stringify(readable(en(...args)));
+      const spanish = JSON.stringify(readable(es(...args)));
+      return shownValues(args)
+        .filter((v) => english.includes(v) && !spanish.includes(v))
+        .map((v) => `${path}: drops ${v}`);
+    });
+  });
+}
+
 describe("the Spanish copy of the navigation, footer, 404, marketing pages and close app", () => {
   for (const [name, section] of Object.entries(SECTIONS)) {
     test(`${name}: every entry is filled and reads in Spanish`, () => {
       expect(untranslated(name, section.en, section.es)).toEqual([]);
     });
   }
+
+  test("every value an English sentence shows is in its Spanish sentence too", () => {
+    expect(droppedValues()).toEqual([]);
+  });
 
   test("every listed call names a function the sections hold", () => {
     const at = (path: string): unknown =>

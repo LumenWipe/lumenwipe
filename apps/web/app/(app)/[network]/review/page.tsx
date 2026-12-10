@@ -44,20 +44,17 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
     if (!networkReady) return;
     const saved = savedSource(network);
     if (saved.kind !== "found") {
-      setReloadNotice({
-        text: reviewResetNotice(saved.kind === "failed" ? saved.reason : NOTHING_SAVED),
-      });
+      setReloadNotice(reviewResetNotice(saved.kind === "failed" ? saved.reason : NOTHING_SAVED));
       router.replace(`/${network}`);
       return;
     }
     const { source } = saved;
     const read = readDecisions(network, source);
-    setReloadNotice({
-      text:
-        read.kind === "restored"
-          ? REVIEW_RESTORED
-          : reviewResetNotice(read.kind === "failed" ? read.reason : NOTHING_SAVED),
-    });
+    setReloadNotice(
+      read.kind === "restored"
+        ? REVIEW_RESTORED
+        : reviewResetNotice(read.kind === "failed" ? read.reason : NOTHING_SAVED)
+    );
     router.replace(`/${network}/analyze?source=${encodeURIComponent(source)}`);
   }, [route, network, router, sourceAddress, networkReady, setReloadNotice]);
 

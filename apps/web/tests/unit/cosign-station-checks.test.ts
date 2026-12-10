@@ -86,7 +86,10 @@ function refusalOf(run: () => unknown): string {
   try {
     run();
   } catch (err) {
-    if (err instanceof UserFacingError) return err.message;
+    if (err instanceof UserFacingError) {
+      const { notice } = err;
+      return "params" in notice && "reason" in notice.params ? notice.params.reason : err.message;
+    }
     throw err;
   }
   throw new Error("accepted");
@@ -123,7 +126,7 @@ describe("checkRequest", () => {
     const tx = buildTx();
     tx.sign(cosignerB);
     const signed = { ...request(), envelope: tx.toEnvelope().toXDR("base64") };
-    expect(refusalOf(() => check(signed))).toMatch(/already carries signatures/);
+    expect(refusalOf(() => check(signed))).toBe(REFUSED.alreadySigned);
   });
 
   test("refuses a transaction that is not on the account's next sequence number", () => {

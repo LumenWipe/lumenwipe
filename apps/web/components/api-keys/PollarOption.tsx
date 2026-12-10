@@ -11,6 +11,8 @@ import {
   type PollarSignInComponent,
 } from "./pollar-loader";
 import type { PollarSignInProps } from "./PollarSignIn";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText } from "@/lib/i18n/notice";
 
 export interface PollarOptionProps extends PollarSignInProps {
   load?: () => Promise<PollarSignInComponent>;
@@ -24,6 +26,7 @@ export default function PollarOption({
   load = loadPollarSignIn,
   ...props
 }: PollarOptionProps): ReactElement | null {
+  const locale = useLocale();
   const [SignIn, setSignIn] = useState<PollarSignInComponent | null>(null);
   const [chosen, setChosen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -79,7 +82,7 @@ export default function PollarOption({
         >
           Continue with Google, GitHub or email
         </Button>
-        {failed && <Callout tone="danger">{POLLAR_LOAD_FAILED}</Callout>}
+        {failed && <Callout tone="danger">{noticeText(POLLAR_LOAD_FAILED, locale)}</Callout>}
       </CardBody>
     </Card>
   );

@@ -19,9 +19,9 @@ import {
 } from "@/lib/stellar/signer";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import {
-  apiErrorText,
+  apiErrorText as apiErrorTextNotice,
   ApiRequestError,
-  closeFailureMessage,
+  closeFailureMessage as closeFailureMessageNotice,
   DEFI_CONFIRMATION_NEEDED,
   closeRetryIsSafe,
   PREIMAGE_EXPOSED,
@@ -31,18 +31,28 @@ import {
   UNCONFIRMED_NOTICE,
   PLAN_REFRESH_FAILED,
   PLAN_REFRESH_UNUSABLE,
-  planRefreshFailure,
+  planRefreshFailure as planRefreshFailureNotice,
   readApiError,
-  retryWhen,
+  retryWhen as retryWhenNotice,
   CLOCK_HINT,
-  toUserMessage,
+  toUserMessage as toUserMessageNotice,
   UserFacingError,
   WALLET_TIMED_OUT,
   type CloseFailureStage,
   type ErrorContext,
 } from "@/lib/utils/user-error";
+import { en } from "./fixtures/notice";
 import type { PlannedStep, StepStatus, StepType } from "@/types/plan";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
+
+const toUserMessage = (err: unknown, context?: ErrorContext): string =>
+  en(toUserMessageNotice(err, context));
+const closeFailureMessage = (...args: Parameters<typeof closeFailureMessageNotice>): string =>
+  en(closeFailureMessageNotice(...args));
+const retryWhen = (seconds: number | undefined): string => en(retryWhenNotice(seconds));
+const planRefreshFailure = (err: unknown): string => en(planRefreshFailureNotice(err));
+const apiErrorText = (body: unknown, fallback: string): string =>
+  en(apiErrorTextNotice(body, { text: fallback }));
 
 const LEAKS = /\b(tx|op)_[a-z_]+\b|Error:|\bat \S+ \(|undefined|\[object|stack|\(\d{3}\)/i;
 
@@ -54,7 +64,7 @@ afterEach(() => errorSpy.mockRestore());
 
 describe("toUserMessage", () => {
   test("a run stopped because its signer was cleared says so", () => {
-    expect(toUserMessage(new SignerReleasedError(), "execute")).toBe(SIGNER_RELEASED);
+    expect(toUserMessage(new SignerReleasedError(), "execute")).toBe(en(SIGNER_RELEASED));
   });
 
   test("a wallet rejection becomes a calm, actionable message", () => {
@@ -92,7 +102,7 @@ describe("toUserMessage", () => {
 
   test("an unanswered wallet prompt reads as a wallet that did not respond", () => {
     const msg = toUserMessage(new WalletSigningTimeoutError("wallet_connect", 120_000), "execute");
-    expect(msg).toBe(WALLET_TIMED_OUT);
+    expect(msg).toBe(en(WALLET_TIMED_OUT));
     expect(msg).toMatch(/this transaction was not signed or sent/);
     expect(msg).toMatch(/Close the earlier prompt in your wallet before you try again/);
   });
@@ -115,7 +125,7 @@ describe("toUserMessage", () => {
       "defi_positions_unavailable"
     );
     const msg = closeFailureMessage(refused, "before-submit", []);
-    expect(msg.endsWith(DEFI_CONFIRMATION_NEEDED)).toBe(true);
+    expect(msg.endsWith(en(DEFI_CONFIRMATION_NEEDED))).toBe(true);
     expect(msg).not.toMatch(/safe to retry/);
   });
 
@@ -129,10 +139,10 @@ describe("toUserMessage", () => {
     const hinted = closeFailureMessage(tooLate, "refused", [], false, true);
     expect(hinted).toMatch(/Transaction expired before it was confirmed/);
     expect(hinted).toMatch(/Its operations did not take effect/);
-    expect(hinted.endsWith(CLOCK_HINT)).toBe(true);
-    expect(closeFailureMessage(tooLate, "refused", [])).not.toContain(CLOCK_HINT);
+    expect(hinted.endsWith(en(CLOCK_HINT))).toBe(true);
+    expect(closeFailureMessage(tooLate, "refused", [])).not.toContain(en(CLOCK_HINT));
     expect(closeFailureMessage(tooLate, "before-submit", [], false, true)).not.toContain(
-      CLOCK_HINT
+      en(CLOCK_HINT)
     );
   });
 
@@ -241,7 +251,7 @@ describe("toUserMessage", () => {
   });
 
   test("authored messages pass through unchanged", () => {
-    expect(toUserMessage(new UserFacingError("Reconnect your wallet."))).toBe(
+    expect(toUserMessage(new UserFacingError({ text: "Reconnect your wallet." }))).toBe(
       "Reconnect your wallet."
     );
     expect(
@@ -380,10 +390,12 @@ describe("a busy or unavailable service", () => {
     expect(busy).toContain("Try again in about 30 seconds.");
     expect(busy).not.toMatch(/check your connection/i);
     expect(planRefreshFailure(new LumenWipeApiError(503, {}))).toContain("Try again in a moment.");
-    expect(planRefreshFailure(new ApiRequestError(500, ""))).toBe(PLAN_REFRESH_UNUSABLE);
-    expect(planRefreshFailure(new ApiRequestError(404, ""))).toBe(PLAN_REFRESH_UNUSABLE);
-    expect(planRefreshFailure(new TypeError("Failed to fetch"))).toBe(PLAN_REFRESH_FAILED);
-    expect(planRefreshFailure(new UserFacingError("Failed to connect"))).toBe(PLAN_REFRESH_FAILED);
+    expect(planRefreshFailure(new ApiRequestError(500, ""))).toBe(en(PLAN_REFRESH_UNUSABLE));
+    expect(planRefreshFailure(new ApiRequestError(404, ""))).toBe(en(PLAN_REFRESH_UNUSABLE));
+    expect(planRefreshFailure(new TypeError("Failed to fetch"))).toBe(en(PLAN_REFRESH_FAILED));
+    expect(planRefreshFailure(new UserFacingError({ text: "Failed to connect" }))).toBe(
+      en(PLAN_REFRESH_FAILED)
+    );
   });
 });
 
@@ -452,7 +464,7 @@ describe("readApiError", () => {
   });
 
   test("a missing message falls back to the caller's text", async () => {
-    const err = await readApiError(new Response("not json", { status: 500 }), "Failed.");
+    const err = await readApiError(new Response("not json", { status: 500 }), { text: "Failed." });
     expect(err.message).toBe("Failed.");
   });
 });
@@ -485,7 +497,7 @@ describe("closeFailureMessage truthfulness", () => {
 
   test("a refused transaction that carried a preimage never reads as safe", () => {
     const msg = closeFailureMessage(new ApiRequestError(422, "No."), "refused", plan, true);
-    expect(msg).toContain(PREIMAGE_EXPOSED);
+    expect(msg).toContain(en(PREIMAGE_EXPOSED));
     expect(msg).not.toMatch(/safe to retry/i);
     expect(closeRetryIsSafe(new Error("x"), "refused", true)).toBe(false);
   });
@@ -514,8 +526,8 @@ describe("closeFailureMessage truthfulness", () => {
   });
 
   test("the unknown-outcome copy claims neither failure nor success", () => {
-    expect(UNCONFIRMED_NOTICE).not.toMatch(/failed|safe to retry/i);
-    expect(STILL_UNCONFIRMED_NOTICE).not.toMatch(/failed|safe to retry/i);
+    expect(en(UNCONFIRMED_NOTICE)).not.toMatch(/failed|safe to retry/i);
+    expect(en(STILL_UNCONFIRMED_NOTICE)).not.toMatch(/failed|safe to retry/i);
   });
 });
 

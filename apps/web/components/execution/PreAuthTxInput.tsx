@@ -65,7 +65,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
       await onSubmit(signer, value.trim());
       setSubmitted(true);
     } catch (err) {
-      setError({ text: toUserMessage(err, "execute") });
+      setError(toUserMessage(err, "execute"));
     } finally {
       setSubmitting(false);
     }

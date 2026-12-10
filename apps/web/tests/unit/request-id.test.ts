@@ -43,7 +43,7 @@ test("the id never changes what toUserMessage says", () => {
   for (const status of [400, 422, 429, 500, 503]) {
     expect(
       toUserMessage(new ApiRequestError(status, "Choose a destination first.", ID), "review")
-    ).toBe(toUserMessage(new ApiRequestError(status, "Choose a destination first."), "review"));
+    ).toEqual(toUserMessage(new ApiRequestError(status, "Choose a destination first."), "review"));
   }
   expect(requestIdOf(new LumenWipeApiError(500, {}, new Headers({ "X-Request-Id": ID })))).toBe(ID);
   expect(requestIdOf(new Error("x"))).toBeUndefined();

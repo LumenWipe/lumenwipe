@@ -48,6 +48,8 @@ import CreateKeyForm, {
 } from "./CreateKeyForm";
 import KeyRow from "./KeyRow";
 import type { PollarAccount, PollarSignInProps } from "./PollarSignIn";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { shownText, type Shown } from "@/lib/i18n/notice";
 
 export const API_DOCS_URL = "https://docs.lumenwipe.com/api-reference/introduction";
 export const SDK_DOCS_URL = "https://docs.lumenwipe.com/sdk/overview";
@@ -109,7 +111,8 @@ export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) 
   const [revealed, setRevealed] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
-  const [error, setError] = useState<string | null>(null);
+  const locale = useLocale();
+  const [error, setError] = useState<Shown | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [announcement, setAnnouncement] = useState("");
   const [focusSignIn, setFocusSignIn] = useState(false);
@@ -362,7 +365,7 @@ export default function ApiKeysPanel({ pollar: PollarSlot }: ApiKeysPanelProps) 
 
       {error && (
         <Callout tone="danger" id={ERROR_ID}>
-          {error}
+          {shownText(error, locale)}
         </Callout>
       )}
 

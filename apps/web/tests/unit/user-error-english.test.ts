@@ -27,6 +27,7 @@ import {
   UNREADABLE,
 } from "@/lib/session/decision-snapshot";
 import * as userError from "@/lib/utils/user-error";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { readFileSync } from "node:fs";
 import { verifyRevokeAllowanceTransaction } from "@/lib/stellar/verify-revoke-allowance";
 import { COSIGN_REFUSED, COSIGN_UNAVAILABLE } from "@/lib/cosign/merge";
@@ -51,8 +52,7 @@ const {
 // What every plain-language error reads in English, written out as it read before the copy moved
 // to the locale dictionary. Any change to an English sentence fails here.
 function english(value: unknown): string {
-  if (typeof value === "string") return value;
-  throw new Error(`not a message: ${String(value)}`);
+  return noticeText(value as Notice, "en");
 }
 
 function caught(run: () => unknown): unknown {
@@ -227,7 +227,7 @@ function produced(): Record<string, string> {
     OTHER_VERSION,
     OTHER_ACCOUNT,
     NOTHING_SAVED,
-  })) {
+  } as const)) {
     out[`reviewReset.${name}`] = english(reviewResetNotice(reason));
     out[`choicesReset.${name}`] = english(choicesResetNotice(reason));
   }
@@ -281,18 +281,49 @@ function produced(): Record<string, string> {
     );
     out[`revoke.${vector.name}`] = english(toUserMessage(err, "execute"));
   }
-  for (const [reason, text] of Object.entries(COSIGN_REFUSED)) {
-    out[`cosignRefused.${reason}`] = english(toUserMessage(new UserFacingError(text), "execute"));
+  for (const reason of Object.values(COSIGN_REFUSED)) {
+    out[`cosignRefused.${reason}`] = english({ key: "cosignRefused", params: { reason } });
   }
-  for (const [reason, text] of Object.entries(COSIGN_UNAVAILABLE)) {
-    out[`cosignUnavailable.${reason}`] = english(text);
+  for (const reason of Object.values(COSIGN_UNAVAILABLE)) {
+    out[`cosignUnavailable.${reason}`] = english({ key: "cosignUnavailable", params: { reason } });
   }
-  for (const [reason, text] of Object.entries(REFUSED)) {
-    out[`stationRefused.${reason}`] = english(toUserMessage(new UserFacingError(text), "wallet"));
+  for (const reason of Object.values(REFUSED)) {
+    out[`stationRefused.${reason}`] = english({ key: "stationRefused", params: { reason } });
   }
   for (const code of ARTIFACT_CODES) {
-    out[`cosignFile.${code}`] = english(new CosignArtifactError(code).message);
+    out[`cosignFile.${code}`] = english(toUserMessage(new CosignArtifactError(code), "wallet"));
   }
+  for (const key of [
+    "preimageKeepsSigner",
+    "thresholdsNotReset",
+    "masterMustSign",
+    "preAuthFeeBump",
+    "preAuthHashMismatch",
+    "sponsorFeeFailed",
+    "sponsorNoTransaction",
+    "submitFailed",
+    "submitUnconfirmed",
+    "networkConnectFailed",
+    "walletKitLoadFailed",
+    "pollarLoadFailed",
+    "ownerWalletNeeded",
+    "ownerKeyMismatch",
+    "noTransactionToSign",
+    "signerAddedNothing",
+    "allowancesReadFailed",
+    "cosignedMismatch",
+    "relayNoSignature",
+    "sponsorNoFeeBump",
+    "sponsoredMismatch",
+    "sponsorDroppedSignature",
+    "sponsorNoSignature",
+    "noTimeLimit",
+    "stepStillRunning",
+    "missingInputs",
+  ] as const) {
+    out[`key.${key}`] = english({ key });
+  }
+  out["key.mayBeOnNetwork"] = english({ key: "mayBeOnNetwork", params: { hash: "abc123" } });
   const failures: Record<string, unknown> = {
     declined: ERRORS.walletDeclined,
     verification: ERRORS.verification,
@@ -318,6 +349,43 @@ function produced(): Record<string, string> {
 }
 
 const EXPECTED: Record<string, string> = {
+  "key.preimageKeepsSigner":
+    "This transaction was not signed or sent. This preimage can't be used for this step: the step doesn't remove its signer, so the preimage would stay valid on the account once it is published. This step needs another signer.",
+  "key.thresholdsNotReset":
+    "Nothing was submitted and your funds stay where they are. This step removes signers without resetting the account's thresholds, so the master key alone could not act on the account afterwards.",
+  "key.masterMustSign":
+    "Nothing was submitted and your funds stay where they are. This step must include the account's master key, because the other signers are removed before the merge.",
+  "key.preAuthFeeBump":
+    "A fee-bump transaction cannot be used here - paste the inner transaction you pre-authorized.",
+  "key.preAuthHashMismatch":
+    "This transaction's hash does not match the pre-auth-tx signer's key. Double-check you pasted the exact transaction you pre-authorized for this close.",
+  "key.sponsorFeeFailed": "Failed to obtain a sponsored fee for this transaction.",
+  "key.sponsorNoTransaction": "The sponsor endpoint returned no transaction.",
+  "key.submitFailed": "Failed to submit the transaction.",
+  "key.submitUnconfirmed":
+    "The transaction was submitted but we could not confirm it. Check your account before trying again.",
+  "key.networkConnectFailed": "Failed to connect to the Stellar network. Please try again.",
+  "key.walletKitLoadFailed":
+    "The wallet connection could not load. Check your connection and try again.",
+  "key.pollarLoadFailed":
+    "Google, GitHub and email sign-in could not load. Check your connection and try again.",
+  "key.ownerWalletNeeded": "Connect the wallet that owns this account first.",
+  "key.ownerKeyMismatch": "That secret key does not match the account this allowance belongs to.",
+  "key.noTransactionToSign": "The server returned no transaction to sign.",
+  "key.signerAddedNothing": "The signer did not add a signature.",
+  "key.allowancesReadFailed": "Failed to read allowances for this account.",
+  "key.cosignedMismatch": "The co-signed transaction does not match what you approved.",
+  "key.relayNoSignature": "The relay account did not add its signature.",
+  "key.sponsorNoFeeBump": "The sponsor did not return a fee-bump transaction.",
+  "key.sponsoredMismatch": "The sponsored transaction does not match what you approved.",
+  "key.sponsorDroppedSignature": "The sponsor dropped a signature already on this transaction.",
+  "key.sponsorNoSignature": "The sponsor did not add its signature.",
+  "key.noTimeLimit": "This transaction has no time limit, so it was not sent. Nothing changed.",
+  "key.stepStillRunning":
+    "Another step of this close is still running. Wait for it to finish, then try again.",
+  "key.missingInputs": "Missing account or destination.",
+  "key.mayBeOnNetwork":
+    "This transaction may already be on the network. Look up abc123 on an explorer before trying again.",
   "toUserMessage.signerReleased":
     "Signing stopped because the signer was cleared. Enter or connect a signer to continue.",
   "toUserMessage.walletTimeout":

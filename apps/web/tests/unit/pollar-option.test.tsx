@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { en } from "./fixtures/notice";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PollarClient, type Storage as PollarStorage } from "@pollar/core";
 import PollarOption from "@/components/api-keys/PollarOption";
@@ -94,7 +95,7 @@ test("pollar option › a load that fails says so in plain words, and choosing a
   });
   render(<PollarOption {...props()} load={pollarSignInLoader(importSignIn)} />);
   fireEvent.click(screen.getByRole("button", { name: CHOOSE }));
-  expect((await screen.findByRole("alert")).textContent).toBe(POLLAR_LOAD_FAILED);
+  expect((await screen.findByRole("alert")).textContent).toBe(en(POLLAR_LOAD_FAILED));
   expect(screen.queryByText(/ChunkLoadError/)).toBeNull();
 
   importSignIn.mockImplementation(async () => StandIn);
@@ -156,7 +157,7 @@ test("pollar loader › one load is shared, and a failed one is a plain error th
   const load = pollarSignInLoader(importSignIn);
   const failure = await load().catch((err: unknown) => err);
   expect(failure).toBeInstanceOf(PollarLoadError);
-  expect((failure as Error).message).toBe(POLLAR_LOAD_FAILED);
+  expect((failure as Error).message).toBe(en(POLLAR_LOAD_FAILED));
 
   importSignIn.mockImplementation(async () => StandIn);
   const [first, second] = await Promise.all([load(), load()]);

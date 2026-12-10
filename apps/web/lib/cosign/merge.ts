@@ -6,7 +6,7 @@ import { assertSignerNormalization, IMPORT_FLOOR_SECONDS } from "@/lib/cosign/st
 import { fromHex, toHex } from "@/lib/stellar/hex";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { requiredSignatureWeight } from "@/lib/stellar/thresholds";
-import { UserFacingError } from "@/lib/utils/user-error";
+import { UserFacingError } from "@/lib/utils/user-facing-error";
 import type { AccountSigner, AccountThresholds } from "@/types/account";
 
 /**
@@ -22,30 +22,40 @@ export interface PoolSignature {
   signature: xdr.DecoratedSignature;
 }
 
-export const COSIGN_REFUSED = {
-  otherAccount: "This response is for another account or network.",
-  otherRound:
-    "This response is for another transaction. Ask the cosigner to sign the current request.",
-  unknownKey:
-    "This response carries a signature that is not from one of this account's signers, so none of it was used.",
-  duplicate: "This response repeats a signature that is already collected, so none of it was used.",
-  tooMany: "This step cannot carry that many signatures.",
-  impossible:
-    "These signatures cannot be combined: with the master key's signature required on this step, one of them would go unused, which the network refuses. Rebuild the step and collect signatures from cosigners whose keys reach the signing weight with the master key only when all of them sign. If no set of this account's keys does that, the account cannot be closed this way.",
-  signersChanged: "This account's signers changed since this step was built. Rebuild the step.",
-} as const;
+/** Why a response's signatures were refused; the notice words each one. */
+export type CosignRefusal =
+  | "otherAccount"
+  | "otherRound"
+  | "unknownKey"
+  | "duplicate"
+  | "tooMany"
+  | "impossible"
+  | "signersChanged";
 
-export const COSIGN_UNAVAILABLE = {
-  notPinned: "This step was not checked in a way another device can rely on.",
-  notNormalization: "Only the step that removes the other signers can be signed on another device.",
-  noMaster: "Sign this step with the master key here first, then export it.",
-  expiring: "This step expires too soon to be signed on another device. Rebuild it.",
-} as const;
+/** Why this step cannot be signed on another device; the notice words each one. */
+export type CosignUnavailable = "notPinned" | "notNormalization" | "noMaster" | "expiring";
+
+export const COSIGN_REFUSED: { readonly [R in CosignRefusal]: R } = {
+  otherAccount: "otherAccount",
+  otherRound: "otherRound",
+  unknownKey: "unknownKey",
+  duplicate: "duplicate",
+  tooMany: "tooMany",
+  impossible: "impossible",
+  signersChanged: "signersChanged",
+};
+
+export const COSIGN_UNAVAILABLE: { readonly [R in CosignUnavailable]: R } = {
+  notPinned: "notPinned",
+  notNormalization: "notNormalization",
+  noMaster: "noMaster",
+  expiring: "expiring",
+};
 
 const MAX_SIGNATURES = 20;
 
-function refuse(message: string): never {
-  throw new UserFacingError(message);
+function refuse(reason: CosignRefusal): never {
+  throw new UserFacingError({ key: "cosignRefused", params: { reason } });
 }
 
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -90,7 +100,7 @@ function mapSignatures(
 
 export type CosignExport =
   | { available: true; request: string; hash: string; maxTime: number }
-  | { available: false; reason: string };
+  | { available: false; reason: CosignUnavailable };
 
 /**
  * The request for a paused round, when another device may sign it: the round was pinned at

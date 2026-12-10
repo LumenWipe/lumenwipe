@@ -30,12 +30,15 @@ export interface DecisionSnapshot {
 export type SnapshotRead =
   | { kind: "restored"; snapshot: DecisionSnapshot }
   | { kind: "none" }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: SnapshotProblem };
 
-export const UNREADABLE = "this tab's saved choices could not be read";
-export const OTHER_VERSION = "this tab's saved choices are from another version of LumenWipe";
-export const OTHER_ACCOUNT = "this tab's saved choices are for another account";
-export const NOTHING_SAVED = "this tab had no saved choices to restore";
+/** Why this tab's saved choices were not restored; the notice words each one. */
+export type SnapshotProblem = "unreadable" | "otherVersion" | "otherAccount" | "nothingSaved";
+
+export const UNREADABLE = "unreadable";
+export const OTHER_VERSION = "otherVersion";
+export const OTHER_ACCOUNT = "otherAccount";
+export const NOTHING_SAVED = "nothingSaved";
 
 const DISPOSITIONS: readonly string[] = ["convert", "issuer", "transfer", "leave"];
 const SELECTIONS: readonly string[] = ["claim", "add_trustline_then_claim", "forfeit"];
@@ -132,7 +135,9 @@ export function readDecisions(network: Network, source: string): SnapshotRead {
 }
 
 export type SavedSource =
-  { kind: "found"; source: string } | { kind: "none" } | { kind: "failed"; reason: string };
+  | { kind: "found"; source: string }
+  | { kind: "none" }
+  | { kind: "failed"; reason: SnapshotProblem };
 
 /** The account this tab last saved choices for on this network, read from the key itself so even
  *  an unreadable value still names it. */

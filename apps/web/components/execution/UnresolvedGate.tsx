@@ -7,6 +7,8 @@ import { findUnresolved } from "@/lib/session/recovery";
 import { settleRecorded } from "@/lib/session/settle-unconfirmed";
 import { CHECK_FAILED_NOTICE, CLOSE_FINISHED_NOTICE } from "@/lib/utils/user-error";
 import type { SessionRecord } from "@/types/session";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText, type Notice } from "@/lib/i18n/notice";
 
 interface UnresolvedGateProps {
   network: Network;
@@ -23,7 +25,8 @@ export default function UnresolvedGate({ network, source, children }: Unresolved
   const [loaded, setLoaded] = useState<string | null>(null);
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [still, setStill] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const locale = useLocale();
+  const [notice, setNotice] = useState<Notice | null>(null);
   const key = `${network}:${source}`;
 
   useEffect(() => {
@@ -53,7 +56,7 @@ export default function UnresolvedGate({ network, source, children }: Unresolved
   if (notice === CLOSE_FINISHED_NOTICE) {
     return (
       <p role="status" className="max-w-2xl mx-auto px-4 py-8 text-sm text-white/70">
-        {notice}
+        {noticeText(notice, locale)}
       </p>
     );
   }
@@ -72,7 +75,7 @@ export default function UnresolvedGate({ network, source, children }: Unresolved
     <>
       {notice && (
         <p role="status" className="max-w-2xl mx-auto px-4 pt-6 text-sm text-white/70">
-          {notice}
+          {noticeText(notice, locale)}
         </p>
       )}
       {children}

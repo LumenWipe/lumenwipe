@@ -7,6 +7,7 @@ import type { WalletKitConnection } from "@/hooks/useWalletKitConnection";
 import { Button } from "@/components/ui/button";
 import { walletConnectConfigured } from "@/lib/wallet-kit/wallet-connect-config";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { noticeText } from "@/lib/i18n/notice";
 import { ENTRY } from "@/lib/i18n/messages/app/entry";
 
 interface Props {
@@ -37,7 +38,8 @@ export function OtherWalletChoice({
   connection: WalletKitConnection;
   signerKeys: readonly string[];
 }): JSX.Element {
-  const T = ENTRY[useLocale()].wallet;
+  const locale = useLocale();
+  const T = ENTRY[locale].wallet;
   return (
     <div className="space-y-1.5">
       {signerKeys.length > 0 && (
@@ -75,7 +77,8 @@ export default function WalletConnectPanel({
   signerKeys,
   signingNetwork,
 }: Props): JSX.Element {
-  const T = ENTRY[useLocale()].wallet;
+  const locale = useLocale();
+  const T = ENTRY[locale].wallet;
   const { address, status, checking, connecting, error, network, connect, disconnect } = connection;
 
   if (address && status === "checking") {
@@ -107,7 +110,7 @@ export default function WalletConnectPanel({
         </Button>
         {error && (
           <p role="alert" className="text-xs text-danger-fg">
-            {error}
+            {noticeText(error, locale)}
           </p>
         )}
       </div>
@@ -174,7 +177,7 @@ export default function WalletConnectPanel({
       {!walletConnectConfigured() && <p className="text-xs text-fg-subtle">{T.noWalletConnect}</p>}
       {error && (
         <p role="alert" className="text-xs text-danger-fg">
-          {error}
+          {noticeText(error, locale)}
         </p>
       )}
     </div>
