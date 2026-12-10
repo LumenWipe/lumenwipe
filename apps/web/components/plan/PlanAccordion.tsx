@@ -7,6 +7,7 @@ import type { AccountState, UnrecognizedDefiPosition } from "@/types/account";
 import { PROTOCOL_LABELS, describeDefiPosition } from "@/lib/plan/describe-position";
 import type { AssetConvertibility, ClaimableBalanceDecision } from "@/lib/api/plan-adapters";
 import type { AssetDisposition, ClaimableBalanceSelection } from "@/types/plan";
+import type { DefaultTransfer, RefusedDefault } from "@/store/demolish";
 import { StepTypeIcon } from "@/lib/utils/stepIcons";
 import { poolWithdrawalOutcomes } from "@/lib/plan/pool-withdrawals";
 import { formatAsset } from "@/lib/utils/assets";
@@ -39,6 +40,10 @@ interface PlanAccordionProps {
   mergeDestination: string | null;
   onSetDisposition: (asset: string, disposition: AssetDisposition) => void;
   onSetTransferDestination: (asset: string, destination: string | null) => void;
+  /** Transfers the default rule set, and defaults a destination check took back. */
+  transferDefaults?: Record<string, DefaultTransfer>;
+  refusedDefaults?: Record<string, RefusedDefault>;
+  onCheckDefaultAgain?: (asset: string) => void;
   /** Whether a flagged token conversion is confirmed at the floor it carries now. */
   isImpactConfirmed: (asset: string) => boolean;
   onConfirmImpact: (asset: string, confirmed: boolean) => void;
@@ -79,6 +84,9 @@ export default function PlanAccordion({
   mergeDestination,
   onSetDisposition,
   onSetTransferDestination,
+  transferDefaults = {},
+  refusedDefaults = {},
+  onCheckDefaultAgain,
   isImpactConfirmed,
   onConfirmImpact,
   claimableBalanceDecisions,
@@ -308,6 +316,9 @@ export default function PlanAccordion({
                   mergeDestination={mergeDestination}
                   onSetDisposition={onSetDisposition}
                   onSetTransferDestination={onSetTransferDestination}
+                  defaultTransfer={transferDefaults[c.asset]}
+                  refusedDefault={refusedDefaults[c.asset]}
+                  onCheckAgain={onCheckDefaultAgain}
                 />
               )}
             </div>

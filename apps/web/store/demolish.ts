@@ -35,6 +35,20 @@ export interface ClassicConversionFloor {
   minAmountOut: string | null;
 }
 
+/** A transfer set by default to the merge destination, not chosen by the user, and whether a read
+ *  of that destination has shown it can receive the asset. Only an "ok" one is an answer. */
+export interface DefaultTransfer {
+  destination: string;
+  check: "pending" | "ok";
+}
+
+/** Why a default transfer was taken back: the plan's code for the destination's problem, or null
+ *  when the check itself could not run. */
+export interface RefusedDefault {
+  destination: string;
+  code: string | null;
+}
+
 /** A saved close the user chose to resume, as this browser recorded it. */
 export interface ResumedClose {
   source: string;
@@ -93,6 +107,12 @@ interface DemolishState {
   // destination against it before signing - reading it back from the plan or the transaction
   // would make the check circular and prove nothing.
   transferDestinations: Record<string, string>;
+  /** Per asset, the transfer the default rule set to the merge destination. Any answer the user
+   *  gives for the asset, a restored one included, drops it. */
+  transferDefaults: Record<string, DefaultTransfer>;
+  /** Per asset, a default the destination check refused, so it is not set there again until the
+   *  user asks to check again. */
+  refusedDefaults: Record<string, RefusedDefault>;
   /** Per Soroban token contract, the least XLM (stroops) the plan quoted its conversion at: the
    *  floor the convert answer carries and the built swap is held to. */
   tokenConversionFloors: Record<string, TokenConversionFloor>;
@@ -191,6 +211,20 @@ interface DemolishState {
    *  and transfer answers are kept. */
   reconcileWithPlanBlockers: (blockers: Array<{ code?: string }>) => void;
   setTransferDestination: (asset: string, destination: string | null) => void;
+  /** Sets the default transfer of each `eligible` asset to `destination`, and takes back every
+   *  default set for another destination or no longer eligible. With a null destination, takes
+   *  them all back. A user's own answer is never touched. */
+  reconcileDefaultTransfers: (destination: string | null, eligible: readonly string[]) => void;
+  /** Records what a check of `destination` found: the pending defaults it can receive, and the
+   *  defaults there it refused, by code (null when the check failed), which go back to needing an
+   *  answer. A default that moved to another destination meanwhile is left alone. */
+  settleDefaultChecks: (
+    destination: string,
+    ok: readonly string[],
+    refused: Readonly<Record<string, string | null>>
+  ) => void;
+  /** Lets the default rule try `asset` at the destination a check refused once more. */
+  checkDefaultAgain: (asset: string) => void;
   setTokenConversionFloors: (floors: Record<string, TokenConversionFloor>) => void;
   setClassicConversionFloors: (floors: Record<string, ClassicConversionFloor>) => void;
   setClaimableBalanceSelection: (balanceId: string, selection: ClaimableBalanceSelection) => void;
@@ -306,6 +340,12 @@ function pruneClaimableSelections(
   return next;
 }
 
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const { [key]: _dropped, ...rest } = record;
+  return rest;
+}
+
 /** A confirmed merge ends the close, so nothing of its inputs is kept to restore. */
 function forgetIfClosed(plan: PlannedStep[]): void {
   const closed = plan.some(
@@ -330,6 +370,8 @@ const initialState = {
   currentStepIndex: 0,
   assetDispositions: {},
   transferDestinations: {},
+  transferDefaults: {} as Record<string, DefaultTransfer>,
+  refusedDefaults: {} as Record<string, RefusedDefault>,
   tokenConversionFloors: {},
   classicConversionFloors: {},
   claimableBalanceSelections: {},
@@ -438,6 +480,8 @@ export const useDemolishStore = create<DemolishState>((set) => ({
       // stale decision into the build.
       assetDispositions: pruneDispositions(s.assetDispositions, accountState),
       transferDestinations: pruneToPresentAssets(s.transferDestinations, accountState),
+      transferDefaults: pruneToPresentAssets(s.transferDefaults, accountState),
+      refusedDefaults: pruneToPresentAssets(s.refusedDefaults, accountState),
       tokenConversionFloors: pruneToPresentAssets(s.tokenConversionFloors, accountState),
       conversionImpactAcknowledgedFor: pruneToPresentAssets(
         s.conversionImpactAcknowledgedFor,
@@ -487,16 +531,17 @@ export const useDemolishStore = create<DemolishState>((set) => ({
 
   setAssetDisposition: (asset, action) =>
     set((s) => {
+      const transferDefaults = withoutKey(s.transferDefaults, asset);
       // Switching away from transfer drops the destination with it: a stale one would still be
       // handed to verify(), which would then vouch for a payment the user is no longer asking
       // for.
       if (action === "transfer") {
-        return { assetDispositions: { ...s.assetDispositions, [asset]: action } };
+        return { assetDispositions: { ...s.assetDispositions, [asset]: action }, transferDefaults };
       }
-      const { [asset]: _dropped, ...rest } = s.transferDestinations;
       return {
         assetDispositions: { ...s.assetDispositions, [asset]: action },
-        transferDestinations: rest,
+        transferDestinations: withoutKey(s.transferDestinations, asset),
+        transferDefaults,
       };
     }),
 
@@ -516,12 +561,76 @@ export const useDemolishStore = create<DemolishState>((set) => ({
 
   setTransferDestination: (asset, destination) =>
     set((s) => {
+      const transferDefaults = withoutKey(s.transferDefaults, asset);
       if (destination === null) {
-        const { [asset]: _cleared, ...rest } = s.transferDestinations;
-        return { transferDestinations: rest };
+        return {
+          transferDestinations: withoutKey(s.transferDestinations, asset),
+          transferDefaults,
+        };
       }
-      return { transferDestinations: { ...s.transferDestinations, [asset]: destination } };
+      return {
+        transferDestinations: { ...s.transferDestinations, [asset]: destination },
+        transferDefaults,
+      };
     }),
+
+  reconcileDefaultTransfers: (destination, eligible) =>
+    set((s) => {
+      const assetDispositions = { ...s.assetDispositions };
+      const transferDestinations = { ...s.transferDestinations };
+      const transferDefaults: Record<string, DefaultTransfer> = {};
+      let changed = false;
+      for (const [asset, current] of Object.entries(s.transferDefaults)) {
+        if (
+          destination !== null &&
+          current.destination === destination &&
+          eligible.includes(asset)
+        ) {
+          transferDefaults[asset] = current;
+          continue;
+        }
+        delete assetDispositions[asset];
+        delete transferDestinations[asset];
+        changed = true;
+      }
+      if (destination !== null) {
+        for (const asset of eligible) {
+          if (transferDefaults[asset] || assetDispositions[asset] !== undefined) continue;
+          assetDispositions[asset] = "transfer";
+          transferDestinations[asset] = destination;
+          transferDefaults[asset] = { destination, check: "pending" };
+          changed = true;
+        }
+      }
+      return changed ? { assetDispositions, transferDestinations, transferDefaults } : {};
+    }),
+
+  settleDefaultChecks: (destination, ok, refused) =>
+    set((s) => {
+      const assetDispositions = { ...s.assetDispositions };
+      const transferDestinations = { ...s.transferDestinations };
+      const transferDefaults = { ...s.transferDefaults };
+      const refusedDefaults = { ...s.refusedDefaults };
+      const at = (asset: string): boolean => transferDefaults[asset]?.destination === destination;
+      for (const asset of ok) {
+        if (at(asset) && transferDefaults[asset]!.check === "pending") {
+          transferDefaults[asset] = { destination, check: "ok" };
+        }
+      }
+      for (const [asset, code] of Object.entries(refused)) {
+        if (!at(asset)) continue;
+        delete transferDefaults[asset];
+        delete assetDispositions[asset];
+        delete transferDestinations[asset];
+        refusedDefaults[asset] = { destination, code };
+      }
+      return { assetDispositions, transferDestinations, transferDefaults, refusedDefaults };
+    }),
+
+  checkDefaultAgain: (asset) =>
+    set((s) =>
+      asset in s.refusedDefaults ? { refusedDefaults: withoutKey(s.refusedDefaults, asset) } : {}
+    ),
 
   clearClaimableBalanceSelection: (balanceId) =>
     set((s) => {

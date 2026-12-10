@@ -97,6 +97,7 @@ const IN_FLIGHT_FALSE: ClaimKey[] = [
   "safe-to-retry",
   "sent-only-when-signed",
   "merge-ahead",
+  "nothing-run",
 ];
 
 describe("deriveJourneyState", () => {
@@ -147,6 +148,7 @@ describe("allowance table", () => {
     untouched: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",
@@ -155,6 +157,7 @@ describe("allowance table", () => {
     planned: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",
@@ -163,6 +166,7 @@ describe("allowance table", () => {
     reviewed: [
       "key-stays-in-browser",
       "same-browser-signing",
+      "nothing-run",
       "nothing-sent",
       "account-unchanged",
       "each-tx-checked",

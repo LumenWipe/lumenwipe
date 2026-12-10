@@ -195,7 +195,7 @@ test("redesigned flow: convertible asset shows a swap label and merges in one tx
   await enterSourceAndAnalyze(page, source.publicKey());
 
   // The accordion preview renders. The "Handle assets" group is open by default
-  // and the convertible asset shows the positive "Swap" label (NOT a convert/
+  // and the convertible asset shows the positive "Converting" status (NOT a convert/
   // return-to-issuer prompt).
   await expect(page.getByText(copy("Handle assets"), { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -209,7 +209,7 @@ test("redesigned flow: convertible asset shows a swap label and merges in one tx
       })
     )
   ).toBeVisible();
-  await expect(page.getByText(copy("Swap"), { exact: true })).toBeVisible();
+  await expect(page.getByText(copy("Converting"), { exact: true })).toBeVisible();
   // A convertible asset must not surface the no-route / return-to-issuer copy.
   await expect(page.getByText(copy(/no swap route on the DEX/))).toHaveCount(0);
 

@@ -59,6 +59,7 @@ const en = {
     tryAgain: "Try again",
     noSummary: "Account summary unavailable - the plan below is still accurate.",
   },
+  notRunYet: "Nothing has run yet. Each transaction runs only after you sign it.",
   hero: {
     explorer: "Explorer",
     explorerOf: (label: string): string => `: the ${label} on Stellar Expert`,
@@ -242,6 +243,8 @@ const es: ReviewCopy = {
     tryAgain: "Intentar de nuevo",
     noSummary: "El resumen de la cuenta no está disponible. El plan de abajo sigue siendo exacto.",
   },
+  notRunYet:
+    "Todavía no se ha ejecutado nada. Cada transacción se ejecuta solo después de que la firmes.",
   hero: {
     explorer: "Explorador",
     explorerOf: (label) => `: ${label} en Stellar Expert`,

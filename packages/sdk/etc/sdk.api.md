@@ -1125,7 +1125,9 @@ export interface PhoenixStakePosition extends DefiPositionBase {
 
 // @public (undocumented)
 export interface PlanBlocker {
+    asset?: string;
     code?: string;
+    destination?: string;
     // (undocumented)
     helpUrl?: string;
     // (undocumented)
@@ -1178,11 +1180,12 @@ export interface PlannedStep {
 
 // @public (undocumented)
 export interface PlanResponse {
-    // (undocumented)
     blockers: {
         code: string;
         message: string;
         helpUrl?: string;
+        asset?: string;
+        destination?: string;
     }[];
     // (undocumented)
     decisionPoints: DecisionPoint[];

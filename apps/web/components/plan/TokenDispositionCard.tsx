@@ -9,7 +9,6 @@ import {
   isUsableTransferDestination,
   transferDestinationError,
 } from "@/lib/plan/transfer-destination";
-import { Badge } from "@/components/ui/badge";
 import { ShortAddress } from "@/components/ui/short-address";
 import { DECISION_TAGS, DecisionCard, type DecisionOption } from "@/components/ui/decision-card";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -221,9 +220,9 @@ export default function TokenDispositionCard({
             <p className="min-w-0 text-sm font-medium text-white">
               {item.code} <span className="text-fg-subtle">→</span> {headline}
             </p>
-            <Badge
-              tone={convertReady ? "success" : resolved ? "neutral" : "warning"}
-              className="shrink-0 uppercase tracking-wide"
+            <span
+              className={`shrink-0 text-xs ${resolved ? "text-fg-subtle" : "text-warning"}`}
+              data-testid="token-status"
             >
               {convertReady
                 ? T.badges.swap
@@ -232,7 +231,7 @@ export default function TokenDispositionCard({
                   : isLeave
                     ? T.badges.stays
                     : T.badges.decide}
-            </Badge>
+            </span>
           </div>
           <p className="text-xs text-fg-muted">
             {token.arrivesFromExit ? T.fromExit : `${item.balance} ${item.code}`}

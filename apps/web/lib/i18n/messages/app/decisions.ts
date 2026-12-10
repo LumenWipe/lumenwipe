@@ -33,6 +33,13 @@ const esAmount = ({ code, balance, fromExit }: Holding, outcome: string): string
     : `Los ${balance} ${code} se ${outcome}.`;
 
 const en = {
+  intro: {
+    lead: "The next screens decide what happens to each item in this account, then show the whole plan to review.",
+    sentOnlyWhenSigned: "Nothing is sent until you sign at the end.",
+    moreSentOnlyWhenSigned: "Nothing more is sent until you sign.",
+    left: (count: number): string =>
+      count === 0 ? "Every decision is made." : `${n(count, "decision", "decisions")} left.`,
+  },
   asset: {
     legend: (code: string): string => `What happens to ${code}`,
     issuedBy: "Issued by",
@@ -58,7 +65,39 @@ const en = {
     swapEstimate: (about: string, least: string): string =>
       ` About ${about} XLM, at least ${least} XLM.`,
     noEstimate: " Estimate unavailable.",
-    badges: { send: "Send", return: "Return", swap: "Swap" },
+    badges: { send: "Sending", return: "Returning", swap: "Converting" },
+    outcome: {
+      convert: (about: string): string => `Converts to about ${about} XLM through the DEX.`,
+      convertNoEstimate: "Converts to XLM through the DEX.",
+      noQuote: "Can't be converted right now: there is no swap quote. Choose what to do with it.",
+      noRoute: "Can't be converted: no buyers on the DEX. Choose what to do with it.",
+      dust: "Too small to convert. Choose what to do with it.",
+      issuer: "Goes back to its issuer. You give up these tokens.",
+      transfer: (code: string): string => `Goes to another account as ${code}.`,
+      transferMerge: (code: string): string =>
+        `Goes to the account you are merging into, as ${code}.`,
+      transferOpen: "Choose the account to send it to.",
+      checking: (code: string): string =>
+        `Checking that the account you are merging into can receive ${code}.`,
+    },
+    refused: {
+      destination_lacks_trustline: (code: string): string =>
+        `The account you are merging into has no ${code} trustline, so it cannot receive this balance.`,
+      destination_not_authorized: (code: string): string =>
+        `The account you are merging into is not authorized by the issuer to hold ${code}.`,
+      destination_limit_too_low: (code: string): string =>
+        `The ${code} trustline of the account you are merging into has no room for this balance.`,
+      transfer_destination_missing: (_code: string): string =>
+        "The account you are merging into does not exist on the network yet.",
+      destination_requires_memo: (_code: string): string =>
+        "The account you are merging into needs a memo on every payment, which a transfer in a close cannot carry.",
+      generic: (code: string): string => `The account you are merging into cannot receive ${code}.`,
+      failed: (code: string): string =>
+        `LumenWipe could not check whether the account you are merging into can receive ${code}.`,
+    },
+    waysOut: (code: string): string =>
+      `Add a ${code} trustline in the receiving wallet and check again, return the balance to the issuer, or send it to another account.`,
+    checkAgain: "Check again",
     dust: "too small to swap",
     noRoute: "no swap route on the DEX",
     dustBody: (h: Holding): string =>
@@ -111,7 +150,7 @@ const en = {
     contractAddress: (code: string): string => `${code} contract address`,
     bound:
       "Closing the account does not remove the balance: it stays bound to this key, out of reach unless the address is funded again. Send it to an account you control, or confirm that it stays.",
-    badges: { swap: "Swap", send: "Send", stays: "Stays", decide: "Decide" },
+    badges: { swap: "Converting", send: "Sending", stays: "Stays", decide: "Undecided" },
   },
   claim: {
     legend: (amount: string, code: string, issuer: string | null): string =>
@@ -165,6 +204,15 @@ const en = {
 export type DecisionsCopy = typeof en;
 
 const es: DecisionsCopy = {
+  intro: {
+    lead: "Las siguientes pantallas deciden qué pasa con cada elemento de esta cuenta y luego muestran el plan completo para revisarlo.",
+    sentOnlyWhenSigned: "Nada se envía hasta que firmes al final.",
+    moreSentOnlyWhenSigned: "No se envía nada más hasta que firmes.",
+    left: (count) =>
+      count === 0
+        ? "Ya tomaste todas las decisiones."
+        : `${nEs(count, "decisión pendiente", "decisiones pendientes")}.`,
+  },
   asset: {
     legend: (code) => `Qué pasa con ${code}`,
     issuedBy: "Emitido por",
@@ -189,7 +237,39 @@ const es: DecisionsCopy = {
     swapped: (h) => esAmount(h, `cambiará${h.fromExit ? "" : "n"} a XLM en el DEX`),
     swapEstimate: (about, least) => ` Alrededor de ${about} XLM, al menos ${least} XLM.`,
     noEstimate: " Estimación no disponible.",
-    badges: { send: "Enviar", return: "Devolver", swap: "Cambiar" },
+    badges: { send: "Se envía", return: "Se devuelve", swap: "Se convierte" },
+    outcome: {
+      convert: (about) => `Se convierte en unos ${about} XLM a través del DEX.`,
+      convertNoEstimate: "Se convierte en XLM a través del DEX.",
+      noQuote:
+        "No se puede convertir ahora: no hay una cotización de cambio. Elige qué hacer con él.",
+      noRoute: "No se puede convertir: no hay compradores en el DEX. Elige qué hacer con él.",
+      dust: "Es demasiado poco para convertirlo. Elige qué hacer con él.",
+      issuer: "Vuelve a su emisor. Renuncias a estos tokens.",
+      transfer: (code) => `Va a otra cuenta como ${code}.`,
+      transferMerge: (code) => `Va a la cuenta en la que haces el merge, como ${code}.`,
+      transferOpen: "Elige la cuenta a la que enviarlo.",
+      checking: (code) =>
+        `Comprobando que la cuenta en la que haces el merge puede recibir ${code}.`,
+    },
+    refused: {
+      destination_lacks_trustline: (code) =>
+        `La cuenta en la que haces el merge no tiene una trustline de ${code}, así que no puede recibir este saldo.`,
+      destination_not_authorized: (code) =>
+        `El emisor no autorizó a la cuenta en la que haces el merge a tener ${code}.`,
+      destination_limit_too_low: (code) =>
+        `La trustline de ${code} de la cuenta en la que haces el merge no tiene espacio para este saldo.`,
+      transfer_destination_missing: () =>
+        "La cuenta en la que haces el merge todavía no existe en la red.",
+      destination_requires_memo: () =>
+        "La cuenta en la que haces el merge pide un memo en cada pago, y una transferencia dentro de un cierre no puede llevarlo.",
+      generic: (code) => `La cuenta en la que haces el merge no puede recibir ${code}.`,
+      failed: (code) =>
+        `LumenWipe no pudo comprobar si la cuenta en la que haces el merge puede recibir ${code}.`,
+    },
+    waysOut: (code) =>
+      `Agrega una trustline de ${code} en la billetera que recibe y vuelve a comprobar, devuelve el saldo al emisor o envíalo a otra cuenta.`,
+    checkAgain: "Comprobar de nuevo",
     dust: "demasiado poco para cambiar",
     noRoute: "sin ruta de cambio en el DEX",
     dustBody: (h) =>
@@ -240,7 +320,7 @@ const es: DecisionsCopy = {
     contractAddress: (code) => `dirección del contrato de ${code}`,
     bound:
       "Cerrar la cuenta no elimina el saldo: queda ligado a esta clave, fuera de tu alcance salvo que la dirección se vuelva a fondear. Envíalo a una cuenta que controles o confirma que se queda.",
-    badges: { swap: "Cambiar", send: "Enviar", stays: "Se queda", decide: "Decidir" },
+    badges: { swap: "Se convierte", send: "Se envía", stays: "Se queda", decide: "Sin decidir" },
   },
   claim: {
     legend: (amount, code, issuer) =>

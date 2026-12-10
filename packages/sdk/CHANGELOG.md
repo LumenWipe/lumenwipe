@@ -13,6 +13,11 @@ version number before 0.4.0. Neither has a git tag.
 
 ### Added
 
+- `close/plan` blockers about a transfer destination (`destination_lacks_trustline`,
+  `destination_not_authorized`, `destination_limit_too_low`, `transfer_destination_missing` and
+  the rest) name the `asset` and the `destination` they are about, so a client can show each one
+  beside its asset. `PlanBlocker` and `PlanResponse.blockers` gain the two optional fields; every
+  other blocker is unchanged.
 - `AccountState` gains an optional `recentCloseActivity` (`RecentCloseActivity`: `transactions`
   and `lastAt`, or null): how many transactions in the last 7 days removed the account's own
   entries the way a close does. Informational only; it never changes a plan.

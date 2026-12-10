@@ -24,7 +24,8 @@ export type ClaimKey =
   | "receipt-saved"
   | "amount-received"
   | "same-browser-signing"
-  | "merge-ahead";
+  | "merge-ahead"
+  | "nothing-run";
 
 const DURING_SIGNING: readonly ClaimKey[] = [
   "each-tx-checked",
@@ -44,6 +45,7 @@ const IN_EVERY_STATE: readonly ClaimKey[] = ["key-stays-in-browser", "same-brows
 export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
   untouched: [
     ...IN_EVERY_STATE,
+    "nothing-run",
     "nothing-sent",
     "account-unchanged",
     "each-tx-checked",
@@ -51,6 +53,7 @@ export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
   ],
   planned: [
     ...IN_EVERY_STATE,
+    "nothing-run",
     "nothing-sent",
     "account-unchanged",
     "each-tx-checked",
@@ -58,6 +61,7 @@ export const ALLOWED_CLAIMS: Record<JourneyStateName, readonly ClaimKey[]> = {
   ],
   reviewed: [
     ...IN_EVERY_STATE,
+    "nothing-run",
     "nothing-sent",
     "account-unchanged",
     "each-tx-checked",
@@ -119,6 +123,7 @@ const FALSE_WHILE_IN_FLIGHT: ReadonlySet<ClaimKey> = new Set([
   "safe-to-retry",
   "sent-only-when-signed",
   "merge-ahead",
+  "nothing-run",
 ]);
 
 export function allows(journey: Journey, claim: ClaimKey): boolean {
@@ -169,6 +174,8 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     "same-browser-signing": /must (?:also )?sign here, in this browser/i,
     // That the merge is still to come: true only before the transaction that merges is signed.
     "merge-ahead": /will no longer exist/i,
+    // That no transaction of the close has run: true only before the first one may be sent.
+    "nothing-run": /nothing has run yet/i,
   },
   es: {
     "nothing-sent":
@@ -201,6 +208,7 @@ export const CLAIM_PATTERNS: Record<Locale, Record<ClaimKey, RegExp>> = {
     "amount-received": /\brecibió (?:[\d,]+(?:\.\d+)?|\$?\{[^}]*\}) XLM\b/i,
     "same-browser-signing": /(?:también )?deb(?:es|en) firmar aquí, en este navegador/i,
     "merge-ahead": /dejará de existir/i,
+    "nothing-run": /todavía no se ha ejecutado nada/i,
   },
 };
 

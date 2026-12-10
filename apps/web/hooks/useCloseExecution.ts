@@ -157,7 +157,6 @@ export interface RunOptions {
 
 export type { MergeConfirmation };
 
-
 /** A confirmation that leaves less than this before the transaction's upper time bound is not
  *  signed: the wallet prompt and the submission need the rest. */
 export const MERGE_CONFIRM_MARGIN_MS = 30_000;

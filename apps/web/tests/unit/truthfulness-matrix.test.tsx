@@ -16,6 +16,8 @@ import ExecutionWizard from "@/components/execution/ExecutionWizard";
 import { LeaveGuardProvider } from "@/components/layout/LeaveGuard";
 import NavBar from "@/components/layout/NavBar";
 import ReviewView from "@/components/review/ReviewView";
+import NothingRunYet from "@/components/review/NothingRunYet";
+import DecisionsIntro from "@/components/plan/DecisionsIntro";
 import * as closeExecution from "@/hooks/useCloseExecution";
 import * as sessionRecovery from "@/hooks/useSessionRecovery";
 import * as walletKit from "@/hooks/useWalletKitConnection";
@@ -400,6 +402,24 @@ function leaveDialog(state: "signing" | "partial", store: Store, required: Claim
   };
 }
 
+/** A component that reads the journey from the store, shown for the close `store` holds. */
+function journeyCell(
+  state: JourneyStateName,
+  store: Store,
+  ui: () => ReactElement,
+  required: ClaimKey[]
+): Cell {
+  return {
+    state,
+    required,
+    show: async () => {
+      seed(store);
+      await show(ui());
+      return storeJourney();
+    },
+  };
+}
+
 /** The wizard asking to confirm the merge, as a run waiting on that answer shows it. */
 function mergeConfirmation(state: "signing" | "partial"): Cell {
   return {
@@ -676,6 +696,33 @@ const MATRIX: Surface[] = [
     locales: LOCALES,
   },
   {
+    name: "decisions intro",
+    cells: [
+      journeyCell("untouched", STORE.untouched, () => <DecisionsIntro remaining={2} />, [
+        "sent-only-when-signed",
+      ]),
+      journeyCell("planned", STORE.planned, () => <DecisionsIntro remaining={1} />, [
+        "sent-only-when-signed",
+      ]),
+      journeyCell("unknown", STORE.unknown, () => <DecisionsIntro remaining={1} />, [
+        "more-sent-only-when-signed",
+      ]),
+      journeyCell("partial", STORE.partial, () => <DecisionsIntro remaining={1} />, []),
+    ],
+    locales: LOCALES,
+  },
+  {
+    name: "review not-run line",
+    cells: [
+      journeyCell("reviewed", STORE.reviewed, () => <NothingRunYet />, ["nothing-run"]),
+      journeyCell("unknown", RESUMED_REVIEW, () => <NothingRunYet />, []),
+      journeyCell("signing", STORE.signing, () => <NothingRunYet />, []),
+      journeyCell("partial", STORE.partial, () => <NothingRunYet />, []),
+      journeyCell("complete", STORE.complete, () => <NothingRunYet />, []),
+    ],
+    locales: LOCALES,
+  },
+  {
     name: "merge confirmation",
     cells: [mergeConfirmation("signing"), mergeConfirmation("partial")],
     locales: LOCALES,
@@ -900,10 +947,15 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "more-sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "resume-after-stop": { count: 1, shownBy: "review next steps" },
+    "nothing-run": { count: 1, shownBy: "review not-run line" },
     "same-browser-signing": {
       count: 2,
       shownBy: "review multisig statement; execute multisig notice",
     },
+  },
+  "lib/i18n/messages/app/decisions.ts": {
+    "sent-only-when-signed": { count: 1, shownBy: "decisions intro" },
+    "more-sent-only-when-signed": { count: 1, shownBy: "decisions intro" },
   },
   "lib/i18n/messages/app/analyze.ts": {
     "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },
