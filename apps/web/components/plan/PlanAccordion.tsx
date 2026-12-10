@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ComponentProps } from "react";
+import { useId, useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Network } from "@/config/networks";
 import type { AccountState, UnrecognizedDefiPosition } from "@/types/account";
@@ -59,6 +59,9 @@ interface PlanAccordionProps {
 
 type GroupType = PlanGroupType;
 
+/** How long a panel takes to open or close (`duration-300` below). */
+const PANEL_TRANSITION_MS = 300;
+
 interface Group {
   type: GroupType;
   title: string;
@@ -99,6 +102,32 @@ export default function PlanAccordion({
 }: PlanAccordionProps) {
   const baseId = useId();
   const locale = useLocale();
+  // The header the user just pressed, and where it sat: opening one group closes another above
+  // it, and the panels resize over their transition, so for that long the page is scrolled back
+  // by however far the header moved each frame. The browser's own scroll anchoring is off for
+  // the list (not every browser has it), so this is the one adjustment.
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const held = anchor.current;
+    anchor.current = null;
+    if (!held) return;
+    const until = performance.now() + PANEL_TRANSITION_MS + 100;
+    let frame = 0;
+    const hold = (): void => {
+      const header = document.getElementById(held.id);
+      if (!header) return;
+      const moved = header.getBoundingClientRect().top - held.top;
+      if (moved !== 0) window.scrollBy({ top: moved, behavior: "instant" });
+      if (performance.now() < until) frame = requestAnimationFrame(hold);
+    };
+    hold();
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  const toggle = (type: GroupType, headerId: string, isOpen: boolean): void => {
+    const header = document.getElementById(headerId);
+    if (header) anchor.current = { id: headerId, top: header.getBoundingClientRect().top };
+    onOpenChange(isOpen ? null : type);
+  };
   const T = PLAN[locale];
   const titles = STEP_LABELS[locale];
 
@@ -377,7 +406,7 @@ export default function PlanAccordion({
   });
 
   return (
-    <Card className="divide-y divide-white/8 overflow-hidden">
+    <Card className="divide-y divide-white/8 overflow-hidden [overflow-anchor:none]">
       {groups.map((g) => {
         const isOpen = open === g.type;
         const chip: GroupChip = chips[g.type] ?? { kind: "informational" };
@@ -387,7 +416,7 @@ export default function PlanAccordion({
               type="button"
               id={`${baseId}-${g.type}-header`}
               aria-controls={`${baseId}-${g.type}-panel`}
-              onClick={() => onOpenChange(isOpen ? null : g.type)}
+              onClick={() => toggle(g.type, `${baseId}-${g.type}-header`, isOpen)}
               aria-expanded={isOpen}
               className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.02] focus-visible:-outline-offset-2 sm:gap-4"
             >
