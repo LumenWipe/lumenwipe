@@ -86,7 +86,7 @@ export default function HeroConsole({ locale = SITE_LOCALE }: { locale?: Locale 
           {scanning ? T.scanning : T.complete}
         </span>
       </div>
-      <div className="grid sm:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 sm:grid-cols-[1.4fr_1fr]">
         <div className="p-4 sm:border-r sm:border-white/[0.06]">
           <div className="relative">
             {/* single highlight that glides between rows */}

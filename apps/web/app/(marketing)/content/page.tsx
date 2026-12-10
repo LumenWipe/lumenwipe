@@ -62,7 +62,7 @@ export default function ContentPage() {
       {/* Videos */}
       <section className="mb-16">
         <h2 className="mkt-display mb-6 text-xl font-bold text-white">{T.videos}</h2>
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {VIDEOS.map((v) => (
             <div key={v.id} className="mkt-card flex flex-col overflow-hidden">
               <YouTubeEmbed id={v.id} title={v.title} className="" />

@@ -69,7 +69,7 @@ export default function MarketingFooter({
   return (
     <footer className="relative border-t border-white/10 bg-canvas">
       <div className="mx-auto max-w-6xl px-5 py-14 lg:px-8">
-        <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
           <div>
             <Logo />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-fg-muted">{T.tagline}</p>

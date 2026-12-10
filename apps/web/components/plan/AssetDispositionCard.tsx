@@ -168,17 +168,22 @@ export default function AssetDispositionCard({
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3">
             {isTransfer || isIssuer ? (
-              <Send className="h-4 w-4 shrink-0 text-fg-muted" />
+              <Send className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
             ) : (
-              <ArrowRightLeft className="h-4 w-4 shrink-0 text-fg-muted" />
+              <ArrowRightLeft className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">
-                {item.code} <span className="text-fg-subtle">→</span>{" "}
-                {isTransfer ? T.toAnotherAccount : isIssuer ? T.toIssuer : "XLM"}
-              </p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 text-sm font-medium text-white">
+                  {item.code} <span className="text-fg-subtle">→</span>{" "}
+                  {isTransfer ? T.toAnotherAccount : isIssuer ? T.toIssuer : "XLM"}
+                </p>
+                <Badge tone="neutral" className="shrink-0 uppercase tracking-wide">
+                  {isTransfer ? T.badges.send : isIssuer ? T.badges.return : T.badges.swap}
+                </Badge>
+              </div>
               <p className="text-xs text-fg-muted">
                 {isTransfer
                   ? T.sent(holding)
@@ -194,9 +199,6 @@ export default function AssetDispositionCard({
               </p>
               {issuerLine}
             </div>
-            <Badge tone="neutral" className="shrink-0 uppercase tracking-wide">
-              {isTransfer ? T.badges.send : isIssuer ? T.badges.return : T.badges.swap}
-            </Badge>
           </div>
         )}
         {clawbackNote}

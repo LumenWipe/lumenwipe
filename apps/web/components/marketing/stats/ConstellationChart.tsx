@@ -103,7 +103,7 @@ export default function ConstellationChart({ feed }: { feed: FeedData | null }) 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02]">
       {/* header */}
-      <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/8 px-4 py-3">
         <span className="mkt-mono text-caption uppercase tracking-wider text-fg-muted">
           {T.title(DAYS_SHOWN)}
         </span>

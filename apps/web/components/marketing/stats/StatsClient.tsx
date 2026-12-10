@@ -52,7 +52,7 @@ export default function StatsClient() {
 
       {/* constellation + feed side by side */}
       <Reveal delay={100}>
-        <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_0.8fr]">
           <ConstellationChart feed={feed} />
           <RecentFeed feed={feed} />
         </div>

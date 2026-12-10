@@ -232,7 +232,7 @@ export default function HowItWorksPage({ locale }: { locale: Locale }) {
 
       {/* state machine + architecture */}
       <section className="mx-auto max-w-6xl px-5 py-20 lg:px-8 lg:py-28">
-        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-16">
           <Reveal>
             <Eyebrow>{T.resume.eyebrow}</Eyebrow>
             <h2 className="mkt-display mt-4 text-2xl font-bold text-white sm:text-3xl">
@@ -265,7 +265,7 @@ export default function HowItWorksPage({ locale }: { locale: Locale }) {
               ].map((row) => (
                 <div
                   key={row.label}
-                  className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                  className={`flex flex-col items-start gap-2 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
                     row.tone
                       ? "border-accent/40 bg-accent/[0.06]"
                       : "border-white/10 bg-white/[0.02]"
@@ -273,7 +273,7 @@ export default function HowItWorksPage({ locale }: { locale: Locale }) {
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-white">{row.label}</div>
-                    <div className="truncate mkt-mono text-caption text-fg-muted">{row.sub}</div>
+                    <div className="mkt-mono text-caption text-fg-muted sm:truncate">{row.sub}</div>
                   </div>
                   <span
                     className={`shrink-0 mkt-mono text-caption uppercase tracking-wider ${

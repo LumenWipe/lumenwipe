@@ -74,7 +74,7 @@ function ReportEntry({ report, locale }: { report: SecurityReport; locale: Local
       <h2 lang={lang} className="mkt-display text-xl font-bold text-white">
         {report.title}
       </h2>
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-fg-subtle">{T.report.scope}</dt>
           <dd lang={lang} className="text-fg-muted">
