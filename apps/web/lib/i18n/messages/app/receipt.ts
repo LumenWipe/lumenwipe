@@ -77,9 +77,15 @@ const en = {
     utc: (time: string): string => `${time} UTC`,
   },
   headline: {
-    destination: "Destination",
+    sentTo: "Sent to",
     viaRelay: "via relay account",
-    destinationAddress: "destination address",
+    mergeLink: "View the merge into the destination on Stellar Expert",
+    paymentLink: (exchange: string): string => `View the payment to ${exchange} on Stellar Expert`,
+    paymentLinkUnnamed: "View the payment to the exchange on Stellar Expert",
+    relayNote: (exchange: string): string =>
+      `The funds went to ${exchange} in the same transaction that merged your account through LumenWipe's shared relay account. On the explorer, look for the payment to ${exchange}, not the relay account's balance.`,
+    relayNoteUnnamed:
+      "The funds went to the exchange in the same transaction that merged your account through LumenWipe's shared relay account. On the explorer, look for the payment to the exchange, not the relay account's balance.",
     reading: "Reading the amount received…",
     unavailable: "Amount not available - check the transaction on the explorer",
     newTab: "(opens in a new tab)",
@@ -266,9 +272,15 @@ const es: ReceiptCopy = {
     utc: (time) => `${time}, hora UTC`,
   },
   headline: {
-    destination: "Destino",
+    sentTo: "Enviado a",
     viaRelay: "a través de la relay account",
-    destinationAddress: "dirección de destino",
+    mergeLink: "Ver el merge en el destino en Stellar Expert",
+    paymentLink: (exchange) => `Ver el pago a ${exchange} en Stellar Expert`,
+    paymentLinkUnnamed: "Ver el pago al exchange en Stellar Expert",
+    relayNote: (exchange) =>
+      `Los fondos llegaron a ${exchange} en la misma transacción que hizo el merge de tu cuenta a través de la relay account compartida de LumenWipe. En el explorador, busca el pago a ${exchange}, no el saldo de la relay account.`,
+    relayNoteUnnamed:
+      "Los fondos llegaron al exchange en la misma transacción que hizo el merge de tu cuenta a través de la relay account compartida de LumenWipe. En el explorador, busca el pago al exchange, no el saldo de la relay account.",
     reading: "Leyendo el monto recibido…",
     unavailable: "Monto no disponible: revisa la transacción en el explorador",
     newTab: "(se abre en una pestaña nueva)",

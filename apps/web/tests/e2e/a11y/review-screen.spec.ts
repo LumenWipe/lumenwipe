@@ -67,6 +67,36 @@ test("the hero leads with both full addresses, the amount and the network", asyn
   api.expectAllAnswered();
 });
 
+test("a memo at its longest is shown whole, in the viewport, and copies exactly", async ({
+  page,
+}) => {
+  const api = await installApiFixtures(page);
+  const memo = "abcdefghijklmnopqrstuvwxyz01";
+  await page.setViewportSize({ width: 320, height: 800 });
+  await enterSourceAndAnalyze(page, Keypair.random().publicKey());
+  await page
+    .getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)
+    .fill(Keypair.random().publicKey());
+  await page.getByPlaceholder("Enter memo text (max 28 bytes)").fill(memo);
+  await confirmDestinationControl(page);
+  await page.getByRole("button", { name: /Review the full plan/i }).click();
+  await expect(page).toHaveURL(/\/testnet\/review/);
+  const line = page.getByTestId("review-hero").getByTestId("memo-line");
+  await expect(line.locator("bdi")).toHaveText(memo);
+  const box = await line.locator("bdi").boundingBox();
+  const width = page.viewportSize()!.width;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  await expect(line.getByRole("button", { name: "Copy memo" })).toBeVisible();
+  // Below the suite's phone width the nav bar clips its own items by design, so only the page
+  // itself is held to no sideways scroll here.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow, "horizontal scroll on /review at 320 px").toBeLessThanOrEqual(0);
+  api.expectAllAnswered();
+});
+
 test("each asset's outcome is listed from the choices made on analyze", async ({ page }) => {
   const api = await installApiFixtures(page);
   const destination = Keypair.random().publicKey();

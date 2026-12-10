@@ -16,7 +16,7 @@ import type { AccountSigner } from "@/types/account";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
-import { MemoValue } from "@/components/review/ReviewHero";
+import { MemoValue } from "@/components/ui/close-targets";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";

@@ -270,9 +270,9 @@ const en = {
     setData: (name: string): string => `Set data entry "${name}"`,
     claim: (balance: string): string => `Claim balance ${balance}`,
     sponsored: {
-      account: "a account",
+      account: "an account",
       trustline: "a trustline",
-      offer: "a offer",
+      offer: "an offer",
       data_entry: "a data entry",
       signer: "a signer",
     } satisfies Record<SponsoredEntryKind, string>,

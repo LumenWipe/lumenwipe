@@ -223,6 +223,7 @@ export const APP_DICTIONARY_COPY = [
   "components/review/ReviewView.tsx",
   "components/stats/NetworkStats.tsx",
   "components/ui/address-field.tsx",
+  "components/ui/close-targets.tsx",
   "components/ui/copy-button.tsx",
   "components/ui/decision-card.tsx",
   "components/ui/identifier-display.tsx",

@@ -1,3 +1,4 @@
+import { plural } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 
 export type DecisionTagName =
@@ -23,6 +24,15 @@ const en = {
     shorten: "Shorten",
     showFull: "Show full",
   },
+  closeTargets: {
+    closing: "You are closing",
+    accountClosed: "account being closed",
+    destinationAddress: "destination address",
+    memo: "Memo",
+    memoNone: "none",
+    memoCopy: "memo",
+    bytes: (count: number): string => `(${plural("en", count, { one: "byte", other: "bytes" })})`,
+  },
 };
 
 export type UiCopy = typeof en;
@@ -46,6 +56,15 @@ const es: UiCopy = {
   identifier: {
     shorten: "Acortar",
     showFull: "Ver completo",
+  },
+  closeTargets: {
+    closing: "Vas a cerrar",
+    accountClosed: "la cuenta que se cierra",
+    destinationAddress: "dirección de destino",
+    memo: "Memo",
+    memoNone: "ninguno",
+    memoCopy: "el memo",
+    bytes: (count) => `(${plural("es", count, { one: "byte", other: "bytes" })})`,
   },
 };
 

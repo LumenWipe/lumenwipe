@@ -9,7 +9,8 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExplorerLink } from "@/components/ui/explorer-link";
 import { IdentifierDisplay } from "@/components/ui/identifier-display";
 import ReceiptGroupRow from "@/components/receipt/ReceiptGroupRow";
-import ReceiptHeadline from "@/components/receipt/ReceiptHeadline";
+import ReceiptHeadline, { receiptMemo } from "@/components/receipt/ReceiptHeadline";
+import { MemoValue } from "@/components/ui/close-targets";
 import type { ReceivedState } from "@/hooks/useReceivedLumens";
 import type { ReceiptRecord } from "@/types/history";
 import { receiptGroupView, transactionLabel } from "@/lib/receipt/groups";
@@ -154,9 +155,20 @@ export default function Receipt({
             />
           </SummaryRow>
         )}
-        <SummaryRow label={T.memo}>
-          {memo === null ? T.notRecorded : (memo.text ?? T.noMemo)}
-        </SummaryRow>
+        {/* A closed receipt's headline shows the memo it recorded beside the destination. */}
+        {(!closed || memo === null) && (
+          <SummaryRow label={T.memo}>
+            {memo === null ? (
+              T.notRecorded
+            ) : memo.text === null ? (
+              T.noMemo
+            ) : (
+              <span className="text-sm" data-testid="receipt-memo">
+                <MemoValue memo={receiptMemo(record)!} copyable />
+              </span>
+            )}
+          </SummaryRow>
+        )}
         <SummaryRow label={T.fees}>
           {record.feeLumens === null ? T.notRecorded : formatXlm(record.feeLumens)}
         </SummaryRow>
