@@ -533,6 +533,7 @@ const MATRIX: Surface[] = [
       errorPage("complete", ["may-be-sent"]),
       errorPage("unknown", ["may-be-sent"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "execute failure panel",
@@ -601,6 +602,7 @@ const MATRIX: Surface[] = [
   {
     name: "review multisig statement",
     cells: [multisigReview("reviewed"), multisigReview("unknown")],
+    locales: LOCALES,
   },
   {
     name: "execute multisig notice",
@@ -608,6 +610,7 @@ const MATRIX: Surface[] = [
       executeSetup("signing", multisig(), ["same-browser-signing"]),
       executeSetup("partial", multisig(), ["same-browser-signing"]),
     ],
+    locales: LOCALES,
   },
   {
     name: "review trust note",
@@ -830,7 +833,7 @@ const OUTSIDE = {
 } as const;
 
 const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
-  "app/(app)/[network]/error.tsx": {
+  "lib/i18n/messages/app/shell.ts": {
     "may-be-sent": { count: 1, shownBy: "route error page" },
     "nothing-sent": { count: 1, shownBy: "route error page" },
   },
@@ -865,15 +868,13 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
     "sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "more-sent-only-when-signed": { count: 1, shownBy: "review next steps" },
     "resume-after-stop": { count: 1, shownBy: "review next steps" },
-  },
-  "lib/i18n/messages/app/analyze.ts": {
-    "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },
-  },
-  "lib/stellar/cosign-requirement.ts": {
     "same-browser-signing": {
       count: 2,
       shownBy: "review multisig statement; execute multisig notice",
     },
+  },
+  "lib/i18n/messages/app/analyze.ts": {
+    "recorded-progress": { count: 2, shownBy: "resumed analyze notice" },
   },
   "lib/i18n/messages/app/errors.ts": {
     "nothing-sent": { count: 1, shownBy: OUTSIDE.allowances },

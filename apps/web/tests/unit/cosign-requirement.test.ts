@@ -58,7 +58,7 @@ function req(overrides: Partial<CosignInput>): CosignRequirement {
 }
 
 function statement(overrides: Partial<CosignInput>): string {
-  return cosignStatement(req(overrides)).join(" ");
+  return cosignStatement(req(overrides), "en").join(" ");
 }
 
 describe("cosignRequirement › N and M", () => {
@@ -421,7 +421,9 @@ describe("cosignStatement", () => {
     );
     expect(text).toContain("It also has 1 signed-payload signer, which cannot sign in LumenWipe.");
     expect(
-      cosignStatement({ ...req({ signers }), preAuth: 2, hashX: 2, signedPayload: 2 }).join(" ")
+      cosignStatement({ ...req({ signers }), preAuth: 2, hashX: 2, signedPayload: 2 }, "en").join(
+        " "
+      )
     ).toContain("2 pre-authorized transaction signers. Each is used");
   });
 

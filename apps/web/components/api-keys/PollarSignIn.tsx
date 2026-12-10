@@ -7,6 +7,8 @@ import { Card, CardBody } from "@/components/ui/card";
 import type { ContractChallenge } from "@/lib/integrator/client";
 import { accountEntryXdr, withSignedEntry } from "@/lib/integrator/contract-sign-in";
 import EmailSignIn from "./EmailSignIn";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { API_KEYS } from "@/lib/i18n/messages/app/api-keys";
 
 /** An account Pollar signed in, with a way to sign the API's challenge as it. */
 export interface PollarAccount {
@@ -49,6 +51,7 @@ function PollarSignInCard({
   onLogoutChange,
   focusHeading,
 }: PollarSignInProps): ReactElement | null {
+  const T = API_KEYS[useLocale()].accounts;
   const { isAuthenticated, wallet, login, logout, getClient, configStatus, styles } = usePollar();
   const handled = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,7 +102,7 @@ function PollarSignInCard({
     <Card>
       <CardBody className="space-y-3">
         <h2 ref={heading} tabIndex={-1} className="text-base font-semibold text-white">
-          Or continue with an account
+          {T.title}
         </h2>
         {isAuthenticated && address ? (
           <div className="flex flex-wrap gap-3">
@@ -111,10 +114,10 @@ function PollarSignInCard({
                 onAccount({ address, smart, sign, signContractChallenge });
               }}
             >
-              Verify the account I signed in with
+              {T.verify}
             </Button>
             <Button variant="ghost" disabled={disabled} onClick={() => void logout()}>
-              Use another account
+              {T.another}
             </Button>
           </div>
         ) : (
@@ -125,25 +128,20 @@ function PollarSignInCard({
                 disabled={disabled || configStatus !== "ready"}
                 onClick={() => login({ provider: "google" })}
               >
-                Continue with Google
+                {T.google}
               </Button>
               <Button
                 variant="secondary"
                 disabled={disabled || configStatus !== "ready"}
                 onClick={() => login({ provider: "github" })}
               >
-                Continue with GitHub
+                {T.github}
               </Button>
             </div>
             {configStatus === "ready" && styles.emailEnabled === true && (
               <EmailSignIn client={getClient()} disabled={disabled} />
             )}
-            {configStatus === "error" && (
-              <p className="text-sm text-white/65">
-                Account sign-in is not available right now. Sign in with a Stellar wallet above
-                instead.
-              </p>
-            )}
+            {configStatus === "error" && <p className="text-sm text-white/65">{T.unavailable}</p>}
           </>
         )}
       </CardBody>

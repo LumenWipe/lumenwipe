@@ -110,41 +110,53 @@ test("isClaimableNow › nested and/or/not combination", () => {
 });
 
 test("describeClaimPredicate › unconditional has nothing to say", () => {
-  expect(describeClaimPredicate({ type: "unconditional" })).toBeNull();
+  expect(describeClaimPredicate({ type: "unconditional" }, "en")).toBeNull();
 });
 
 test("describeClaimPredicate › before_absolute_time mentions a claimable-until date", () => {
-  const description = describeClaimPredicate({
-    type: "before_absolute_time",
-    absBeforeEpoch: String(NOW_EPOCH + 3600),
-  });
+  const description = describeClaimPredicate(
+    {
+      type: "before_absolute_time",
+      absBeforeEpoch: String(NOW_EPOCH + 3600),
+    },
+    "en"
+  );
   expect(description).toContain("Claimable until");
 });
 
 test("describeClaimPredicate › before_relative_time mentions a claimable-until date", () => {
-  const description = describeClaimPredicate({
-    type: "before_relative_time",
-    relBeforeSeconds: "3600",
-    deadlineEpoch: String(NOW_EPOCH + 3600),
-  });
+  const description = describeClaimPredicate(
+    {
+      type: "before_relative_time",
+      relBeforeSeconds: "3600",
+      deadlineEpoch: String(NOW_EPOCH + 3600),
+    },
+    "en"
+  );
   expect(description).toContain("Claimable until");
 });
 
 test("describeClaimPredicate › and joins non-null sub-descriptions", () => {
-  const description = describeClaimPredicate({
-    type: "and",
-    predicates: [
-      { type: "unconditional" },
-      { type: "before_absolute_time", absBeforeEpoch: String(NOW_EPOCH + 3600) },
-    ],
-  });
+  const description = describeClaimPredicate(
+    {
+      type: "and",
+      predicates: [
+        { type: "unconditional" },
+        { type: "before_absolute_time", absBeforeEpoch: String(NOW_EPOCH + 3600) },
+      ],
+    },
+    "en"
+  );
   expect(description).toContain("Claimable until");
 });
 
 test("describeClaimPredicate › not returns a generic caution", () => {
-  const description = describeClaimPredicate({
-    type: "not",
-    predicate: { type: "before_absolute_time", absBeforeEpoch: String(NOW_EPOCH + 3600) },
-  });
+  const description = describeClaimPredicate(
+    {
+      type: "not",
+      predicate: { type: "before_absolute_time", absBeforeEpoch: String(NOW_EPOCH + 3600) },
+    },
+    "en"
+  );
   expect(description).not.toBeNull();
 });

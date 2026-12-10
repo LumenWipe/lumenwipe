@@ -493,3 +493,29 @@ test("the downloaded files are the same whatever language the receipt is shown i
   // The blob URLs are released after a moment: that happens here, not in a later test.
   await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2_000 });
 });
+
+test("the multisig statement reads in Spanish on review and on the signing screen", async () => {
+  const multisig = {
+    accountState: { ...account, thresholds: { low: 2, med: 2, high: 2 } },
+    planTransactions: [{ order: 0, covers: ["NORMALIZE_SIGNERS", "MERGE"] as StepType[] }],
+  };
+  seed({
+    phase: "PREFLIGHT_COMPLETE",
+    executionPlan: PENDING,
+    planPreparedAt: Date.now(),
+    ...multisig,
+  });
+  stubUnchangedRefresh();
+  await show(<ReviewView network="testnet" />, "es");
+  const statement = () => screen.getByTestId("multisig-statement").textContent ?? "";
+  expect(statement()).toContain("Esta cuenta necesita firmas de sus 2 claves");
+  expect(statement()).toContain("deben firmar aquí, en este navegador");
+  expectSpanish();
+  cleanup();
+
+  seed({ phase: "STEP_EXECUTING", executionPlan: PENDING, ...multisig });
+  stubExecution();
+  await show(<ExecutionWizard network="testnet" />, "es");
+  expect(statement()).toContain("Esta cuenta necesita firmas de sus 2 claves");
+  expectSpanish();
+});

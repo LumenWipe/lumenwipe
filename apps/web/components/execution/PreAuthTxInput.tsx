@@ -4,7 +4,12 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle, Info, XCircle } from "lucide-react";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import type { PreAuthSubmission } from "@/hooks/useCloseExecution";
-import { summarizeTransaction, type TransactionSummary } from "@/lib/stellar/intent/describe";
+import {
+  operationLabel,
+  summarizeTransaction,
+  validityText,
+  type TransactionSummary,
+} from "@/lib/stellar/intent/describe";
 import { cn } from "@/lib/utils/cn";
 import { toUserMessage } from "@/lib/utils/user-error";
 import type { AccountSigner } from "@/types/account";
@@ -133,7 +138,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
             <ol aria-label={T.operationsLabel} className="list-decimal space-y-1 pl-5">
               {summary.operations.map((op, i) => (
                 <li key={i} className="break-all">
-                  {op.label}
+                  {operationLabel(op, locale)}
                   {op.source !== summary.source && (
                     <span className="text-fg-subtle">{T.actingAs(op.source)}</span>
                   )}
@@ -155,7 +160,7 @@ export default function PreAuthTxInput({ signer, network, disabled, onSubmit }: 
             </p>
             <p>{T.fee(summary.feeXlm)}</p>
             <p>{T.sequence(summary.sequence)}</p>
-            <p>{T.valid(summary.validity)}</p>
+            <p>{T.valid(validityText(summary.validity, locale))}</p>
           </section>
           {!submitted && (
             <div className="flex flex-wrap gap-2">

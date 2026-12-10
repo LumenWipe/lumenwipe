@@ -37,12 +37,9 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
+import { COSIGN } from "@/lib/i18n/messages/app/cosign";
 
 type SignMode = "wallet" | "secret-key";
-const SIGN_MODES: readonly TabItem<SignMode>[] = [
-  { value: "wallet", label: "Wallet" },
-  { value: "secret-key", label: "Secret key" },
-];
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -72,6 +69,11 @@ export default function CosignStation(): ReactElement {
   const [account, setAccount] = useState("");
   const [live, setLive] = useState<LiveAccount | null>(null);
   const locale = useLocale();
+  const T = COSIGN[locale];
+  const signModes: readonly TabItem<SignMode>[] = [
+    { value: "wallet", label: T.sign.wallet },
+    { value: "secret-key", label: T.sign.secretKey },
+  ];
   const [readError, setReadError] = useState<Notice | null>(null);
   const [requestText, setRequestText] = useState("");
   const [checkedState, setChecked] = useState<CheckedRequest | null>(null);
@@ -174,7 +176,7 @@ export default function CosignStation(): ReactElement {
   const fingerprintOk = checked !== null && fingerprintMatches(typedFingerprint, checked.hash);
   const fingerprintError =
     checked && typedFingerprint.replace(/[\s.…]/g, "").length >= 16 && !fingerprintOk
-      ? "The characters do not match. Do not sign. Check them with the initiator."
+      ? T.summary.fingerprintMismatch
       : null;
   const secondsLeft = checked ? checked.maxTime - now : 0;
 
@@ -220,20 +222,16 @@ export default function CosignStation(): ReactElement {
     <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
       <div className="flex flex-col gap-2">
         <Link href="/" className="text-sm text-fg-muted hover:text-fg">
-          LumenWipe
+          {T.home}
         </Link>
-        <h1 className="text-2xl font-semibold text-fg">Cosign a transaction</h1>
-        <p className="text-sm text-fg-muted">
-          Sign one step of a close that someone else started, from this device. This page checks the
-          request itself, signs it with your key, and gives you a response to send back. It sends
-          nothing to the network and keeps nothing.
-        </p>
+        <h1 className="text-2xl font-semibold text-fg">{T.title}</h1>
+        <p className="text-sm text-fg-muted">{T.intro}</p>
       </div>
 
       <Card className="flex flex-col gap-4 p-4">
-        <h2 className="text-base font-semibold text-fg">1. Account</h2>
+        <h2 className="text-base font-semibold text-fg">{T.account.heading}</h2>
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-sm text-fg">Network</legend>
+          <legend className="text-sm text-fg">{T.account.network}</legend>
           <div className="flex flex-wrap gap-2 pt-1.5">
             {VALID_NETWORKS.map((option) => (
               <label
@@ -254,14 +252,14 @@ export default function CosignStation(): ReactElement {
           </div>
         </fieldset>
         <AddressField
-          label="Account to cosign for"
+          label={T.account.field}
           value={account}
           onChange={setAccount}
-          helper="Type the account address yourself. The request must be for this account."
+          helper={T.account.helper}
         />
         {accountValid && !live && !readError && (
           <p role="status" className="text-sm text-fg-muted">
-            Reading the account…
+            {T.account.reading}
           </p>
         )}
         {readError && (
@@ -273,15 +271,15 @@ export default function CosignStation(): ReactElement {
 
       {live && (
         <Card className="flex flex-col gap-4 p-4">
-          <h2 className="text-base font-semibold text-fg">2. Request</h2>
-          <Field label="Request file">
+          <h2 className="text-base font-semibold text-fg">{T.request.heading}</h2>
+          <Field label={T.request.file}>
             <Input
               type="file"
               accept="application/json,.json"
               onChange={(e) => void importFile(e.target.files?.[0])}
             />
           </Field>
-          <Field label="Or paste the request" helper="Paste the text the initiator sent you.">
+          <Field label={T.request.paste} helper={T.request.pasteHelper}>
             <Textarea
               rows={4}
               value={requestText}
@@ -295,7 +293,7 @@ export default function CosignStation(): ReactElement {
             disabled={requestText.trim() === ""}
             onClick={() => importRequest(requestText)}
           >
-            Check request
+            {T.request.check}
           </Button>
           {importError && (
             <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
@@ -307,12 +305,12 @@ export default function CosignStation(): ReactElement {
 
       {live && checked && (
         <Card className="flex flex-col gap-4 p-4">
-          <h2 className="text-base font-semibold text-fg">3. What you are signing</h2>
+          <h2 className="text-base font-semibold text-fg">{T.summary.heading}</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-fg-subtle">Signers removed</dt>
+            <dt className="text-fg-subtle">{T.summary.removed}</dt>
             <dd className="text-fg">
               {checked.summary.removedSigners.length === 0 ? (
-                "None"
+                T.summary.none
               ) : (
                 <ul>
                   {checked.summary.removedSigners.map((s) => (
@@ -323,27 +321,31 @@ export default function CosignStation(): ReactElement {
                 </ul>
               )}
             </dd>
-            <dt className="text-fg-subtle">New thresholds</dt>
+            <dt className="text-fg-subtle">{T.summary.thresholds}</dt>
             <dd className="text-fg">
-              Low {checked.summary.thresholds.low}, medium {checked.summary.thresholds.med}, high{" "}
-              {checked.summary.thresholds.high}
+              {T.summary.thresholdValues(
+                checked.summary.thresholds.low,
+                checked.summary.thresholds.med,
+                checked.summary.thresholds.high
+              )}
             </dd>
-            <dt className="text-fg-subtle">Network fee</dt>
-            <dd className="text-fg">{stroopsToXlm(checked.summary.feeStroops)} XLM</dd>
-            <dt className="text-fg-subtle">Time left</dt>
+            <dt className="text-fg-subtle">{T.summary.fee}</dt>
             <dd className="text-fg">
-              {secondsLeft > 0 ? `${secondsLeft} seconds` : "This request has expired"}
+              {T.summary.feeValue(stroopsToXlm(checked.summary.feeStroops))}
+            </dd>
+            <dt className="text-fg-subtle">{T.summary.timeLeft}</dt>
+            <dd className="text-fg">
+              {secondsLeft > 0 ? T.summary.seconds(secondsLeft) : T.summary.expired}
             </dd>
           </dl>
           <Callout tone="warning" announce={false} icon={<ShieldAlert className="h-4 w-4" />}>
-            Signing this gives the master key,{" "}
-            <span className="font-mono-address break-all">{checked.summary.master}</span>, sole
-            control of this account. After it, the master key holder alone decides where the funds
-            go.
+            {T.summary.soleLead}{" "}
+            <span className="font-mono-address break-all">{checked.summary.master}</span>
+            {T.summary.soleTail}
           </Callout>
           <Field
-            label="Transaction hash characters"
-            helper="Type the 16 characters the initiator reads to you."
+            label={T.summary.fingerprint}
+            helper={T.summary.fingerprintHelper}
             error={fingerprintError}
           >
             <Input
@@ -359,10 +361,10 @@ export default function CosignStation(): ReactElement {
 
       {live && checked && !response && (
         <Card className="flex flex-col gap-4 p-4">
-          <h2 className="text-base font-semibold text-fg">4. Sign</h2>
+          <h2 className="text-base font-semibold text-fg">{T.sign.heading}</h2>
           <Tabs
-            label="How to sign"
-            items={signing ? SIGN_MODES.map((m) => ({ ...m, disabled: true })) : SIGN_MODES}
+            label={T.sign.howToSign}
+            items={signing ? signModes.map((m) => ({ ...m, disabled: true })) : signModes}
             value={mode}
             onValueChange={(next) => {
               if (next !== mode) clear();
@@ -382,18 +384,15 @@ export default function CosignStation(): ReactElement {
                 icon={<AlertTriangle className="h-4 w-4" />}
                 action={
                   <Button variant="secondary" size="sm" onClick={() => setKeyAccepted(true)}>
-                    Use a secret key anyway
+                    {T.sign.keyAnyway}
                   </Button>
                 }
               >
-                This page runs on a shared website. A wallet keeps your key out of the page; a
-                secret key typed here is held by this page until you sign or leave. Use a wallet if
-                you can.
+                {T.sign.keyWarning}
               </Callout>
             ) : active.kind === "secret-key" ? (
               <p className="text-sm text-fg">
-                Secret key loaded for{" "}
-                <span className="font-mono-address break-all">{active.id}</span>
+                {T.sign.keyLoaded} <span className="font-mono-address break-all">{active.id}</span>
               </p>
             ) : (
               <SecretKeyInput
@@ -411,7 +410,7 @@ export default function CosignStation(): ReactElement {
             loading={signing}
             onClick={() => void sign()}
           >
-            Sign this transaction
+            {T.sign.sign}
           </Button>
           {signError && (
             <Callout tone="danger" icon={<AlertTriangle className="h-4 w-4" />}>
@@ -423,24 +422,21 @@ export default function CosignStation(): ReactElement {
 
       {response && (
         <Card className="flex flex-col gap-4 p-4">
-          <h2 className="text-base font-semibold text-fg">5. Send the response back</h2>
-          <p className="text-sm text-fg-muted">
-            Save or copy the response and send it to the initiator. It holds only your signature.
-            Anyone who holds enough signatures can submit this transaction until it expires.
-          </p>
+          <h2 className="text-base font-semibold text-fg">{T.response.heading}</h2>
+          <p className="text-sm text-fg-muted">{T.response.body}</p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => saveResponse(response)}>Save response file</Button>
+            <Button onClick={() => saveResponse(response)}>{T.response.save}</Button>
             <Button variant="secondary" onClick={() => void copyResponse()}>
-              Copy response
+              {T.response.copy}
             </Button>
           </div>
           {copied !== null && (
             <p role="status" className="text-sm text-fg-muted">
-              {copied ? "Response copied." : "Could not copy. Save the file instead."}
+              {copied ? T.response.copied : T.response.copyFailed}
             </p>
           )}
           <Button variant="ghost" onClick={done}>
-            Done: forget this request
+            {T.response.done}
           </Button>
         </Card>
       )}

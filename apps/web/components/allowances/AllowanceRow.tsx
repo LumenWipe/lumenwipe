@@ -4,6 +4,8 @@ import { Clock, ShieldOff } from "lucide-react";
 import type { Allowance } from "@/types/allowance";
 import { PROTOCOL_LABELS } from "@/lib/plan/describe-position";
 import { formatTokenAmount } from "@/lib/utils/token-amounts";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { ALLOWANCES } from "@/lib/i18n/messages/app/allowances";
 
 interface AllowanceRowProps {
   allowance: Allowance;
@@ -15,6 +17,7 @@ function shortAddress(address: string): string {
 }
 
 export default function AllowanceRow({ allowance, onRevoke }: AllowanceRowProps) {
+  const T = ALLOWANCES[useLocale()].row;
   const tokenLabel = allowance.tokenSymbol ?? shortAddress(allowance.token);
   const protocolLabel = allowance.spenderProtocol
     ? PROTOCOL_LABELS[allowance.spenderProtocol]
@@ -40,14 +43,14 @@ export default function AllowanceRow({ allowance, onRevoke }: AllowanceRowProps)
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle">
           <span>
-            <span className="text-white/70">{amountLabel}</span> approved
+            <span className="text-white/70">{amountLabel}</span> {T.approved}
           </span>
           {allowance.expirationLedger !== null ? (
             <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" /> expires at ledger {allowance.expirationLedger}
+              <Clock className="h-3 w-3" /> {T.expires(allowance.expirationLedger)}
             </span>
           ) : (
-            <span className="text-fg-subtle">expiration unknown</span>
+            <span className="text-fg-subtle">{T.expiryUnknown}</span>
           )}
         </div>
       </div>
@@ -56,7 +59,7 @@ export default function AllowanceRow({ allowance, onRevoke }: AllowanceRowProps)
         onClick={() => onRevoke(allowance)}
         className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs font-medium text-warning transition-colors hover:bg-warning/20"
       >
-        <ShieldOff className="h-3.5 w-3.5" /> Revoke
+        <ShieldOff className="h-3.5 w-3.5" /> {T.revoke}
       </button>
     </div>
   );

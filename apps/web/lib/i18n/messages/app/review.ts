@@ -153,6 +153,43 @@ const en = {
     about: (count: number): string =>
       `About ${n(count, "transaction", "transactions")} to sign (this can change if your account changes).`,
   },
+  multisig: {
+    unreachable:
+      "This account's keys alone cannot reach the signing weight this close needs. It also needs its hash(x) or pre-authorized transaction signers, used in this browser.",
+    keysHereToo: "Its keys must also sign here, in this browser, during this close.",
+    all: (keys: number): string => `all ${keys} of its keys`,
+    atLeast: (needed: number, keys: number): string =>
+      `at least ${needed} of its ${n(keys, "key", "keys")}`,
+    forClose: " for this close",
+    onTransactions: (count: number): string =>
+      `, on ${n(count, "transaction", "transactions")} of this close`,
+    needs: (who: string, where: string): string =>
+      `This account needs signatures from ${who}${where}.`,
+    hereOnly: (needed: number): string =>
+      `These ${needed} must sign here, in this browser, during this close.`,
+    during: (needed: number): string => `These ${needed} sign during this close.`,
+    masterSigns: (key: string): string =>
+      `One transaction removes the other signers without closing the account, so the master key, ${key}, must sign it. After it, the master key alone completes the close.`,
+    masterOneOf: (key: string, needed: number): string =>
+      `One transaction removes the other signers without closing the account, so the master key, ${key}, must be one of these ${needed}. After it, the master key alone completes the close.`,
+    masterIf: (key: string): string =>
+      `If a transaction removes the other signers before the final transaction, the master key, ${key}, must sign it as well.`,
+    hashX: (count: number): string =>
+      `It also has ${n(count, "hash(x) signer", "hash(x) signers")}. A preimage is entered in this browser, and only on the step that removes its own signer.`,
+    preAuth: (count: number): string =>
+      `It also has ${n(count, "pre-authorized transaction signer", "pre-authorized transaction signers")}. ${count === 1 ? "It is" : "Each is"} used by submitting that exact transaction in this browser, not by signing.`,
+    signedPayload: (count: number): string =>
+      `It also has ${n(count, "signed-payload signer", "signed-payload signers")}, which cannot sign in LumenWipe.`,
+    deviceCannotAdd:
+      "Another device cannot add the missing weight: it signs only with keys, and this account's keys alone do not reach it.",
+    deviceNone:
+      "Another device can sign only a transaction that just removes the other signers, and this close has none.",
+    deviceUnknown:
+      "If a transaction of this close only removes the other signers, the other keys can sign it on another device after the master key signs it here; every other transaction is signed here, in this browser.",
+    deviceRemoval:
+      'On that transaction the master key signs here first, and the other keys can sign here or on another device, under "Sign on another device".',
+    othersHere: "Its other transactions that need several keys are signed here, in this browser.",
+  },
 };
 
 export type ReviewCopy = typeof en;
@@ -304,6 +341,41 @@ const es: ReviewCopy = {
       "Al menos 1 transacción para firmar. El número exacto se sabe cuando empieza la firma.",
     about: (count) =>
       `Unas ${nEs(count, "transacción", "transacciones")} para firmar (puede cambiar si tu cuenta cambia).`,
+  },
+  multisig: {
+    unreachable:
+      "Las claves de esta cuenta no alcanzan por sí solas el peso de firma que necesita este cierre. También necesita sus signers hash(x) o de transacción preautorizada, usados en este navegador.",
+    keysHereToo: "Sus claves también deben firmar aquí, en este navegador, durante este cierre.",
+    all: (keys) => `sus ${keys} claves`,
+    atLeast: (needed, keys) => `al menos ${needed} de sus ${nEs(keys, "clave", "claves")}`,
+    forClose: " para este cierre",
+    onTransactions: (count) => `, en ${nEs(count, "transacción", "transacciones")} de este cierre`,
+    needs: (who, where) => `Esta cuenta necesita firmas de ${who}${where}.`,
+    hereOnly: (needed) =>
+      `Estas ${needed} deben firmar aquí, en este navegador, durante este cierre.`,
+    during: (needed) => `Estas ${needed} firman durante este cierre.`,
+    masterSigns: (key) =>
+      `Una transacción quita los demás signers sin cerrar la cuenta, así que la clave maestra, ${key}, debe firmarla. Después de ella, la clave maestra sola completa el cierre.`,
+    masterOneOf: (key, needed) =>
+      `Una transacción quita los demás signers sin cerrar la cuenta, así que la clave maestra, ${key}, debe ser una de estas ${needed}. Después de ella, la clave maestra sola completa el cierre.`,
+    masterIf: (key) =>
+      `Si una transacción quita los demás signers antes de la transacción final, la clave maestra, ${key}, también debe firmarla.`,
+    hashX: (count) =>
+      `También tiene ${nEs(count, "signer hash(x)", "signers hash(x)")}. La preimagen se ingresa en este navegador, y solo en el paso que quita su propio signer.`,
+    preAuth: (count) =>
+      `También tiene ${nEs(count, "signer de transacción preautorizada", "signers de transacción preautorizada")}. ${count === 1 ? "Se usa" : "Cada uno se usa"} enviando esa transacción exacta en este navegador, no firmando.`,
+    signedPayload: (count) =>
+      `También tiene ${nEs(count, "signer de signed payload", "signers de signed payload")}, ${count === 1 ? "que no puede" : "que no pueden"} firmar en LumenWipe.`,
+    deviceCannotAdd:
+      "Otro dispositivo no puede agregar el peso que falta: solo firma con claves, y las claves de esta cuenta no lo alcanzan por sí solas.",
+    deviceNone:
+      "Otro dispositivo solo puede firmar una transacción que únicamente quita los demás signers, y este cierre no tiene ninguna.",
+    deviceUnknown:
+      "Si una transacción de este cierre solo quita los demás signers, las demás claves pueden firmarla en otro dispositivo después de que la clave maestra la firme aquí; cualquier otra transacción se firma aquí, en este navegador.",
+    deviceRemoval:
+      'En esa transacción la clave maestra firma primero aquí, y las demás claves pueden firmar aquí o en otro dispositivo, en "Firmar en otro dispositivo".',
+    othersHere:
+      "Sus otras transacciones que necesitan varias claves se firman aquí, en este navegador.",
   },
 };
 

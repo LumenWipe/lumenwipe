@@ -10,14 +10,24 @@ import type { IntentOperation } from "@/types/close-api";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { toHex } from "@/lib/stellar/hex";
 import { memoLine, type MemoLine } from "@/lib/plan/destination-kind";
+import type { Locale } from "@/lib/i18n/locale";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 /** One operation as the SDK decodes it from the envelope. */
 type RawOperation = Transaction["operations"][number];
 
-/** One operation of a transaction, in words, with the account it acts as. */
+/** One operation of a transaction, as decoded and as the SDK read it, with the account it acts
+ *  as. `operationLabel` words it. */
 export interface OperationLine {
-  label: string;
+  op: IntentOperation;
+  raw: RawOperation | undefined;
   source: string;
+}
+
+/** When a transaction can land, in seconds since the epoch: null for an open end. */
+export interface Validity {
+  min: string | null;
+  max: string | null;
 }
 
 /** What a transaction does, read from its own envelope for a person to review. */
@@ -31,8 +41,8 @@ export interface TransactionSummary {
   /** The fee the transaction offers, in XLM. */
   feeXlm: string;
   sequence: string;
-  /** When it can land: "no time limit", or its window in UTC. */
-  validity: string;
+  /** When it can land. `validityText` words it. */
+  validity: Validity;
 }
 
 const STROOPS_PER_XLM = BigInt(10_000_000);
@@ -48,12 +58,19 @@ function utc(seconds: string): string {
   return new Date(Number(seconds) * 1000).toISOString().replace(".000Z", " UTC").replace("T", " ");
 }
 
-function validityOf(timeBounds: { minTime: string; maxTime: string } | undefined): string {
-  const min = timeBounds && timeBounds.minTime !== "0" ? timeBounds.minTime : null;
-  const max = timeBounds && timeBounds.maxTime !== "0" ? timeBounds.maxTime : null;
-  if (!min && !max) return "no time limit";
-  if (min && max) return `from ${utc(min)} until ${utc(max)}`;
-  return min ? `from ${utc(min)}, with no end` : `until ${utc(max!)}`;
+function validityOf(timeBounds: { minTime: string; maxTime: string } | undefined): Validity {
+  return {
+    min: timeBounds && timeBounds.minTime !== "0" ? timeBounds.minTime : null,
+    max: timeBounds && timeBounds.maxTime !== "0" ? timeBounds.maxTime : null,
+  };
+}
+
+/** When a transaction can land: "no time limit", or its window in UTC. */
+export function validityText({ min, max }: Validity, locale: Locale): string {
+  const T = EXECUTE[locale].operations;
+  if (!min && !max) return T.noTimeLimit;
+  if (min && max) return T.window(utc(min), utc(max));
+  return min ? T.from(utc(min)) : T.until(utc(max!));
 }
 
 /** A raw amount in the token's smallest unit, grouped by thousands. */
@@ -83,7 +100,8 @@ function argumentOf(value: xdr.ScVal): string {
 
 /** A token `transfer(from, to, amount)` or `approve(from, spender, amount, expiration)`, read in
  *  words; null for any other shape. */
-function tokenCall(fn: string, args: xdr.ScVal[]): string | null {
+function tokenCall(fn: string, args: xdr.ScVal[], locale: Locale): string | null {
+  const T = EXECUTE[locale].operations;
   const isAddress = (v: xdr.ScVal | undefined) => v?.type === "scvAddress";
   const isI128 = (v: xdr.ScVal | undefined) => v?.type === "scvI128";
   const address = (v: xdr.ScVal) =>
@@ -96,7 +114,7 @@ function tokenCall(fn: string, args: xdr.ScVal[]): string | null {
     isAddress(args[1]) &&
     isI128(args[2])
   ) {
-    return `from ${address(args[0]!)} to ${address(args[1]!)}, amount ${amount(args[2]!)} in the token's smallest unit`;
+    return T.transfer(address(args[0]!), address(args[1]!), amount(args[2]!));
   }
   if (
     fn === "approve" &&
@@ -106,19 +124,30 @@ function tokenCall(fn: string, args: xdr.ScVal[]): string | null {
     isI128(args[2]) &&
     args[3]?.type === "scvU32"
   ) {
-    return `from ${address(args[0]!)} for spender ${address(args[1]!)}, amount ${amount(args[2]!)} in the token's smallest unit, until ledger ${String(scValToNative(args[3]!))}`;
+    return T.approve(
+      address(args[0]!),
+      address(args[1]!),
+      amount(args[2]!),
+      String(scValToNative(args[3]!))
+    );
   }
   return null;
 }
 
-function describeCall(fn: string, contract: string, raw: RawOperation | undefined): string {
+function describeCall(
+  fn: string,
+  contract: string,
+  raw: RawOperation | undefined,
+  locale: Locale
+): string {
+  const T = EXECUTE[locale].operations;
   const args =
     raw?.type === "invokeHostFunction" && raw.func.type === "hostFunctionTypeInvokeContract"
       ? raw.func.invokeContract.args
       : [];
-  const head = `Call ${fn} on contract ${contract}`;
-  if (args.length === 0) return `${head}, with no arguments`;
-  return `${head}: ${tokenCall(fn, args) ?? `arguments ${args.map(argumentOf).join("; ")}`}`;
+  const head = T.call(fn, contract);
+  if (args.length === 0) return T.noArguments(head);
+  return `${head}: ${tokenCall(fn, args, locale) ?? T.arguments(args.map(argumentOf).join("; "))}`;
 }
 
 function assetName(asset: string): string {
@@ -127,75 +156,93 @@ function assetName(asset: string): string {
 
 /** One operation in words. Every type the close vocabulary knows is described; anything else is
  *  named by its raw type, never dropped. */
-export function describeOperation(op: IntentOperation, raw: RawOperation | undefined): string {
+export function describeOperation(
+  op: IntentOperation,
+  raw: RawOperation | undefined,
+  locale: Locale
+): string {
+  const T = EXECUTE[locale].operations;
   const rawType = raw?.type ?? "";
   switch (op.type) {
     case "path_payment_strict_send":
-      return `Convert ${op.sendAmount} ${assetName(op.sendAsset)} into at least ${op.destMin} ${assetName(op.destAsset)}, sent to ${op.destination}`;
+      return T.convert(
+        op.sendAmount,
+        assetName(op.sendAsset),
+        op.destMin,
+        assetName(op.destAsset),
+        op.destination
+      );
     case "payment":
-      return `Pay ${op.amount} ${assetName(op.asset)} to ${op.destination}`;
+      return T.pay(op.amount, assetName(op.asset), op.destination);
     case "change_trust": {
       const line = op.pool
-        ? `${assetName(op.pool.assetA)}/${assetName(op.pool.assetB)} pool share`
+        ? T.poolShare(assetName(op.pool.assetA), assetName(op.pool.assetB))
         : op.asset;
-      return Number(op.limit) === 0
-        ? `Remove the ${line} trustline`
-        : `Set the ${line} trustline limit to ${op.limit}`;
+      return Number(op.limit) === 0 ? T.removeTrustline(line) : T.trustlineLimit(line, op.limit);
     }
     case "liquidity_pool_withdraw":
-      return `Withdraw ${op.amount} shares from liquidity pool ${op.poolId}, receiving at least ${op.minAmountA} of its first asset and ${op.minAmountB} of its second`;
+      return T.withdraw(op.amount, op.poolId, op.minAmountA, op.minAmountB);
     case "account_merge":
-      return `Merge account ${op.source} into ${op.destination}`;
+      return T.merge(op.source, op.destination);
     case "manage_sell_offer":
       return Number(op.amount) === 0
-        ? `Cancel offer ${op.offerId}`
-        : `Change offer ${op.offerId} to sell ${op.amount}`;
+        ? T.cancelOffer(op.offerId)
+        : T.changeOffer(op.offerId, op.amount);
     case "manage_data":
-      return op.value === null ? `Delete data entry "${op.name}"` : `Set data entry "${op.name}"`;
+      return op.value === null ? T.deleteData(op.name) : T.setData(op.name);
     case "set_options":
-      return describeSetOptions(op);
+      return describeSetOptions(op, locale);
     case "claim_claimable_balance":
-      return `Claim balance ${op.balanceId}`;
+      return T.claim(op.balanceId);
     case "revoke_sponsorship":
       return op.poolId === undefined
-        ? `Revoke the sponsorship of a ${op.entryKind.replace("_", " ")} of ${op.owner}`
-        : `Revoke the sponsorship of the share trustline for liquidity pool ${op.poolId} of ${op.owner}`;
+        ? T.revokeSponsorship(T.sponsored[op.entryKind], op.owner)
+        : T.revokePoolSponsorship(op.poolId, op.owner);
     case "invoke_host_function":
-      return describeCall(op.function, op.contract, raw);
+      return describeCall(op.function, op.contract, raw, locale);
     default: {
       // "unknown", and any type added to the vocabulary before it is described here: named by
       // its raw type, so the list still shows every operation.
       op.type satisfies "unknown";
-      return `Unrecognized operation (${rawType})`;
+      return T.unrecognized(rawType);
     }
   }
 }
 
-function describeSetOptions(op: Extract<IntentOperation, { type: "set_options" }>): string {
+/** An operation of a summary in words. */
+export function operationLabel(line: OperationLine, locale: Locale): string {
+  return describeOperation(line.op, line.raw, locale);
+}
+
+function describeSetOptions(
+  op: Extract<IntentOperation, { type: "set_options" }>,
+  locale: Locale
+): string {
+  const T = EXECUTE[locale].operations;
   const parts: string[] = [];
   if (op.signer) {
     parts.push(
       op.signer.weight === 0
-        ? `remove signer ${op.signer.key}`
-        : `set signer ${op.signer.key} to weight ${op.signer.weight}`
+        ? T.removeSigner(op.signer.key)
+        : T.setSigner(op.signer.key, op.signer.weight)
     );
   }
-  if (op.masterWeight !== null) parts.push(`set the master key weight to ${op.masterWeight}`);
-  const thresholds = [
-    ["low", op.lowThreshold],
-    ["medium", op.medThreshold],
-    ["high", op.highThreshold],
-  ].filter(([, value]) => value !== null);
+  if (op.masterWeight !== null) parts.push(T.masterWeight(op.masterWeight));
+  const thresholds = (
+    [
+      [T.threshold.low, op.lowThreshold],
+      [T.threshold.medium, op.medThreshold],
+      [T.threshold.high, op.highThreshold],
+    ] as const
+  ).filter(([, value]) => value !== null);
   if (thresholds.length > 0) {
-    parts.push(
-      `set thresholds ${thresholds.map(([name, value]) => `${name} ${value}`).join(", ")}`
-    );
+    parts.push(T.thresholds(thresholds.map(([name, value]) => `${name} ${value}`).join(", ")));
   }
-  if (op.homeDomain !== null) parts.push(`set the home domain to "${op.homeDomain}"`);
-  if (op.setFlags !== null) parts.push(`set flags ${op.setFlags}`);
-  if (op.clearFlags !== null) parts.push(`clear flags ${op.clearFlags}`);
-  if (op.inflationDest !== null) parts.push(`set the inflation destination to ${op.inflationDest}`);
-  return parts.length > 0 ? `Set options: ${parts.join("; ")}` : "Set options, changing nothing";
+  if (op.homeDomain !== null) parts.push(T.homeDomain(op.homeDomain));
+  if (op.setFlags !== null) parts.push(T.setFlags(op.setFlags));
+  if (op.clearFlags !== null) parts.push(T.clearFlags(op.clearFlags));
+  if (op.inflationDest !== null) parts.push(T.inflation(op.inflationDest));
+  return parts.length > 0 ? T.setOptions(parts.join("; ")) : T.setNothing;
 }
 
 function memoOf(
@@ -222,7 +269,8 @@ export function summarizeTransaction(xdr: string, passphrase: string): Transacti
   return {
     source: intent.source,
     operations: intent.operations.map((op, i) => ({
-      label: describeOperation(op, inner.operations[i]),
+      op,
+      raw: inner.operations[i],
       source: op.source,
     })),
     mergeDestination: intent.guarantees.mergeDestination,

@@ -1,4 +1,6 @@
 import type { AccountSigner } from "@/types/account";
+import type { Locale } from "@/lib/i18n/locale";
+import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 
 /**
  * Whether a key can sign for the account, read from the account's signer list. A key listed with
@@ -14,13 +16,14 @@ export function signerStanding(key: string, signers: readonly AccountSigner[]): 
 }
 
 /** The standing as the signing screen states it. */
-export function signerStandingText(standing: SignerStanding): string {
+export function signerStandingText(standing: SignerStanding, locale: Locale): string {
+  const T = EXECUTE[locale].standing;
   switch (standing.kind) {
     case "signer":
-      return `Signer on this account, weight ${standing.weight}`;
+      return T.signer(standing.weight);
     case "zero-weight":
-      return "Not a signer on this account: its weight is 0";
+      return T.zeroWeight;
     case "not-signer":
-      return "Not a signer on this account";
+      return T.notSigner;
   }
 }

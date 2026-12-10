@@ -30,7 +30,7 @@ describe("empty allowance results", () => {
         { source: "events", status: "skipped", detail: "StellarIndex answered" },
         { source: "registry", status: "skipped", detail: "StellarIndex answered" },
       ])
-    ).toEqual(["the StellarIndex scan"]);
+    ).toEqual(["indexer"]);
   });
 
   test("a failed StellarIndex scan leaves the fallback scans to decide", () => {
@@ -45,7 +45,7 @@ describe("empty allowance results", () => {
         { source: "events", status: "failed", detail: "getEvents unavailable" },
         { source: "registry", status: "ok" },
       ])
-    ).toEqual(["the approval event scan"]);
+    ).toEqual(["events"]);
   });
 
   test("a skipped source counts too - nothing was read there either", () => {
@@ -54,7 +54,7 @@ describe("empty allowance results", () => {
         { source: "events", status: "ok" },
         { source: "registry", status: "skipped", detail: "no known tokens for this network" },
       ])
-    ).toEqual(["the known-contract scan"]);
+    ).toEqual(["registry"]);
   });
 
   test("an event scan that stopped short cannot support the word none", () => {
@@ -63,7 +63,7 @@ describe("empty allowance results", () => {
         { source: "events", status: "ok", detail: "stopped at 50 candidate pairs" },
         { source: "registry", status: "ok" },
       ])
-    ).toEqual(["the approval event scan"]);
+    ).toEqual(["events"]);
   });
 
   test("the known-contract sweep being partial is a footnote, not an alarm", () => {
@@ -90,14 +90,9 @@ describe("empty allowance results", () => {
   test("a source missing from coverage is not a source that answered", () => {
     // The test is positive evidence, not the absence of bad news: an older API build, a cached
     // body, or an error path that forgot to populate coverage must not read as all-clear.
-    expect(unconfirmedSources([{ source: "events", status: "ok" }])).toEqual([
-      "the known-contract scan",
-    ]);
+    expect(unconfirmedSources([{ source: "events", status: "ok" }])).toEqual(["registry"]);
     expect(isConfirmedEmpty([])).toBe(false);
     expect(isConfirmedEmpty(undefined)).toBe(false);
-    expect(unconfirmedSources(undefined)).toEqual([
-      "the approval event scan",
-      "the known-contract scan",
-    ]);
+    expect(unconfirmedSources(undefined)).toEqual(["events", "registry"]);
   });
 });

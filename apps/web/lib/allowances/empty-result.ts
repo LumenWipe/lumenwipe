@@ -4,14 +4,6 @@ import type { AllowanceCoverage, AllowanceSource } from "@lumenwipe/types";
  *  says nothing about it, which is not the same as saying it found nothing. */
 const EXPECTED_SOURCES: AllowanceSource[] = ["events", "registry"];
 
-const LABELS: Record<AllowanceSource, string> = {
-  events: "the approval event scan",
-  indexer: "the StellarIndex scan",
-  registry: "the known-contract scan",
-};
-
-const label = (source: AllowanceSource): string => LABELS[source] ?? `the ${source} scan`;
-
 const entryFor = (
   coverage: AllowanceCoverage[] | undefined,
   source: AllowanceSource
@@ -32,18 +24,18 @@ const entryFor = (
  * Treating that as "could not confirm" made the warning state the only state, which is the same
  * crying wolf as the phantom cap warning it replaced. Its partial coverage is a footnote instead.
  */
-export function unconfirmedSources(coverage: AllowanceCoverage[] | undefined): string[] {
+export function unconfirmedSources(coverage: AllowanceCoverage[] | undefined): AllowanceSource[] {
   // When StellarIndex answered, the API read only its pairs and skipped the other two scans, so
   // its own pass is the whole claim: complete unless it stopped early.
   const indexer = entryFor(coverage, "indexer");
-  if (indexer?.status === "ok") return indexer.detail ? [label("indexer")] : [];
+  if (indexer?.status === "ok") return indexer.detail ? ["indexer"] : [];
   return EXPECTED_SOURCES.filter((source) => {
     const entry = entryFor(coverage, source);
     if (!entry || entry.status !== "ok") return true;
     // Only the event scan's own partial pass is disqualifying: it drops approvals it saw and
     // stops reading older ledger windows. The registry source never claims completeness.
     return source === "events" && Boolean(entry.detail);
-  }).map(label);
+  });
 }
 
 /** True when every source that can answer did: the one case an empty list means "this account

@@ -9,6 +9,8 @@ import { allows } from "@/lib/journey/claims";
 import { useJourneyState } from "@/lib/journey/use-journey-state";
 import { useDemolishStore } from "@/store/demolish";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { SHELL } from "@/lib/i18n/messages/app/shell";
 
 interface ErrorProps {
   error: Error & { digest?: string };
@@ -20,6 +22,7 @@ function toNetwork(value: string | string[] | undefined): Network {
 }
 
 export default function NetworkError({ error, reset }: ErrorProps) {
+  const T = SHELL[useLocale()].error;
   const params = useParams<{ network?: string }>();
   const network = toNetwork(params?.network);
   const journey = useJourneyState();
@@ -48,7 +51,7 @@ export default function NetworkError({ error, reset }: ErrorProps) {
       onClick={reset}
       icon={<RotateCcw className="h-3.5 w-3.5" />}
     >
-      Try again
+      {T.tryAgain}
     </Button>
   );
 
@@ -60,23 +63,21 @@ export default function NetworkError({ error, reset }: ErrorProps) {
         </div>
 
         <div className="space-y-1.5">
-          <h2 className="text-base font-semibold text-white">Something went wrong</h2>
+          <h2 className="text-base font-semibold text-white">{T.title}</h2>
           <p className="text-sm text-white/60 leading-relaxed">
-            {mayBeSent
-              ? "An unexpected error occurred. Some transactions may already be confirmed. Check the account on the explorer before retrying. You can resume the close from the home page, which re-reads the account first."
-              : "An unexpected error occurred. Nothing has been signed or sent."}
+            {mayBeSent ? T.maySent : T.nothingSent}
           </p>
           {error.digest && (
             <p className="mkt-mono flex items-center justify-center gap-1.5 pt-1 text-caption text-white/60">
-              ref: {error.digest}
+              {T.reference} {error.digest}
               <button
                 onClick={copyRef}
-                aria-label="Copy error reference"
+                aria-label={T.copyReference}
                 className="rounded p-1 text-white/60 transition-colors hover:text-white"
               >
                 <Copy className="h-3 w-3" />
               </button>
-              {copied && <span role="status">Copied</span>}
+              {copied && <span role="status">{T.copied}</span>}
             </p>
           )}
         </div>
@@ -85,7 +86,7 @@ export default function NetworkError({ error, reset }: ErrorProps) {
           {!mayBeSent && tryAgain}
           {mayBeSent && (
             <Button asChild>
-              <Link href={home}>Resume the close</Link>
+              <Link href={home}>{T.resume}</Link>
             </Button>
           )}
           {mayBeSent && sourceAddress && (
@@ -95,7 +96,7 @@ export default function NetworkError({ error, reset }: ErrorProps) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View the account
+                {T.viewAccount}
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </Button>
@@ -103,7 +104,7 @@ export default function NetworkError({ error, reset }: ErrorProps) {
           <Button asChild variant="secondary">
             <Link href={home}>
               <ArrowLeft className="h-3.5 w-3.5" />
-              Go home
+              {T.home}
             </Link>
           </Button>
           {mayBeSent && tryAgain}
