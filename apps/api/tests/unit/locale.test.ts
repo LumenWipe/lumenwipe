@@ -23,6 +23,8 @@ describe("negotiateLocale", () => {
     ["es;q=0.5, en;q=0.5", "es"],
     ["en;q=0.1, es", "es"],
     ["es;q=0, en;q=0.1", "en"],
+    ["es;q=0", "en"],
+    ["es;q=0.000", "en"],
     ["*", "en"],
     ["es, ", "es"],
     ["pt-BR;q=1.0,es;q=0.999", "es"],

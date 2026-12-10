@@ -3,6 +3,7 @@ import { Address, StrKey } from "@stellar/stellar-sdk";
 import type { AccountState, Trustline } from "@lumenwipe/types";
 import registryJson from "@/config/exchange-registry.json";
 import { ALL_ON } from "@/config/kill-switches";
+import { buildPlan } from "@/lib/stellar/tx-builder";
 import { localize } from "@/i18n/localize";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { TRANSFER_CHOICE, decisionIdFor } from "@/lib/close-api/decisions";
@@ -179,6 +180,59 @@ describe("merge and transfer problems read in Spanish", () => {
       assessLiveTransferDestination(`L:${ISSUER}`, DEST, { ...line, authorized: false }, 10n),
       assessLiveTransferDestination(`L:${ISSUER}`, DEST, line, 40n),
     ]);
+  });
+});
+
+describe("the plan carries the paused-path blockers in Spanish", () => {
+  test("every one buildPlan rebuilds from the kill switches", () => {
+    const token = Address.contract(Buffer.alloc(32, 10)).toString();
+    const pool = Address.contract(Buffer.alloc(32, 20)).toString();
+    const paused = buildPlan(
+      {
+        ...ALL_ON,
+        mediatorForward: false,
+        sorobanConversion: false,
+        feeSponsorship: false,
+        pausedExits: new Set(["blend"]),
+      },
+      state({
+        nativeBalanceLumens: "1.0000000",
+        sorobanTokens: {
+          tokens: [{ contract: token, balance: "100", symbol: "AAA", decimals: 7, sources: [] }],
+          unreadable: [],
+          coverage: [],
+          eventsScanned: null,
+          warnings: [],
+        },
+        defiPositions: {
+          ...emptyDefiPositionsResult(SOURCE),
+          positions: [
+            {
+              protocol: "blend",
+              positionType: "supply",
+              contractAddress: pool,
+              assetAddress: token,
+              bTokenAmount: "1",
+              usdValue: null,
+            },
+          ],
+        },
+      }),
+      true,
+      false,
+      {},
+      undefined,
+      { [token]: "convert" }
+    );
+    const switched = paused.blockers.filter((b) =>
+      [
+        "exchange_forward_paused",
+        "defi_exit_paused",
+        "soroban_token_conversion_unavailable",
+      ].includes(b.code ?? "")
+    );
+    expect(switched).toHaveLength(3);
+    expectSpanish(switched);
   });
 });
 

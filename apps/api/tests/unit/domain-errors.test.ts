@@ -28,6 +28,7 @@ import {
   UnusableProviderResponseError,
 } from "@/lib/utils/errors";
 import { ALL_ON } from "@/config/kill-switches";
+import { inLanguage } from "../support/request-context";
 
 const ADDRESS = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const CONTRACT = "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
@@ -230,6 +231,20 @@ describe("PlanErrorFilter", () => {
       body: { error: expected },
       headers: retryAfterFor(status),
     });
+  });
+});
+
+describe("the language of a domain error", () => {
+  test("a plan route writes it in the request's language; the transactions route keeps English", async () => {
+    const error = new AccountNotFoundError(ADDRESS);
+    const plan = await inLanguage("es", async () => respondWith(new PlanErrorFilter(), error));
+    expect(plan.body).toEqual({
+      error: { code: "account_not_found", message: `La cuenta ${ADDRESS} no existe en esta red.` },
+    });
+    const build = await inLanguage("es", async () =>
+      respondWith(new TransactionErrorFilter(), error)
+    );
+    expect(build.body).toEqual({ error: { code: "account_not_found", message: error.message } });
   });
 });
 

@@ -52,6 +52,14 @@ describe("localize", () => {
     );
   });
 
+  test("an own __proto__ key stays a key and never becomes the copy's prototype", () => {
+    const body: unknown = JSON.parse('{"__proto__":{"x":1},"a":"b","steps":[]}');
+    const out = localize(body, "es");
+    expect(JSON.stringify(out)).toBe('{"__proto__":{"x":1},"a":"b","steps":[]}');
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect((out as { x?: unknown }).x).toBeUndefined();
+  });
+
   test("a structured clone loses the messages, so it falls back to English rather than failing", () => {
     expect(localize(structuredClone({ steps: [step()] }), "es")).toEqual({
       steps: [{ index: 0, title: "Convert USDC to XLM", extra: { kept: true } }],
