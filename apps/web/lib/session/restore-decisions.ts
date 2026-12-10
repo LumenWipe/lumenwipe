@@ -2,8 +2,10 @@ import type { Network } from "@/config/networks";
 import { journeyOf, type JourneyStateName } from "@/lib/journey/journey-state";
 import { useDemolishStore } from "@/store/demolish";
 import type { AccountState } from "@/types/account";
+import type { SavedDecisions } from "@/types/session";
 import { isValidGAddress } from "@/lib/utils/validation";
 import { memoField } from "@/lib/plan/memo-field";
+import { xlmToStroops } from "@/lib/utils/amounts";
 import {
   DECISIONS_VERSION,
   assetFingerprint,
@@ -67,6 +69,37 @@ export function snapshotOf(
     ),
     seen: account ? seen : (previous?.seen ?? {}),
   };
+}
+
+/** A saved close's answers in the shape a restore reads. No destination and no consent: the
+ *  resumed close's destination is already in the store, and its check is asked for again. */
+export function snapshotOfSaved(
+  network: Network,
+  source: string,
+  decisions: SavedDecisions
+): DecisionSnapshot {
+  return {
+    v: DECISIONS_VERSION,
+    network,
+    source,
+    destination: null,
+    memo: null,
+    memoType: null,
+    destinationAcknowledgedFor: null,
+    ...decisions,
+  };
+}
+
+/** What a saved close keeps of the store's answers for `source`, read against the account as the
+ *  review confirm saw it: the four answer maps and nothing else, never a consent. */
+export function savedDecisionsOf(network: Network, source: string, state: State): SavedDecisions {
+  const { assetDispositions, transferDestinations, claimableBalanceSelections, seen } = snapshotOf(
+    network,
+    source,
+    state,
+    null
+  );
+  return { assetDispositions, transferDestinations, claimableBalanceSelections, seen };
 }
 
 const BEFORE_CONSENT: readonly JourneyStateName[] = ["untouched", "planned", "reviewed", "unknown"];
@@ -141,6 +174,29 @@ export function restoreInputs(snapshot: DecisionSnapshot): void {
   }
 }
 
+const AMOUNT = /^\d+(?:\.\d{1,7})?$/;
+
+function stroopsOf(amount: string): bigint | null {
+  return AMOUNT.test(amount) ? BigInt(xlmToStroops(amount)) : null;
+}
+
+/** Whether an asset still looks as it did when it was answered. A holding that only claimable
+ *  balances brought, now sitting in a trustline that holds exactly what those balances carried, is
+ *  the same holding: the close's claim round moved it there. Any other difference is a change. */
+export function sameHolding(seen: string | undefined, now: string): boolean {
+  if (seen === now) return true;
+  if (!seen?.startsWith("claim:") || !now.startsWith("line:")) return false;
+  const line = stroopsOf(now.slice("line:".length));
+  if (line === null) return false;
+  let claimed = BigInt(0);
+  for (const entry of seen.slice("claim:".length).split(",")) {
+    const amount = stroopsOf(entry.slice(entry.lastIndexOf("=") + 1));
+    if (amount === null) return false;
+    claimed += amount;
+  }
+  return claimed === line;
+}
+
 /** Puts back each asset answer the fresh read still shows unchanged, and returns the assets that
  *  changed since they were answered, which are left for the user to answer again. An asset the
  *  account no longer holds is dropped. */
@@ -150,7 +206,7 @@ export function restoreAssetDecisions(snapshot: DecisionSnapshot, account: Accou
   for (const [asset, disposition] of Object.entries(snapshot.assetDispositions)) {
     const now = assetFingerprint(account, asset);
     if (now === null) continue;
-    if (now !== snapshot.seen[asset]) {
+    if (!sameHolding(snapshot.seen[asset], now)) {
       changed.push(asset);
       continue;
     }

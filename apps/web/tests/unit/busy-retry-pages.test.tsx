@@ -20,6 +20,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { freshAccount } from "./fixtures/account";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -93,6 +94,7 @@ let pushed: string[] = [];
 
 beforeEach(() => {
   installIndexedDb();
+  stubSavedCloses();
   pushed = [];
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });

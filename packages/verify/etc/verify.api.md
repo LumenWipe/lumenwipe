@@ -50,6 +50,8 @@ export interface AccountState {
     //
     // (undocumented)
     poolShares: PoolShareEntry[];
+    // Warning: (ae-forgotten-export) The symbol "RecentCloseActivity" needs to be exported by the entry point index.d.ts
+    recentCloseActivity?: RecentCloseActivity | null;
     // (undocumented)
     sequence: string;
     // (undocumented)

@@ -14,6 +14,7 @@ import { detectSubEntryMismatch } from "./scan-fallback";
 import { horizonAssetToString } from "@/lib/utils/assets";
 import { enumerateSponsoredEntries } from "@/lib/stellar/sponsorship";
 import { horizonGet, type HorizonDeps } from "./horizon-http";
+import { readRecentCloseActivity } from "./recent-close-activity";
 import { horizonFallbacksFor, pinHorizonSource, withHorizonFailover } from "./provider-failover";
 import { UpstreamError } from "./upstream-client";
 import {
@@ -252,6 +253,9 @@ export interface AccountReadOptions {
   referenceLedger?: () => Promise<number>;
   /** The ledger entries of the pools the account holds shares in; read over RPC when absent. */
   liquidityPools?: (poolIds: string[]) => Promise<Map<string, LiquidityPoolState>>;
+  /** Whether to read the account's latest transactions for close-shaped ones (one Horizon read,
+   *  alongside the rest). The analysis asks for it; a close round's re-read does not. */
+  recentCloseActivity?: boolean;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -390,6 +394,10 @@ export async function readAccountStateFrom(
   options: AccountReadOptions = {}
 ): Promise<AccountState> {
   const fallbacks = options.fallbacks ?? [];
+  // A hint beside the plan, never an input to it: started at once, and it never fails the read.
+  const closeActivity = options.recentCloseActivity
+    ? readRecentCloseActivity(address, network, deps)
+    : null;
   const reference =
     fallbacks.length > 0
       ? await (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
@@ -530,6 +538,7 @@ export async function readAccountStateFrom(
     snapshot.source
   );
 
+  const recentCloseActivity = closeActivity === null ? undefined : await closeActivity;
   return {
     address,
     network,
@@ -575,6 +584,7 @@ export async function readAccountStateFrom(
     defiPositions,
     defiPositionsWarnings,
     sorobanTokens,
+    ...(recentCloseActivity === undefined ? {} : { recentCloseActivity }),
   };
 }
 

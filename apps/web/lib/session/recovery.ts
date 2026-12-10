@@ -2,9 +2,14 @@ import { deleteSettledSession, expireSessions, isExpired, listSessions } from ".
 import type { SessionRecord } from "@/types/session";
 import type { Network } from "@/config/networks";
 
+/** What the saved closes offer for resuming: the one to offer, none, or a read that failed, which
+ *  the start page says rather than showing as nothing saved (a browser blocking storage). */
+export type ResumableRead =
+  { kind: "found"; session: SessionRecord } | { kind: "none" } | { kind: "failed" };
+
 /** The saved close to offer for resuming on this network. Expired records are deleted first, and
  *  left out even when that delete fails. */
-export async function findResumableSession(network: Network): Promise<SessionRecord | null> {
+export async function findResumableSession(network: Network): Promise<ResumableRead> {
   try {
     await expireSessions().catch((err: unknown) => {
       console.error("[session] could not delete expired sessions:", err);
@@ -13,9 +18,10 @@ export async function findResumableSession(network: Network): Promise<SessionRec
     const matching = sessions
       .filter((s) => s.network === network && s.status === "in_progress" && !isExpired(s))
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    return matching.find((s) => s.unconfirmed) ?? matching[0] ?? null;
+    const session = matching.find((s) => s.unconfirmed) ?? matching[0];
+    return session ? { kind: "found", session } : { kind: "none" };
   } catch {
-    return null;
+    return { kind: "failed" };
   }
 }
 

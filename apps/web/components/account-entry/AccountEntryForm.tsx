@@ -10,6 +10,7 @@ import { useWalletKitConnection } from "@/hooks/useWalletKitConnection";
 import { AddressField } from "@/components/ui/address-field";
 import WalletConnectPanel from "@/components/wallet/WalletConnectPanel";
 import { findUnresolved } from "@/lib/session/recovery";
+import { findResumableFor, resumeSavedClose } from "@/lib/session/resume";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
@@ -20,7 +21,8 @@ type EntryMode = "wallet" | "address";
 
 const ENTRY_MODES: readonly EntryMode[] = ["wallet", "address"];
 
-export default function AccountEntryForm() {
+/** `secondary` when the page offers a saved close to resume first: this starts a different one. */
+export default function AccountEntryForm({ secondary = false }: { secondary?: boolean } = {}) {
   const router = useRouter();
   const T = ENTRY[useLocale()].form;
   const modes: readonly TabItem<EntryMode>[] = ENTRY_MODES.map((value) => ({
@@ -54,8 +56,14 @@ export default function AccountEntryForm() {
     try {
       // The account may be gone with its merge unconfirmed: the gate on /analyze settles that.
       if (!(await findUnresolved(network, source))) {
-        initSession();
-        setPhase("ANALYZING");
+        // A close of this account already saved here is continued, never started a second time.
+        const saved = await findResumableFor(network, source);
+        if (saved) {
+          resumeSavedClose(saved, network);
+        } else {
+          initSession();
+          setPhase("ANALYZING");
+        }
       }
       router.push(`/${network}/analyze?source=${source}`);
     } catch {
@@ -103,6 +111,7 @@ export default function AccountEntryForm() {
         onClick={handleAnalyze}
         disabled={!canProceed || analyzing}
         loading={analyzing}
+        variant={secondary ? "secondary" : "primary"}
         className="w-full"
         iconEnd={<ArrowRight className="h-4 w-4" />}
       >

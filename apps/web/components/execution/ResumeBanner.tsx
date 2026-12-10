@@ -7,6 +7,7 @@ import { recordedProgress } from "@/lib/session/recorded-progress";
 import type { SessionRecord } from "@/types/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { useFocusWhenReachable } from "@/hooks/useFocusWhenReachable";
 import { formatDate } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -32,7 +33,20 @@ interface ResumeBannerProps {
   onDiscard: () => void;
 }
 
-/** The saved close this browser holds, with what it knows about it and the two ways on. */
+/** How far the close got, as short as a button label can carry it. */
+export function progressLabel(
+  record: Pick<SessionRecord, "stepCount" | "currentStepIndex" | "completedSteps">,
+  locale: Locale
+): string {
+  const T = ENTRY[locale].resume;
+  return record.stepCount !== null
+    ? T.progressSteps(record.currentStepIndex, record.stepCount)
+    : T.progressTransactions(record.completedSteps.length);
+}
+
+/** The saved close this browser holds, with what it knows about it and the two ways on. Its
+ *  primary action takes focus on arrival, or once the risk notice gives the page back: it is the
+ *  page's first call to action. */
 export default function ResumeBanner({
   session,
   network,
@@ -45,6 +59,7 @@ export default function ResumeBanner({
   const locale = useLocale();
   const T = ENTRY[locale].resume;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const primaryRef = useFocusWhenReachable<HTMLButtonElement>();
 
   return (
     <section
@@ -89,13 +104,13 @@ export default function ResumeBanner({
       {!unconfirmed && <p className="mt-2 text-fg-muted">{T.explained}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {unconfirmed ? (
-          <Button type="button" size="sm" onClick={onCheck} disabled={checking}>
+          <Button ref={primaryRef} type="button" size="sm" onClick={onCheck} disabled={checking}>
             {T.checkAgain}
           </Button>
         ) : (
           <>
-            <Button type="button" size="sm" onClick={onResume}>
-              {T.resume}
+            <Button ref={primaryRef} type="button" onClick={onResume}>
+              {T.resume(progressLabel(session, locale))}
             </Button>
             <Button
               type="button"
@@ -114,9 +129,7 @@ export default function ResumeBanner({
             <DialogTitle className="text-base font-semibold text-white">
               {T.discardTitle}
             </DialogTitle>
-            <DialogDescription className="text-sm text-fg-muted">
-              {T.discardExplained}
-            </DialogDescription>
+            <DialogDescription className="text-sm text-fg-muted">{T.discardBody}</DialogDescription>
           </div>
           <DialogFooter className="px-5 py-4 sm:justify-end">
             <Button type="button" variant="secondary" onClick={() => setConfirmingDiscard(false)}>

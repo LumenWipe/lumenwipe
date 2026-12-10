@@ -10,6 +10,7 @@ import { freshPlan } from "./fixtures/fresh-plan";
 import { freshAccount } from "./fixtures/account";
 import { fakeRouter, searchParams } from "./fixtures/navigation";
 import { REPLAN_DELAY_MS } from "@/lib/plan/replan-delay";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const STALE = "The plan below may not reflect your last answer";
@@ -66,6 +67,7 @@ async function analyzeThenReplan(plans: Answer[]) {
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useNetworkStore.setState({ network: "testnet" });
   useDemolishStore.getState().reset();
   const params = searchParams(`source=${SOURCE}`);

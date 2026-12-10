@@ -11,6 +11,7 @@ import type {
   OpenOffer,
   PlanBlocker,
   PoolShareEntry,
+  RecentCloseActivity,
   SponsoredEntry,
   SorobanTokenBalance,
   SorobanTokenCoverage,
@@ -399,6 +400,17 @@ export class SorobanTokensResultDto implements SorobanTokensResult {
   warnings!: PlanBlocker[];
 }
 
+export class RecentCloseActivityDto implements RecentCloseActivity {
+  @ApiProperty({
+    description:
+      "How many of the account's latest transactions, within the last seven days, removed entries the way a close does.",
+  })
+  transactions!: number;
+
+  @ApiProperty({ description: "When the latest of them was applied (ISO 8601)." })
+  lastAt!: string;
+}
+
 @ApiExtraModels(...SPONSORED_ENTRY_MODELS.map(({ model }) => model), ClaimPredicateDto)
 export class AccountStateDto implements AccountState {
   @ApiProperty()
@@ -489,4 +501,12 @@ export class AccountStateDto implements AccountState {
       'Absent on account reads produced before this field existed - treat absence as "nothing known", never "nothing held".',
   })
   sorobanTokens?: SorobanTokensResult;
+
+  @ApiPropertyOptional({
+    type: RecentCloseActivityDto,
+    nullable: true,
+    description:
+      "The account's recent transactions (the latest 20, within seven days) that removed entries the way a close does: a close started elsewhere may be under way. Null when there are none or they could not be read. Informational only: the plan is always built from what the account holds now.",
+  })
+  recentCloseActivity?: RecentCloseActivity | null;
 }

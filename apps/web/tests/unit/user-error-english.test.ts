@@ -247,6 +247,7 @@ function produced(): Record<string, string> {
     "CLOSE_FINISHED_NOTICE",
     "REVIEW_RESTORED",
     "CHOICES_RESTORED",
+    "CLOSE_CHOICES_RESTORED",
     "CONFIRMATIONS_ASKED_AGAIN",
     "GONE_RECORD_CLEARED",
     "CLOSE_INTERRUPTED",
@@ -575,8 +576,10 @@ const EXPECTED: Record<string, string> = {
     "The page was reloaded, so the plan is being built again from your account as it is now. Your choices for this account were kept in this tab: check them, then continue to review.",
   "const.CHOICES_RESTORED":
     "Your earlier choices for this account were kept in this tab. Check them before you continue.",
+  "const.CLOSE_CHOICES_RESTORED":
+    "Your answers from the close you started were kept in this browser. Check them before you continue. Confirmations are never kept: confirm the destination again, and any other confirmation the close needs is asked again below.",
   "const.CONFIRMATIONS_ASKED_AGAIN":
-    "Confirmations that give value up are not kept across a reload: any return to an issuer and any DeFi position check or position left behind is asked again below.",
+    "Confirmations that give value up are not kept across a reload: any DeFi position check and any position left behind is asked again below.",
   "const.GONE_RECORD_CLEARED":
     "This account no longer exists on the network, so this browser's saved record of a close for it was removed. Look the account up on an explorer to see what happened to it.",
   "const.CLOSE_INTERRUPTED":

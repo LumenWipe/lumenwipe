@@ -129,7 +129,10 @@ test("recovery finds the unresolved session even when a newer one exists", async
     session("old", "GA", "2026-01-01T00:00:00Z", HELD),
     session("new", "GA", "2026-06-01T00:00:00Z"),
   ]);
-  expect((await findResumableSession("testnet"))?.id).toBe("old");
+  expect(await findResumableSession("testnet")).toMatchObject({
+    kind: "found",
+    session: { id: "old" },
+  });
   expect((await findUnresolved("testnet", "GA"))?.id).toBe("old");
 });
 

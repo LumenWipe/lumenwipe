@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { dismissRiskModal, enterSourceAddress, openTestnetHome } from "../helpers/flow";
 import { closedReceipt, openSeededReceipt } from "../helpers/receipt";
+import { RECORD_VERSION } from "../../../types/session";
 import { expectNoAxeViolations } from "./axe";
 import { FLAGGED_TOKEN_ACCOUNT, installApiFixtures, UNRENDERABLE_ACCOUNT } from "./fixtures";
 
@@ -27,6 +28,51 @@ test("entry", async ({ page }) => {
   await enterSourceAddress(page, Keypair.random().publicKey());
   await expect(page.getByRole("textbox", { name: "Account to close" })).toBeVisible();
   await expectNoAxeViolations(page, "entry, address mode");
+});
+
+test("entry with a saved close to resume", async ({ page }) => {
+  await openTestnetHome(page);
+  const now = new Date().toISOString();
+  // Put the way the app keeps one, once the first visit has let the app create its database.
+  await page.evaluate(
+    (record) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("lumenwipe");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put(record);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    {
+      version: RECORD_VERSION,
+      id: "a11y-saved-close",
+      network: "testnet",
+      sourceAddress: Keypair.random().publicKey(),
+      destinationAddress: Keypair.random().publicKey(),
+      memo: null,
+      memoType: null,
+      mediatorRequired: false,
+      completedSteps: [],
+      currentStepIndex: 1,
+      stepCount: 3,
+      stepBase: 0,
+      status: "in_progress",
+      createdAt: now,
+      updatedAt: now,
+    }
+  );
+  await page.reload();
+  await dismissRiskModal(page);
+  const resume = page.getByRole("button", { name: "Resume this close: 1 of 3 steps confirmed" });
+  await expect(resume).toBeFocused();
+  await expectNoAxeViolations(page, "entry, saved close to resume");
 });
 
 test("allowances", async ({ page }) => {

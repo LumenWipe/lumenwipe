@@ -10,6 +10,7 @@ import type { AccountState } from "@/types/account";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeRouter, searchParams } from "./fixtures/navigation";
+import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -79,6 +80,7 @@ function stubFetch(
 }
 
 beforeEach(() => {
+  stubSavedCloses();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
   const router = fakeRouter();

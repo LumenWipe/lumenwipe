@@ -36,6 +36,7 @@ beforeEach(() => {
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session: SESSION,
     checked: true,
+    unreadable: false,
     clearSession,
     reload: async () => {},
   }));
@@ -60,7 +61,7 @@ test("a restored session with an unconfirmed hash offers a check, no resume and 
   await renderHome();
   const banner = screen.getByRole("button", { name: "Check again" }).parentElement!;
   expect(banner.querySelectorAll("button")).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: "Resume this close" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Resume this close/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Discard this record" })).toBeNull();
 });
 
@@ -97,6 +98,7 @@ test("a hash that appeared after the banner loaded stops the dismiss and is read
   spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
     session: { ...SESSION, unconfirmed: undefined },
     checked: true,
+    unreadable: false,
     clearSession,
     reload,
   }));
