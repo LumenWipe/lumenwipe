@@ -7,7 +7,7 @@ import { recordedProgress } from "@/lib/session/recorded-progress";
 import type { SessionRecord } from "@/types/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-import { useFocusOnMount } from "@/hooks/useFocusOnMount";
+import { useFocusWhenReachable } from "@/hooks/useFocusWhenReachable";
 import { formatDate } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -45,7 +45,8 @@ export function progressLabel(
 }
 
 /** The saved close this browser holds, with what it knows about it and the two ways on. Its
- *  primary action takes focus on arrival: it is the page's first call to action. */
+ *  primary action takes focus on arrival, or once the risk notice gives the page back: it is the
+ *  page's first call to action. */
 export default function ResumeBanner({
   session,
   network,
@@ -58,7 +59,7 @@ export default function ResumeBanner({
   const locale = useLocale();
   const T = ENTRY[locale].resume;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const primaryRef = useFocusOnMount<HTMLButtonElement>();
+  const primaryRef = useFocusWhenReachable<HTMLButtonElement>();
 
   return (
     <section

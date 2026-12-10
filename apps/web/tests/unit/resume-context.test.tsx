@@ -200,6 +200,28 @@ describe("the resume banner", () => {
     );
   });
 
+  test("behind the risk notice, the resume action takes focus once the page is given back", async () => {
+    spyOn(sessionRecovery, "useSessionRecovery").mockImplementation(() => ({
+      session: record(),
+      checked: true,
+      unreadable: false,
+      clearSession: () => {},
+      reload: async () => {},
+    }));
+    await mount(
+      <div data-testid="held" inert>
+        <HomePage params={Promise.resolve({ network: "testnet" })} />
+      </div>
+    );
+    const resume = screen.getByRole("button", { name: /^Resume this close/, hidden: true });
+    expect(document.activeElement).not.toBe(resume);
+    await act(async () => {
+      screen.getByTestId("held").removeAttribute("inert");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(document.activeElement).toBe(resume);
+  });
+
   test("a record that predates the step count states its confirmed transactions", async () => {
     await home(record({ stepCount: null }));
     expect(
