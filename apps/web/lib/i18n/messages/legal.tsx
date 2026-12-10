@@ -194,7 +194,7 @@ const en = {
         heading: "What LumenWipe never collects",
         blocks: [
           "LumenWipe never receives, stores or logs your secret key or seed phrase. Every transaction is signed in your browser or in your wallet, and no request to the API carries a secret key. A secret key you type into the app is held only in the page's memory, and is cleared when the close completes or stops, when you leave the flow and when you choose Forget key.",
-          "LumenWipe's own code sets no cookies.",
+          "LumenWipe's own code sets one cookie, and only if you sign in to manage API keys: __Secure-lw_integrator_session holds that sign-in session for at most 30 minutes and is sent only to LumenWipe's API key endpoints (/api/integrator). The close flow and the informational pages set no cookies.",
         ],
       },
       {
@@ -543,7 +543,7 @@ const es: LegalCopy = {
         heading: "Lo que LumenWipe nunca recopila",
         blocks: [
           "LumenWipe nunca recibe, guarda ni registra su clave secreta ni su frase semilla. Cada transacción se firma en su navegador o en su wallet, y ninguna solicitud a la API contiene una clave secreta. Una clave secreta que usted escriba en la aplicación se mantiene solo en la memoria de la página, y se borra cuando el cierre termina o se detiene, cuando usted sale del flujo y cuando elige Forget key.",
-          "El propio código de LumenWipe no usa cookies.",
+          "El propio código de LumenWipe usa una sola cookie, y solo si usted inicia sesión para administrar claves de API: __Secure-lw_integrator_session guarda esa sesión por un máximo de 30 minutos y solo se envía a los endpoints de claves de API de LumenWipe (/api/integrator). El flujo de cierre y las páginas informativas no usan cookies.",
         ],
       },
       {
