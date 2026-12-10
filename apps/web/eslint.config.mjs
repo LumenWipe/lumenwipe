@@ -199,7 +199,7 @@ export const APP_DICTIONARY_COPY = [
 /** The app files `keep` selects, as patterns that match their literal paths: a route segment such
  *  as [network] would otherwise read as a character class. */
 function appCopy(keep) {
-  return APP_DICTIONARY_COPY.filter(keep).map((file) => file.replace(/[[\]]/g, "\\$&"));
+  return APP_DICTIONARY_COPY.filter(keep).map((file) => file.replace(/[\\[\]]/g, "\\$&"));
 }
 
 const COPY_MESSAGE =
