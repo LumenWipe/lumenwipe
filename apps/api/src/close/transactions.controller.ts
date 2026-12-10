@@ -30,6 +30,7 @@ import { horizonGet } from "@/lib/stellar/horizon-http";
 import { horizonFallbacksFor, withHorizonFailover } from "@/lib/stellar/provider-failover";
 import { requireGAddress } from "@/common/require-g-address";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
+import { text } from "@/i18n/text";
 
 const TX_HASH = /^[0-9a-f]{64}$/i;
 
@@ -100,12 +101,12 @@ export class TransactionsController {
     @Param("hash") hash: string
   ) {
     if (!TX_HASH.test(hash)) {
-      fail("invalid_tx_hash", "The transaction hash must be 64 hex characters.", 400);
+      fail("invalid_tx_hash", text("submit.invalidHash"), 400);
     }
     try {
       return await lookupTransaction(this.serverFor(network), hash.toLowerCase());
     } catch {
-      fail("service_unavailable", "The network could not be read. Retry.", 503);
+      fail("service_unavailable", text("submit.networkUnreadable"), 503);
     }
   }
 
@@ -137,7 +138,7 @@ export class TransactionsController {
     try {
       return await readCloseStatus(this.serverFor(network), lastOperationReader(network), source);
     } catch {
-      fail("service_unavailable", "The account could not be read. Retry.", 503);
+      fail("service_unavailable", text("submit.accountUnreadable"), 503);
     }
   }
 
@@ -202,7 +203,7 @@ export class TransactionsController {
         hashes
       );
     } catch {
-      fail("service_unavailable", "The network could not be read. Retry.", 503);
+      fail("service_unavailable", text("submit.networkUnreadable"), 503);
     }
   }
 }

@@ -385,15 +385,13 @@ export class CloseService {
     } catch (e) {
       if (e instanceof HttpException) throw e;
       if (e instanceof InvalidSignatureError) {
-        fail("invalid_signature", "The transaction is missing a valid signature.", 400);
+        fail("invalid_signature", text("submit.invalidSignature"), 400);
       }
       if (e instanceof TxPendingError) {
-        fail(
-          "confirmation_timeout",
-          "The transaction was submitted and is not confirmed yet. Look it up by hash before doing anything else.",
-          504,
-          { status: "pending", hash: e.txHash } satisfies SubmitPendingDetails
-        );
+        fail("confirmation_timeout", text("submit.pending"), 504, {
+          status: "pending",
+          hash: e.txHash,
+        } satisfies SubmitPendingDetails);
       }
       // Surface the network's plain-language rejection reason (insufficient
       // balance, bad sequence, no destination, ...) instead of a generic error,
@@ -401,18 +399,18 @@ export class CloseService {
       if (e instanceof TxSubmitError) {
         fail(
           "submit_rejected",
-          e.message,
+          textsOf(e)?.message ?? e.message,
           422,
           e.resultCode ? { resultCode: e.resultCode } : undefined
         );
       }
       if (e instanceof InvalidXdrError) {
-        fail("invalid_signed_xdr", "The transaction envelope could not be decoded.", 400);
+        fail("invalid_signed_xdr", text("submit.undecodable"), 400);
       }
       this.logger.error("submit failed", e instanceof Error ? e.stack : String(e));
       fail(
         "submit_failed",
-        "Failed to submit the transaction.",
+        text("submit.failed"),
         502,
         e instanceof TxUnsettledError ? { hash: e.txHash } : undefined
       );

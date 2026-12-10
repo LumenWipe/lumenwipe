@@ -6,6 +6,7 @@ import { EXIT_MESSAGES } from "./exits";
 import { NOTE_MESSAGES } from "./notes";
 import { STEP_MESSAGES } from "./steps";
 import { TRANSACTION_MESSAGES } from "./transactions";
+import { SUBMIT_MESSAGES } from "./submit";
 
 export const MESSAGES = {
   ...STEP_MESSAGES,
@@ -16,4 +17,5 @@ export const MESSAGES = {
   ...EXIT_MESSAGES,
   ...TRANSACTION_MESSAGES,
   ...CHECK_MESSAGES,
+  ...SUBMIT_MESSAGES,
 };
