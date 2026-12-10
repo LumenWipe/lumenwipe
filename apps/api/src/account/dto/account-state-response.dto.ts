@@ -400,7 +400,6 @@ export class SorobanTokensResultDto implements SorobanTokensResult {
   warnings!: PlanBlocker[];
 }
 
-@ApiExtraModels(...SPONSORED_ENTRY_MODELS.map(({ model }) => model), ClaimPredicateDto)
 export class RecentCloseActivityDto implements RecentCloseActivity {
   @ApiProperty({
     description:
@@ -412,6 +411,7 @@ export class RecentCloseActivityDto implements RecentCloseActivity {
   lastAt!: string;
 }
 
+@ApiExtraModels(...SPONSORED_ENTRY_MODELS.map(({ model }) => model), ClaimPredicateDto)
 export class AccountStateDto implements AccountState {
   @ApiProperty()
   address!: string;
