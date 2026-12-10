@@ -13,6 +13,12 @@ version number before 0.4.0. Neither has a git tag.
 
 ### Added
 
+- Every API route now writes its plain-language text in the language `Accept-Language` asks for,
+  `en` or `es`: plan text as before, and now transaction summaries, DeFi exit steps, network
+  result messages, relay and fee-sponsor refusals, account and allowance warnings, and every error
+  envelope's `message`. Without the header, or with any other language, responses are
+  byte-identical to before. Error `code`s, statuses, amounts, hashes and transaction XDR never
+  change with it.
 - `RequestOptions.locale`: the language the API words a call's text in, sent as
   `Accept-Language`. The API answers in English or Spanish, and in English for anything else.
   Omitted, no `Accept-Language` is sent, as before.

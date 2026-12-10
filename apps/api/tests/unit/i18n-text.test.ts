@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { HttpException } from "@nestjs/common";
-import { lastValueFrom, of } from "rxjs";
-import { ErrorEnvelopeFilter } from "@/common/error-envelope.filter";
 import { carryTexts, english, localized, render, text, textsOf } from "@/i18n/text";
+import { CheckFailed, checkReason } from "@/i18n/check-failed";
 import { localize } from "@/i18n/localize";
-import { LocalizedTextInterceptor } from "@/i18n/localized-text.interceptor";
-import { inLanguage } from "../support/request-context";
+import { respondIn } from "../support/request-context";
 
 const title = text("step.convert.title", { asset: "USDC" });
 const nested = text("step.convert.title", {
@@ -60,6 +57,20 @@ describe("localize", () => {
     expect((out as { x?: unknown }).x).toBeUndefined();
   });
 
+  test("a field named like an Object.prototype member is never read as a message", () => {
+    const plain: Record<string, string> = {
+      constructor: "kept",
+      toString: "kept",
+      title: english(title),
+    };
+    const body = localized(plain, { title });
+    expect(localize(body, "es")).toEqual({
+      constructor: "kept",
+      toString: "kept",
+      title: "Convertir USDC a XLM",
+    });
+  });
+
   test("a structured clone loses the messages, so it falls back to English rather than failing", () => {
     expect(localize(structuredClone({ steps: [step()] }), "es")).toEqual({
       steps: [{ index: 0, title: "Convert USDC to XLM", extra: { kept: true } }],
@@ -68,49 +79,49 @@ describe("localize", () => {
 });
 
 describe("the response boundary", () => {
-  test("the interceptor writes the body in the request's language", async () => {
-    const interceptor = new LocalizedTextInterceptor();
-    const context: never = undefined as never;
-    const respond = (language: string) =>
-      inLanguage(language, () =>
-        lastValueFrom(interceptor.intercept(context, { handle: () => of({ step: step() }) }))
-      );
-    expect(await respond("es-CO")).toEqual({
+  test("writes the body in the request's language", async () => {
+    expect(await respondIn("es-CO", () => ({ step: step() }))).toEqual({
       step: { index: 0, title: "Convertir USDC a XLM", extra: { kept: true } },
     });
-    expect(await respond("en")).toEqual({
+    expect(await respondIn("en", () => ({ step: step() }))).toEqual({
       step: { index: 0, title: "Convert USDC to XLM", extra: { kept: true } },
     });
   });
 
-  test("the error envelope filter writes a localized message in Spanish only where asked to", async () => {
+  test("writes an error envelope's message in Spanish and still copies the request id into it", async () => {
     const message = text("step.merge.title");
-    const exception = new HttpException(
-      { error: localized({ code: "plan_failed", message: english(message) }, { message }) },
+    const written = (await respondIn(
+      "es",
+      () => ({ error: localized({ code: "plan_failed", message: english(message) }, { message }) }),
       422
-    );
-    let body: unknown;
-    const res = {
-      getHeader: () => undefined,
-      setHeader: () => undefined,
-      status() {
-        return this;
-      },
-      json(value: unknown) {
-        body = value;
-        return this;
-      },
-    };
-    const host = { switchToHttp: () => ({ getResponse: () => res }) };
-    const respond = (localized: boolean) =>
-      inLanguage("es", async () =>
-        new ErrorEnvelopeFilter(localized).catch(exception, host as never)
-      );
-    await respond(true);
-    expect(body).toEqual({
-      error: { code: "plan_failed", message: "Hacer el merge de la cuenta" },
+    )) as { error: Record<string, unknown> };
+    expect(written.error).toMatchObject({
+      code: "plan_failed",
+      message: "Hacer el merge de la cuenta",
     });
-    await respond(false);
-    expect(body).toEqual({ error: { code: "plan_failed", message: "Merge account" } });
+    expect(written.error.requestId).toBeString();
+  });
+
+  test("hands over a body that kept no message untouched, without walking it", async () => {
+    const body = { entries: [{ title: "kept" }] };
+    expect(await respondIn("es", () => body)).toBe(body);
+  });
+
+  test("an English request gets the very body the route answered with", async () => {
+    const body = { step: step() };
+    expect(await respondIn("en", () => body)).toBe(body);
+  });
+});
+
+describe("a failed check", () => {
+  test("keeps its English as the error message and its text for the response", () => {
+    const err = new CheckFailed(title);
+    expect(err.message).toBe("Convert USDC to XLM");
+    expect(checkReason(err)).toBe(title);
+  });
+
+  test("anything else that was caught keeps its own English message", () => {
+    expect(checkReason(new Error("upstream said no"))).toBe("upstream said no");
+    expect(checkReason("plain")).toBe("plain");
   });
 });

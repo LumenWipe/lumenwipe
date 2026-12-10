@@ -3,6 +3,7 @@ import type { getRpcServer } from "@/lib/stellar/rpc";
 import { stroopsToXlm } from "@/lib/utils/amounts";
 import { LiveReadError, readLiveTrustline } from "@/lib/stellar/live-trustline";
 import type { ClaimableBalance, Trustline } from "@lumenwipe/types";
+import { text } from "@/i18n/text";
 
 /**
  * The line's balance right now. "0" when the ledger confirms the line is gone; a failed read
@@ -18,7 +19,7 @@ export async function fetchLiveTrustlineBalance(
     server,
     accountAddress,
     new Asset(tl.code, tl.issuer),
-    `The ${tl.code} balance`
+    text("live.balance", { code: tl.code })
   );
   return live ? stroopsToXlm(live.balance) : "0";
 }
@@ -47,9 +48,9 @@ export async function filterExistingClaimableBalances(
   try {
     entries = (await server.getLedgerEntries(...keys)).entries;
   } catch {
-    throw new LiveReadError("The claimable balances");
+    throw new LiveReadError(text("live.claimableBalances"));
   }
-  if (!Array.isArray(entries)) throw new LiveReadError("The claimable balances");
+  if (!Array.isArray(entries)) throw new LiveReadError(text("live.claimableBalances"));
   const existingIds = new Set(
     entries.flatMap((e) =>
       e.key.type === "claimableBalance" ? [e.key.claimableBalance.balanceId.toXdr("hex")] : []

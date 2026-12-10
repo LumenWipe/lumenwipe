@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { MESSAGES } from "@/i18n/messages";
 import { LOCALES } from "@/i18n/locale";
+import { RESULT_CODE_TEXT } from "@/i18n/messages/submit";
 
 /** The words the web's glossary bans from Spanish copy (apps/web/lib/glossary.ts), in every form. */
 const BANNED =
@@ -31,6 +32,13 @@ describe("the message catalog", () => {
   test("Spanish speaks to the user as tú", () => {
     for (const [key, entry] of entries) {
       expect(String(entry.es).match(USTED), key).toBeNull();
+    }
+  });
+
+  test("the result-code table follows the same rules", () => {
+    for (const [code, { es }] of Object.entries(RESULT_CODE_TEXT)) {
+      expect(es.match(BANNED), code).toBeNull();
+      expect(es.match(USTED), code).toBeNull();
     }
   });
 

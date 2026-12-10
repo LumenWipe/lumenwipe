@@ -3,10 +3,11 @@ import type { LiquidityPoolState } from "@lumenwipe/types";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { RPC_LEDGER_KEY_LIMIT } from "@/lib/stellar/live-ledger";
+import { text } from "@/i18n/text";
 
 type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
 
-export const LIQUIDITY_POOLS_LABEL = "The account's liquidity pools";
+export const LIQUIDITY_POOLS_LABEL = text("live.liquidityPools");
 
 function assetString(asset: xdr.Asset): string {
   const decoded = Asset.fromOperation(asset);

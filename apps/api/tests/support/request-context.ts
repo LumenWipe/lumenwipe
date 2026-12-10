@@ -33,3 +33,33 @@ export function inRequestContext<T>(
 export function inLanguage<T>(language: string, run: () => Promise<T>): Promise<T> {
   return inRequestContext(run, undefined, { "accept-language": language });
 }
+
+/**
+ * What the response boundary writes for the body `run` answers with, inside a request that asked
+ * for `language`, at `status`: the exact value handed to Express's own `res.json`.
+ */
+export async function respondIn(
+  language: string,
+  run: () => unknown,
+  status = 200
+): Promise<unknown> {
+  const { req, res } = requestPair();
+  req.headers["accept-language"] = language;
+  let written: unknown;
+  res.json = ((value: unknown) => {
+    written = value;
+    return res;
+  }) as Response["json"];
+  await new Promise<void>((resolve, reject) =>
+    requestContextMiddleware()(req, res, () => {
+      Promise.resolve()
+        .then(run)
+        .then((body) => {
+          res.statusCode = status;
+          res.json(body);
+          resolve();
+        }, reject);
+    })
+  );
+  return written;
+}

@@ -1,5 +1,6 @@
 import { Asset, Keypair, xdr } from "@stellar/stellar-sdk";
 import type { getRpcServer } from "@/lib/stellar/rpc";
+import { english, localized, text, type Text } from "@/i18n/text";
 
 const AUTHORIZED_FLAG = 1;
 
@@ -13,8 +14,10 @@ export interface LiveTrustline {
 }
 
 export class LiveReadError extends Error {
-  constructor(what: string) {
-    super(`${what} could not be read from the network. Retry in a moment.`);
+  constructor(what: string | Text) {
+    const message = text("live.readFailed", { what });
+    super(english(message));
+    localized(this, { message });
     this.name = "LiveReadError";
   }
 }
@@ -32,7 +35,7 @@ export async function readLiveTrustline(
   server: LedgerReader,
   account: string,
   asset: Asset,
-  label: string
+  label: string | Text
 ): Promise<LiveTrustline | null> {
   const key = xdr.LedgerKey.trustline(
     new xdr.LedgerKeyTrustLine({

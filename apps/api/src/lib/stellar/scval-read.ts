@@ -1,4 +1,6 @@
 import { Address, xdr, scValToNative } from "@stellar/stellar-sdk";
+import { CheckFailed } from "@/i18n/check-failed";
+import { text } from "@/i18n/text";
 
 export const CONTRACT_ID = /^C[A-Z2-7]{55}$/;
 
@@ -28,10 +30,10 @@ export function collectAccounts(val: xdr.ScVal, account: string): void {
       const addr = val.address;
       if (addr.type === "scAddressTypeAccount") {
         if (Address.fromScAddress(addr).toString() !== account) {
-          throw new Error("the swap names an account other than the one being closed");
+          throw new CheckFailed(text("check.namesOtherAccount"));
         }
       } else if (addr.type !== "scAddressTypeContract") {
-        throw new Error("the swap names an address form that cannot be verified");
+        throw new CheckFailed(text("check.unverifiableAddress"));
       }
       return;
     }

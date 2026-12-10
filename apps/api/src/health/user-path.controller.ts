@@ -13,6 +13,7 @@ import {
   type UserPathStepRuns,
   type UserPathVerdict,
 } from "./user-path-probe";
+import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 
 const VERDICT_BODY =
   "`status`, `network`, `checkedAt` and one entry per step in `steps`: `step` (`analyze`, " +
@@ -36,6 +37,7 @@ export function liveUserPathSteps(close: CloseService): UserPathStepRuns {
 // Its own controller so /health stays dependency-free: the liveness handler is built without
 // the close services this one needs. Never point a startup or liveness probe here.
 @ApiTags("health")
+@ApiLocaleHeader()
 @Controller("health")
 export class UserPathController {
   private readonly probe: UserPathProbe;

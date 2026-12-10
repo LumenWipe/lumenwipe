@@ -4,6 +4,7 @@ import { isErrorCode } from "@/common/error-codes";
 import type { AccountState, CloseTransaction, Network } from "@lumenwipe/types";
 import { SLIPPAGE_BPS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { carryTexts, english, localized, messageOf, text, type Text, textsOf } from "@/i18n/text";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { EXIT_POSITION_GONE, type ExitContext, type ExitRpc, type ExitStep } from "./adapter";
 import { exitAdapterFor } from "./catalog";
@@ -32,9 +33,10 @@ export const EXIT_PREFLIGHT_CONCURRENCY = 4;
 export class ExitRoundBlockedError extends Error {
   constructor(
     public readonly code: ErrorCode,
-    message: string
+    message: string | Text
   ) {
-    super(message);
+    super(typeof message === "string" ? message : english(message));
+    if (typeof message !== "string") localized(this, { message });
     this.name = "ExitRoundBlockedError";
   }
 }
@@ -62,13 +64,11 @@ type TargetOutcome =
   | ({ kind: "blocked" } & ExitTargetBlock);
 
 function unsupportedBlock(target: ExitTarget): ExitTargetBlock {
-  return {
-    code: "defi_exit_unsupported",
-    message:
-      `This account holds a ${target.protocol} position LumenWipe cannot exit yet. Close it ` +
-      `through ${target.protocol} before continuing.`,
-    leaveEligible: true,
-  };
+  const message = text("exit.round.unsupported", { protocol: target.protocol });
+  return localized(
+    { code: "defi_exit_unsupported", message: english(message), leaveEligible: true },
+    { message }
+  );
 }
 
 async function assessTarget(
@@ -80,7 +80,8 @@ async function assessTarget(
   const adapter = exitAdapterFor(target.protocol);
   const exitable = exitablePositions(target);
   if (!adapter || !exitable || exitable.length < target.positions.length) {
-    return { kind: "blocked", ...unsupportedBlock(target) };
+    const block = unsupportedBlock(target);
+    return carryTexts(block, { kind: "blocked", ...block });
   }
   // Whole-position adapters (Blend) plan the entire pool from any one of its positions.
   const result = await run(adapter, exitable[0]!, ctx, { rpc });
@@ -91,12 +92,14 @@ async function assessTarget(
     result.blockers.length > 0 && result.blockers.every((b) => b.code === EXIT_POSITION_GONE);
   if (gone) return { kind: "gone" };
   const first = result.blockers[0];
-  return {
+  const fallback = text("exit.round.fallback");
+  const outcome: TargetOutcome = {
     kind: "blocked",
     code: first?.code ?? "defi_exit_blocked",
-    message: first?.message ?? "This DeFi position could not be exited safely.",
+    message: first?.message ?? english(fallback),
     leaveEligible: result.leaveEligible === true && result.blockers.length > 0,
   };
+  return first ? carryTexts(first, outcome) : localized(outcome, { message: fallback });
 }
 
 function exitContext(
@@ -143,16 +146,17 @@ export async function buildExitRound(
     if (outcome.kind === "gone") continue;
     if (outcome.kind === "blocked") {
       if (outcome.leaveEligible && leaveBehind.has(target.contract)) continue;
+      const reason = messageOf(outcome);
       throw new ExitRoundBlockedError(
         isErrorCode(outcome.code) ? outcome.code : "defi_exit_blocked",
-        outcome.leaveEligible
-          ? `${outcome.message} Analyze the account again to choose whether to leave it behind.`
-          : outcome.message
+        outcome.leaveEligible ? text("exit.round.leaveEligible", { reason }) : reason
       );
     }
 
     const { result } = outcome;
     const xdr = result.next.simulation.txXdr;
+    const intent = { ...intentFromXdr(xdr, passphrase), summary: result.next.step.description };
+    const summaryText = textsOf(result.next.step)?.description;
     const remainingTargets = targets.length - i - 1;
     return {
       transaction: {
@@ -167,10 +171,7 @@ export async function buildExitRound(
         // One exit target per transaction: a Soroban call cannot share one. Naming it lets the
         // client mark this exit and no other.
         coversTargets: [target.contract],
-        intent: {
-          ...intentFromXdr(xdr, passphrase),
-          summary: result.next.step.description,
-        },
+        intent: summaryText ? localized(intent, { summary: summaryText }) : intent,
       },
       remainingSteps: result.plan.length - 1 + remainingTargets,
     };
@@ -224,7 +225,7 @@ export async function preflightExitTargets(
     const contract = targets[i]!.contract;
     if (outcome.kind === "blocked") {
       const { code, message, leaveEligible } = outcome;
-      report.blocked.set(contract, { code, message, leaveEligible });
+      report.blocked.set(contract, carryTexts(outcome, { code, message, leaveEligible }));
     } else if (outcome.kind === "exitable") {
       const fee = envelopeFeeStroops(outcome.result.next.simulation.txXdr, network);
       if (fee !== undefined) report.simulatedFeeStroops.set(contract, fee);

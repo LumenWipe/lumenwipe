@@ -1,5 +1,6 @@
 import type { Transaction } from "@stellar/stellar-sdk";
 import { MAX_SIGNED_VALIDITY_SECONDS } from "@/config/constants";
+import { text, type Text } from "@/i18n/text";
 
 export type ValidityProblem = "unbounded" | "too_long" | "expired";
 
@@ -13,8 +14,8 @@ export function validityProblem(tx: Transaction, now: Date): ValidityProblem | n
   return null;
 }
 
-export const VALIDITY_MESSAGES: Record<ValidityProblem, string> = {
-  unbounded: `The transaction must expire within ${MAX_SIGNED_VALIDITY_SECONDS} seconds.`,
-  too_long: `The transaction must expire within ${MAX_SIGNED_VALIDITY_SECONDS} seconds.`,
-  expired: "The transaction has expired. Request a new one and sign it again.",
+export const VALIDITY_MESSAGES: Record<ValidityProblem, Text> = {
+  unbounded: text("relay.mustExpire", { seconds: MAX_SIGNED_VALIDITY_SECONDS }),
+  too_long: text("relay.mustExpire", { seconds: MAX_SIGNED_VALIDITY_SECONDS }),
+  expired: text("relay.expired"),
 };

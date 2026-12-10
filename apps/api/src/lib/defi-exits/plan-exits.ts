@@ -1,5 +1,6 @@
 import type { DefiPosition, DefiProtocol, PlanBlocker, PlannedStep } from "@lumenwipe/types";
 import { SOROBAN_EXIT_FEE_ESTIMATE_STROOPS } from "@/config/constants";
+import { carryTexts, codedMessage, english, localized, text, textsOf } from "@/i18n/text";
 import { stroopsToXlm } from "@/lib/utils/amounts";
 import { exitAdapterFor } from "./catalog";
 
@@ -119,20 +120,6 @@ function totalUsdValue(positions: DefiPosition[]): string | null {
   return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
-/** "the Blend position in CAAA…BSC4" or "the 2 Blend positions in CAAA…BSC4". */
-export function describeLeavableTarget(target: LeavableExitTarget): string {
-  const n = target.positionCount;
-  return (
-    `the ${n === 1 ? "" : `${n} `}${target.label} position${n === 1 ? "" : "s"} ` +
-    `in ${shortContract(target.contract)}`
-  );
-}
-
-/** "about $12.34" or "value unknown", for the plan's wording. */
-export function describeUsdValue(usdValue: string | null): string {
-  return usdValue === null ? "value unknown" : `about $${usdValue}`;
-}
-
 /**
  * Plan-time view of the DeFi exits (pure: no network). One step per target the catalog can
  * exit; a blocker for every target it cannot, because a position the tool cannot close is never
@@ -152,7 +139,6 @@ export function planExitSteps(
 
   for (const target of groupExitTargets(positions)) {
     const label = PROTOCOL_LABEL[target.protocol];
-    const where = `${label} ${shortContract(target.contract)}`;
     const exitable = exitablePositions(target);
     // Every position in the target must be one the adapter takes; a pool holding both a plain
     // supply and, say, a backstop deposit is not exitable until the adapter handles both, and the
@@ -160,21 +146,22 @@ export function planExitSteps(
     let block: ExitTargetBlock | undefined;
     if (exitable === null || exitable.length < target.positions.length) {
       const stuck = target.positions.length - (exitable?.length ?? 0);
-      block = {
-        code: "defi_exit_unsupported",
-        message:
-          `This account holds ${stuck} ${label} position${stuck === 1 ? "" : "s"} ` +
-          `in ${shortContract(target.contract)} that LumenWipe cannot exit yet. Close ` +
-          `${stuck === 1 ? "it" : "them"} through ${label} before continuing.`,
-        leaveEligible: true,
-      };
+      const message = text("exit.plan.unsupported", {
+        count: stuck,
+        label,
+        contract: shortContract(target.contract),
+      });
+      block = localized(
+        { code: "defi_exit_unsupported", message: english(message), leaveEligible: true },
+        { message }
+      );
     } else {
       block = preflight.blocked.get(target.contract);
     }
     if (block) {
       const usdValue = totalUsdValue(target.positions);
       if (!block.leaveEligible) {
-        blockers.push({ code: block.code, message: block.message });
+        blockers.push(carryTexts(block, { code: block.code, message: block.message }));
         continue;
       }
       const leavableTarget: LeavableExitTarget = {
@@ -185,43 +172,53 @@ export function planExitSteps(
         usdValue,
         reason: block.message,
       };
+      const reasonText = textsOf(block)?.message;
+      if (reasonText) localized(leavableTarget, { reason: reasonText });
       leavable.push(leavableTarget);
-      const what = `${describeLeavableTarget(leavableTarget)} (${describeUsdValue(usdValue)})`;
+      const what = {
+        count: target.positions.length,
+        label,
+        contract: shortContract(target.contract),
+        usdValue,
+      };
       if (preflight.leftBehind.has(target.contract)) {
-        blockers.push({
-          code: DEFI_POSITION_LEFT_BEHIND_CODE,
-          message:
-            `You chose to leave ${what} behind. It stays tied to this address after the merge ` +
-            "and is not withdrawn by this close.",
-        });
+        blockers.push(
+          codedMessage(DEFI_POSITION_LEFT_BEHIND_CODE, text("exit.plan.leftBehind", what))
+        );
       } else {
-        blockers.push({
-          code: block.code,
-          message:
-            `${block.message} The account cannot be merged while ${what} stays open, unless ` +
-            "you choose to leave it behind.",
-        });
+        blockers.push(
+          codedMessage(
+            block.code,
+            text("exit.plan.leavable", { ...what, reason: reasonText ?? block.message })
+          )
+        );
       }
       continue;
     }
     const count = exitable!.length;
-    steps.push({
-      index: index++,
-      type: "EXIT_POSITIONS",
-      title: `Exit ${where}`,
-      description:
-        `Leave ${where}: settle any debt first, then withdraw ${count} position${count === 1 ? "" : "s"}. ` +
-        "Each step is its own transaction, simulated against live state before you sign it.",
-      operationCount: count,
-      estimatedFeeLumens: stroopsToXlm(
-        exitStepFeeStroops(count, preflight.simulatedFeeStroops?.get(target.contract))
-      ),
-      txXdr: null,
-      status: "pending",
-      txHash: null,
-      error: null,
-      affectedContract: target.contract,
-    });
+    const contract = shortContract(target.contract);
+    const title = text("exit.plan.title", { label, contract });
+    const description = text("exit.plan.description", { label, contract, count });
+    steps.push(
+      localized(
+        {
+          index: index++,
+          type: "EXIT_POSITIONS",
+          title: english(title),
+          description: english(description),
+          operationCount: count,
+          estimatedFeeLumens: stroopsToXlm(
+            exitStepFeeStroops(count, preflight.simulatedFeeStroops?.get(target.contract))
+          ),
+          txXdr: null,
+          status: "pending",
+          txHash: null,
+          error: null,
+          affectedContract: target.contract,
+        },
+        { title, description }
+      )
+    );
   }
   return { steps, blockers, leavable };
 }

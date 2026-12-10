@@ -4,7 +4,17 @@
     "/": {
       "get": {
         "operationId": "RootController_index",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Identifies the service and links to its docs."
@@ -19,7 +29,17 @@
     "/.well-known/api-catalog": {
       "get": {
         "operationId": "WellKnownController_apiCatalog",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "A linkset naming the OpenAPI document, the documentation and the status check.",
@@ -77,7 +97,17 @@
     "/health": {
       "get": {
         "operationId": "HealthController_check",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Service is up: `{ \"status\": \"ok\", \"upstreamRateLimitHits\": n, \"defiDegradedFallbackCount\": n, \"octoposConfigured\": bool }`. The first counter is how many upstream account-state requests the provider refused with 429 since this process started - a rising value is the signal to point PATH_ROUTING_API_* at a provider with more headroom. The second is how many DeFi-position reads fell back to a direct on-chain sweep because OctoPos was unavailable, unrecognizable, or not tracking the address. `octoposConfigured` is a plain deploy-time fact - false means OCTOPOS_API_URL_MAINNET was never set on this revision, so every mainnet DeFi read is degrading by design, not because OctoPos is having an outage. All three are weeks-early operational signals, not something discovered from a user's screenshot. Both counters are since-start values for this process: they reset on every cold start, and the durable per-upstream counts live in Firestore."
@@ -92,7 +122,17 @@
     "/health/deep": {
       "get": {
         "operationId": "HealthController_deep",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "RPC reachable on every network; each `rpc_<network>` entry carries its `responseTime` in ms. `details.exchange_registry.daysRemaining` is the whole days left before the exchange registry expires (negative once expired); it is reported, never a failure, so a monitor can alert on it without the probe going down.\n\nThe Health Check is successful",
@@ -329,7 +369,17 @@
     "/health/dependencies": {
       "get": {
         "operationId": "HealthController_dependencies",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "One row per upstream and network: `upstream`, `network`, `state` (`up`, `degraded` when only some of a provider list answered, `down`, `unconfigured`), `latencyMs`, `lastSuccessAt` and `lastErrorClass` (`rate_limited`, `timeout`, `unavailable`, `bad_response`). Probes are cached and coalesced per row, so this answers 200 whatever the state. `lastSuccessAt` and `lastErrorClass` are since-start values for this process.",
@@ -355,7 +405,17 @@
     "/health/user-path": {
       "get": {
         "operationId": "UserPathController_userPath",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Both steps succeeded (`status` is `ok`), or the fixture account no longer exists (`fixture_missing`), which is not a failure of the service. `status`, `network`, `checkedAt` and one entry per step in `steps`: `step` (`analyze`, `plan`), `result` (`ok`, `failed`), `errorClass` (`upstream`, `rate_limited`, `timeout`, `internal`, `fixture_missing`, or null) and `latencyMs`. The body holds these fixed values only. The verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive during a run share it, so polling never starts more than one run per period. Nothing is signed or submitted, and the route takes no input."
@@ -373,7 +433,17 @@
     "/v1/config/exchange-registry": {
       "get": {
         "operationId": "RegistryController_registry",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "`entries` plus `lastVerified`, `validUntil` and the maintainers' `signature`. A consumer MUST refuse to rely on this past `validUntil` rather than proceed on unchecked data: a close into an exchange with the wrong memo rule succeeds on-chain and is credited to nobody, with no error and no source account left to investigate from.",
@@ -410,7 +480,7 @@
           {
             "name": "Accept-Language",
             "in": "header",
-            "description": "The language of the step titles and descriptions, the blocker messages, the decision option notes and the error messages: `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, amounts, addresses and the plan hash never change with it.",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
             "required": false,
             "schema": {
               "type": "string"
@@ -986,7 +1056,7 @@
           {
             "name": "Accept-Language",
             "in": "header",
-            "description": "The language of the step titles and descriptions, the blocker messages, the decision option notes and the error messages: `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, amounts, addresses and the plan hash never change with it.",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1307,6 +1377,15 @@
       "post": {
         "operationId": "CloseController_transactions",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -1932,6 +2011,15 @@
         "operationId": "CloseController_submit",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -2369,6 +2457,15 @@
         "operationId": "TransactionsController_transaction",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "hash",
             "required": true,
             "in": "path",
@@ -2641,6 +2738,15 @@
         "operationId": "TransactionsController_status",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "source",
             "required": true,
             "in": "query",
@@ -2912,6 +3018,15 @@
         "description": "Read from the ledger's own result for each transaction, through RPC and then Horizon when RPC no longer holds it. Counted: the balance a successful merge into `destination` carried, as the merge's result reports it, and, for a close routed through the relay account, the successful native payment to `destination` from the account a merge earlier in the same transaction went into, at most once per merge and never more than that merge carried. Not counted: XLM that reached `destination` by any other operation (a path payment, or a payment without that merge) and any asset other than XLM. An entry that cannot be read as delivered is `unavailable` with a reason and no amount, and `totalStroops` is present only when every entry is `delivered`. `not_found` means no provider holds the hash: it may be unknown, still pending, or older than the providers keep. Wait for `transactions/{hash}` to report `confirmed` before asking. A fee-bump answers for its outer or its inner hash.",
         "operationId": "TransactionsController_delivered",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "hashes",
             "required": true,
@@ -3192,6 +3307,15 @@
         "operationId": "StatsController_totals",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -3366,6 +3490,15 @@
       "get": {
         "operationId": "StatsController_feed",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -3542,6 +3675,15 @@
         "description": "Closes submitted through `POST /v1/{network}/submit` are counted automatically. The transaction is re-read from the network and counted only if this API built it, it confirmed and it merged an account; repeating a hash never counts it twice.",
         "operationId": "StatsController_record",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -3899,6 +4041,15 @@
       "get": {
         "operationId": "AccountController_account",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -4388,6 +4539,15 @@
         "operationId": "AccountController_allowances",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -4657,6 +4817,15 @@
       "post": {
         "operationId": "AccountController_revokeAllowance",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -5117,6 +5286,15 @@
         "operationId": "AccountController_paths",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -5438,6 +5616,15 @@
       "post": {
         "operationId": "MediatorController_sign",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -5847,6 +6034,15 @@
         "operationId": "MediatorController_check",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -6119,6 +6315,15 @@
       "post": {
         "operationId": "FeeBumpController_sponsor",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -6484,7 +6689,17 @@
     "/v1/integrator/auth/challenge": {
       "post": {
         "operationId": "IntegratorController_challenge",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6740,7 +6955,17 @@
       "post": {
         "description": "A challenge is exchanged once only; sign a new one to sign in again.",
         "operationId": "IntegratorController_session",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7040,6 +7265,15 @@
         "operationId": "IntegratorController_contractChallenge",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "network",
             "required": true,
             "in": "path",
@@ -7311,6 +7545,15 @@
         "description": "The signed entries are accepted only when an enforcing simulation of `web_auth_verify` succeeds on every RPC provider the API is configured with, and only once. The account's entry must carry address credentials (`sorobanCredentialsAddress` or `sorobanCredentialsAddressV2`); any other credential kind, source-account and delegated signers included, is refused with `invalid_challenge` and a message naming the kind, and the challenge stays usable.",
         "operationId": "IntegratorController_contractSession",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "network",
             "required": true,
@@ -7624,7 +7867,17 @@
       "get": {
         "description": "Counts cover the last 30 UTC days, today included, and survive a restart. A key's 429 count is written at most once a minute and can trail by that much.",
         "operationId": "IntegratorController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -7790,7 +8043,17 @@
       "post": {
         "description": "A wallet holds at most 5 active keys. A key limited to some networks is refused with `key_network_not_allowed` on any other network and on routes that take no network. Label and networks cannot be changed later; rotation keeps them.",
         "operationId": "IntegratorController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
@@ -8135,6 +8398,15 @@
         "operationId": "IntegratorController_revoke",
         "parameters": [
           {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -8434,6 +8706,15 @@
       "post": {
         "operationId": "IntegratorController_rotate",
         "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "The language of the response's plain-language text (messages, step titles and descriptions, notes, reasons and warnings): `en` (the default) or `es`. Matched on each range's primary subtag and weighted by its quality; anything malformed or unsupported reads as `en`. Codes, statuses, amounts, addresses, hashes and transaction XDR never change with it, and an integrator or admin message, a message naming a request field and a signed challenge stay English.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "required": true,

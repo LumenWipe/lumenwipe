@@ -39,7 +39,7 @@ import {
 } from "@/lib/close-api/memo-rules";
 import { CloseBuildError } from "@/lib/close-api/build-transactions";
 import {
-  CLAIM_ANSWER_STALE_MESSAGE,
+  CLAIM_ANSWER_STALE,
   claimStatus,
   selectionFitsStatus,
 } from "@/lib/stellar/claim-predicates";
@@ -56,7 +56,7 @@ import { withTimeout } from "@/lib/utils/with-timeout";
 import { StatsService } from "@/stats/stats.service";
 import { builtCloseHashes, signedXdrHasAccountMerge } from "@/stats/merge-verification";
 import type { SubmitPendingDetails, TransactionsResponse } from "@lumenwipe/types";
-import { text } from "@/i18n/text";
+import { messageOf, text } from "@/i18n/text";
 import {
   CLOCK,
   CLOSE_BUILDER,
@@ -168,12 +168,8 @@ export class CloseService {
     }
   ) {
     const { source, destination } = body;
-    requireGAddress(source, "invalid_source", "A valid source account (G...) is required.");
-    requireGAddress(
-      destination,
-      "invalid_destination",
-      "A valid destination account (G...) is required."
-    );
+    requireGAddress(source, "invalid_source", text("error.invalidSource"));
+    requireGAddress(destination, "invalid_destination", text("tx.invalidDestination"));
     const decisions = parseDecisions(body.decisions);
     const suppliedPlanHash = body.planHash;
     if (
@@ -187,13 +183,13 @@ export class CloseService {
       fail("invalid_body", 'memoType must be "text" or "id".', 400);
     }
     const normalized = normalizeRequestMemo(body.memo);
-    if (!("memo" in normalized)) fail(normalized.code, normalized.message, 422);
+    if (!("memo" in normalized)) fail(normalized.code, messageOf(normalized), 422);
     const { memo } = normalized;
     const exchange = this.registry.lookup(destination, network);
     const memoProblem =
       requestMemoTypeProblem(memo, requestedMemoType, exchange) ??
       requestMemoProblem(memo, memoRuleFor(exchange, false, requestedMemoType));
-    if (memoProblem) fail(memoProblem.code, memoProblem.message, 422, memoProblem.details);
+    if (memoProblem) fail(memoProblem.code, messageOf(memoProblem), 422, memoProblem.details);
 
     // A destination the registry does not recognize cannot be assumed to be a personal wallet,
     // and a direct merge into an exchange deposit address is unrecoverable (see
@@ -206,24 +202,14 @@ export class CloseService {
     // mediated close on memo rules nobody has re-checked in months. Scoped to listed exchanges,
     // because for a personal wallet nothing in the close depends on the registry.
     if (exchange !== null && !this.registry.isFresh(this.clock())) {
-      fail(
-        "registry_expired",
-        "The exchange deposit-address registry has not been re-verified and is out of date. " +
-          "Closing into an exchange on unchecked memo rules can send the funds somewhere that " +
-          "cannot credit them, so this is refused until the registry is refreshed.",
-        503
-      );
+      fail("registry_expired", text("tx.registryExpired"), 503);
     }
 
     if (exchange === null && !isDestinationAcknowledged(decisions, destination)) {
-      fail(
-        "destination_not_acknowledged",
-        "This destination is not a recognized exchange deposit address. Confirm it is an account " +
-          "you control before closing into it: a direct close into an exchange or custodial " +
-          "address cannot be credited and the funds are lost.",
-        422,
-        { decisionId: destinationDecisionId(destination), choice: DESTINATION_ACK_CHOICE }
-      );
+      fail("destination_not_acknowledged", text("tx.destinationNotAcknowledged"), 422, {
+        decisionId: destinationDecisionId(destination),
+        choice: DESTINATION_ACK_CHOICE,
+      });
     }
 
     if (
@@ -231,7 +217,7 @@ export class CloseService {
       (await this.reader.readMemoRequired(destination, network))
     ) {
       const missing = requestMemoProblem(memo, memoRuleFor(exchange, true, requestedMemoType));
-      if (missing) fail(missing.code, missing.message, 422, missing.details);
+      if (missing) fail(missing.code, messageOf(missing), 422, missing.details);
     }
 
     try {
@@ -247,12 +233,7 @@ export class CloseService {
         sourceSequence: accountState.sequence,
       });
       if (suppliedPlanHash !== undefined && suppliedPlanHash !== planHash) {
-        fail(
-          "state_changed",
-          "Your account or your answers changed since this plan was prepared. Nothing was " +
-            "submitted; the plan will be refreshed so you can review it again.",
-          409
-        );
+        fail("state_changed", text("tx.planChanged"), 409);
       }
 
       // Selections resolve first: which assets can carry a disposition answer depends on which
@@ -268,7 +249,7 @@ export class CloseService {
           )
         );
       });
-      if (mismatched) fail("claimable_balance_not_claimable_now", CLAIM_ANSWER_STALE_MESSAGE, 422);
+      if (mismatched) fail("claimable_balance_not_claimable_now", CLAIM_ANSWER_STALE, 422);
       const txClaimedPerAsset = claimedAmountsPerAsset(accountState, claimableBalanceSelections);
 
       // Held or arriving - an answer for an asset only the claims will fill must resolve, or
@@ -319,12 +300,7 @@ export class CloseService {
       missing.push(...missingClaimDecisions);
 
       if (missing.length > 0) {
-        fail(
-          "needs_decisions",
-          "Resolve every pending decision before requesting transactions.",
-          422,
-          { missing }
-        );
+        fail("needs_decisions", text("tx.needsDecisions"), 422, { missing });
       }
 
       const mergeProblems = await this.builder.assessMergePreflight(
@@ -333,7 +309,7 @@ export class CloseService {
         network
       );
       if (mergeProblems.length > 0) {
-        fail(preflightErrorCode(mergeProblems[0]!), mergeProblems[0]!.message, 422, {
+        fail(preflightErrorCode(mergeProblems[0]!), messageOf(mergeProblems[0]!), 422, {
           problems: mergeProblems,
         });
       }
@@ -349,7 +325,7 @@ export class CloseService {
         this.readDestinationTrustlines
       );
       if (transferProblems.length > 0) {
-        fail("transfer_destination_unusable", transferProblems[0]!.message, 422, {
+        fail("transfer_destination_unusable", messageOf(transferProblems[0]!), 422, {
           problems: transferProblems,
         });
       }
@@ -385,9 +361,9 @@ export class CloseService {
       return response;
     } catch (e) {
       if (e instanceof HttpException || mapDomainError(TRANSACTION_ERRORS, e)) throw e;
-      if (e instanceof CloseBuildError) fail(e.code, e.message, e.status);
+      if (e instanceof CloseBuildError) fail(e.code, messageOf(e), e.status);
       this.logger.error("close/transactions failed", e instanceof Error ? e.stack : String(e));
-      fail("transactions_failed", "Failed to build the close transactions.", 500);
+      fail("transactions_failed", text("tx.failed"), 500);
     }
   }
 
@@ -404,15 +380,13 @@ export class CloseService {
     } catch (e) {
       if (e instanceof HttpException) throw e;
       if (e instanceof InvalidSignatureError) {
-        fail("invalid_signature", "The transaction is missing a valid signature.", 400);
+        fail("invalid_signature", text("submit.invalidSignature"), 400);
       }
       if (e instanceof TxPendingError) {
-        fail(
-          "confirmation_timeout",
-          "The transaction was submitted and is not confirmed yet. Look it up by hash before doing anything else.",
-          504,
-          { status: "pending", hash: e.txHash } satisfies SubmitPendingDetails
-        );
+        fail("confirmation_timeout", text("submit.pending"), 504, {
+          status: "pending",
+          hash: e.txHash,
+        } satisfies SubmitPendingDetails);
       }
       // Surface the network's plain-language rejection reason (insufficient
       // balance, bad sequence, no destination, ...) instead of a generic error,
@@ -420,18 +394,18 @@ export class CloseService {
       if (e instanceof TxSubmitError) {
         fail(
           "submit_rejected",
-          e.message,
+          messageOf(e),
           422,
           e.resultCode ? { resultCode: e.resultCode } : undefined
         );
       }
       if (e instanceof InvalidXdrError) {
-        fail("invalid_signed_xdr", "The transaction envelope could not be decoded.", 400);
+        fail("invalid_signed_xdr", text("submit.undecodable"), 400);
       }
       this.logger.error("submit failed", e instanceof Error ? e.stack : String(e));
       fail(
         "submit_failed",
-        "Failed to submit the transaction.",
+        text("submit.failed"),
         502,
         e instanceof TxUnsettledError ? { hash: e.txHash } : undefined
       );

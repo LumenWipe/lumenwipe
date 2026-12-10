@@ -2,6 +2,7 @@ import { Asset, Keypair, LiquidityPoolId, SignerKey, xdr } from "@stellar/stella
 import type { AccountState } from "@lumenwipe/types";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { text } from "@/i18n/text";
 
 type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
 
@@ -61,7 +62,7 @@ type Target =
   | { kind: "offer"; id: string }
   | { kind: "data"; id: string };
 
-export const LIVE_LEDGER_LABEL = "The account's ledger entries";
+export const LIVE_LEDGER_LABEL = text("live.ledgerEntries");
 
 function assetString(asset: xdr.Asset): string {
   const decoded = Asset.fromOperation(asset);

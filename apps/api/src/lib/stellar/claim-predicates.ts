@@ -127,9 +127,7 @@ export function predicateBlockedNote(
   return text("claim.notYet", { when });
 }
 
-export const CLAIM_ANSWER_STALE_MESSAGE =
-  "A claimable balance on this account can no longer be handled the way it was answered, " +
-  "because its claim window or its trustline changed. Review the plan again before continuing.";
+export const CLAIM_ANSWER_STALE = text("tx.claimAnswerStale");
 
 /**
  * Whether a per-balance answer is valid for what the account can do with the balance now.

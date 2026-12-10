@@ -8,6 +8,7 @@ import {
   type ThrottlerStorage,
 } from "@nestjs/throttler";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { codedMessage, text } from "@/i18n/text";
 import { KeyActivityService } from "@/metering/key-activity.service";
 import { ApiKeyDirectory, type ResolvedApiKey } from "./api-key-directory";
 
@@ -178,9 +179,9 @@ export class RateLimiter {
           setRateLimitHeaders(res, decision);
           if (decision.blocked) {
             res.setHeader("Retry-After", String(decision.retryAfterSeconds));
-            res.status(429).json({
-              error: { code: "rate_limited", message: "ThrottlerException: Too Many Requests" },
-            });
+            res
+              .status(429)
+              .json({ error: codedMessage("rate_limited", text("envelope.rateLimited")) });
             return;
           }
           next();
@@ -190,9 +191,9 @@ export class RateLimiter {
             "Rate limiter failed",
             error instanceof Error ? error.stack : String(error)
           );
-          res.status(500).json({
-            error: { code: "internal_error", message: "Something went wrong. Please try again." },
-          });
+          res
+            .status(500)
+            .json({ error: codedMessage("internal_error", text("envelope.internal")) });
         }
       );
     };

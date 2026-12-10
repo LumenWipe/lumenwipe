@@ -2,6 +2,7 @@ import { Address, Asset, Contract, nativeToScVal, scValToNative, xdr } from "@st
 import type { DefiPosition, PlanBlocker, SoroswapLpPosition } from "@lumenwipe/types";
 import { TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { codedMessage, text, type Text } from "@/i18n/text";
 import { entriesForNetwork, isExitCapable } from "@/lib/contract-registry";
 import {
   EXIT_POSITION_GONE,
@@ -9,7 +10,7 @@ import {
   type ExitAdapter,
   type ExitPlan,
   type ExitRpc,
-  type ExitStep,
+  describedStep,
 } from "./adapter";
 import { minReceivedFromQuote } from "./invariants";
 import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
@@ -168,9 +169,8 @@ function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function manualReview(code: string, message: string): ExitPlan {
-  const blocker: PlanBlocker = { code, message };
-  return { steps: [], blockers: [blocker] };
+function manualReview(code: string, message: Text): ExitPlan {
+  return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
 export function soroswapExitAdapter(
@@ -280,52 +280,40 @@ export function soroswapExitAdapter(
       if (live.status === "not_pair") {
         return manualReview(
           "soroswap_contract_not_pair",
-          `The Soroswap contract ${pair} holding this position is registered as a ${live.kind}, not ` +
-            "a liquidity pair. No exit was built; this position needs manual review."
+          text("exit.soroswap.notPair", { pool: pair, kind: live.kind })
         );
       }
       if (live.status === "no_router") {
         return manualReview(
           "soroswap_router_unknown",
-          `LumenWipe has no verified Soroswap router on ${ctx.network}, so this position cannot be ` +
-            "exited here yet. Withdraw the liquidity through Soroswap before continuing."
+          text("exit.soroswap.noRouter", { network: ctx.network })
         );
       }
       if (live.status === "foreign_factory") {
         return manualReview(
           "soroswap_pair_foreign_factory",
-          `The Soroswap pair ${pair} was deployed by factory ${shortAddress(live.factory)}, not the ` +
-            "one LumenWipe's router works with, so the router could not find it. No exit was built; " +
-            "withdraw the liquidity through Soroswap before continuing."
+          text("exit.soroswap.foreignFactory", { pool: pair, factory: shortAddress(live.factory) })
         );
       }
       if (live.status === "shares_unreadable") {
         return manualReview(
           "soroswap_shares_unreadable",
-          `This account's share balance in Soroswap pair ${pair} is not on the ledger, although the ` +
-            "position was detected there. No exit was built so the shares are not left behind; " +
-            "retry the analysis, and if it persists withdraw through Soroswap before continuing."
+          text("exit.soroswap.sharesUnreadable", { pool: pair })
         );
       }
       if (live.status === "unreadable") {
         return manualReview(
           "soroswap_pair_unreadable",
-          `The Soroswap pair ${pair} could not be read as a liquidity pair right now, so no exit ` +
-            "was built. Retry the analysis; if it keeps failing this position needs manual review."
+          text("exit.soroswap.unreadable", { pool: pair })
         );
       }
       if (live.shares === 0n) {
-        return manualReview(
-          EXIT_POSITION_GONE,
-          `This account no longer holds shares of Soroswap pair ${pair}; the position was already ` +
-            "withdrawn."
-        );
+        return manualReview(EXIT_POSITION_GONE, text("exit.soroswap.gone", { pool: pair }));
       }
       if (live.totalSupply <= 0n) {
         return manualReview(
           "soroswap_pair_unreadable",
-          `The Soroswap pair ${pair} reports no liquidity at all, so this account's shares cannot ` +
-            "be valued. No exit was built; this position needs manual review."
+          text("exit.soroswap.noLiquidity", { pool: pair })
         );
       }
 
@@ -339,9 +327,7 @@ export function soroswapExitAdapter(
       if (min0 === "0" || min1 === "0") {
         return manualReview(
           "soroswap_position_too_small",
-          `This account's shares of Soroswap pair ${pair} are worth less than one base unit of one ` +
-            "of its tokens after the slippage margin, so no meaningful minimum can be set. Withdraw " +
-            "the liquidity through Soroswap before continuing."
+          text("exit.soroswap.tooSmall", { pool: pair })
         );
       }
 
@@ -352,33 +338,38 @@ export function soroswapExitAdapter(
       for (const token of [live.token0, live.token1]) {
         if (token === native || !live.stellarAssetTokens.has(token)) continue;
         if (!(token in ctx.tokenBalances)) {
-          blockers.push({
-            code: "soroswap_trustline_missing",
-            message:
-              `Withdrawing from Soroswap pair ${pair} pays out an asset (token contract ` +
-              `${shortAddress(token)}) this account has no authorized trustline for, so the ` +
-              "withdrawal would fail at the ledger. Add or re-authorize the trustline first, or " +
-              "withdraw through Soroswap before continuing.",
-          });
+          blockers.push(
+            codedMessage(
+              "soroswap_trustline_missing",
+              text("exit.soroswap.trustlineMissing", { pool: pair, token: shortAddress(token) })
+            )
+          );
         }
       }
       if (blockers.length > 0) return { steps: [], blockers };
 
-      const step: ExitStep = {
-        kind: "lp_withdraw",
-        contract: live.router,
-        function: "remove_liquidity",
-        asset: live.pair,
-        amount: live.shares.toString(),
-        ceiling: live.shares.toString(),
-        minReceived: [
-          { asset: live.token0, amount: min0 },
-          { asset: live.token1, amount: min1 },
-        ],
-        description:
-          `Withdraw all liquidity from Soroswap pair ${pair}: ${live.shares} LP tokens for at least ` +
-          `${min0} of ${shortAddress(live.token0)} and ${min1} of ${shortAddress(live.token1)}`,
-      };
+      const step = describedStep(
+        {
+          kind: "lp_withdraw",
+          contract: live.router,
+          function: "remove_liquidity",
+          asset: live.pair,
+          amount: live.shares.toString(),
+          ceiling: live.shares.toString(),
+          minReceived: [
+            { asset: live.token0, amount: min0 },
+            { asset: live.token1, amount: min1 },
+          ],
+        },
+        text("exit.soroswap.withdraw", {
+          pool: pair,
+          shares: live.shares.toString(),
+          minA: min0,
+          tokenA: shortAddress(live.token0),
+          minB: min1,
+          tokenB: shortAddress(live.token1),
+        })
+      );
       return { steps: [step], blockers: [] };
     },
 
