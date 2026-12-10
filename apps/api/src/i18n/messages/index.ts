@@ -4,6 +4,7 @@ import { ENVELOPE_MESSAGES } from "./envelope";
 import { ERROR_MESSAGES } from "./errors";
 import { EXIT_MESSAGES } from "./exits";
 import { NOTE_MESSAGES } from "./notes";
+import { RELAY_MESSAGES } from "./relay";
 import { STEP_MESSAGES } from "./steps";
 import { TRANSACTION_MESSAGES } from "./transactions";
 import { SUBMIT_MESSAGES } from "./submit";
@@ -18,4 +19,5 @@ export const MESSAGES = {
   ...TRANSACTION_MESSAGES,
   ...CHECK_MESSAGES,
   ...SUBMIT_MESSAGES,
+  ...RELAY_MESSAGES,
 };

@@ -13,6 +13,7 @@ import {
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { relayKey } from "@/lib/stellar/mediator-server";
 import { fail } from "@/common/fail";
+import { text, textsOf } from "@/i18n/text";
 import { readKillSwitches } from "@/config/kill-switches";
 import { MIN_MEDIATOR_FORWARD_STROOPS } from "@/config/constants";
 import { xlmToStroops } from "@/lib/utils/amounts";
@@ -46,35 +47,26 @@ export class MediatorSigningService {
    */
   async sign(network: Network, body: { transaction?: string }): Promise<{ transaction: string }> {
     if (!readKillSwitches(network).mediatorForward) {
-      fail(
-        "exchange_forward_paused",
-        "Closing into an exchange is paused right now. Choose a wallet you control as the " +
-          "destination, or try again later.",
-        503
-      );
+      fail("exchange_forward_paused", text("relay.forwardPaused"), 503);
     }
     const relay = relayKey(this.keys, network);
     if (relay.state === "not_configured") {
-      fail(
-        "mediator_not_configured",
-        "Exchange (mediator) flow is not configured on this server.",
-        503
-      );
+      fail("mediator_not_configured", text("relay.notConfigured"), 503);
     }
     if (relay.state === "mismatch") {
       this.logger.error("the mediator key does not match its configured public key");
-      fail("mediator_key_misconfiguration", "The exchange flow is temporarily unavailable.", 503);
+      fail("mediator_key_misconfiguration", text("relay.keyMismatch"), 503);
     }
     const mediatorKeypair = relay.keypair;
     const mediator = mediatorKeypair.publicKey();
 
-    if (!body?.transaction) fail("missing_transaction", "Missing transaction", 400);
+    if (!body?.transaction) fail("missing_transaction", text("relay.missingTransaction"), 400);
 
     let tx: Transaction;
     try {
       tx = new Transaction(body.transaction, NETWORK_PASSPHRASES[network]);
     } catch {
-      fail("invalid_transaction_xdr", "Invalid transaction XDR", 400);
+      fail("invalid_transaction_xdr", text("relay.invalidTransactionXdr"), 400);
     }
 
     const [merge, transfer] = tx.operations;
@@ -84,7 +76,7 @@ export class MediatorSigningService {
       merge?.type !== "accountMerge" ||
       transfer?.type !== "payment"
     ) {
-      fail("transaction_structure_not_allowed", "Transaction structure not allowed", 400);
+      fail("transaction_structure_not_allowed", text("relay.structureNotAllowed"), 400);
     }
 
     if (
@@ -95,14 +87,14 @@ export class MediatorSigningService {
       !transfer.asset.isNative() ||
       BigInt(xlmToStroops(transfer.amount)) < MIN_MEDIATOR_FORWARD_STROOPS
     ) {
-      fail("transaction_structure_not_allowed", "Transaction structure not allowed", 400);
+      fail("transaction_structure_not_allowed", text("relay.structureNotAllowed"), 400);
     }
 
     // The mediator must not be the transaction's fee/sequence source (that would consume
     // its sequence number and make it pay the fee) nor the account being merged.
     const mergedSource = merge.source ?? tx.source;
     if (tx.source === mediator || mergedSource === mediator || !isValidGAddress(mergedSource)) {
-      fail("transaction_structure_not_allowed", "Transaction structure not allowed", 400);
+      fail("transaction_structure_not_allowed", text("relay.structureNotAllowed"), 400);
     }
 
     const validity = validityProblem(tx, this.clock());
@@ -116,14 +108,21 @@ export class MediatorSigningService {
 
     // A muxed forward destination is never built by the close API and has no data entry to read.
     if (!isValidGAddress(transfer.destination)) {
-      fail("transaction_structure_not_allowed", "Transaction structure not allowed", 400);
+      fail("transaction_structure_not_allowed", text("relay.structureNotAllowed"), 400);
     }
     const exchange = this.registry.lookup(transfer.destination, network);
     const requiredOnChain = needsLedgerMemoRead(exchange, envelopeMemoSatisfiesAccountRule(tx.memo))
       ? await this.memoRequiredOnChain(transfer.destination, network)
       : false;
     const memoProblem = envelopeMemoProblem(tx.memo, memoRuleFor(exchange, requiredOnChain));
-    if (memoProblem) fail(memoProblem.code, memoProblem.message, 422, memoProblem.details);
+    if (memoProblem) {
+      fail(
+        memoProblem.code,
+        textsOf(memoProblem)?.message ?? memoProblem.message,
+        422,
+        memoProblem.details
+      );
+    }
 
     // Bound the forward payment to what the merge delivers - defense-in-depth against a
     // naive/accidental over-forward on this public endpoint. This is not a full guarantee
@@ -136,12 +135,12 @@ export class MediatorSigningService {
         .nativeBalanceLumens;
     } catch (err) {
       if (err instanceof AccountNotFoundError) {
-        fail("merged_account_not_found", "Merged account not found", 400);
+        fail("merged_account_not_found", text("relay.mergedAccountNotFound"), 400);
       }
       throw err;
     }
     if (forwardExceedsMergedBalance(transfer.amount, mergedBalance, Number(tx.fee))) {
-      fail("forward_amount_exceeds_balance", "Forward amount exceeds the merged balance", 400);
+      fail("forward_amount_exceeds_balance", text("relay.forwardExceedsBalance"), 400);
     }
 
     tx.sign(mediatorKeypair);
@@ -152,7 +151,9 @@ export class MediatorSigningService {
     try {
       return await this.accounts.readMemoRequired(address, network);
     } catch (err) {
-      if (err instanceof LiveReadError) fail("service_unavailable", err.message, 503);
+      if (err instanceof LiveReadError) {
+        fail("service_unavailable", textsOf(err)?.message ?? err.message, 503);
+      }
       throw err;
     }
   }
