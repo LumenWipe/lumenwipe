@@ -1,4 +1,5 @@
 import { xdr } from "@stellar/stellar-sdk";
+import { english, localized, text } from "@/i18n/text";
 
 /**
  * A human-readable line for anything thrown. `String(e)` is not enough: the Soroban RPC client
@@ -288,7 +289,9 @@ export class TxSubmitError extends Error {
 
 export class AccountNotFoundError extends Error {
   constructor(address: string) {
-    super(`Account ${address} does not exist on this network.`);
+    const message = text("error.accountNotFound", { address });
+    super(english(message));
+    localized(this, { message });
     this.name = "AccountNotFoundError";
   }
 }
@@ -304,11 +307,9 @@ export class AccountNotFoundError extends Error {
  */
 export class UnusableProviderResponseError extends Error {
   constructor(address: string, missing: string[]) {
-    super(
-      `The configured account-state provider returned an unusable response for ${address}: ` +
-        `missing or malformed ${missing.join(", ")}. Closing an account requires proving the ` +
-        `enumeration is complete, which these fields carry.`
-    );
+    const message = text("error.providerUnusable", { address, missing: missing.join(", ") });
+    super(english(message));
+    localized(this, { message });
     this.name = "UnusableProviderResponseError";
   }
 }
@@ -365,10 +366,9 @@ export class AssetRouteLostError extends Error {
  *  `reason` is for logs; the message is what the user sees. */
 export class AccountStateChangedError extends Error {
   constructor(public readonly reason: string) {
-    super(
-      "Your account changed while the close was being prepared. Nothing was submitted; the " +
-        "plan will be refreshed."
-    );
+    const message = text("error.stateChanged");
+    super(english(message));
+    localized(this, { message });
     this.name = "AccountStateChangedError";
   }
 }

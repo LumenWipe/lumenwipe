@@ -54,11 +54,12 @@ function expectSpanish(english: unknown): void {
 }
 
 /**
- * Errors are not localized yet. The recorded merge and transfer problems drop
- * their codes, and with them the messages kept beside each one, so they are read in Spanish below
- * from the functions themselves and through the plan that carries them.
+ * The recorded merge and transfer problems drop their codes, and with them the messages kept beside
+ * each one, so they are read in Spanish below from the functions themselves and through the plan
+ * that carries them. The recorded oversized-account error and price-source message are English
+ * strings the recording builds itself; their Spanish is checked where they are written.
  */
-const ELSEWHERE = /^(?:errors|merge|transfer)\./;
+const ELSEWHERE = /^(?:merge\.|transfer\.|errors\.accountTooLarge$|errors\.priceSource$)/;
 
 describe("a plan read in Spanish", () => {
   for (const [name, run] of Object.entries(PLAN_TEXT_SCENARIOS)) {

@@ -33,8 +33,9 @@ function filesUsing(pattern: RegExp): string[] {
 }
 
 describe("the locale is read only where a response is written", () => {
-  test("only the request context, the interceptor and the error filter read it", () => {
+  test("only the request context, the interceptor and the error filters read it", () => {
     expect(filesUsing(/\bcurrentLocale\b/)).toEqual([
+      "close/domain-error.filters.ts",
       "common/error-envelope.filter.ts",
       "common/request-context.ts",
       "i18n/localized-text.interceptor.ts",
@@ -52,6 +53,7 @@ describe("the locale is read only where a response is written", () => {
     const importsRenderer =
       /import\s*\{[^}]*\b(?:localize|render)\b[^}]*\}\s*from\s*"(?:@\/i18n|\.)\/(?:localize|text)"/;
     expect(filesUsing(importsRenderer)).toEqual([
+      "close/domain-error.filters.ts",
       "common/error-envelope.filter.ts",
       "i18n/localize.ts",
       "i18n/localized-text.interceptor.ts",

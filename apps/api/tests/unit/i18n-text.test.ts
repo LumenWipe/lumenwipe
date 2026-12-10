@@ -75,7 +75,7 @@ describe("the response boundary", () => {
     });
   });
 
-  test("the error envelope filter writes a localized message in the request's language", async () => {
+  test("the error envelope filter writes a localized message in Spanish only where asked to", async () => {
     const message = text("step.merge.title");
     const exception = new HttpException(
       { error: localized({ code: "plan_failed", message: english(message) }, { message }) },
@@ -94,9 +94,15 @@ describe("the response boundary", () => {
       },
     };
     const host = { switchToHttp: () => ({ getResponse: () => res }) };
-    await inLanguage("es", async () => new ErrorEnvelopeFilter().catch(exception, host as never));
+    const respond = (localized: boolean) =>
+      inLanguage("es", async () =>
+        new ErrorEnvelopeFilter(localized).catch(exception, host as never)
+      );
+    await respond(true);
     expect(body).toEqual({
       error: { code: "plan_failed", message: "Hacer el merge de la cuenta" },
     });
+    await respond(false);
+    expect(body).toEqual({ error: { code: "plan_failed", message: "Merge account" } });
   });
 });

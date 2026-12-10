@@ -1,4 +1,5 @@
 import type { ErrorCode } from "@lumenwipe/types";
+import { carryTexts } from "@/i18n/text";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -33,11 +34,19 @@ export interface DomainErrorEntry {
   map: (error: unknown) => MappedError | null;
 }
 
+/** The mapped error keeps the error's own localized message, unless it says something else. */
 function entry<E extends Error>(
   type: new (...args: never[]) => E,
   map: (error: E) => MappedError
 ): DomainErrorEntry {
-  return { type, map: (error) => (error instanceof type ? map(error) : null) };
+  return {
+    type,
+    map: (error) => {
+      if (!(error instanceof type)) return null;
+      const mapped = map(error);
+      return mapped.message === error.message ? carryTexts(error, mapped) : mapped;
+    },
+  };
 }
 
 const ACCOUNT_NOT_FOUND = entry(AccountNotFoundError, (e) => ({

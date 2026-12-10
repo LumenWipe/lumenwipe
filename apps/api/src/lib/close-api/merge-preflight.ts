@@ -5,7 +5,7 @@ import { lookupExchange } from "@/lib/exchange-registry";
 import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import { getFeeAccountKeypair } from "@/lib/stellar/fee-account";
 import { getRpcServer, readLatestLedger } from "@/lib/stellar/rpc";
-import { codedMessage, text } from "@/i18n/text";
+import { codedMessage, english, localized, text } from "@/i18n/text";
 
 export type MergePreflightProblemCode =
   | "destination_is_source"
@@ -30,14 +30,18 @@ export interface MergePreflightProblem {
 
 export class DestinationReadError extends Error {
   constructor(address: string) {
-    super(`The destination account ${address} could not be read. Retry in a moment.`);
+    const message = text("error.destinationRead", { address });
+    super(english(message));
+    localized(this, { message });
     this.name = "DestinationReadError";
   }
 }
 
 export class LedgerReadError extends Error {
   constructor() {
-    super("The current ledger could not be read. Retry in a moment.");
+    const message = text("error.ledgerRead");
+    super(english(message));
+    localized(this, { message });
     this.name = "LedgerReadError";
   }
 }

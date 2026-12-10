@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
+import { english, text, type Text } from "@/i18n/text";
 
 export function isValidGAddress(address: string): boolean {
   try {
@@ -25,11 +26,14 @@ export function unsupportedAddressKind(address: unknown): UnsupportedAddressKind
 }
 
 /** Fixed sentences: they name the kind and never quote the input, which may be a secret key. */
+export const UNSUPPORTED_ADDRESS_TEXTS: Record<UnsupportedAddressKind, Text> = {
+  contract: text("error.unsupportedAddress.contract"),
+  muxed_contract: text("error.unsupportedAddress.muxed_contract"),
+};
+
 export const UNSUPPORTED_ADDRESS_MESSAGES: Record<UnsupportedAddressKind, string> = {
-  contract:
-    "This is a contract address (C...). Closing and analysing contract accounts is not supported yet. Use a Stellar account address (G...).",
-  muxed_contract:
-    "This is a muxed contract address (W...). Closing and analysing contract accounts is not supported yet. A muxed contract address is only valid as the destination of a Stellar Asset Contract transfer. Use a Stellar account address (G...).",
+  contract: english(UNSUPPORTED_ADDRESS_TEXTS.contract),
+  muxed_contract: english(UNSUPPORTED_ADDRESS_TEXTS.muxed_contract),
 };
 
 export function isValidSecretKey(secret: string): boolean {

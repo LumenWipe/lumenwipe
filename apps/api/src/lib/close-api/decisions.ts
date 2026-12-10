@@ -25,6 +25,7 @@ import {
 import { StrKey } from "@stellar/stellar-sdk";
 import {
   UNSUPPORTED_ADDRESS_MESSAGES,
+  UNSUPPORTED_ADDRESS_TEXTS,
   unsupportedAddressKind,
   type UnsupportedAddressKind,
 } from "@/lib/utils/validation";
@@ -33,7 +34,7 @@ import type { Network } from "@/config/networks";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { addAmounts, poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
-import { codedMessage, english, optionNote, text, type Text } from "@/i18n/text";
+import { codedMessage, english, localized, optionNote, text, type Text } from "@/i18n/text";
 import { shortContract, type LeavableExitTarget } from "@/lib/defi-exits/plan-exits";
 
 /**
@@ -807,6 +808,7 @@ export class UnsupportedTransferDestinationError extends Error {
     readonly kind: UnsupportedAddressKind
   ) {
     super(UNSUPPORTED_ADDRESS_MESSAGES[kind]);
+    localized(this, { message: UNSUPPORTED_ADDRESS_TEXTS[kind] });
     this.name = "UnsupportedTransferDestinationError";
   }
 }

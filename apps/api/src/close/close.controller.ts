@@ -29,7 +29,11 @@ import type { Network } from "@/config/networks";
 import { NetworkPipe } from "@/common/pipes/network.pipe";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
 import { LocalizedTextInterceptor } from "@/i18n/localized-text.interceptor";
-import { PlanErrorFilter, TransactionErrorFilter } from "./domain-error.filters";
+import {
+  PlanErrorFilter,
+  PlanHttpErrorFilter,
+  TransactionErrorFilter,
+} from "./domain-error.filters";
 import { CloseService } from "./close.service";
 
 @ApiTags("close")
@@ -72,7 +76,7 @@ export class CloseController {
   @ApiBodyErrorResponses()
   @ApiLocaleHeader()
   @UseInterceptors(LocalizedTextInterceptor)
-  @UseFilters(PlanErrorFilter)
+  @UseFilters(PlanErrorFilter, PlanHttpErrorFilter)
   @Post("close/plan")
   @HttpCode(200)
   @ApiOperation({ summary: "Build a deterministic close plan with decision points and estimates." })
@@ -100,6 +104,7 @@ export class CloseController {
   @ApiBodyErrorResponses()
   @ApiLocaleHeader()
   @UseInterceptors(LocalizedTextInterceptor)
+  @UseFilters(PlanHttpErrorFilter)
   @Post("close/batch-plan")
   @HttpCode(200)
   @ApiOperation({

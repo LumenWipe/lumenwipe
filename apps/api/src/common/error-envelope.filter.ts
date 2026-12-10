@@ -22,12 +22,15 @@ export function setServiceUnavailableRetryAfter(res: Response, status: number): 
  * arguably the error an integrator meets most often, so leaving it in a third shape would have
  * kept the split alive at exactly the wrong place.
  *
- * Bodies that already carry the envelope pass through unchanged but for the language of any
- * localized message, so nothing a controller says is rewritten here.
+ * Bodies that already carry the envelope pass through untouched, so nothing a controller says
+ * is rewritten here. On a route whose text follows the request locale, a localized message in
+ * one is written in the request's language.
  */
 @Catch()
 export class ErrorEnvelopeFilter implements ExceptionFilter {
   private readonly logger = new Logger("errors");
+
+  constructor(private readonly localized = false) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
@@ -41,7 +44,7 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
         const inner = (body as { error: unknown }).error;
         // Already the envelope - emit verbatim rather than re-wrapping a message into a code.
         if (typeof inner === "object" && inner !== null) {
-          res.status(status).json(localize(body, currentLocale()));
+          res.status(status).json(this.localized ? localize(body, currentLocale()) : body);
           return;
         }
       }

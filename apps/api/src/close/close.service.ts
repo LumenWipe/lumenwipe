@@ -56,6 +56,7 @@ import { withTimeout } from "@/lib/utils/with-timeout";
 import { StatsService } from "@/stats/stats.service";
 import { builtCloseHashes, signedXdrHasAccountMerge } from "@/stats/merge-verification";
 import type { SubmitPendingDetails, TransactionsResponse } from "@lumenwipe/types";
+import { text } from "@/i18n/text";
 import {
   CLOCK,
   CLOSE_BUILDER,
@@ -102,14 +103,10 @@ export class CloseService {
     body: { source?: unknown; destination?: unknown; decisions?: unknown }
   ) {
     const { source } = body;
-    requireGAddress(source, "invalid_source", "A valid source account (G...) is required.");
+    requireGAddress(source, "invalid_source", text("error.invalidSource"));
     const destination = typeof body.destination === "string" ? body.destination : null;
     if (destination !== null) {
-      requireGAddress(
-        destination,
-        "invalid_destination",
-        "Destination must be a valid account (G...)."
-      );
+      requireGAddress(destination, "invalid_destination", text("error.invalidDestination"));
     }
     const decisions = parseDecisions(body.decisions);
 
@@ -126,36 +123,28 @@ export class CloseService {
     } catch (e) {
       if (e instanceof HttpException || mapDomainError(PLAN_ERRORS, e)) throw e;
       this.logger.error("close/plan failed", e instanceof Error ? e.stack : String(e));
-      fail("plan_failed", "Failed to build the close plan.", 500);
+      fail("plan_failed", text("error.planFailed"), 500);
     }
   }
 
   async batchPlan(network: Network, body: { addresses?: unknown; destination?: unknown }) {
     const { addresses } = body;
     if (!Array.isArray(addresses) || addresses.length === 0) {
-      fail("invalid_addresses", "A non-empty array of source accounts (G...) is required.", 400);
+      fail("invalid_addresses", text("error.invalidAddresses"), 400);
     }
     if (addresses.length > BATCH_PLAN_MAX_ADDRESSES) {
       fail(
         "too_many_addresses",
-        `At most ${BATCH_PLAN_MAX_ADDRESSES} addresses are allowed per batch.`,
+        text("error.tooManyAddresses", { max: BATCH_PLAN_MAX_ADDRESSES }),
         400
       );
     }
     for (const address of addresses) {
-      requireGAddress(
-        address,
-        "invalid_addresses",
-        "Every address must be a valid Stellar account (G...)."
-      );
+      requireGAddress(address, "invalid_addresses", text("error.invalidAddress"));
     }
     const destination = typeof body.destination === "string" ? body.destination : null;
     if (destination !== null) {
-      requireGAddress(
-        destination,
-        "invalid_destination",
-        "Destination must be a valid account (G...)."
-      );
+      requireGAddress(destination, "invalid_destination", text("error.invalidDestination"));
     }
 
     const results = await this.reader.planBatch(
