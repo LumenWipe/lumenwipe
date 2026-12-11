@@ -46,7 +46,9 @@ export default defineConfig({
       // from the 503 the page shows.
       stdout: process.env.CI ? "pipe" : "ignore",
       url: "http://localhost:3001/health",
-      reuseExistingServer: !process.env.CI,
+      // The nightly starts the API itself, with a relay key only that process holds, and says
+      // so with E2E_API_STARTED.
+      reuseExistingServer: !process.env.CI || process.env.E2E_API_STARTED === "1",
       timeout: 120_000,
     },
     {

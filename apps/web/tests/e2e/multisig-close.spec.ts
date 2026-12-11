@@ -16,7 +16,8 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
-import { copy, apiCopy } from "./helpers/copy";
+import { copy, apiCopy, copyText, phrase } from "./helpers/copy";
+import { EXECUTE } from "../../lib/i18n/messages/app/execute";
 
 // E2E coverage for "the multisig path" - named as an explicit target in
 // docs/architecture.md §17 and never previously exercised end to end. Configures a real
@@ -295,11 +296,15 @@ test("pre-authorized close: the pasted transaction is decoded, confirmed by a se
   await page.getByRole("button", { name: copy("Review transaction") }).click();
 
   const summary = page.getByRole("region", { name: copy("What this transaction does") });
-  await expect(summary).toContainText(`Source account: ${master.publicKey()}`);
+  await expect(summary).toContainText(`${copyText("Source account:")} ${master.publicKey()}`);
   await expect(
     page.getByRole("list", { name: copy("Operations") }).getByRole("listitem")
-  ).toHaveText([`Merge account ${master.publicKey()} into ${destination.publicKey()}`]);
-  await expect(summary).toContainText(`Merge destination: ${destination.publicKey()}`);
+  ).toHaveText([
+    phrase(EXECUTE, (e) => e.operations.merge, master.publicKey(), destination.publicKey()),
+  ]);
+  await expect(summary).toContainText(
+    `${copyText("Merge destination:")} ${destination.publicKey()}`
+  );
 
   await submit.click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 90_000 });

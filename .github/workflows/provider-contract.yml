@@ -197,10 +197,11 @@ jobs:
 
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPO" --body "Still reporting: $RUN_URL"
+            gh issue edit "$EXISTING" --repo "$REPO" --add-assignee salazarsebas,miguelnietoa
             echo "issue=$EXISTING" >> "$GITHUB_OUTPUT"
           else
             NEW=$(gh issue create --repo "$REPO" --title "$TITLE" --body "$BODY" \
-              --label bug --assignee miguelnietoa)
+              --label bug --assignee salazarsebas,miguelnietoa)
             echo "alert=finding" >> "$GITHUB_OUTPUT"
             echo "issue=${NEW##*/}" >> "$GITHUB_OUTPUT"
           fi

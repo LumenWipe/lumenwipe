@@ -156,7 +156,8 @@ jobs:
 
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPO" --body "Still failing: $RUN_URL"
+            gh issue edit "$EXISTING" --repo "$REPO" --add-assignee salazarsebas,miguelnietoa
           else
             gh issue create --repo "$REPO" --title "$TITLE" --body "$BODY" \
-              --label bug --label area:sdk --assignee salazarsebas
+              --label bug --label area:sdk --assignee salazarsebas,miguelnietoa
           fi

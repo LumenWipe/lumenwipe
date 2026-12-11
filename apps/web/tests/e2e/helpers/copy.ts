@@ -1,11 +1,12 @@
 import { isLocale, LOCALE_TAGS, type Locale } from "../../../lib/i18n/locale";
 import { ALLOWANCES } from "../../../lib/i18n/messages/app/allowances";
-import { ANALYZE } from "../../../lib/i18n/messages/app/analyze";
+import { ANALYZE, type AnalyzeCopy } from "../../../lib/i18n/messages/app/analyze";
 import { API_KEYS } from "../../../lib/i18n/messages/app/api-keys";
 import { COSIGN } from "../../../lib/i18n/messages/app/cosign";
 import { DECISIONS } from "../../../lib/i18n/messages/app/decisions";
 import { DESTINATION } from "../../../lib/i18n/messages/app/destination";
 import { ENTRY } from "../../../lib/i18n/messages/app/entry";
+import { ERRORS } from "../../../lib/i18n/messages/app/errors";
 import { EXECUTE } from "../../../lib/i18n/messages/app/execute";
 import { NOTICES } from "../../../lib/i18n/messages/app/notices";
 import { PLAN } from "../../../lib/i18n/messages/app/plan";
@@ -33,6 +34,7 @@ const DICTIONARIES = [
   DECISIONS,
   DESTINATION,
   ENTRY,
+  ERRORS,
   EXECUTE,
   NOTICES,
   PLAN,
@@ -164,7 +166,7 @@ export function copyIn(locale: Locale, english: string | RegExp): string | RegEx
         : english.source
             .replace(/^\^|\$$/g, "")
             .replace(/\.\*\??|\.\+\??/g, "")
-            .replace(/\\(.)/g, "$1");
+            .replace(/\\([^dDwWsS])/g, "$1");
     for (const [en, shown] of catalog) {
       const values = distinctive(en) ? valuesOf(en, example) : null;
       if (values !== null) escaped.add(fill(shown, values, escape));
@@ -213,4 +215,10 @@ export function phrase<D, A extends unknown[]>(
  */
 export function apiCopy(wording: Record<Locale, string>): string {
   return wording[E2E_LOCALE];
+}
+
+/** What the review button says is still open, such as "Open: 1 asset", in the suite's language. */
+export function openReason(pick: (kinds: AnalyzeCopy["reasons"]["openKinds"]) => string): string {
+  const reasons = ANALYZE[E2E_LOCALE].reasons;
+  return reasons.open(pick(reasons.openKinds));
 }

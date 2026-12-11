@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { copy } from "./copy";
 
 /**
  * Stands in for the Freighter extension at the one seam the real one uses: window.postMessage.
@@ -234,9 +235,9 @@ export async function installWalletStub(
 /** Connects the stubbed wallet from the signing panel: the kit lists Freighter as "Varial". */
 export async function connectStubWallet(page: Page): Promise<void> {
   await page
-    .getByRole("button", { name: /Connect wallet/i })
+    .getByRole("button", { name: copy(/Connect wallet/i) })
     .last()
     .click();
   await page.getByText("Varial", { exact: true }).click();
-  await expect(page.getByText(/Connected:/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(copy(/Connected:/))).toBeVisible({ timeout: 30_000 });
 }

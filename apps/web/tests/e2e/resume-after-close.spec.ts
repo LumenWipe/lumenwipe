@@ -21,12 +21,18 @@ import { CLOSE_CHOICES_RESTORED } from "../../lib/utils/user-error";
 import {
   CLOSE_FINISHED_URL,
   TESTNET_ANALYZE_TIMEOUT,
+  TESTNET_PLAN_TIMEOUT,
   enterDestinationAndBegin,
   enterSecretKey,
   enterSourceAndAnalyze,
   expectSigningPanel,
   openTestnetHome,
 } from "./helpers/flow";
+import { ANY_VALUE, copy, E2E_LOCALE, phrase } from "./helpers/copy";
+import { confirmMergeIfShown } from "./helpers/merge";
+import { ANALYZE } from "../../lib/i18n/messages/app/analyze";
+import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { ENTRY } from "../../lib/i18n/messages/app/entry";
 
 // A close interrupted partway, then picked up again with the tab gone.
 //
@@ -46,6 +52,13 @@ const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const CODE = "LWRESUME";
 const AMOUNT = "5";
+
+/** The answer that gives the claimed asset back to its issuer. */
+const RETURN_TO_ISSUER = phrase(DECISIONS, (d) => d.asset.issuer, {
+  code: CODE,
+  balance: ANY_VALUE,
+  fromExit: false,
+});
 
 async function fund(pub: string): Promise<void> {
   const res = await fetch(`${FRIENDBOT}/?addr=${encodeURIComponent(pub)}`);
@@ -132,11 +145,11 @@ async function startAndInterrupt(browser: Browser): Promise<Interrupted> {
   const page = await context.newPage();
   await enterSourceAndAnalyze(page, source.publicKey());
   await page
-    .getByRole("radio", { name: new RegExp(`Add a ${CODE} trustline and claim it`) })
+    .getByRole("radio", { name: phrase(DECISIONS, (d) => d.claim.addTrustline, CODE) })
     .check();
   // The claimed asset has no market here: it goes back to its issuer.
   await page
-    .getByRole("radio", { name: new RegExp(`Return .*${CODE} to the issuer`, "i") })
+    .getByRole("radio", { name: RETURN_TO_ISSUER })
     .check({ timeout: TESTNET_ANALYZE_TIMEOUT });
 
   // The first round's build goes through; the second's is held, so its round is never sent.
@@ -152,7 +165,7 @@ async function startAndInterrupt(browser: Browser): Promise<Interrupted> {
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
   await expect
     .poll(() => trustlineBalance(source.publicKey()), { timeout: 120_000 })
@@ -179,31 +192,35 @@ test("a close interrupted after its first round is resumed with its answers", as
   // The resume action is the first call to action, focused, and says how far the close got.
   // The first round confirmed some of the close's steps and not all of them.
   const resume = page.getByRole("button", {
-    name: /^Resume this close: [1-9]\d* of \d+ steps confirmed$/,
+    name: phrase(ENTRY, (e) => e.resume.resume, ANY_VALUE),
   });
   await expect(resume).toBeVisible();
   const [confirmed, total] = ((await resume.textContent()) ?? "").match(/\d+/g)!.map(Number);
+  expect(confirmed).toBeGreaterThan(0);
   expect(confirmed).toBeLessThan(total!);
   await expect(resume).toBeFocused();
   await expect(page.getByRole("main").getByRole("button").first()).toHaveText(
     (await resume.textContent()) ?? ""
   );
-  await expect(page.getByText("Start a different close")).toBeVisible();
+  await expect(page.getByText(copy("Start a different close"))).toBeVisible();
 
   await resume.click();
   await expect(page).toHaveURL(/\/testnet\/analyze/);
-  await expect(page.getByText("Analyzing account...")).toHaveCount(0, {
+  await expect(page.getByText(copy("Analyzing account..."))).toHaveCount(0, {
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
-  await expect(page.getByText(/Continuing a close you started on/)).toBeVisible();
-  await expect(page.getByText(noticeText(CLOSE_CHOICES_RESTORED, "en"))).toBeVisible();
+  // The page can still be reading the account when the analyzing line was first looked for.
+  await expect(page.getByText(copy(/Continuing a close you started on/))).toBeVisible({
+    timeout: TESTNET_ANALYZE_TIMEOUT,
+  });
+  await expect(page.getByText(noticeText(CLOSE_CHOICES_RESTORED, E2E_LOCALE))).toBeVisible();
 
   // The answer given before the interruption is back; the claim already applied is not asked.
-  await expect(
-    page.getByRole("radio", { name: new RegExp(`Return .*${CODE} to the issuer`, "i") })
-  ).toBeChecked({ timeout: TESTNET_ANALYZE_TIMEOUT });
-  await expect(page.getByRole("radio", { name: /trustline and claim it/ })).toHaveCount(0);
-  await expect(page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)).toHaveValue(
+  await expect(page.getByRole("radio", { name: RETURN_TO_ISSUER })).toBeChecked({
+    timeout: TESTNET_ANALYZE_TIMEOUT,
+  });
+  await expect(page.getByRole("radio", { name: copy(/trustline and claim it/) })).toHaveCount(0);
+  await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toHaveValue(
     destination.publicKey()
   );
 
@@ -212,7 +229,7 @@ test("a close interrupted after its first round is resumed with its answers", as
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
   expect(await accountExists(source.publicKey())).toBe(false);
   await context.close();
@@ -258,12 +275,22 @@ async function removeSomeAndInterrupt(browser: Browser): Promise<Keypair> {
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Sign & execute close/i }).click();
+  await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
   await expect
     .poll(() => dataEntryCount(source.publicKey()), { timeout: 120_000 })
     .toBe(DATA_ENTRIES - 100);
-  await expect.poll(() => held.length, { timeout: 60_000 }).toBeGreaterThan(0);
+  // The second transaction is the merge: its confirmation comes before it is sent, and a poll of
+  // the held route is not a page action that would run the confirming handler.
+  await expect
+    .poll(
+      async () => {
+        await confirmMergeIfShown(page);
+        return held.length;
+      },
+      { timeout: TESTNET_PLAN_TIMEOUT }
+    )
+    .toBeGreaterThan(0);
   await context.close();
   return source;
 }
@@ -289,13 +316,17 @@ test("with storage blocked, analysis says a close was started and plans from the
   });
   const page = await context.newPage();
   await openTestnetHome(page);
-  await expect(page.getByText(/could not read its saved closes/)).toBeVisible();
+  await expect(page.getByText(copy(/could not read its saved closes/))).toBeVisible();
 
   await enterSourceAndAnalyze(page, source.publicKey());
   const notice = page.getByTestId("recent-close-activity");
-  await expect(notice).toContainText("This account may be partly closed");
-  await expect(notice).toContainText("A transaction on this account in the last 7 days");
-  await expect(notice).toContainText("continues from what is left on the account");
+  // The notice comes with the account read, which can still be running on a slow testnet.
+  await expect(notice).toContainText(copy("This account may be partly closed"), {
+    timeout: TESTNET_ANALYZE_TIMEOUT,
+  });
+  await expect(notice).toContainText(
+    phrase(ANALYZE, (a) => a.resumed.recentActivity, 1, ANY_VALUE)
+  );
   // The plan is the account as the first transaction left it: only the last entries remain.
   expect(await dataEntryCount(source.publicKey())).toBe(DATA_ENTRIES - 100);
   await context.close();

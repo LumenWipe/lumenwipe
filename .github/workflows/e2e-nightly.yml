@@ -84,16 +84,23 @@ jobs:
           echo "The web suite runs the app in: $LOCALE"
           echo "locale=$LOCALE" >> "$GITHUB_OUTPUT"
 
+      # No stored secret. The relay the exchange-variant specs close through is a keypair made
+      # here, masked before anything else touches it, funded by Friendbot through its public key,
+      # and handed only to the API process's environment: never GITHUB_ENV, an output, a file or
+      # a log. It is a testnet key that dies with the runner. Without it the API reports no relay
+      # for testnet and those specs skip.
       - name: Run the suite
         id: suite
         working-directory: apps/web
+        # The job runs in a container, whose default shell is sh: process substitution, pipefail
+        # and the trap need bash.
+        shell: bash
         env:
           # The language the browser asks for and the specs read the page's copy in.
           E2E_LOCALE: ${{ steps.locale.outputs.locale }}
-          # Public testnet endpoints. No secret is needed for the paths under test: the
-          # exchange/mediator flow needs a server-side mediator key and runs in the nightly SDK
-          # example (sdk-example-nightly.yml) with a per-run testnet key, so nothing here signs
-          # on behalf of an operator-held account.
+          # The API is started below, so Playwright uses it instead of starting its own.
+          E2E_API_STARTED: "1"
+          # Public testnet endpoints, and the relay key made for this run alone below.
           # Gateway first: SDF's endpoint stalls for seconds on a share of calls, which an
           # analyze of ~40 reads cannot absorb. SDF stays as the failover.
           STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
@@ -103,10 +110,29 @@ jobs:
           API_KEYS: ci=${{ github.run_id }}-e2e
           LUMENWIPE_API_URL: http://localhost:3001
           LUMENWIPE_API_KEY: ${{ github.run_id }}-e2e
-        # The local API's Nest log is in this step's output, each line prefixed [WebServer]:
-        # playwright.config.ts pipes the API's stdout in CI. A 503 the page reports as
-        # "temporarily unavailable" has a matching "upstream read failed" line naming the target.
-        run: bun run --filter '@lumenwipe/web' test:e2e
+        # The local API's Nest log is printed at the end of this step, each line prefixed [API]. A
+        # 503 the page reports as "temporarily unavailable" has a matching "upstream read failed"
+        # line naming the target.
+        run: |
+          set -euo pipefail
+          API_LOG="$RUNNER_TEMP/api.log"
+          read -r MEDIATOR_SECRET MEDIATOR_PUBLIC < <(bun -e 'import { Keypair } from "@stellar/stellar-sdk"; const k = Keypair.random(); console.log(k.secret(), k.publicKey())')
+          echo "::add-mask::$MEDIATOR_SECRET"
+          curl -fsS --retry 3 --retry-all-errors -o /dev/null "https://friendbot.stellar.org/?addr=$MEDIATOR_PUBLIC"
+          MEDIATOR_SECRET_TESTNET="$MEDIATOR_SECRET" MEDIATOR_PUBLIC_TESTNET="$MEDIATOR_PUBLIC" \
+            nohup bun run --cwd ../api start > "$API_LOG" 2>&1 &
+          API_PID=$!
+          unset MEDIATOR_SECRET MEDIATOR_PUBLIC
+          trap 'kill "$API_PID" 2> /dev/null || true; sed "s/^/[API] /" "$API_LOG"' EXIT
+          for _ in $(seq 1 120); do
+            if curl -fsS "$LUMENWIPE_API_URL/health" > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null "$LUMENWIPE_API_URL/health" || {
+            echo "::error::The API did not become healthy within 120 seconds."
+            exit 1
+          }
+          bun run --filter '@lumenwipe/web' test:e2e
 
       # Always, not only on failure: a green run that mostly skipped is the outcome worth
       # inspecting, and it is invisible without the report. Three specs call test.skip() on
@@ -263,8 +289,8 @@ jobs:
   # A red run in the Actions tab is the same as no signal at all if nobody is looking, which is
   # the state this workflow exists to fix. A failure becomes an issue; a later green run closes
   # it, so a flaky night does not leave a stale one behind. One tracker per suite, so a playground
-  # failure is never filed as the close path failing; the web suite's title, labels and assignee
-  # are the ones this job has always used.
+  # failure is never filed as the close path failing; the web suite's title and labels are the ones
+  # this job has always used. Every issue is assigned to both maintainers.
   report:
     name: open an issue on failure (${{ matrix.suite }})
     needs: [e2e, playground, phoenix-ttl, web-auth-ttl]
@@ -283,7 +309,6 @@ jobs:
           - suite: web
             job: e2e
             name: Nightly e2e
-            assignee: miguelnietoa
             failed: The nightly end-to-end suite failed against testnet.
             meaning: |-
               This suite is the only automated coverage of the full irreversible close path, so a
@@ -293,7 +318,6 @@ jobs:
           - suite: playground
             job: playground
             name: Nightly playground e2e
-            assignee: salazarsebas
             failed: The nightly playground end-to-end suite failed against testnet.
             meaning: |-
               The playground's full cycle (create, mess, demolish through the real API, merge) or
@@ -303,7 +327,6 @@ jobs:
           - suite: phoenix-ttl
             job: phoenix-ttl
             name: Nightly testnet Phoenix TTL extension
-            assignee: salazarsebas
             failed: The nightly TTL extension of the testnet Phoenix pool failed.
             meaning: |-
               The project's testnet Phoenix pool, its stake and its tokens were not extended, and
@@ -313,7 +336,6 @@ jobs:
           - suite: web-auth-ttl
             job: web-auth-ttl
             name: Nightly testnet web authentication TTL extension
-            assignee: salazarsebas
             failed: The nightly TTL extension of the testnet web authentication contract failed.
             meaning: |-
               The contract that testnet contract-account sign-in uses was not extended, and it
@@ -332,7 +354,8 @@ jobs:
           LOCALE: ${{ needs[matrix.job].outputs.locale }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NAME: ${{ matrix.name }}
-          ASSIGNEE: ${{ matrix.assignee }}
+          # Both maintainers, on a new issue and on one that is still open from an earlier night.
+          ASSIGNEES: salazarsebas,miguelnietoa
           FAILED: ${{ matrix.failed }}
           MEANING: ${{ matrix.meaning }}
         run: |
@@ -396,9 +419,10 @@ jobs:
             if [ -n "${REPLAY:-}" ]; then STILL="$STILL (random wallet replay code: $REPLAY)"; fi
             if [ -n "${LOCALE:-}" ]; then STILL="$STILL (the app ran in: $LOCALE)"; fi
             gh issue comment "$EXISTING" --repo "$REPO" --body "$STILL"
+            gh issue edit "$EXISTING" --repo "$REPO" --add-assignee "$ASSIGNEES"
           else
             # Assigned, not just labelled: an unassigned issue in the backlog is the same
             # "nobody is looking" failure this workflow exists to fix, one level removed.
             gh issue create --repo "$REPO" --title "$TITLE" --body "$BODY" \
-              --label bug --label area:web --assignee "$ASSIGNEE"
+              --label bug --label area:web --assignee "$ASSIGNEES"
           fi

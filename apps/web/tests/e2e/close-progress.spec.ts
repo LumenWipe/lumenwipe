@@ -17,7 +17,9 @@ import {
   untilDoneWithOneRetry,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
-import { copy, ANY_VALUE, phrase } from "./helpers/copy";
+import { confirmMergeIfShown } from "./helpers/merge";
+import { copy, ANY_VALUE, E2E_LOCALE, phrase } from "./helpers/copy";
+import { EXECUTE } from "../../lib/i18n/messages/app/execute";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // A close of more than one transaction, signed through the shared wallet stub, watched while it
@@ -99,6 +101,16 @@ async function multiTransactionClose(page: Page, owner: Keypair): Promise<void> 
   await page.getByRole("checkbox").check();
 }
 
+/** "Transaction 2 of N: approve in your wallet", with or without "at least" before N. */
+function secondApproval(): RegExp {
+  const wallet = EXECUTE[E2E_LOCALE].progress.actions.wallet;
+  const total = ANY_VALUE as unknown as number;
+  const [exact, atLeast] = [false, true].map(
+    (open) => phrase(EXECUTE, (e) => e.progress.transaction, 2, total, open, wallet).source
+  );
+  return new RegExp(`^(?:${exact}|${atLeast})`);
+}
+
 test("the step list, progress line and confirmed hash follow each transaction of a multi-transaction close", async ({
   page,
 }) => {
@@ -123,17 +135,19 @@ test("the step list, progress line and confirmed hash follow each transaction of
   const refusal = page.getByRole("alert").filter({ hasText: copy(/busy or not answering/) });
   await untilDoneWithOneRetry({
     step: "second transaction's sign request",
-    done: () => wallet.signRequests.length === 2,
+    // The second transaction is the merge: its confirmation comes before the wallet is asked.
+    done: async () => {
+      await confirmMergeIfShown(page);
+      return wallet.signRequests.length === 2;
+    },
     refusal,
     retry: page.getByRole("button", { name: copy("Retry"), exact: true }),
     timeout: TESTNET_PLAN_TIMEOUT,
   });
 
-  await expect(
-    page
-      .locator('[role="status"]')
-      .filter({ hasText: copy(/^Transaction 2 of (at least )?\d+: approve in your wallet/) })
-  ).toHaveCount(1);
+  await expect(page.locator('[role="status"]').filter({ hasText: secondApproval() })).toHaveCount(
+    1
+  );
   const current = list.locator("li[aria-current='step']");
   await expect(current).toHaveCount(1);
   await expect(current).toContainText(copy("Signing"));
@@ -152,7 +166,7 @@ test("the step list, progress line and confirmed hash follow each transaction of
   )?.[1];
   expect(hash).toBeDefined();
   await expect(link).toHaveAccessibleName(
-    `View transaction ${hash!.slice(0, 6)}…${hash!.slice(-6)} on Stellar Expert (opens in a new tab)`
+    EXECUTE[E2E_LOCALE].sidebar.viewTransaction(`${hash!.slice(0, 6)}…${hash!.slice(-6)}`)
   );
   const onChain = (await (await fetch(`${HORIZON}/transactions/${hash}`)).json()) as {
     successful?: boolean;

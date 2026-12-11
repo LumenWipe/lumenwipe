@@ -14,6 +14,7 @@ import {
   enterSourceAddress,
   expectSigningPanel,
   openTestnetHome,
+  TESTNET_PLAN_TIMEOUT,
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
@@ -191,7 +192,8 @@ test("one close swaps one asset, transfers another, and returns a third to its i
 
   // USDC is convertible, so it defaults to the swap - asserted, not assumed, because the whole
   // point is that the three assets take three different paths.
-  await expect(page.getByText(copy(/USDC.*→.*XLM|swapped to XLM/i)).first()).toBeVisible({
+  // The card's heading names the asset and XLM around an arrow, the same in every language.
+  await expect(page.getByText(/^USDC\s*→\s*XLM$/).first()).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 
@@ -238,10 +240,11 @@ test("one close swaps one asset, transfers another, and returns a third to its i
     .fill(destination.publicKey());
   await confirmDestinationControl(page);
 
-  await expect(beginButton).toBeEnabled({ timeout: TESTNET_STEP_TIMEOUT });
+  await expect(beginButton).toBeEnabled({ timeout: TESTNET_PLAN_TIMEOUT });
   await beginButton.click();
 
-  await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_STEP_TIMEOUT });
+  // The destination check and the plan come first, each one testnet request.
+  await expect(page).toHaveURL(/\/testnet\/review/, { timeout: TESTNET_PLAN_TIMEOUT });
   const proceed = page.getByRole("button", {
     name: copy(/Continue to signing/i),
   });
