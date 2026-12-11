@@ -16,6 +16,7 @@ export const PLATFORM_VARIABLES: ReadonlyMap<string, string> = new Map([
   ["VERCEL_ENV", "set by Vercel on every deployment"],
   ["VERCEL_GIT_COMMIT_SHA", "set by Vercel on every Git deployment"],
   ["CI", "set by the CI runner"],
+  ["E2E_API_STARTED", "set by the nightly e2e workflow when it starts the API itself"],
 ]);
 
 const WEB_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
