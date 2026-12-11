@@ -289,8 +289,8 @@ jobs:
   # A red run in the Actions tab is the same as no signal at all if nobody is looking, which is
   # the state this workflow exists to fix. A failure becomes an issue; a later green run closes
   # it, so a flaky night does not leave a stale one behind. One tracker per suite, so a playground
-  # failure is never filed as the close path failing; the web suite's title, labels and assignee
-  # are the ones this job has always used.
+  # failure is never filed as the close path failing; the web suite's title and labels are the ones
+  # this job has always used. Every issue is assigned to both maintainers.
   report:
     name: open an issue on failure (${{ matrix.suite }})
     needs: [e2e, playground, phoenix-ttl, web-auth-ttl]
@@ -309,7 +309,6 @@ jobs:
           - suite: web
             job: e2e
             name: Nightly e2e
-            assignee: miguelnietoa
             failed: The nightly end-to-end suite failed against testnet.
             meaning: |-
               This suite is the only automated coverage of the full irreversible close path, so a
@@ -319,7 +318,6 @@ jobs:
           - suite: playground
             job: playground
             name: Nightly playground e2e
-            assignee: salazarsebas
             failed: The nightly playground end-to-end suite failed against testnet.
             meaning: |-
               The playground's full cycle (create, mess, demolish through the real API, merge) or
@@ -329,7 +327,6 @@ jobs:
           - suite: phoenix-ttl
             job: phoenix-ttl
             name: Nightly testnet Phoenix TTL extension
-            assignee: salazarsebas
             failed: The nightly TTL extension of the testnet Phoenix pool failed.
             meaning: |-
               The project's testnet Phoenix pool, its stake and its tokens were not extended, and
@@ -339,7 +336,6 @@ jobs:
           - suite: web-auth-ttl
             job: web-auth-ttl
             name: Nightly testnet web authentication TTL extension
-            assignee: salazarsebas
             failed: The nightly TTL extension of the testnet web authentication contract failed.
             meaning: |-
               The contract that testnet contract-account sign-in uses was not extended, and it
@@ -358,7 +354,8 @@ jobs:
           LOCALE: ${{ needs[matrix.job].outputs.locale }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NAME: ${{ matrix.name }}
-          ASSIGNEE: ${{ matrix.assignee }}
+          # Both maintainers, on a new issue and on one that is still open from an earlier night.
+          ASSIGNEES: salazarsebas,miguelnietoa
           FAILED: ${{ matrix.failed }}
           MEANING: ${{ matrix.meaning }}
         run: |
@@ -422,9 +419,10 @@ jobs:
             if [ -n "${REPLAY:-}" ]; then STILL="$STILL (random wallet replay code: $REPLAY)"; fi
             if [ -n "${LOCALE:-}" ]; then STILL="$STILL (the app ran in: $LOCALE)"; fi
             gh issue comment "$EXISTING" --repo "$REPO" --body "$STILL"
+            gh issue edit "$EXISTING" --repo "$REPO" --add-assignee "$ASSIGNEES"
           else
             # Assigned, not just labelled: an unassigned issue in the backlog is the same
             # "nobody is looking" failure this workflow exists to fix, one level removed.
             gh issue create --repo "$REPO" --title "$TITLE" --body "$BODY" \
-              --label bug --label area:web --assignee "$ASSIGNEE"
+              --label bug --label area:web --assignee "$ASSIGNEES"
           fi
