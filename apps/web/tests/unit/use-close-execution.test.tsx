@@ -4485,6 +4485,66 @@ describe("useCloseExecution › the merge confirmation", () => {
     expect(sent).toHaveLength(2);
   });
 
+  test("a resumed merge round the user already confirmed is not asked again", async () => {
+    const sourceKeypair = Keypair.random();
+    const cosignerKeypair = Keypair.random();
+    const destination = Keypair.random().publicKey();
+    const mergeXdr = unsignedMergeXdr(sourceKeypair, destination);
+    useNetworkStore.setState({ network: "testnet" });
+    useDemolishStore.setState({
+      sourceAddress: sourceKeypair.publicKey(),
+      destinationAddress: destination,
+      memo: null,
+      mediatorRequired: false,
+      lastError: null,
+      lastErrorReference: null,
+      accountState: {
+        signers: [
+          { key: sourceKeypair.publicKey(), weight: 1, type: "ed25519_public_key" },
+          { key: cosignerKeypair.publicKey(), weight: 1, type: "ed25519_public_key" },
+        ],
+        thresholds: { low: 1, med: 2, high: 2 },
+      } as never,
+      executionPlan: [planStep(0, "MERGE", "pending")],
+    } as never);
+    stubFetchCloseTransactions(async () => ({
+      planHash: "h",
+      status: "ready",
+      transactions: [closeTransaction({ id: "t0", order: 0, xdr: mergeXdr, covers: ["MERGE"] })],
+      remaining: { steps: 0, requiresAnotherCall: false },
+    }));
+    stubSubmitViaApi(async () => ({ txHash: "final-hash" }));
+    const { result } = renderHook(() => useCloseExecution());
+
+    // The first signer is asked, confirms, and the round pauses for the second signer's weight.
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(realSigner(sourceKeypair));
+    });
+    await asked();
+    await act(async () => {
+      answerMergeConfirmation(true);
+      await done;
+    });
+    expect(result.current.signatureStatus?.accumulatedWeight).toBe(1);
+    expect(asks).toBe(1);
+
+    // The second signer resumes the same merge round: a second ask is cancelled at once, so a
+    // run that asked again ends unfinished instead of waiting on nobody.
+    const cancelAsks = subscribeMergeConfirmation(() => {
+      if (pendingMergeConfirmation()) answerMergeConfirmation(false);
+    });
+    try {
+      await act(async () => {
+        await result.current.run(realSigner(cosignerKeypair));
+      });
+    } finally {
+      cancelAsks();
+    }
+    expect(asks).toBe(1);
+    expect(useDemolishStore.getState().phase).toBe("COMPLETE");
+  });
+
   test("decided by the transaction's bytes, not by the steps it says it covers", async () => {
     const { sourceKeypair, mergeXdr } = mergeSetup();
     const account = useDemolishStore.getState().accountState as unknown as SourceSigners;
