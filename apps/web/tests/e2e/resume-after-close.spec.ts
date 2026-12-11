@@ -209,7 +209,10 @@ test("a close interrupted after its first round is resumed with its answers", as
   await expect(page.getByText(copy("Analyzing account..."))).toHaveCount(0, {
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
-  await expect(page.getByText(copy(/Continuing a close you started on/))).toBeVisible();
+  // The page can still be reading the account when the analyzing line was first looked for.
+  await expect(page.getByText(copy(/Continuing a close you started on/))).toBeVisible({
+    timeout: TESTNET_ANALYZE_TIMEOUT,
+  });
   await expect(page.getByText(noticeText(CLOSE_CHOICES_RESTORED, E2E_LOCALE))).toBeVisible();
 
   // The answer given before the interruption is back; the claim already applied is not asked.

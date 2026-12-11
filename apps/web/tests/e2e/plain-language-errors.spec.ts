@@ -162,6 +162,8 @@ test.describe("analyze", () => {
 
 test.describe("review", () => {
   test("a failing destination check shows plain copy", async ({ page }) => {
+    // The analyze step alone may take its full testnet budget before the destination is asked.
+    test.setTimeout(180_000);
     const raw = "Mediator check failed with status 500: ECONNREFUSED 10.0.0.4:5432";
     await page.route("**/api/testnet/mediator/check/**", failWith(500, raw));
     await enterSourceAndAnalyze(page, source.publicKey());
