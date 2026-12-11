@@ -191,7 +191,8 @@ test("one close swaps one asset, transfers another, and returns a third to its i
 
   // USDC is convertible, so it defaults to the swap - asserted, not assumed, because the whole
   // point is that the three assets take three different paths.
-  await expect(page.getByText(copy(/USDC.*→.*XLM|swapped to XLM/i)).first()).toBeVisible({
+  // The card's heading names the asset and XLM around an arrow, the same in every language.
+  await expect(page.getByText(/^USDC\s*→\s*XLM$/).first()).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 

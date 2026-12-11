@@ -16,7 +16,7 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
-import { copy, phrase } from "./helpers/copy";
+import { copy, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // E2E coverage for issue #70: a claimable balance for an asset the account holds no trustline
@@ -190,7 +190,9 @@ test("redesigned flow: add a trustline and claim an otherwise-unreachable balanc
 
   // Until a remediation is chosen, the destination step is gated.
   await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
-  await expect(page.getByRole("button", { name: copy("Open: 1 claimable balance") })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: openReason((kinds) => kinds.claim(1)) })
+  ).toBeVisible();
 
   // Choose "add a trustline and claim it".
   const addTrustlineOption = page.getByRole("radio", {

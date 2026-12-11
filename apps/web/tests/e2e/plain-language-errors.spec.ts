@@ -21,8 +21,10 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
+import { confirmMergeIfShown } from "./helpers/merge";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { ERRORS } from "../../lib/i18n/messages/app/errors";
 
 // Every failure here is injected at the proxy boundary, so nothing is ever submitted and one
 // funded account serves every case. What is asserted is the copy the user reads: it must be the
@@ -95,7 +97,7 @@ async function submitOps(kp: Keypair, ops: xdr.Operation[]): Promise<void> {
 
 async function expectPlainCopy(
   page: Page,
-  expected: RegExp,
+  expected: string | RegExp,
   raw: string,
   role: "alert" | "status" = "alert"
 ): Promise<void> {
@@ -130,27 +132,31 @@ test.describe("analyze", () => {
     const raw = "HostFunctionError: op_underfunded at rpc.simulate (host.rs:42)";
     await page.route("**/api/testnet/account/**", failWith(500, raw));
     await analyzeFromHome(page);
-    await expectPlainCopy(page, /temporarily unavailable/, raw);
+    await expectPlainCopy(page, copy(/temporarily unavailable/), raw);
   });
 
   test("a dropped connection while analyzing reads as a connection problem", async ({ page }) => {
     await page.route("**/api/testnet/account/**", (route) => route.abort("failed"));
     await analyzeFromHome(page);
-    await expectPlainCopy(page, /Failed to connect to the Stellar network/, "net::ERR_FAILED");
+    await expectPlainCopy(
+      page,
+      copy(/Failed to connect to the Stellar network/),
+      "net::ERR_FAILED"
+    );
   });
 
   test("an unknown account reads as not found, not as the API's wording", async ({ page }) => {
     const raw = "AccountNotFoundError: horizon 404 at loadAccount (account.ts:9:1)";
     await page.route("**/api/testnet/account/**", failWith(404, raw));
     await analyzeFromHome(page);
-    await expectPlainCopy(page, /couldn't find that on this network/, raw);
+    await expectPlainCopy(page, copy(/couldn't find that on this network/), raw);
   });
 
   test("a failing plan build shows plain copy", async ({ page }) => {
     const raw = "BuilderError: tx_bad_seq while assembling plan";
     await page.route("**/api/v1/testnet/close/plan", failWith(500, raw));
     await enterSourceAndAnalyze(page, source.publicKey());
-    await expectPlainCopy(page, /temporarily unavailable/, raw);
+    await expectPlainCopy(page, copy(/temporarily unavailable/), raw);
   });
 });
 
@@ -171,7 +177,7 @@ test.describe("review", () => {
     await page.getByRole("checkbox", { name: copy(/personal wallet, not an exchange/i) }).check();
     await begin.click();
 
-    await expectPlainCopy(page, /temporarily unavailable/, raw);
+    await expectPlainCopy(page, copy(/temporarily unavailable/), raw);
   });
 });
 
@@ -193,7 +199,7 @@ test.describe("execute with a secret key", () => {
     endpoint: string;
     status: number;
     raw: string;
-    copy: RegExp;
+    copy: string | RegExp;
     role?: "status";
   }> = [
     {
@@ -201,42 +207,42 @@ test.describe("execute with a secret key", () => {
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 422,
       raw: "simulation failed: HostFunctionError(WasmVm, InvalidAction) op_underfunded",
-      copy: /The close could not be completed/,
+      copy: copy(/The close could not be completed/),
     },
     {
       name: "gateway timeout",
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 504,
       raw: "upstream request timed out after 30000ms",
-      copy: /temporarily unavailable/,
+      copy: copy(/temporarily unavailable/),
     },
     {
       name: "busy data provider",
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 503,
       raw: "UpstreamError: rate_limited at horizon (upstream-client.ts:1:2)",
-      copy: /busy or not answering right now\. This is not a problem with your connection/,
+      copy: copy(/busy or not answering right now\. This is not a problem with your connection/),
     },
     {
       name: "service error",
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 502,
       raw: "Bad Gateway: connect ECONNREFUSED 127.0.0.1:3001",
-      copy: /temporarily unavailable/,
+      copy: copy(/temporarily unavailable/),
     },
     {
       name: "rate limit",
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 429,
       raw: "ThrottlerException: Too Many Requests",
-      copy: /Too many requests/,
+      copy: copy(/Too many requests/),
     },
     {
       name: "failed submit",
       endpoint: "**/api/v1/testnet/submit",
       status: 500,
       raw: "tx_internal_error: submission failed (500)",
-      copy: /not confirmed yet/,
+      copy: copy(/not confirmed yet/),
       role: "status",
     },
     {
@@ -244,7 +250,7 @@ test.describe("execute with a secret key", () => {
       endpoint: "**/api/v1/testnet/close/transactions",
       status: 418,
       raw: "RPC_ERROR_-32602: tx_bad_seq at Server.send (rpc.js:1:2)",
-      copy: /The close could not be completed/,
+      copy: copy(/The close could not be completed/),
     },
   ];
 
@@ -275,7 +281,7 @@ test.describe("execute with a secret key", () => {
       })
     );
     await sign(page);
-    await expectPlainCopy(page, /picks up where it stopped/, "CloseDidNotConvergeError");
+    await expectPlainCopy(page, copy(/picks up where it stopped/), "CloseDidNotConvergeError");
   });
 
   test("a dropped connection while building the close reads as a connection problem", async ({
@@ -285,7 +291,7 @@ test.describe("execute with a secret key", () => {
     await toSigning(page);
     await page.route("**/api/v1/testnet/close/transactions", (route) => route.abort("failed"));
     await sign(page);
-    await expectPlainCopy(page, /check your connection and try again/, "Failed to fetch");
+    await expectPlainCopy(page, copy(/check your connection and try again/), "Failed to fetch");
   });
 });
 
@@ -310,7 +316,7 @@ test.describe("execute with a wallet", () => {
     });
     await toWalletSigning(page, source, destination);
 
-    await expectPlainCopy(page, /declined the request in your wallet/, raw);
+    await expectPlainCopy(page, copy(/declined the request in your wallet/), raw);
   });
 
   test("a wallet that approves signs the close and it completes", async ({ page }) => {
@@ -345,14 +351,24 @@ test.describe("execute with a wallet", () => {
     });
     await toWalletSigning(page, source, destination);
 
-    await wallet.waitForSignRequest(TESTNET_STEP_TIMEOUT);
+    // The close is one transaction, the merge: its confirmation comes before the wallet is asked,
+    // and waiting on the wallet is not a page action that would run the confirming handler.
+    await expect
+      .poll(
+        async () => {
+          await confirmMergeIfShown(page);
+          return wallet.signRequests.length;
+        },
+        { timeout: TESTNET_STEP_TIMEOUT }
+      )
+      .toBe(1);
     await expect(
       page.locator('[role="status"]').filter({ hasText: copy(/approve in your wallet/) })
     ).toHaveCount(1);
     await expect(page.getByRole("button", { name: copy(/Sign & execute close/i) })).toHaveCount(0);
 
     await page.clock.fastForward("02:01");
-    await expectPlainCopy(page, /Your wallet didn't respond in time/, "SUBMIT_TRANSACTION");
+    await expectPlainCopy(page, copy(/Your wallet didn't respond in time/), "SUBMIT_TRANSACTION");
     await expect(page.getByText(copy(/this transaction was not signed or sent/))).toBeVisible();
     await expect(page.getByText(copy(/Close the earlier prompt in your wallet/))).toBeVisible();
     await expect(page.getByRole("button", { name: copy("Change wallet or key") })).toBeVisible();
@@ -421,7 +437,7 @@ test.describe("wallet state checked before signing", () => {
     const short = `${other.publicKey().slice(0, 4)}…${other.publicKey().slice(-4)}`;
     await expectPlainCopy(
       page,
-      new RegExp(`Your wallet signed with a different account \\(${short}\\)`),
+      phrase(ERRORS, (e) => e.walletAccountMismatch, { reported: short, expected: ANY_VALUE }),
       "SUBMIT_TRANSACTION"
     );
     await expect(
@@ -503,7 +519,11 @@ test.describe("a close stopped part way", () => {
 
     await expectPlainCopy(
       page,
-      /\d+ of \d+ plan steps are already confirmed, so your account is partly closed and still open/,
+      phrase(ERRORS, (e) => e.confirmedSoFar, {
+        confirmed: ANY_VALUE as unknown as number,
+        total: ANY_VALUE as unknown as number,
+        closed: false,
+      }),
       raw
     );
     await expect(page.getByText(copy(/No new transaction was sent/))).toBeVisible();

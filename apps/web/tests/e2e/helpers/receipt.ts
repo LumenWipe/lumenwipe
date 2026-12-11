@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { ReceiptRecord } from "../../../types/history";
 import { RECORD_VERSION } from "../../../types/session";
+import { copy } from "./copy";
 import { dismissRiskModal } from "./flow";
 
 const MERGE_HASH = "5f".repeat(32);
@@ -55,7 +56,7 @@ export async function openSeededReceipt(page: Page, record: ReceiptRecord): Prom
   await page.goto(`/${record.network}/receipt/${record.id}`);
   await dismissRiskModal(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Receipt not found in this browser"
+    copy("Receipt not found in this browser")
   );
   await page.evaluate(
     (entry) =>
@@ -78,6 +79,6 @@ export async function openSeededReceipt(page: Page, record: ReceiptRecord): Prom
   await page.reload();
   await dismissRiskModal(page);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
-    "Receipt not found in this browser"
+    copy("Receipt not found in this browser")
   );
 }

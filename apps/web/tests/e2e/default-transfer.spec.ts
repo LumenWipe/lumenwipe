@@ -89,9 +89,10 @@ test("wallet variant: entering only the destination resolves every no-route asse
   const refused = page.getByTestId("default-refused");
   await expect(refused).toBeVisible({ timeout: TESTNET_PLAN_TIMEOUT });
   await expect(refused).toContainText("ORPHX");
+  // Shown once the check that the destination can receive KEPTX comes back from testnet.
   await expect(
     page.getByText(phrase(DECISIONS, (d) => d.asset.outcome.transferMerge, "KEPTX"))
-  ).toBeVisible();
+  ).toBeVisible({ timeout: TESTNET_PLAN_TIMEOUT });
 
   await page
     .getByLabel(

@@ -15,7 +15,7 @@ import {
   enterSourceAndAnalyze,
   expectSigningPanel,
 } from "./helpers/flow";
-import { copy, ANY_VALUE, copyText, phrase } from "./helpers/copy";
+import { copy, ANY_VALUE, copyText, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 
 // E2E coverage for the REDESIGNED single-transaction flow, exercised end-to-end
@@ -278,7 +278,9 @@ test("redesigned flow: non-convertible asset is returned to issuer, then merged 
 
   // Until the user confirms returning the balance, the destination step is gated.
   await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
-  await expect(page.getByRole("button", { name: copy("Open: 1 asset") })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: openReason((kinds) => kinds.asset(1)) })
+  ).toBeVisible();
 
   // Confirm "return to issuer" via the per-asset card option.
   const returnOption = page.getByRole("radio", {
