@@ -368,9 +368,9 @@ export function useCloseExecution() {
         memo: memoLine(memo),
         action: ask.action,
       });
-      setProgress((current) => current && { ...current, since: Date.now() });
       assertStillOwns(ask.owner);
       if (!confirmed) throw new MergeConfirmationCancelled();
+      setProgress((current) => current && { ...current, since: Date.now() });
       mergeConfirmedForRef.current = key;
       // Only the time the confirmation itself took is held against it: a device clock that
       // already read the transaction as late when it was asked is left to the network, which

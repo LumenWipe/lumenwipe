@@ -906,6 +906,18 @@ test("execution-wizard › a wait for the merge confirmation never reads as stuc
   expect(document.body.textContent).not.toContain("Still waiting");
 });
 
+test("execution-wizard › a wallet-app timer does not run behind the merge confirmation", () => {
+  currentProgress = { ...progressAt("wallet-app"), since: Date.now() - 25_000 };
+  currentMergeConfirmation = {
+    account: source,
+    destination: Keypair.random().publicKey(),
+    memo: { label: "none", value: null, bytes: null },
+    action: "sign",
+  };
+  render(<ExecutionWizard network="testnet" />);
+  expect(document.body.textContent).not.toMatch(/\d:\d\d/);
+});
+
 test("execution-wizard › a failure in a later round leaves the earlier confirmed hash and its explorer link on screen", () => {
   const hash = `abcdef${"0".repeat(52)}123456`;
   useDemolishStore.setState({

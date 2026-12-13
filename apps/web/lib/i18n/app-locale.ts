@@ -1,5 +1,6 @@
 import {
   APP_LOCALE_HEADER,
+  APP_LOCALE_PARAM,
   APP_LOCALE_STORAGE_KEY,
   DEFAULT_APP_LOCALE,
   LOCALE_TAGS,
@@ -34,6 +35,19 @@ export function storeAppLocale(locale: Locale): void {
   } catch {
     // Private windows and blocked site data refuse it: the switch still applies to this tab.
   }
+}
+
+/** The language a site link named in this page's URL, kept as the app's choice and then taken
+ *  out of the URL, so a reload or a shared link does not override a later choice. */
+export function takeLinkedAppLocale(): Locale | null {
+  const url = new URL(window.location.href);
+  const linked = url.searchParams.get(APP_LOCALE_PARAM);
+  if (linked === null) return null;
+  url.searchParams.delete(APP_LOCALE_PARAM);
+  window.history.replaceState(window.history.state, "", url);
+  if (!isLocale(linked)) return null;
+  storeAppLocale(linked);
+  return linked;
 }
 
 /** The locale whose `lang` tag the page carries. */

@@ -56,10 +56,12 @@ export const APP_LOCALE_STORAGE_KEY = "lumenwipe-locale";
  *  the language that page was read in. */
 export const APP_LOCALE_PARAM = "lang";
 
-/** `path` in the app, opened in `locale` when it is not the site's default language. */
+/** `path` in the app, opened in `locale`. */
 export function appHref(locale: Locale, path: string): string {
-  if (locale === SITE_LOCALE) return path;
-  return `${path}${path.includes("?") ? "&" : "?"}${APP_LOCALE_PARAM}=${locale}`;
+  const at = path.indexOf("#");
+  const base = at === -1 ? path : path.slice(0, at);
+  const fragment = at === -1 ? "" : path.slice(at);
+  return `${base}${base.includes("?") ? "&" : "?"}${APP_LOCALE_PARAM}=${locale}${fragment}`;
 }
 
 /** The locale the app falls back to when nothing names one it has. */

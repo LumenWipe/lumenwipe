@@ -18,6 +18,7 @@ import {
   setAppLocale,
   storeAppLocale,
   storedAppLocale,
+  takeLinkedAppLocale,
 } from "@/lib/i18n/app-locale";
 import {
   APP_LOCALE_BOOT_SCRIPT,
@@ -124,11 +125,47 @@ describe("the tab's language for API calls", () => {
 
 describe("a site link into the app", () => {
   test.each([
-    ["en", "/mainnet", "/mainnet"],
+    ["en", "/mainnet", "/mainnet?lang=en"],
     ["es", "/mainnet", "/mainnet?lang=es"],
     ["es", "/mainnet/analyze?source=G", "/mainnet/analyze?source=G&lang=es"],
+    ["es", "/mainnet#start", "/mainnet?lang=es#start"],
   ] as const)("in %s to %s is %s", (locale, path, href) => {
     expect(appHref(locale, path)).toBe(href);
+  });
+});
+
+describe("the language a site link names", () => {
+  test("is kept as the app's choice and taken out of the URL", () => {
+    openAt("http://localhost/mainnet/analyze?source=G&lang=es#top");
+    try {
+      storeAppLocale("en");
+      expect(takeLinkedAppLocale()).toBe("es");
+      expect(storedAppLocale()).toBe("es");
+      expect(window.location.search).toBe("?source=G");
+      expect(window.location.hash).toBe("#top");
+    } finally {
+      openAt("about:blank");
+    }
+  });
+
+  test("is taken out of the URL and ignored when it names no locale", () => {
+    openAt("http://localhost/mainnet?lang=fr");
+    try {
+      expect(takeLinkedAppLocale()).toBeNull();
+      expect(storedAppLocale()).toBeNull();
+      expect(window.location.search).toBe("");
+    } finally {
+      openAt("about:blank");
+    }
+  });
+
+  test("is none when the URL names none", () => {
+    openAt("http://localhost/mainnet");
+    try {
+      expect(takeLinkedAppLocale()).toBeNull();
+    } finally {
+      openAt("about:blank");
+    }
   });
 });
 

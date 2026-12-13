@@ -30,6 +30,7 @@ export default function NetworkStats() {
         className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1 rounded-full border border-white/10 bg-surface/95 px-4 py-1.5 text-caption"
       >
         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+        {stale && <span className="sr-only">{T.staleHint}</span>}
         <span className="tabular-nums font-semibold text-accent">
           {formatNumber(locale, stats.testnet)}
         </span>

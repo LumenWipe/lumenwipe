@@ -23,7 +23,7 @@ function columns(
       title: T.columns.product,
       links: [
         { label: L.openApp, href: appHref(locale, APP_HREF) },
-        { label: L.testnet, href: "/testnet" },
+        { label: L.testnet, href: appHref(locale, "/testnet") },
         ...links.primary.filter((l) => l.href !== "/content"),
         { label: L.faq, href: localeHref(locale, "/faq") },
         { label: L.stats, href: "/stats" },

@@ -11,7 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import { LOCALE_TAGS, SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
-import { setAppLocale, storeAppLocale, storedAppLocale } from "@/lib/i18n/app-locale";
+import {
+  setAppLocale,
+  storeAppLocale,
+  storedAppLocale,
+  takeLinkedAppLocale,
+} from "@/lib/i18n/app-locale";
 import { LOCALE_PENDING_ATTRIBUTE } from "@/lib/i18n/app-locale-boot";
 
 const LocaleContext = createContext<Locale>(SITE_LOCALE);
@@ -38,7 +43,7 @@ export function LocaleProvider({
 
   useLayoutEffect(() => {
     if (!follow) return;
-    const stored = storedAppLocale();
+    const stored = takeLinkedAppLocale() ?? storedAppLocale();
     if (stored !== null && stored !== target.current) {
       target.current = stored;
       setAppLocale(stored);

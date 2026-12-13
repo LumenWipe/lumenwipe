@@ -175,7 +175,7 @@ test("the hero sends a pasted address on, trimmed, to the same route", () => {
   fireEvent.change(screen.getByRole("textbox"), { target: { value: ` ${VALID}\n` } });
   fireEvent.click(screen.getByRole("button", { name: "Analyze account" }));
 
-  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}`);
+  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}&lang=en`);
   expect(useDemolishStore.getState().sessionId).toBeNull();
 });
 

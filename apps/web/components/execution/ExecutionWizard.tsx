@@ -672,7 +672,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 stalled={stalled}
                 elapsedSeconds={elapsedSeconds}
                 // A wallet on another device gives no sign here that its prompt arrived.
-                showTimer={progress?.wait === "wallet-app"}
+                showTimer={progress?.wait === "wallet-app" && mergeConfirmation === null}
               />
               {signingPrompt && <PreSignPanel prompt={signingPrompt} />}
             </>

@@ -48,8 +48,10 @@ for (const network of ["mainnet", "testnet"]) {
     test(`network layout › shows the stats after the page on /${network}${route}`, () => {
       const { container } = renderLayout(network, `/${network}${route}`);
       expect(container.textContent).toContain("recovered on mainnet");
-      expect(container.querySelector("main ~ div")?.textContent).toContain("recovered on mainnet");
-      expect(container.querySelector('[class*="fixed"]')).toBeNull();
+      const stats = container.querySelector("main ~ div");
+      expect(stats?.textContent).toContain("recovered on mainnet");
+      expect(stats?.querySelector('[class*="fixed"]')).toBeNull();
+      expect(stats?.className).not.toContain("fixed");
     });
   }
 }
