@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Home, ArrowRight, ArrowUpRight, GitMerge } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
+import { appHref, SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { COMMON } from "@/lib/i18n/messages/common";
 import { NOT_FOUND } from "@/lib/i18n/messages/not-found";
 import { localeHref } from "@/lib/site/pages";
@@ -105,7 +105,7 @@ export default function NotFoundView({ locale = SITE_LOCALE }: { locale?: Locale
             </Link>
           </Button>
           <Button asChild size="lg" variant="secondary">
-            <Link href="/mainnet">
+            <Link href={appHref(locale, "/mainnet")}>
               <GitMerge className="h-4 w-4" />
               {T.openApp}
               <ArrowRight className="h-3.5 w-3.5" />

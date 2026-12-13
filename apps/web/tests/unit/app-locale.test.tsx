@@ -7,6 +7,7 @@ import AppLanguageSwitch from "@/components/layout/AppLanguageSwitch";
 import {
   APP_LOCALE_HEADER,
   APP_LOCALE_STORAGE_KEY,
+  appHref,
   appLocaleFromHeader,
   negotiateLocale,
   type Locale,
@@ -27,6 +28,10 @@ import { LocaleProvider, useChooseLocale, useLocale } from "@/lib/i18n/locale-co
 import { legalText } from "./fixtures/legal-text";
 
 const WEB = join(import.meta.dir, "..", "..");
+
+function openAt(url: string): void {
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
+}
 
 function clearStorage(): void {
   window.localStorage.clear();
@@ -117,6 +122,16 @@ describe("the tab's language for API calls", () => {
   });
 });
 
+describe("a site link into the app", () => {
+  test.each([
+    ["en", "/mainnet", "/mainnet"],
+    ["es", "/mainnet", "/mainnet?lang=es"],
+    ["es", "/mainnet/analyze?source=G", "/mainnet/analyze?source=G&lang=es"],
+  ] as const)("in %s to %s is %s", (locale, path, href) => {
+    expect(appHref(locale, path)).toBe(href);
+  });
+});
+
 describe("the boot script", () => {
   test("hides the app while the stored language differs from the page's, then shows it", () => {
     let fire: (() => void) | undefined;
@@ -149,6 +164,28 @@ describe("the boot script", () => {
     document.documentElement.lang = lang;
     new Function(APP_LOCALE_BOOT_SCRIPT)();
     expect(document.documentElement.hasAttribute(LOCALE_PENDING_ATTRIBUTE)).toBe(false);
+  });
+
+  test("stores the language a site link names, so the app opens in it", () => {
+    openAt("http://localhost/mainnet/analyze?source=G&lang=es");
+    try {
+      storeAppLocale("en");
+      new Function(APP_LOCALE_BOOT_SCRIPT)();
+      expect(storedAppLocale()).toBe("es");
+      expect(document.documentElement.hasAttribute(LOCALE_PENDING_ATTRIBUTE)).toBe(true);
+    } finally {
+      openAt("about:blank");
+    }
+  });
+
+  test("ignores a link language that names no locale", () => {
+    openAt("http://localhost/mainnet?lang=fr");
+    try {
+      new Function(APP_LOCALE_BOOT_SCRIPT)();
+      expect(storedAppLocale()).toBeNull();
+    } finally {
+      openAt("about:blank");
+    }
   });
 
   test("is the same text for every request, so only its nonce lets it run", () => {

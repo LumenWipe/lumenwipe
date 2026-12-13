@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { GithubIcon } from "@/components/icons/GithubIcon";
 import { APP_HREF, DOCS_URL, GITHUB_URL, siteLinks, type SiteLink } from "@/lib/site/navigation";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { FOOTER } from "@/lib/i18n/messages/footer";
 import { commitUrl, deployedCommit, shortCommit } from "@/lib/site/build-info";
 import { localeHref, SPANISH_PAGES, type SpanishPage } from "@/lib/site/pages";
@@ -22,7 +22,7 @@ function columns(
     {
       title: T.columns.product,
       links: [
-        { label: L.openApp, href: APP_HREF },
+        { label: L.openApp, href: appHref(locale, APP_HREF) },
         { label: L.testnet, href: "/testnet" },
         ...links.primary.filter((l) => l.href !== "/content"),
         { label: L.faq, href: localeHref(locale, "/faq") },

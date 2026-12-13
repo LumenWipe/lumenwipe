@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Menu, X, ArrowUpRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_HREF, isCurrent, siteLinks, type SiteLink } from "@/lib/site/navigation";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { COMMON } from "@/lib/i18n/messages/common";
 import { NAV } from "@/lib/i18n/messages/nav";
 import { localeHref, SPANISH_PAGES, type SpanishPage } from "@/lib/site/pages";
@@ -246,7 +246,7 @@ export default function MarketingNav({
         <div className="flex items-center gap-2">
           <LanguageSwitch locale={locale} pages={pages} className="hidden lg:inline-flex" />
           <Button asChild variant="secondary" size="sm" className="whitespace-nowrap">
-            <Link href={APP_HREF}>{T.openApp}</Link>
+            <Link href={appHref(locale, APP_HREF)}>{T.openApp}</Link>
           </Button>
           <button
             ref={toggle}

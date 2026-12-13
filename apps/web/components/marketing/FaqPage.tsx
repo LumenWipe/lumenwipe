@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import Faq, { faqItems } from "@/components/marketing/Faq";
 import JsonLd from "@/components/seo/JsonLd";
 import { Button } from "@/components/ui/button";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { FAQ } from "@/lib/i18n/messages/faq";
 import { localePath, pageMetadata } from "@/lib/site/pages";
 import { faqJsonLd } from "@/lib/site/structured-data";
@@ -40,7 +40,7 @@ export default function FaqPage({ locale }: { locale: Locale }) {
 
       <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
         <Button asChild size="lg" className="group">
-          <Link href="/mainnet">
+          <Link href={appHref(locale, "/mainnet")}>
             {T.page.openApp}
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>

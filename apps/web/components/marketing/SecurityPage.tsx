@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BASE_FEE_STROOPS } from "@/config/constants";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { COMMON } from "@/lib/i18n/messages/common";
 import { SECURITY } from "@/lib/i18n/messages/security";
 import { commitUrl, deployedCommit, shortCommit } from "@/lib/site/build-info";
@@ -324,7 +324,7 @@ export default function SecurityPage({ locale }: { locale: Locale }) {
 
       <div className="mt-12 flex flex-wrap items-center gap-3">
         <Button asChild size="lg" className="group">
-          <Link href="/mainnet">
+          <Link href={appHref(locale, "/mainnet")}>
             {T.openApp}
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>

@@ -52,6 +52,16 @@ export const APP_LOCALE_HEADER = "x-lumenwipe-app-locale";
 /** The `localStorage` key that keeps the language chosen in the app. Never a cookie. */
 export const APP_LOCALE_STORAGE_KEY = "lumenwipe-locale";
 
+/** The query parameter a translated site page adds to its links into the app, so the app opens in
+ *  the language that page was read in. */
+export const APP_LOCALE_PARAM = "lang";
+
+/** `path` in the app, opened in `locale` when it is not the site's default language. */
+export function appHref(locale: Locale, path: string): string {
+  if (locale === SITE_LOCALE) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}${APP_LOCALE_PARAM}=${locale}`;
+}
+
 /** The locale the app falls back to when nothing names one it has. */
 export const DEFAULT_APP_LOCALE: Locale = "en";
 
