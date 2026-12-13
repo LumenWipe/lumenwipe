@@ -38,26 +38,18 @@ afterEach(() => {
 
 for (const network of ["mainnet", "testnet"]) {
   for (const route of ["review", "execute", "complete"]) {
-    test(`network layout › hides the stats overlay on /${network}/${route}`, () => {
+    test(`network layout › hides the stats on /${network}/${route}`, () => {
       const { container } = renderLayout(network, `/${network}/${route}`);
-      expect(container.textContent).not.toContain("Live stats");
       expect(container.textContent).not.toContain("recovered on mainnet");
-      expect(container.querySelector("main")?.className).not.toContain("pb-16");
     });
   }
 
   for (const route of ["", "/analyze"]) {
-    test(`network layout › shows the stats overlay on /${network}${route}`, () => {
+    test(`network layout › shows the stats after the page on /${network}${route}`, () => {
       const { container } = renderLayout(network, `/${network}${route}`);
-      expect(container.textContent).toContain("Live stats");
-      expect(container.querySelector("main")?.className).toContain("pb-16");
+      expect(container.textContent).toContain("recovered on mainnet");
+      expect(container.querySelector("main ~ div")?.textContent).toContain("recovered on mainnet");
+      expect(container.querySelector('[class*="fixed"]')).toBeNull();
     });
   }
 }
-
-test("network stats pill › stays on one line", () => {
-  const { container } = renderLayout("mainnet", "/mainnet");
-  const pill = container.querySelector("div.xl\\:hidden > div");
-  expect(pill?.className).toContain("whitespace-nowrap");
-  expect(pill?.className).not.toContain("flex-wrap");
-});

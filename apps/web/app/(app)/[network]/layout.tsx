@@ -103,20 +103,20 @@ export default function NetworkLayout({
         <LeaveGuardProvider>
           <div className="relative z-10 flex min-h-screen flex-col">
             <NavBar network={network} />
-            <main className={showStats ? "flex-1 pb-16 xl:pb-0" : "flex-1"}>
+            <main className="flex-1">
               <Suspense fallback={null}>
                 <NetworkSync network={network}>
                   <CloseGate network={network}>{children}</CloseGate>
                 </NetworkSync>
               </Suspense>
             </main>
+            {showStats && (
+              <div className="print:hidden">
+                <NetworkStats />
+              </div>
+            )}
           </div>
         </LeaveGuardProvider>
-        {showStats && (
-          <div className="print:hidden">
-            <NetworkStats />
-          </div>
-        )}
       </div>
     </RiskDisclaimerModal>
   );
