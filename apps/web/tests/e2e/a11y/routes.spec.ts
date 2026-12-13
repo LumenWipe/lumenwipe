@@ -22,12 +22,12 @@ test("home", async ({ page }) => {
 
 test("entry", async ({ page }) => {
   await openTestnetHome(page);
-  await expect(page.getByRole("tab", { name: "Connect wallet" })).toBeVisible();
-  await expectNoAxeViolations(page, "entry, wallet mode");
+  await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
+  await expectNoAxeViolations(page, "entry, empty");
 
   await enterSourceAddress(page, Keypair.random().publicKey());
-  await expect(page.getByRole("textbox", { name: "Account to close" })).toBeVisible();
-  await expectNoAxeViolations(page, "entry, address mode");
+  await expect(page.getByRole("button", { name: "See what's in my account" })).toBeEnabled();
+  await expectNoAxeViolations(page, "entry, address filled");
 });
 
 test("entry with a saved close to resume", async ({ page }) => {

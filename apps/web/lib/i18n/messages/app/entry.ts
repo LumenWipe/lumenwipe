@@ -1,23 +1,9 @@
 import type { Locale } from "@/lib/i18n/locale";
 
-export type EntryFeature = "steps" | "custody" | "exchanges";
-
 const en = {
   home: {
-    badge: "Non-custodial · Client-side signing only",
-    title: "Close your Stellar account",
-    lede: "Recover all the XLM locked in reserves. Remove trustlines, cancel offers, and merge your account in a guided, step-by-step flow, signed entirely in your browser.",
-    details: "Account details",
-    irreversible: "Irreversible action.",
-    irreversibleBody:
-      "An Account Merge transfers the XLM balance to the destination and removes the source account from the Stellar ledger. Make sure you have a working destination address before proceeding.",
-    features: {
-      steps: { label: "Step-by-step", desc: "Guided execution" },
-      custody: { label: "Non-custodial", desc: "Keys never leave your browser" },
-      exchanges: { label: "Exchange-friendly", desc: "Relay account support" },
-    } satisfies Record<EntryFeature, { label: string; desc: string }>,
-    receiveAs: "Receive as",
-    soon: "Soon",
+    title: "Close your account. Keep your XLM.",
+    lede: "Get back the XLM that Stellar holds in your account. We show you everything in it before anything moves.",
     allowances: "Allowance inspector",
     allowancesBody: "Audit and revoke token approvals - no close required",
   },
@@ -49,15 +35,16 @@ const en = {
       "This browser could not read its saved closes, so a close you started here may not be listed. Enter the account below: the analysis reads it from the network and says when recent transactions on it look like a close.",
   },
   form: {
-    modes: { wallet: "Connect wallet", address: "Paste address" },
-    account: "Account to close",
-    modesLabel: "How to choose the account",
-    placeholder: "G... (the account to merge)",
-    explainer:
-      "We'll analyze this account's state so you can review and decide what happens to each balance before choosing a destination.",
+    account: "Which account do you want to close?",
+    placeholder: "Paste your address, it starts with G",
+    or: "or",
+    fromWallet: "Filled in from your wallet",
+    takeWallet: (key: string): string => `Use my wallet's address (${key})`,
+    safeLead: "We only read the account.",
+    safeBody: "We cannot move anything. At the end you approve each step.",
     networkFailed: "Failed to connect to the Stellar network. Please try again.",
-    analyzing: "Analyzing account...",
-    analyze: "Analyze account",
+    analyzing: "Reading the account...",
+    analyze: "See what's in my account",
   },
   wallet: {
     noWalletConnect:
@@ -92,20 +79,8 @@ export type EntryCopy = typeof en;
 
 const es: EntryCopy = {
   home: {
-    badge: "Sin custodia · Firmas solo en tu navegador",
-    title: "Cierra tu cuenta de Stellar",
-    lede: "Recupera todo el XLM bloqueado en reservas. Quita las trustlines (líneas de confianza con un emisor de activos), cancela las offers (órdenes abiertas en el libro de órdenes) y haz el merge (fusión que cierra la cuenta y envía su saldo) de tu cuenta en un flujo guiado paso a paso, firmado por completo en tu navegador.",
-    details: "Datos de la cuenta",
-    irreversible: "Acción irreversible.",
-    irreversibleBody:
-      "Un Account Merge transfiere el saldo de XLM al destino y elimina la cuenta de origen del ledger de Stellar. Asegúrate de tener una dirección de destino que funcione antes de continuar.",
-    features: {
-      steps: { label: "Paso a paso", desc: "Ejecución guiada" },
-      custody: { label: "Sin custodia", desc: "Tus claves nunca salen de tu navegador" },
-      exchanges: { label: "Compatible con exchanges", desc: "Con relay account" },
-    },
-    receiveAs: "Recibir en",
-    soon: "Pronto",
+    title: "Cierra tu cuenta. Llévate tus XLM.",
+    lede: "Recupera el XLM que Stellar te tiene retenido. Te mostramos todo lo que hay en la cuenta antes de mover algo.",
     allowances: "Inspector de autorizaciones",
     allowancesBody: "Revisa y revoca las autorizaciones de tokens, sin cerrar la cuenta",
   },
@@ -137,15 +112,16 @@ const es: EntryCopy = {
       "Este navegador no pudo leer sus cierres guardados, así que puede que no aparezca un cierre que empezaste aquí. Escribe la cuenta abajo: el análisis la lee de la red y avisa cuando sus transacciones recientes parecen las de un cierre.",
   },
   form: {
-    modes: { wallet: "Conectar billetera", address: "Pegar dirección" },
-    account: "Cuenta a cerrar",
-    modesLabel: "Cómo elegir la cuenta",
-    placeholder: "G... (la cuenta a cerrar)",
-    explainer:
-      "Analizaremos el estado de esta cuenta para que revises y decidas qué pasa con cada saldo antes de elegir un destino.",
+    account: "¿Qué cuenta quieres cerrar?",
+    placeholder: "Pega tu dirección, empieza con G",
+    or: "o",
+    fromWallet: "Tomada de tu billetera",
+    takeWallet: (key) => `Usar la dirección de mi billetera (${key})`,
+    safeLead: "Solo miramos la cuenta.",
+    safeBody: "No podemos mover nada. Al final apruebas tú cada paso.",
     networkFailed: "No se pudo conectar con la red de Stellar. Inténtalo de nuevo.",
-    analyzing: "Analizando la cuenta...",
-    analyze: "Analizar la cuenta",
+    analyzing: "Leyendo la cuenta...",
+    analyze: "Ver qué hay en mi cuenta",
   },
   wallet: {
     noWalletConnect:

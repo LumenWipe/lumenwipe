@@ -112,7 +112,7 @@ async function expectPlainCopy(
 async function analyzeFromHome(page: Page): Promise<void> {
   await openTestnetHome(page);
   await enterSourceAddress(page, source.publicKey());
-  await page.getByRole("button", { name: copy(/Analyze account/i) }).click();
+  await page.getByRole("button", { name: copy("See what's in my account") }).click();
 }
 
 let source: Keypair;

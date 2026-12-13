@@ -195,7 +195,7 @@ describe("the resume banner", () => {
     expect(document.activeElement).toBe(resume);
     // The entry form is still there, offered as the way to start another close.
     expect(screen.getByText("Start a different close")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Analyze account/ }).className).toContain(
+    expect(screen.getByRole("button", { name: "See what's in my account" }).className).toContain(
       "border-line-strong"
     );
   });

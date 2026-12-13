@@ -14,7 +14,7 @@ test.afterEach(() => api.expectAllAnswered());
 async function analyze(page: Parameters<typeof openTestnetHome>[0], source: string) {
   await openTestnetHome(page);
   await enterSourceAddress(page, source);
-  await page.getByRole("button", { name: /Analyze account/i }).click();
+  await page.getByRole("button", { name: "See what's in my account" }).click();
   await expect(page).toHaveURL(/\/testnet\/analyze/);
 }
 

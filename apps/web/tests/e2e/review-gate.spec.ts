@@ -82,7 +82,7 @@ async function waitUntilDataEntryIndexed(
 
 // friendbot's 200 response lands before the account is reliably visible to every read
 // path the app hits (RPC, stellar.expert); wait for Horizon to see it before driving
-// the UI, or "Analyze account" can 404 on an account that funded a moment ago.
+// the UI, or "See what's in my account" can 404 on an account that funded a moment ago.
 async function waitUntilIndexed(id: string, attempts = 10, delayMs = 1_500): Promise<void> {
   for (let i = 0; i < attempts; i++) {
     if (await accountExists(id)) return;
@@ -101,7 +101,7 @@ async function reachReviewWithoutConfirming(
   await openTestnetHome(page);
 
   await enterSourceAddress(page, source.publicKey());
-  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
+  const analyzeButton = page.getByRole("button", { name: copy("See what's in my account") });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: 30_000 });

@@ -28,7 +28,7 @@ async function analyzeFreshAccountToDestinationStep(page: Page): Promise<string>
 
   await enterSourceAddress(page, source.publicKey());
 
-  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
+  const analyzeButton = page.getByRole("button", { name: copy("See what's in my account") });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
 
@@ -54,17 +54,16 @@ test("old /public route redirects to /mainnet", async ({ page }) => {
 test("home page renders the entry form and headline", async ({ page }) => {
   await page.goto("/testnet");
   await expect(
-    page.getByRole("heading", { level: 1, name: copy("Close your Stellar account") })
+    page.getByRole("heading", { level: 1, name: copy("Close your account. Keep your XLM.") })
   ).toBeVisible();
-  await expect(page.getByText(copy("Account details"))).toBeVisible();
-  // "Non-custodial" appears both in the hero badge and a feature card; assert the
-  // unambiguous badge copy to avoid a strict-mode multiple-match.
-  await expect(page.getByText(copy("Non-custodial · Client-side signing only"))).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: copy("Which account do you want to close?") })
+  ).toBeVisible();
 });
 
 test("Analyze button is disabled until all inputs are valid", async ({ page }) => {
   await page.goto("/testnet");
-  const button = page.getByRole("button", { name: copy(/Analyze account/i) });
+  const button = page.getByRole("button", { name: copy("See what's in my account") });
   await expect(button).toBeDisabled();
 });
 
@@ -93,11 +92,6 @@ test("mainnet page shows mainnet badge in navbar", async ({ page }) => {
   await expect(page.locator("header")).toContainText(copy(/mainnet/i));
 });
 
-test("irreversible warning is visible on home page", async ({ page }) => {
-  await page.goto("/testnet");
-  await expect(page.getByText(copy(/Irreversible action/i))).toBeVisible();
-});
-
 test("analyze page redirects to home when no source param", async ({ page }) => {
   await page.goto("/testnet/analyze");
   await expect(page).toHaveURL(/\/testnet$/, { timeout: TESTNET_STEP_TIMEOUT });
@@ -105,7 +99,7 @@ test("analyze page redirects to home when no source param", async ({ page }) => 
 
 test("source address input rejects invalid input visually", async ({ page }) => {
   await openTestnetHome(page);
-  const button = page.getByRole("button", { name: copy(/Analyze account/i) });
+  const button = page.getByRole("button", { name: copy("See what's in my account") });
 
   // Assert the enabled state first. "Disabled" is also what an empty field, a mistargeted
   // fill, or a deleted validator produce, so without a positive control this test passes no
@@ -113,7 +107,7 @@ test("source address input rejects invalid input visually", async ({ page }) => 
   await enterSourceAddress(page, Keypair.random().publicKey());
   await expect(button).toBeEnabled();
 
-  await page.getByPlaceholder(copy(/G\.\.\. \(the account to merge\)/)).fill("NOTANADDRESS");
+  await page.getByPlaceholder(copy("Paste your address, it starts with G")).fill("NOTANADDRESS");
   await expect(button).toBeDisabled();
 });
 

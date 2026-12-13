@@ -13,7 +13,6 @@ import * as recovery from "@/lib/session/recovery";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
-import { expectSameElement } from "./fixtures/focus";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const VALID = Keypair.random().publicKey();
@@ -188,35 +187,12 @@ test("the hero asks for an address on an empty submit and drops the error on the
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("the paste-an-address entry is named and keeps its placeholder", () => {
-  spyOn(walletKit, "useWalletKitConnection").mockReturnValue({
-    address: null,
-    status: "connected",
-    checking: false,
-    network: "yes",
-    networkConfirmed: false,
-    confirmNetwork: () => {},
-    verified: true,
-  } as never);
-  render(<AccountEntryForm />);
-  fireEvent.click(screen.getByRole("tab", { name: "Paste address" }));
-
-  const input = screen.getByRole("textbox", { name: "Account to close" });
-  expect(input.getAttribute("placeholder")).toBe("G... (the account to merge)");
-
-  fireEvent.change(input, { target: { value: `${VALID} ` } });
-  expect((input as HTMLInputElement).value).toBe(VALID);
-  expect(
-    (screen.getByRole("button", { name: "Analyze account" }) as HTMLButtonElement).disabled
-  ).toBe(false);
-});
-
 function renderEntryForm(address: string | null = null): ReturnType<typeof mock> {
   const connect = mock(async () => {});
   useNetworkStore.setState({ network: "testnet" });
   spyOn(walletKit, "useWalletKitConnection").mockReturnValue({
     address,
-    status: "connected",
+    status: address ? "connected" : "disconnected",
     checking: false,
     network: "yes",
     networkConfirmed: false,
@@ -229,61 +205,88 @@ function renderEntryForm(address: string | null = null): ReturnType<typeof mock>
   return connect;
 }
 
+const ACCOUNT = "Which account do you want to close?";
+
+function accountField(): HTMLInputElement {
+  return screen.getByRole("textbox", { name: ACCOUNT }) as HTMLInputElement;
+}
+
 async function analyze(): Promise<void> {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Analyze account" }));
+    fireEvent.click(screen.getByRole("button", { name: "See what's in my account" }));
   });
 }
 
-test("the entry switch sends the connected wallet to analysis, the default mode", async () => {
+test("the address field comes first, named, with its placeholder, and the wallet is the other way in", () => {
+  renderEntryForm();
+  const input = accountField();
+  expect(input.getAttribute("placeholder")).toBe("Paste your address, it starts with G");
+  expect(screen.queryByRole("tab")).toBeNull();
+
+  fireEvent.change(input, { target: { value: `${VALID} ` } });
+  expect(input.value).toBe(VALID);
+  expect(
+    (screen.getByRole("button", { name: "See what's in my account" }) as HTMLButtonElement).disabled
+  ).toBe(false);
+
+  const connectButton = screen.getByRole("button", { name: "Connect wallet" });
+  expect(
+    input.compareDocumentPosition(connectButton) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+
+test("connecting a wallet asks the wallet once", () => {
+  const connect = renderEntryForm();
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  expect(connect).toHaveBeenCalledTimes(1);
+});
+
+test("a connected wallet fills the field and is the account sent to analysis", async () => {
   spyOn(recovery, "findUnresolved").mockResolvedValue(null as never);
   const wallet = Keypair.random().publicKey();
   renderEntryForm(wallet);
-  expect(screen.getByRole("tab", { name: "Connect wallet" }).getAttribute("aria-selected")).toBe(
-    "true"
-  );
+  expect(accountField().value).toBe(wallet);
+  expect(screen.getByText("Filled in from your wallet")).toBeTruthy();
   await analyze();
   expect(push.mock.calls).toEqual([[`/testnet/analyze?source=${wallet}`]]);
 });
 
-test("the entry switch sends the pasted address, not the wallet, in address mode", async () => {
+test("typing over the wallet's address sends the typed one, and the wallet can be chosen again", async () => {
   spyOn(recovery, "findUnresolved").mockResolvedValue(null as never);
-  renderEntryForm(Keypair.random().publicKey());
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Connect wallet" }), { key: "ArrowRight" });
-  fireEvent.change(screen.getByRole("textbox", { name: "Account to close" }), {
-    target: { value: VALID },
-  });
+  const wallet = Keypair.random().publicKey();
+  renderEntryForm(wallet);
+
+  fireEvent.change(accountField(), { target: { value: VALID } });
+  expect(screen.queryByText("Filled in from your wallet")).toBeNull();
   await analyze();
   expect(push.mock.calls).toEqual([[`/testnet/analyze?source=${VALID}`]]);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: `Use my wallet's address (${wallet.slice(0, 4)}…${wallet.slice(-4)})`,
+    })
+  );
+  expect(accountField().value).toBe(wallet);
 });
 
-test("a pasted address survives leaving and returning to address mode", () => {
-  renderEntryForm();
-  const pasteTab = screen.getByRole("tab", { name: "Paste address" });
-  fireEvent.click(pasteTab);
-  fireEvent.change(screen.getByRole("textbox", { name: "Account to close" }), {
-    target: { value: VALID },
-  });
-  fireEvent.keyDown(pasteTab, { key: "ArrowLeft" });
-  expect(screen.queryByRole("textbox", { name: "Account to close" })).toBeNull();
-  fireEvent.click(pasteTab);
+test("a wallet on another network fills the field but cannot be analyzed", () => {
+  useNetworkStore.setState({ network: "testnet" });
+  spyOn(walletKit, "useWalletKitConnection").mockReturnValue({
+    address: VALID,
+    status: "connected",
+    checking: false,
+    network: "no",
+    networkConfirmed: false,
+    confirmNetwork: () => {},
+    verified: true,
+    connect: async () => {},
+    disconnect: async () => {},
+  } as never);
+  render(<AccountEntryForm />);
   expect(
-    (screen.getByRole("textbox", { name: "Account to close" }) as HTMLInputElement).value
-  ).toBe(VALID);
-});
-
-test("reselecting the active entry mode changes nothing", () => {
-  const connect = renderEntryForm();
-  fireEvent.click(screen.getByRole("tab", { name: "Paste address" }));
-  const input = screen.getByRole("textbox", { name: "Account to close" });
-  fireEvent.change(input, { target: { value: VALID } });
-
-  fireEvent.click(screen.getByRole("tab", { name: "Paste address" }));
-
-  expectSameElement(screen.getByRole("textbox", { name: "Account to close" }), input);
-  expect((input as HTMLInputElement).value).toBe(VALID);
-  expect(connect).not.toHaveBeenCalled();
-  expect(push).not.toHaveBeenCalled();
+    (screen.getByRole("button", { name: "See what's in my account" }) as HTMLButtonElement).disabled
+  ).toBe(true);
+  expect(document.body.textContent).toContain("different network than this page");
 });
 
 function destinationInput(onDestinationChange: (value: string) => void = () => {}): ReactElement {
@@ -428,8 +431,7 @@ test.each(refusalPaths)("the account entry refuses a %s secret key", async (_, e
   const fetchSpy = spyOn(globalThis, "fetch");
   const find = spyOn(recovery, "findUnresolved").mockResolvedValue(null as never);
   renderEntryForm();
-  fireEvent.click(screen.getByRole("tab", { name: "Paste address" }));
-  const input = screen.getByRole("textbox", { name: "Account to close" });
+  const input = accountField();
 
   enter(input);
   await analyze();

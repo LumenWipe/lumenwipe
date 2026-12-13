@@ -221,7 +221,7 @@ test("the entry form, wallet panel and key field read in Spanish", async () => {
     "es"
   );
   const text = shownText();
-  expect(text).toContain("Cuenta a cerrar");
+  expect(text).toContain("¿Qué cuenta quieres cerrar?");
   expect(text).toContain("Tu clave secreta nunca sale de tu navegador");
   expect(text).toContain("MAINNET: fondos reales");
   expect(ENGLISH.exec(text)?.[0]).toBeUndefined();

@@ -149,7 +149,7 @@ test("the entry form sends a held account to the gate without reading it", async
   const fetched = spyOn(globalThis, "fetch");
   render(<AccountEntryForm />);
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /analy/i }));
+    fireEvent.click(screen.getByRole("button", { name: "See what's in my account" }));
   });
   expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`);
   expect(fetched).not.toHaveBeenCalled();

@@ -187,7 +187,7 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   // ── Drive the UI ────────────────────────────────────────────────────────────
   await openTestnetHome(page);
   await enterSourceAddress(page, source.publicKey());
-  await page.getByRole("button", { name: copy(/Analyze account/i) }).click();
+  await page.getByRole("button", { name: copy("See what's in my account") }).click();
   await expect(page).toHaveURL(/\/testnet\/analyze/, { timeout: TESTNET_STEP_TIMEOUT });
 
   // USDC is convertible, so it defaults to the swap - asserted, not assumed, because the whole
