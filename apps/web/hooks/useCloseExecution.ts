@@ -368,6 +368,7 @@ export function useCloseExecution() {
         memo: memoLine(memo),
         action: ask.action,
       });
+      setProgress((current) => current && { ...current, since: Date.now() });
       assertStillOwns(ask.owner);
       if (!confirmed) throw new MergeConfirmationCancelled();
       mergeConfirmedForRef.current = key;

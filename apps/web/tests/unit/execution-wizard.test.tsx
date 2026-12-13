@@ -44,6 +44,7 @@ import * as secretKeyInputModule from "@/components/account-entry/SecretKeyInput
 import * as walletKitClient from "@/lib/wallet-kit/client";
 import { VARIAL_ID } from "@/lib/wallet-kit/wallet-ids";
 import type { CloseProgress } from "@/lib/execution/progress";
+import type { MergeConfirmation } from "@/lib/execution/merge-confirmation";
 import { hashFingerprint, type SigningPrompt } from "@/lib/execution/signing-prompt";
 import { closeExecution as closeExecutionState } from "./fixtures/close-execution";
 import { expectFocused, expectFocusedNow, expectSameElement } from "./fixtures/focus";
@@ -86,6 +87,7 @@ function stubCloseExecution(): void {
       run: (signer: { publicKey: string } | null, options?: RunOptions) =>
         runImpl(signer as { publicKey: string }, options),
       progress: currentProgress,
+      mergeConfirmation: currentMergeConfirmation,
       signatureStatus: currentSignatureStatus,
       signingPrompt: currentSigningPrompt,
       submitPreAuthTransaction: (signer, xdr) => submitPreAuthTxImpl(signer, xdr),
@@ -105,6 +107,7 @@ function progressAt(wait: CloseProgress["wait"]): CloseProgress {
   return { wait, position: { n: 1, total: 1, atLeast: false }, since: Date.now() };
 }
 let currentSignatureStatus: SignatureStatus | null = null;
+let currentMergeConfirmation: MergeConfirmation | null = null;
 
 let currentWalletAddress: string | null = null;
 let currentWalletState: Partial<walletKit.WalletKitConnection> = {};
@@ -167,6 +170,7 @@ beforeEach(() => {
   stubSessionStore();
   currentSignatureStatus = null;
   currentProgress = null;
+  currentMergeConfirmation = null;
   currentSigningPrompt = null;
   currentWalletAddress = null;
   currentWalletState = {};
@@ -887,6 +891,19 @@ test("execution-wizard › a wait past 20 seconds says to keep the tab open, onc
     "Transaction 1 of 1: approve in your wallet Still waiting. Do not close this tab."
   );
   expect(status.textContent).not.toMatch(/\d:\d\d/);
+});
+
+test("execution-wizard › a wait for the merge confirmation never reads as stuck", () => {
+  currentProgress = { ...progressAt("key"), since: Date.now() - 25_000 };
+  currentMergeConfirmation = {
+    account: source,
+    destination: Keypair.random().publicKey(),
+    memo: { label: "none", value: null, bytes: null },
+    action: "sign",
+  };
+  render(<ExecutionWizard network="testnet" />);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("Still waiting");
 });
 
 test("execution-wizard › a failure in a later round leaves the earlier confirmed hash and its explorer link on screen", () => {

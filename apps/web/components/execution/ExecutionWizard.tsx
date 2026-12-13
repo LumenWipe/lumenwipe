@@ -357,7 +357,10 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const busy = inRun || progress !== null;
   const elapsedSeconds = useElapsedSeconds(progress?.since ?? null);
   const line = progress ? progressLine(progress, locale) : T.working;
-  const stalled = progress !== null && isStalled(progress, progress.since + elapsedSeconds * 1000);
+  const stalled =
+    progress !== null &&
+    mergeConfirmation === null &&
+    isStalled(progress, progress.since + elapsedSeconds * 1000);
   const currentStep = activeStepIndex(executionPlan);
   const halted = inRun ? null : journey.halted;
   const pendingMoreSignatures = halted === "failed" && signatureStatus !== null;

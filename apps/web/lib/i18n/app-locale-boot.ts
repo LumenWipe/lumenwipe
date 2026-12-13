@@ -14,7 +14,8 @@ const TAGS = Object.fromEntries(
 
 /**
  * Runs before the app's first paint: a language named by the URL's `APP_LOCALE_PARAM` is stored as
- * the app's choice first. When the stored language differs from the one the server rendered, the app is hidden until the provider has switched to it, and shown after
+ * the app's choice first. When the stored language differs from the one the server rendered, the
+ * app is hidden until the provider has switched to it, and shown after
  * `LOCALE_PENDING_FAILSAFE_MS` whatever happens. A constant, so its nonce is the only thing that
  * lets it run; it reads the URL and storage and nothing else.
  */
