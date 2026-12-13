@@ -64,7 +64,7 @@ test("the primary action still goes to the analyze route and asks for no estimat
   render(<HeroAccountInput />);
   type(VALID);
   fireEvent.click(screen.getByRole("button", { name: "Analyze account" }));
-  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}`);
+  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}&lang=en`);
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
@@ -150,7 +150,7 @@ test("a network failure is the same plain message", async () => {
 test("continue to close takes the estimated address to the analyze route", async () => {
   await estimateFor(VALID);
   fireEvent.click(await screen.findByRole("button", { name: "Continue to close" }));
-  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}`);
+  expect(push).toHaveBeenCalledWith(`/mainnet/analyze?source=${VALID}&lang=en`);
 });
 
 test("editing the address drops the estimate of the old one", async () => {

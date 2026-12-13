@@ -15,7 +15,7 @@ import {
   type Post,
 } from "@/lib/blog";
 import { postTimestamp } from "@/lib/blog-date";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { BLOG } from "@/lib/i18n/messages/blog";
 import { localePath, pageMetadata, postShareImage, type SpanishPage } from "@/lib/site/pages";
 import { spanishPages } from "@/lib/site/spanish-pages";
@@ -105,9 +105,10 @@ function mdxComponents(locale: Locale) {
     ...baseReserveComponents(locale),
     a: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
       const isExternal = href?.startsWith("http");
+      const intoApp = href !== undefined && /^\/(mainnet|testnet)(?=$|[/?#])/.test(href);
       return (
         <a
-          href={href}
+          href={intoApp ? appHref(locale, href) : href}
           target={isExternal ? "_blank" : undefined}
           rel={isExternal ? "noopener noreferrer" : undefined}
           {...props}

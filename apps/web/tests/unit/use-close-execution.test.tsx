@@ -4429,6 +4429,50 @@ describe("useCloseExecution › the merge confirmation", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("restarts the progress clock once the merge confirmation is answered", async () => {
+    const { sourceKeypair } = mergeSetup();
+    refusedSubmits();
+    const real = realSigner(sourceKeypair);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let signing: () => void = () => {};
+    const reached = new Promise<void>((resolve) => {
+      signing = resolve;
+    });
+    const signer: TransactionSigner = {
+      publicKey: real.publicKey,
+      sign: async (xdr, passphrase) => {
+        signing();
+        await held;
+        return real.sign(xdr, passphrase);
+      },
+    };
+    const { result } = renderHook(() => useCloseExecution());
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.run(signer);
+    });
+    await asked();
+    const askedSince = result.current.progress!.since;
+    const answeredAt = askedSince + 60_000;
+    const clock = spyOn(Date, "now").mockReturnValue(answeredAt);
+    try {
+      await act(async () => {
+        answerMergeConfirmation(true);
+        await reached;
+      });
+      expect(result.current.progress!.since).toBeGreaterThanOrEqual(answeredAt);
+    } finally {
+      clock.mockRestore();
+      release();
+      await act(async () => {
+        await done;
+      });
+    }
+  });
+
   test("cancelling signs and sends nothing, and leaves the wizard ready to sign again", async () => {
     const { sourceKeypair } = mergeSetup();
     const sent = refusedSubmits();

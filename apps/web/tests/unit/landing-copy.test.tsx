@@ -68,7 +68,7 @@ describe("landing hero actions", () => {
   test("Open the app is a text link and the playground sits right under the input", () => {
     const section = hero(renderMarketing(<EnglishLandingPage />));
     const open = within(section).getByRole("link", { name: "Open the app" });
-    expect(open.getAttribute("href")).toBe("/mainnet");
+    expect(open.getAttribute("href")).toBe("/mainnet?lang=en");
     expect(open.className).not.toMatch(/(?:^|\s)(?:bg-|border-line-strong)/);
 
     const input = within(section).getByRole("textbox", { name: "Stellar account address" });

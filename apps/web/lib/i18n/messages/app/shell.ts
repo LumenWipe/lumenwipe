@@ -18,11 +18,6 @@ const en = {
   } satisfies Record<Network, string>,
   stats: {
     staleHint: "Stats service unreachable - showing last known values",
-    stale: "Stats · stale",
-    live: "Live stats",
-    testnetClosed: "Testnet closed",
-    mainnetClosed: "Mainnet closed",
-    recoveredOnMainnet: "Recovered on mainnet",
     testnet: "testnet",
     mainnet: "mainnet",
     recoveredShort: "recovered on mainnet",
@@ -78,11 +73,6 @@ const es: ShellCopy = {
   },
   stats: {
     staleHint: "El servicio de estadísticas no responde; se muestran los últimos valores conocidos",
-    stale: "Estadísticas · desactualizadas",
-    live: "Estadísticas en vivo",
-    testnetClosed: "Cerradas en testnet",
-    mainnetClosed: "Cerradas en mainnet",
-    recoveredOnMainnet: "Recuperado en mainnet",
     testnet: "testnet",
     mainnet: "mainnet",
     recoveredShort: "recuperados en mainnet",

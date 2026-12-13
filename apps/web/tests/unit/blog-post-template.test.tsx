@@ -81,7 +81,7 @@ describe("the end of a post", () => {
     const next = within(root).getByRole("region", { name: "Next step" });
     expect(next.textContent).toContain(DEFAULT_NEXT_STEP);
     const action = within(next).getByRole("link", { name: "Analyze an account" });
-    expect(action.getAttribute("href")).toBe("/mainnet");
+    expect(action.getAttribute("href")).toBe("/mainnet?lang=en");
     expect(action.className).toContain("bg-accent");
   });
 
@@ -123,7 +123,7 @@ describe("a post in Spanish", () => {
     const next = within(root).getByRole("region", { name: "Siguiente paso" });
     expect(next.textContent).toContain(BLOG.es.post.nextStepLead);
     const action = within(next).getByRole("link", { name: "Analizar una cuenta" });
-    expect(action.getAttribute("href")).toBe("/mainnet");
+    expect(action.getAttribute("href")).toBe("/mainnet?lang=es");
   });
 
   test("renders the translated post with its Spanish frame, figures and anchors", async () => {

@@ -17,7 +17,7 @@ import HeroConsole from "@/components/marketing/HeroConsole";
 import HeroAccountInput from "@/components/marketing/HeroAccountInput";
 import { Button } from "@/components/ui/button";
 import { formatNumber, TWO_DECIMALS } from "@/lib/i18n/format";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { COMMON } from "@/lib/i18n/messages/common";
 import { FAQ } from "@/lib/i18n/messages/faq";
 import { LANDING } from "@/lib/i18n/messages/landing";
@@ -142,7 +142,7 @@ export default function LandingPage({ locale }: { locale: Locale }) {
 
         <div className="mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm">
           <Link
-            href={APP}
+            href={appHref(locale, APP)}
             className="group inline-flex items-center gap-1 font-semibold text-accent underline-offset-4 hover:underline"
           >
             {T.hero.openApp}
@@ -388,13 +388,13 @@ export default function LandingPage({ locale }: { locale: Locale }) {
             <p className="mx-auto mt-5 max-w-lg text-body text-white/70">{T.cta.body}</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Button asChild size="lg" className="group">
-                <Link href={APP}>
+                <Link href={appHref(locale, APP)}>
                   {T.cta.openApp}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <Link href={TESTNET}>{T.cta.testnet}</Link>
+                <Link href={appHref(locale, TESTNET)}>{T.cta.testnet}</Link>
               </Button>
             </div>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mkt-mono text-caption text-fg-muted">

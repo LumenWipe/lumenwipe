@@ -25,7 +25,7 @@ import { LIVE_EXIT_PROTOCOLS } from "@/lib/site/status";
 import { BASE_RESERVE_XLM } from "@/lib/site/reserve";
 import { formatNumber } from "@/lib/i18n/format";
 import { Button } from "@/components/ui/button";
-import type { Locale } from "@/lib/i18n/locale";
+import { appHref, type Locale } from "@/lib/i18n/locale";
 import { HOW_IT_WORKS } from "@/lib/i18n/messages/how-it-works";
 import { localeHref, localePath, pageMetadata } from "@/lib/site/pages";
 
@@ -90,7 +90,7 @@ export default function HowItWorksPage({ locale }: { locale: Locale }) {
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Button asChild size="lg" className="group">
-              <Link href="/mainnet">
+              <Link href={appHref(locale, "/mainnet")}>
                 {T.hero.openApp}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
@@ -303,7 +303,7 @@ export default function HowItWorksPage({ locale }: { locale: Locale }) {
         <div className="mt-12 flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-surface p-8 text-center">
           <h3 className="mkt-display text-xl font-bold text-white">{T.ready.heading}</h3>
           <Button asChild size="lg" className="group">
-            <Link href="/mainnet">
+            <Link href={appHref(locale, "/mainnet")}>
               {T.ready.openApp}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>

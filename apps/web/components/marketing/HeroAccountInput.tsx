@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { AddressField } from "@/components/ui/address-field";
 import { Button } from "@/components/ui/button";
-import { SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
+import { appHref, SITE_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { HERO } from "@/lib/i18n/messages/hero";
 import { addressErrorMessage } from "@/lib/utils/validation";
 
@@ -29,7 +29,7 @@ export default function HeroAccountInput({ locale = SITE_LOCALE }: { locale?: Lo
   const [announcement, setAnnouncement] = useState("");
 
   function analyze(target: string) {
-    router.push(`/mainnet/analyze?source=${encodeURIComponent(target)}`);
+    router.push(appHref(locale, `/mainnet/analyze?source=${encodeURIComponent(target)}`));
   }
 
   function handleSubmit(e: FormEvent) {
