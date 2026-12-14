@@ -103,6 +103,7 @@ const ERRORS: Record<string, unknown> = {
   walletLocked: wallet(-2, "Wallet is locked"),
   walletMissing: wallet(-2, "Extension not installed"),
   walletSlow: wallet(-2, "Request timed out"),
+  walletOtherNetwork: wallet(-1, "Missing or invalid. request() chainId: stellar:pubnet"),
   ledgerHashOff: ledger(0x6c66),
   ledgerOpenApp: ledger(0x6e00),
   ledgerLocked: ledger(0x5515),
@@ -407,6 +408,8 @@ const EXPECTED: Record<string, string> = {
   "toUserMessage.walletMissing":
     "We couldn't find your wallet. Make sure the extension is installed and connected, then try again.",
   "toUserMessage.walletSlow": "Your wallet didn't respond in time. Open it, then try again.",
+  "toUserMessage.walletOtherNetwork":
+    "Your wallet is connected on the other network. Disconnect it, then connect it again here.",
   "toUserMessage.ledgerHashOff":
     "Turn on Blind signing in the Stellar app's settings on your Ledger, then try again. This transaction was not signed.",
   "toUserMessage.ledgerOpenApp": "Open the Stellar app on your Ledger, then try again.",

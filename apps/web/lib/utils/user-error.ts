@@ -198,6 +198,8 @@ const WALLET_CODES: Record<number, Notice> = {
 };
 
 const WALLET_PATTERNS: ReadonlyArray<[RegExp, Notice]> = [
+  // WalletConnect's refusal of a request on a chain the session was not paired for.
+  [/request\(\) chainId/i, { key: "walletOtherNetwork" }],
   [/locked|unlock/i, { key: "walletLocked" }],
   [/not (installed|found|available|connected)|no wallet|extension/i, { key: "walletNotFound" }],
   [/time(d)? ?out/i, { key: "walletSlow" }],
