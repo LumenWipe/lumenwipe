@@ -17,5 +17,5 @@ export const WALLET_KIT_THEME: SwkAppTheme = {
   border: "hsl(var(--line))",
   shadow: "none",
   "border-radius": "1rem",
-  "font-family": "var(--font-body), system-ui, sans-serif",
+  "font-family": "var(--font-body, system-ui), system-ui, sans-serif",
 };

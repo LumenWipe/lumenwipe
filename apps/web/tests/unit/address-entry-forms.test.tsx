@@ -283,9 +283,16 @@ test("a wallet on another network fills the field but cannot be analyzed", () =>
     disconnect: async () => {},
   } as never);
   render(<AccountEntryForm />);
-  expect(
-    (screen.getByRole("button", { name: "See what's in my account" }) as HTMLButtonElement).disabled
-  ).toBe(true);
+  const analyzeButton = screen.getByRole("button", {
+    name: "See what's in my account",
+  }) as HTMLButtonElement;
+  expect(accountField().value).toBe(VALID);
+  expect(analyzeButton.disabled).toBe(true);
+  expect(document.body.textContent).toContain("different network than this page");
+
+  fireEvent.change(accountField(), { target: { value: VALID.slice(0, -1) } });
+  fireEvent.change(accountField(), { target: { value: VALID } });
+  expect(analyzeButton.disabled).toBe(true);
   expect(document.body.textContent).toContain("different network than this page");
 });
 
@@ -377,6 +384,21 @@ test("the destination reports a valid address as text alongside its helper", () 
   fireEvent.blur(input);
   expect(describedText(input)).toContain("Valid address");
   expect(describedText(input)).toContain("All XLM from the merged account");
+});
+
+test("taking the wallet back clears what was typed and the field's refusal", () => {
+  const wallet = Keypair.random().publicKey();
+  renderEntryForm(wallet);
+  fireEvent.change(accountField(), { target: { value: SECRET_SHAPED } });
+  expect(document.body.textContent).toContain(WARNING);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: `Use my wallet's address (${wallet.slice(0, 4)}…${wallet.slice(-4)})`,
+    })
+  );
+  expect(accountField().value).toBe(wallet);
+  expect(document.body.textContent).not.toContain(WARNING);
 });
 
 // Synthetic: the shape of a secret seed with a checksum that does not match, never a real key.

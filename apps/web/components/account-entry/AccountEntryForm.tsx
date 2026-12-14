@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, AlertTriangle } from "lucide-react";
 import { isValidGAddress } from "@/lib/utils/validation";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ENTRY } from "@/lib/i18n/messages/app/entry";
+import { noticeText } from "@/lib/i18n/notice";
 
 function shortKey(key: string): string {
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
@@ -33,6 +34,9 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
   const [typed, setTyped] = useState("");
   // Typing in the field, or choosing to, takes the account off the wallet until it is chosen again.
   const [detached, setDetached] = useState(false);
+  // Remounts the field on each return to the wallet, so a refusal shown for what was typed goes.
+  const [attached, setAttached] = useState(0);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,11 +45,24 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
     walletConnection.status === "connected" ? (walletConnection.address ?? null) : null;
   const fromWallet = walletAddress !== null && !detached;
   const source = fromWallet ? walletAddress : typed;
-  const canProceed = isValidGAddress(source) && !(fromWallet && walletConnection.network === "no");
+  const wrongNetwork =
+    walletAddress !== null && source === walletAddress && walletConnection.network === "no";
+  const canProceed = isValidGAddress(source) && !wrongNetwork;
 
   function handleType(value: string): void {
     setTyped(value);
     setDetached(true);
+  }
+
+  function attachWallet(): void {
+    setTyped("");
+    setDetached(false);
+    setAttached((n) => n + 1);
+  }
+
+  async function handleDisconnect(): Promise<void> {
+    await walletConnection.disconnect();
+    fieldRef.current?.querySelector("input")?.focus();
   }
 
   async function handleAnalyze() {
@@ -75,8 +92,9 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <div ref={fieldRef} className="space-y-2">
         <AddressField
+          key={attached}
           label={T.account}
           required
           value={source}
@@ -84,24 +102,30 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
           placeholder={T.placeholder}
           disabled={analyzing}
         />
-        {fromWallet && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="text-success">{T.fromWallet}</span>
-            <button
-              type="button"
-              onClick={() => void walletConnection.disconnect()}
-              className="text-fg-muted underline-offset-2 hover:text-white hover:underline"
-            >
-              {W.disconnect}
-            </button>
-          </div>
-        )}
-        {fromWallet && walletConnection.network === "no" && (
-          <p className="flex items-start gap-1.5 text-sm text-warning">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-            {W.wrongNetwork}
-          </p>
-        )}
+        <div aria-live="polite" className="space-y-2">
+          {fromWallet && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="text-success">{T.fromWallet}</span>
+              <button
+                type="button"
+                onClick={() => void handleDisconnect()}
+                disabled={analyzing}
+                className="text-fg-muted underline-offset-2 hover:text-white hover:underline disabled:opacity-50"
+              >
+                {W.disconnect}
+              </button>
+            </div>
+          )}
+          {wrongNetwork && (
+            <p className="flex items-start gap-1.5 text-sm text-warning">
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              {W.wrongNetwork}
+            </p>
+          )}
+          {walletAddress !== null && walletConnection.error && (
+            <p className="text-sm text-danger-fg">{noticeText(walletConnection.error, locale)}</p>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -130,7 +154,7 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
               variant="secondary"
               className="w-full"
               disabled={analyzing}
-              onClick={() => setDetached(false)}
+              onClick={attachWallet}
             >
               {T.takeWallet(shortKey(walletAddress))}
             </Button>
@@ -139,7 +163,7 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
               connection={walletConnection}
               disabled={analyzing}
               variant="secondary"
-              onConnect={() => setDetached(false)}
+              onConnect={attachWallet}
             />
           )}
         </>

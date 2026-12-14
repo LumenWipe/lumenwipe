@@ -6,12 +6,8 @@ import { confirmMergesWhenAsked } from "./merge";
 import { copy, E2E_LOCALE } from "./copy";
 
 /**
- * Steps every spec needs to reach the analyze flow, in one place.
- *
- * They used to be copied into each spec. When #95 moved the source-address field behind a
- * button, five copies went stale at once and stayed broken for days - the suite does not run in
- * CI, so nothing said so. Shared here so the next UI change is one edit
- * rather than six, and so a change that breaks entry fails loudly instead of timing out on a
+ * Steps every spec needs to reach the analyze flow, in one place, so the next UI change is one
+ * edit rather than six, and a change that breaks entry fails loudly instead of timing out on a
  * locator that no longer resolves.
  */
 

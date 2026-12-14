@@ -80,7 +80,7 @@ export type EntryCopy = typeof en;
 const es: EntryCopy = {
   home: {
     title: "Cierra tu cuenta. Llévate tus XLM.",
-    lede: "Recupera el XLM que Stellar te tiene retenido. Te mostramos todo lo que hay en la cuenta antes de mover algo.",
+    lede: "Recupera el XLM que Stellar te tiene retenido. Te mostramos todo lo que hay en la cuenta antes de mover nada.",
     allowances: "Inspector de autorizaciones",
     allowancesBody: "Revisa y revoca las autorizaciones de tokens, sin cerrar la cuenta",
   },
