@@ -158,6 +158,14 @@ test("WalletConnect › a pairing asks only for the network the app is on", () =
   expect(() => setWalletConnectNetwork("testnet")).not.toThrow();
 });
 
+test("WalletConnect › switching network repoints the params the module was built with", () => {
+  const params = walletConnectParams("project", "mainnet");
+  setWalletConnectNetwork("testnet", params);
+  expect(params.allowedChains).toEqual([walletConnect.WalletConnectTargetChain.TESTNET]);
+  setWalletConnectNetwork("mainnet", params);
+  expect(params.allowedChains).toEqual([walletConnect.WalletConnectTargetChain.PUBLIC]);
+});
+
 test("WalletConnect › the kit reads the chains from the params it was given at each pairing", () => {
   const kitSource = readFileSync(
     Bun.resolveSync("@creit-tech/stellar-wallets-kit/modules/wallet-connect", import.meta.dir),

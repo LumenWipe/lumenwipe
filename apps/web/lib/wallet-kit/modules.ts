@@ -101,8 +101,11 @@ let activeParams: TWalletConnectModuleParams | null = null;
  * The module reads `allowedChains` from these params at each pairing and requires every chain
  * listed, so it holds only the current network: listing both would turn away single-network wallets.
  */
-export function setWalletConnectNetwork(network: Network): void {
-  if (activeParams) activeParams.allowedChains = [WALLET_CONNECT_CHAINS[network]];
+export function setWalletConnectNetwork(
+  network: Network,
+  params: TWalletConnectModuleParams | null = activeParams
+): void {
+  if (params) params.allowedChains = [WALLET_CONNECT_CHAINS[network]];
 }
 
 /**
