@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @config "../tailwind.config.ts";
 
+/* WalletConnect's modal sets some buttons in this family and, once given our font, never declares
+   it, so they fell back to a serif. It is our body font under that name. */
+@font-face {
+  font-family: "KHTekaMono";
+  src: url("./fonts/manrope-latin-wght.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   button:not(:disabled),
   [role="button"]:not(:disabled) {
