@@ -1,5 +1,6 @@
 import {
   WalletConnectModule,
+  WalletConnectTargetChain,
   WALLET_CONNECT_ID,
 } from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
 import { FreighterModule, FREIGHTER_ID } from "@creit-tech/stellar-wallets-kit/modules/freighter";
@@ -10,6 +11,7 @@ import { HanaModule, HANA_ID } from "@creit-tech/stellar-wallets-kit/modules/han
 import { LedgerModule, LEDGER_ID } from "@creit-tech/stellar-wallets-kit/modules/ledger";
 import type { TWalletConnectModuleParams } from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
 import type { ModuleInterface } from "@creit-tech/stellar-wallets-kit/types";
+import type { Network } from "@/config/networks";
 import { walletConnectMetadata, walletConnectProjectId } from "./wallet-connect-config";
 
 /**
@@ -76,12 +78,31 @@ export const WALLET_CONNECT_APP_KIT_OPTIONS = {
   },
 } satisfies Partial<AppKitOptions>;
 
-export function walletConnectParams(projectId: string): TWalletConnectModuleParams {
+const WALLET_CONNECT_CHAINS: Record<Network, WalletConnectTargetChain> = {
+  mainnet: WalletConnectTargetChain.PUBLIC,
+  testnet: WalletConnectTargetChain.TESTNET,
+};
+
+export function walletConnectParams(
+  projectId: string,
+  network: Network
+): TWalletConnectModuleParams {
   return {
     projectId,
     metadata: walletConnectMetadata(),
+    allowedChains: [WALLET_CONNECT_CHAINS[network]],
     appKitOptions: WALLET_CONNECT_APP_KIT_OPTIONS as AppKitOptions,
   };
+}
+
+let activeParams: TWalletConnectModuleParams | null = null;
+
+/**
+ * The module reads `allowedChains` from these params at each pairing and requires every chain
+ * listed, so it holds only the current network: listing both would turn away single-network wallets.
+ */
+export function setWalletConnectNetwork(network: Network): void {
+  if (activeParams) activeParams.allowedChains = [WALLET_CONNECT_CHAINS[network]];
 }
 
 /**
@@ -112,11 +133,12 @@ export async function whenWalletConnectReady(
  * leaving no wallet at all on the account-entry route or `/execute` (the secret-key
  * fallback on the screen where funds get closed still works).
  */
-export function walletKitModules(): ModuleInterface[] {
+export function walletKitModules(network: Network): ModuleInterface[] {
   const projectId = walletConnectProjectId();
   const modules: ModuleInterface[] = [...vettedDefaultModules()];
   if (projectId) {
-    modules.push(new WalletConnectModule(walletConnectParams(projectId)));
+    activeParams = walletConnectParams(projectId, network);
+    modules.push(new WalletConnectModule(activeParams));
   }
   return modules;
 }

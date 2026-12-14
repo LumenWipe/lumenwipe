@@ -15,7 +15,9 @@ export type WalletKit = typeof StellarWalletsKit;
  *  `buffer` package's `Buffer` for the Ledger libraries. */
 export interface WalletKitBundle {
   kit: WalletKit;
-  modules: () => ModuleInterface[];
+  modules: (network: Network) => ModuleInterface[];
+  /** Points the modules whose pairing names a network at `network`. */
+  setNetwork?: (network: Network) => void;
   Buffer: unknown;
   /** Settles once the given modules can answer whether they are available, or gives up. */
   ready?: (modules: ModuleInterface[]) => Promise<void>;
@@ -45,6 +47,7 @@ export function importWalletKit(): Promise<WalletKitBundle> {
   ]).then(([sdk, modules, buffer]) => ({
     kit: sdk.StellarWalletsKit,
     modules: modules.walletKitModules,
+    setNetwork: modules.setWalletConnectNetwork,
     Buffer: buffer.Buffer,
     ready: modules.whenWalletConnectReady,
   }));
@@ -72,15 +75,17 @@ export interface WalletKitLoader {
 export function walletKitLoader(importKit: () => Promise<WalletKitBundle>): WalletKitLoader {
   let loading: Promise<WalletKit> | null = null;
   let loaded: WalletKit | null = null;
+  let setModulesNetwork: ((network: Network) => void) | undefined;
   let readiness: Promise<void> = Promise.resolve();
 
   function load(network: Network): Promise<WalletKit> {
     if (loading) return loading;
     const attempt = Promise.resolve()
       .then(importKit)
-      .then(({ kit, modules, Buffer, ready }) => {
+      .then(({ kit, modules, setNetwork, Buffer, ready }) => {
         provideBuffer(globalThis as { Buffer?: unknown }, Buffer);
-        const built = modules();
+        const built = modules(network);
+        setModulesNetwork = setNetwork;
         kit.init({ modules: built, network: KIT_NETWORKS[network], theme: WALLET_KIT_THEME });
         readiness = ready ? ready(built).catch(() => {}) : Promise.resolve();
         loaded = kit;
@@ -99,6 +104,7 @@ export function walletKitLoader(importKit: () => Promise<WalletKitBundle>): Wall
     ensure: (network) =>
       load(network).then((kit) => {
         kit.setNetwork(KIT_NETWORKS[network]);
+        setModulesNetwork?.(network);
         return kit;
       }),
     current: () => loaded,

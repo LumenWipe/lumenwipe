@@ -16,6 +16,7 @@ import {
   ALLOWED_DEFAULT_MODULE_IDS,
   STELLAR_WALLET_CONNECT_IDS,
   WALLET_CONNECT_APP_KIT_OPTIONS,
+  setWalletConnectNetwork,
   vettedDefaultModules,
   walletConnectParams,
   whenWalletConnectReady,
@@ -101,7 +102,7 @@ test("walletConnectConfigured › reads the project id, ignoring an empty or bla
 test("walletKitModules › without a project id: the vetted wallets only, and nothing logged", () => {
   const warn = spyOn(console, "warn");
   try {
-    const ids = withProjectId(undefined, walletKitModules).map((m) => m.productId);
+    const ids = withProjectId(undefined, () => walletKitModules("testnet")).map((m) => m.productId);
     expect(ids.sort()).toEqual([...ALLOWED_DEFAULT_MODULE_IDS].sort());
     expect(warn).not.toHaveBeenCalled();
   } finally {
@@ -132,7 +133,7 @@ test("wallet ids › every vetted wallet the app builds has a kit-free id", () =
 });
 
 test("WalletConnect › the picker offers only the Stellar wallets, the kit's own picks", () => {
-  const params = walletConnectParams("project");
+  const params = walletConnectParams("project", "mainnet");
   expect(params.appKitOptions).toBe(WALLET_CONNECT_APP_KIT_OPTIONS as never);
   expect(WALLET_CONNECT_APP_KIT_OPTIONS.includeWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
   expect(WALLET_CONNECT_APP_KIT_OPTIONS.featuredWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
@@ -145,6 +146,25 @@ test("WalletConnect › the picker offers only the Stellar wallets, the kit's ow
   );
   expect(STELLAR_WALLET_CONNECT_IDS).toHaveLength(3);
   for (const id of STELLAR_WALLET_CONNECT_IDS) expect(kitSource).toContain(id);
+});
+
+test("WalletConnect › a pairing asks only for the network the app is on", () => {
+  expect(walletConnectParams("project", "mainnet").allowedChains).toEqual([
+    walletConnect.WalletConnectTargetChain.PUBLIC,
+  ]);
+  expect(walletConnectParams("project", "testnet").allowedChains).toEqual([
+    walletConnect.WalletConnectTargetChain.TESTNET,
+  ]);
+  expect(() => setWalletConnectNetwork("testnet")).not.toThrow();
+});
+
+test("WalletConnect › the kit reads the chains from the params it was given at each pairing", () => {
+  const kitSource = readFileSync(
+    Bun.resolveSync("@creit-tech/stellar-wallets-kit/modules/wallet-connect", import.meta.dir),
+    "utf8"
+  );
+  expect(kitSource).toContain("this.wcParams = wcParams");
+  expect(kitSource.match(/chains: this\.wcParams\.allowedChains/g)).toHaveLength(2);
 });
 
 function standInWalletConnect(availableAfter: number): ModuleInterface {
