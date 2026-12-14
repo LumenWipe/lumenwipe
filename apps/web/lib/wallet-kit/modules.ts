@@ -1,10 +1,14 @@
-import { WalletConnectModule } from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
+import {
+  WalletConnectModule,
+  WALLET_CONNECT_ID,
+} from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
 import { FreighterModule, FREIGHTER_ID } from "@creit-tech/stellar-wallets-kit/modules/freighter";
 import { xBullModule, XBULL_ID } from "@creit-tech/stellar-wallets-kit/modules/xbull";
 import { AlbedoModule, ALBEDO_ID } from "@creit-tech/stellar-wallets-kit/modules/albedo";
 import { RabetModule, RABET_ID } from "@creit-tech/stellar-wallets-kit/modules/rabet";
 import { HanaModule, HANA_ID } from "@creit-tech/stellar-wallets-kit/modules/hana";
 import { LedgerModule, LEDGER_ID } from "@creit-tech/stellar-wallets-kit/modules/ledger";
+import type { TWalletConnectModuleParams } from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
 import type { ModuleInterface } from "@creit-tech/stellar-wallets-kit/types";
 import { walletConnectMetadata, walletConnectProjectId } from "./wallet-connect-config";
 
@@ -49,6 +53,56 @@ export function vettedDefaultModules(): ModuleInterface[] {
   ];
 }
 
+/** WalletConnect wallets that sign Stellar transactions; the registry lists hundreds that do not. */
+export const STELLAR_WALLET_CONNECT_IDS: readonly string[] = [
+  "997a355c8f682468706a76cff1b004a7115f505fb962dac54b6e9b442dd1c380", // Varial
+  "76a3d548a08cf402f5c7d021f24fd2881d767084b387a5325df88bc3d4b6f21b", // LOBSTR
+  "9c78aee7d8a771255942334d06d2cbab89e2178ee49fee4ea3b6c78032fcac76", // Scopuly
+];
+
+type AppKitOptions = NonNullable<TWalletConnectModuleParams["appKitOptions"]>;
+
+// The module spreads these over its own AppKit defaults, so a partial set is enough.
+export const WALLET_CONNECT_APP_KIT_OPTIONS = {
+  includeWalletIds: [...STELLAR_WALLET_CONNECT_IDS],
+  featuredWalletIds: [...STELLAR_WALLET_CONNECT_IDS],
+  allWallets: "ONLY_MOBILE",
+  enableWalletGuide: false,
+  themeMode: "dark",
+  themeVariables: {
+    "--w3m-font-family": "var(--font-body, system-ui), system-ui, sans-serif",
+    "--w3m-accent": "#00B0F0",
+    "--w3m-border-radius-master": "2px",
+  },
+} satisfies Partial<AppKitOptions>;
+
+export function walletConnectParams(projectId: string): TWalletConnectModuleParams {
+  return {
+    projectId,
+    metadata: walletConnectMetadata(),
+    appKitOptions: WALLET_CONNECT_APP_KIT_OPTIONS as AppKitOptions,
+  };
+}
+
+/**
+ * Waits, up to `timeoutMs`, for the WalletConnect module's pairing client, which connects to
+ * the relay after the module is built. Opened before then, the picker lists WalletConnect as a
+ * wallet to install. Never rejects.
+ */
+export async function whenWalletConnectReady(
+  modules: ModuleInterface[],
+  timeoutMs = 5000,
+  stepMs = 100
+): Promise<void> {
+  const walletConnect = modules.find((m) => m.productId === WALLET_CONNECT_ID);
+  if (!walletConnect) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await walletConnect.isAvailable().catch(() => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+}
+
 /**
  * Full module list for `StellarWalletsKit.init`. WalletConnect is included only when
  * a project ID is configured - without it, LOBSTR (reachable only via WalletConnect)
@@ -62,7 +116,7 @@ export function walletKitModules(): ModuleInterface[] {
   const projectId = walletConnectProjectId();
   const modules: ModuleInterface[] = [...vettedDefaultModules()];
   if (projectId) {
-    modules.push(new WalletConnectModule({ projectId, metadata: walletConnectMetadata() }));
+    modules.push(new WalletConnectModule(walletConnectParams(projectId)));
   }
   return modules;
 }

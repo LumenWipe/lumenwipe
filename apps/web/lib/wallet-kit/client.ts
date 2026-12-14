@@ -21,6 +21,11 @@ export function ensureWalletKitInitialized(network: Network): Promise<WalletKit>
   return kitLoader.ensure(network);
 }
 
+/** Settles once the wallet picker can list every wallet as it is; never rejects. */
+export function walletPickerReady(): Promise<void> {
+  return kitLoader.pickerReady();
+}
+
 /** The kit's id of the wallet the user connected, or null when none is selected. */
 export function selectedWalletId(kit: WalletKit): string | null {
   try {

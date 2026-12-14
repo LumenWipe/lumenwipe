@@ -194,3 +194,28 @@ test("stored wallet session › forgetting it removes the saved address, and blo
   });
   expect(() => forgetStoredWalletSession()).not.toThrow();
 });
+
+test("wallet kit loader › the picker waits for the modules, the kit itself does not", async () => {
+  const { bundle, modules, importKit } = standIn();
+  let release: () => void = () => {};
+  const ready = mock((_modules: ModuleInterface[]) => new Promise<void>((r) => (release = r)));
+  bundle.ready = ready;
+  const loader = walletKitLoader(importKit);
+  await loader.ensure("mainnet");
+  expect(ready).toHaveBeenCalledWith(modules);
+  let pickerReady = false;
+  const waiting = loader.pickerReady().then(() => (pickerReady = true));
+  await Bun.sleep(5);
+  expect(pickerReady).toBe(false);
+  release();
+  await waiting;
+  expect(pickerReady).toBe(true);
+});
+
+test("wallet kit loader › a readiness check that fails still lets the picker open", async () => {
+  const { bundle, importKit } = standIn();
+  bundle.ready = () => Promise.reject(new Error("relay down"));
+  const loader = walletKitLoader(importKit);
+  await loader.ensure("mainnet");
+  await expect(loader.pickerReady()).resolves.toBeUndefined();
+});

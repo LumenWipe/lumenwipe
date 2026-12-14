@@ -10,6 +10,7 @@ import { WalletNotUsableError } from "@/lib/stellar/signer";
 import {
   ADDRESS_CHECK_TIMEOUT_MS,
   ensureWalletKitInitialized,
+  walletPickerReady,
   selectedWalletId,
   silentWalletAddress,
 } from "@/lib/wallet-kit/client";
@@ -298,6 +299,7 @@ export function useWalletKitConnection(
     try {
       const loaded = await ensureWalletKitInitialized(network);
       setKit(() => loaded);
+      await walletPickerReady();
       const { address: connected } = await loaded.authModal();
       newSession(connected);
       setWalletId(selectedWalletId(loaded));

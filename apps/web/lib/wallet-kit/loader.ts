@@ -17,6 +17,8 @@ export interface WalletKitBundle {
   kit: WalletKit;
   modules: () => ModuleInterface[];
   Buffer: unknown;
+  /** Settles once the given modules can answer whether they are available, or gives up. */
+  ready?: (modules: ModuleInterface[]) => Promise<void>;
 }
 
 const KIT_NETWORKS: Record<Network, Networks> = {
@@ -44,6 +46,7 @@ export function importWalletKit(): Promise<WalletKitBundle> {
     kit: sdk.StellarWalletsKit,
     modules: modules.walletKitModules,
     Buffer: buffer.Buffer,
+    ready: modules.whenWalletConnectReady,
   }));
 }
 
@@ -61,19 +64,25 @@ export interface WalletKitLoader {
   ensure(network: Network): Promise<WalletKit>;
   /** The initialized kit, or null before a load has finished. */
   current(): WalletKit | null;
+  /** Settles once every module can say whether it is available; the picker asks only once, with
+   *  a one-second limit, so it waits on this before it opens. Never rejects. */
+  pickerReady(): Promise<void>;
 }
 
 export function walletKitLoader(importKit: () => Promise<WalletKitBundle>): WalletKitLoader {
   let loading: Promise<WalletKit> | null = null;
   let loaded: WalletKit | null = null;
+  let readiness: Promise<void> = Promise.resolve();
 
   function load(network: Network): Promise<WalletKit> {
     if (loading) return loading;
     const attempt = Promise.resolve()
       .then(importKit)
-      .then(({ kit, modules, Buffer }) => {
+      .then(({ kit, modules, Buffer, ready }) => {
         provideBuffer(globalThis as { Buffer?: unknown }, Buffer);
-        kit.init({ modules: modules(), network: KIT_NETWORKS[network], theme: WALLET_KIT_THEME });
+        const built = modules();
+        kit.init({ modules: built, network: KIT_NETWORKS[network], theme: WALLET_KIT_THEME });
+        readiness = ready ? ready(built).catch(() => {}) : Promise.resolve();
         loaded = kit;
         return kit;
       })
@@ -93,6 +102,7 @@ export function walletKitLoader(importKit: () => Promise<WalletKitBundle>): Wall
         return kit;
       }),
     current: () => loaded,
+    pickerReady: () => readiness,
   };
 }
 

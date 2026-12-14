@@ -37,7 +37,8 @@ export function proxy(request: NextRequest): NextResponse {
     // which injects <style> tags with no nonce support - the one deliberate
     // exception here. script-src stays strict (no unsafe-inline, no unsafe-eval).
     `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data: https:`,
+    // WalletConnect's modal fetches each wallet's icon and shows it as a blob: URL.
+    `img-src 'self' data: blob: https:`,
     `font-src 'self'`,
     `connect-src 'self' ${WALLET_CONNECT_RELAY_HOSTS} ${WALLET_CONNECT_AUX_HOSTS} ${POLLAR_HOSTS}`,
     `frame-src ${WALLET_CONNECT_VERIFY_HOSTS} https://www.youtube-nocookie.com`,

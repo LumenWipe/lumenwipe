@@ -40,7 +40,7 @@ test("the page CSP is the strict nonce policy, with only report-to added", () =>
       "default-src 'self'",
       "script-src 'self' 'nonce-NONCE' 'strict-dynamic'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https:",
+      "img-src 'self' data: blob: https:",
       "font-src 'self'",
       "connect-src 'self' wss://relay.walletconnect.org wss://relay.walletconnect.com https://pulse.walletconnect.org https://api.web3modal.org https://explorer-api.walletconnect.com https://sdk.api.pollar.xyz https://server.api.pollar.xyz",
       "frame-src https://verify.walletconnect.com https://verify.walletconnect.org https://www.youtube-nocookie.com",
