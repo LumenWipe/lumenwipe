@@ -130,7 +130,7 @@ describe("the document language", () => {
       join(import.meta.dir, "..", "..", "app", "root-document.tsx"),
       "utf8"
     );
-    expect(source).toContain("<html lang={LOCALE_TAGS[locale].html}");
+    expect(source).toMatch(/<html\s+lang={LOCALE_TAGS\[locale\].html}/);
     expect(source).not.toMatch(/lang="/);
   });
 });

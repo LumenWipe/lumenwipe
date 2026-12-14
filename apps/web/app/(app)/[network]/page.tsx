@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, Zap, GitMerge, AlertOctagon, ShieldOff, type LucideIcon } from "lucide-react";
+import { ShieldOff } from "lucide-react";
 import type { Network } from "@/config/networks";
 import AccountEntryForm from "@/components/account-entry/AccountEntryForm";
 import ResumeBanner from "@/components/execution/ResumeBanner";
@@ -19,21 +19,11 @@ import {
   UNCONFIRMED_NOTICE,
 } from "@/lib/utils/user-error";
 import { useDemolishStore } from "@/store/demolish";
-import { Callout } from "@/components/ui/callout";
 import { Card, CardTitle, cardVariants } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText, type Notice } from "@/lib/i18n/notice";
-import { ENTRY, type EntryFeature } from "@/lib/i18n/messages/app/entry";
-
-const FEATURES: { icon: LucideIcon; feature: EntryFeature }[] = [
-  { icon: Zap, feature: "steps" },
-  { icon: ShieldCheck, feature: "custody" },
-  { icon: GitMerge, feature: "exchanges" },
-];
-
-/** The asset a close will also pay out in, shown as coming. */
-const NEXT_PAYOUT_ASSET = "USDC";
+import { ENTRY } from "@/lib/i18n/messages/app/entry";
 
 const RECORDED_NOTICES = {
   closed: CLOSE_FINISHED_NOTICE,
@@ -122,66 +112,18 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
         />
       )}
 
-      {/* Hero */}
-      <div className="text-center mb-6">
-        <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 mkt-mono text-caption uppercase tracking-wide text-white/65 mb-3">
-          <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-          {T.badge}
-        </div>
-        <h1 className="mkt-display text-3xl sm:text-4xl font-extrabold tracking-tight mb-2 text-white">
+      <div className="mb-8">
+        <h1 className="mkt-display text-3xl sm:text-4xl font-extrabold tracking-tight mb-3 text-white text-balance">
           {T.title}
         </h1>
-        <p className="text-fg-muted text-sm sm:text-base leading-relaxed max-w-lg mx-auto">
-          {T.lede}
-        </p>
+        <p className="text-fg-muted text-base leading-relaxed max-w-lg">{T.lede}</p>
       </div>
 
-      {/* Form */}
       <Card className="mb-6 p-6">
-        <CardTitle className="mb-5">
-          {checked && session ? ENTRY[locale].resume.startDifferent : T.details}
-        </CardTitle>
+        {checked && session && (
+          <CardTitle className="mb-5">{ENTRY[locale].resume.startDifferent}</CardTitle>
+        )}
         <AccountEntryForm secondary={checked && session !== null} />
-      </Card>
-
-      {/* Warning */}
-      <Callout
-        tone="danger"
-        announce={false}
-        icon={<AlertOctagon className="h-4 w-4" />}
-        className="mb-8"
-      >
-        <p className="text-fg-muted">
-          <span className="text-danger-fg font-medium">{T.irreversible}</span> {T.irreversibleBody}
-        </p>
-      </Callout>
-
-      {/* Features row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {FEATURES.map(({ icon: Icon, feature }) => (
-          <Card key={feature} className="p-3.5 text-center">
-            <Icon className="h-5 w-5 text-accent mx-auto mb-1.5" />
-            <p className="text-xs font-medium text-white">{T.features[feature].label}</p>
-            <p className="text-xs text-fg-subtle">{T.features[feature].desc}</p>
-          </Card>
-        ))}
-      </div>
-
-      {/* Receive-as row - XLM active; USDC coming soon */}
-      <Card className="mt-3 flex items-center gap-3 px-4 py-3">
-        <span className="text-xs text-fg-subtle shrink-0">{T.receiveAs}</span>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent">
-            XLM
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-          </div>
-          <div className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-fg-subtle select-none">
-            {NEXT_PAYOUT_ASSET}
-            <span className="rounded-full border border-white/15 px-1.5 py-0.5 text-caption uppercase tracking-wide text-fg-subtle">
-              {T.soon}
-            </span>
-          </div>
-        </div>
       </Card>
 
       {/* Standalone security utility, independent of closing an account. */}
@@ -189,7 +131,7 @@ export default function HomePage({ params }: { params: Promise<{ network: Networ
         href={`/${network}/allowances`}
         className={cn(
           cardVariants(),
-          "mt-3 flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-raised"
+          "flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-raised"
         )}
       >
         <span className="flex items-center gap-2.5 min-w-0">

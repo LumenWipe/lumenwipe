@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { copy } from "./copy";
 
@@ -239,5 +239,13 @@ export async function connectStubWallet(page: Page): Promise<void> {
     .last()
     .click();
   await page.getByText("Varial", { exact: true }).click();
-  await expect(page.getByText(copy(/Connected:/))).toBeVisible({ timeout: 30_000 });
+  await expect(walletConnected(page)).toBeVisible({ timeout: 30_000 });
+}
+
+/** The entry form says the account came from the wallet; the signing page names the wallet. */
+export function walletConnected(page: Page): Locator {
+  return page
+    .getByText(copy(/Connected:/))
+    .or(page.getByText(copy("Filled in from your wallet")))
+    .first();
 }

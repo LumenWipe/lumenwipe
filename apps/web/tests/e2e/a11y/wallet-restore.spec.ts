@@ -3,7 +3,7 @@ import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { LocalStorageKeys } from "@creit-tech/stellar-wallets-kit/types";
 import { confirmDestinationControl } from "../helpers/destination";
 import { enterSourceAndAnalyze, expectSigningPanel, openTestnetHome } from "../helpers/flow";
-import { connectStubWallet, installWalletStub } from "../helpers/wallet-stub";
+import { connectStubWallet, installWalletStub, walletConnected } from "../helpers/wallet-stub";
 import { installApiFixtures, watchKit } from "./fixtures";
 
 function savedAddress(page: Page): Promise<string | null> {
@@ -24,13 +24,25 @@ async function switchSignerTabsAndBack(page: Page, other: string): Promise<void>
   }
 }
 
+/** Waits for a hydrated form: only one turns a typed address into an enabled analyze button, and
+ *  React runs its pending mount effects, the saved-session check among them, before that. */
+async function waitForHydratedForm(page: Page): Promise<void> {
+  const field = page.getByRole("textbox", { name: "Which account do you want to close?" });
+  const analyze = page.getByRole("button", { name: "See what's in my account" });
+  await expect(async () => {
+    await field.fill(Keypair.random().publicKey());
+    await expect(analyze).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  await field.fill("");
+}
+
 test("a visitor with no saved wallet loads no wallet kit until choosing to connect", async ({
   page,
 }) => {
   const api = await installApiFixtures(page);
   const seen = watchKit(page);
   await openTestnetHome(page);
-  await switchSignerTabsAndBack(page, "Paste address");
+  await waitForHydratedForm(page);
   seen.mark();
   expect(await seen.beforeMark()).toEqual(NO_KIT);
 
@@ -54,7 +66,7 @@ test("a saved wallet session is restored on reload, and forgetting it loads no k
   expect(await savedAddress(page)).toBe(account.publicKey());
 
   await page.reload();
-  await expect(page.getByText(/Connected:/)).toBeVisible({ timeout: 30_000 });
+  await expect(walletConnected(page)).toBeVisible({ timeout: 30_000 });
 
   await page.evaluate((key) => localStorage.removeItem(key), LocalStorageKeys.activeAddress);
   // The restored page's kit keeps working after the assertion above, and WalletConnect calls it
@@ -62,10 +74,10 @@ test("a saved wallet session is restored on reload, and forgetting it loads no k
   await page.goto("about:blank");
   const seen = watchKit(page);
   await page.goto("/testnet");
-  await switchSignerTabsAndBack(page, "Paste address");
+  await waitForHydratedForm(page);
   seen.mark();
   expect(await seen.beforeMark()).toEqual(NO_KIT);
-  await expect(page.getByText(/Connected:/)).toHaveCount(0);
+  await expect(walletConnected(page)).toHaveCount(0);
 
   await page
     .getByRole("button", { name: /Connect wallet/i })

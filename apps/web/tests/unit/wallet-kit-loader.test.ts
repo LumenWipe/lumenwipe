@@ -12,6 +12,7 @@ import {
   type WalletKitBundle,
 } from "@/lib/wallet-kit/loader";
 import { toUserMessage } from "@/lib/utils/user-error";
+import { WALLET_KIT_THEME } from "@/lib/wallet-kit/theme";
 
 afterEach(() => {
   mock.restore();
@@ -38,7 +39,7 @@ function standIn() {
   ];
   const bufferAtInit: unknown[] = [];
   const kit = {
-    init: mock((_params: { modules: ModuleInterface[]; network: Networks }) => {
+    init: mock((_params: { modules: ModuleInterface[]; network: Networks; theme?: unknown }) => {
       bufferAtInit.push((globalThis as { Buffer?: unknown }).Buffer);
     }),
     setNetwork: mock((_network: Networks) => {}),
@@ -105,7 +106,11 @@ test("wallet kit loader › the first use initializes once, with the vetted modu
 
   expect(await loader.ensure("mainnet")).toBe(bundle.kit);
   expect(kit.init).toHaveBeenCalledTimes(1);
-  expect(kit.init.mock.calls[0]?.[0]).toEqual({ modules, network: Networks.PUBLIC });
+  expect(kit.init.mock.calls[0]?.[0]).toEqual({
+    modules,
+    network: Networks.PUBLIC,
+    theme: WALLET_KIT_THEME,
+  });
   expect(kit.setNetwork).toHaveBeenLastCalledWith(Networks.PUBLIC);
   expect(loader.current()).toBe(bundle.kit);
 });

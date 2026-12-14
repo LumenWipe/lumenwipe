@@ -295,7 +295,7 @@ test("the entry form reads no account and persists nothing for a mistyped addres
 
   render(<AccountEntryForm />);
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /analy/i }));
+    fireEvent.click(screen.getByRole("button", { name: "See what's in my account" }));
   });
   await waitFor(() => expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`));
   expect(seen.account).toBe(0);

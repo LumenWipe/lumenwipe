@@ -275,6 +275,7 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-decisions.asset.waysOut": [["AQUA"]],
   "app-receipt.headline.paymentLink": [["Coinbase"]],
   "app-receipt.headline.relayNote": [["Coinbase"]],
+  "app-entry.form.takeWallet": [["GABC…WXYZ"]],
   "app-entry.wallet.checking": [["GABC…WXYZ"]],
   "app-entry.wallet.stale": [["GABC…WXYZ"]],
   "app-entry.wallet.connected": [["GABC…WXYZ"]],

@@ -24,6 +24,8 @@ interface Props {
   /** The page's network, on a screen that signs: a wallet that does not report its network must
    *  then be confirmed to be on it. */
   signingNetwork?: Network;
+  variant?: "primary" | "secondary";
+  onConnect?: () => void;
 }
 
 function shortKey(key: string): string {
@@ -76,10 +78,16 @@ export default function WalletConnectPanel({
   mismatchWarning,
   signerKeys,
   signingNetwork,
+  variant = "primary",
+  onConnect,
 }: Props): JSX.Element {
   const locale = useLocale();
   const T = ENTRY[locale].wallet;
-  const { address, status, checking, connecting, error, network, connect, disconnect } = connection;
+  const { address, status, checking, connecting, error, network, disconnect } = connection;
+  const connect = (): Promise<void> => {
+    onConnect?.();
+    return connection.connect();
+  };
 
   if (address && status === "checking") {
     return (
@@ -101,6 +109,7 @@ export default function WalletConnectPanel({
         </p>
         <Button
           type="button"
+          variant={variant}
           onClick={connect}
           disabled={disabled || connecting}
           loading={connecting}
@@ -167,6 +176,7 @@ export default function WalletConnectPanel({
     <div className="space-y-1.5">
       <Button
         type="button"
+        variant={variant}
         onClick={connect}
         disabled={disabled || connecting}
         loading={connecting}

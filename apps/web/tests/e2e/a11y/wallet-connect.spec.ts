@@ -7,7 +7,7 @@ import { installApiFixtures } from "./fixtures";
 test("the wallet picker offers WalletConnect when the build has a project id", async ({ page }) => {
   const api = await installApiFixtures(page);
   await openTestnetHome(page);
-  await expect(page.getByRole("tab", { name: "Connect wallet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
   await expect(page.getByText(/need WalletConnect, which is not set up/)).toHaveCount(0);
 
   await page

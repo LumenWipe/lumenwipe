@@ -27,8 +27,12 @@ export default function RootDocument({
 }) {
   return (
     // The boot script may mark the page while it switches language, before React hydrates it.
-    <html lang={LOCALE_TAGS[locale].html} className="dark" suppressHydrationWarning={!!app}>
-      <body className={`${siteFontVars} font-body`}>
+    <html
+      lang={LOCALE_TAGS[locale].html}
+      className={`dark ${siteFontVars}`}
+      suppressHydrationWarning={!!app}
+    >
+      <body className="font-body">
         {app && (
           <script nonce={app.nonce} dangerouslySetInnerHTML={{ __html: APP_LOCALE_BOOT_SCRIPT }} />
         )}

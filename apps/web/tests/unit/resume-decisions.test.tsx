@@ -334,7 +334,7 @@ describe("analyzing an account whose close is saved continues it", () => {
     );
     render(<AccountEntryForm />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /analy/i }));
+      fireEvent.click(screen.getByRole("button", { name: "See what's in my account" }));
     });
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`));
     const state = useDemolishStore.getState();

@@ -6,12 +6,8 @@ import { confirmMergesWhenAsked } from "./merge";
 import { copy, E2E_LOCALE } from "./copy";
 
 /**
- * Steps every spec needs to reach the analyze flow, in one place.
- *
- * They used to be copied into each spec. When #95 moved the source-address field behind a
- * "Paste address" button, five copies went stale at once and stayed broken for days - the
- * suite does not run in CI, so nothing said so. Shared here so the next UI change is one edit
- * rather than six, and so a change that breaks entry fails loudly instead of timing out on a
+ * Steps every spec needs to reach the analyze flow, in one place, so the next UI change is one
+ * edit rather than six, and a change that breaks entry fails loudly instead of timing out on a
  * locator that no longer resolves.
  */
 
@@ -41,17 +37,11 @@ export async function dismissRiskModal(page: Page): Promise<void> {
   await notice.waitFor({ state: "detached", timeout: 10_000 });
 }
 
-/**
- * Reveals the raw address field and fills it.
- *
- * Connecting a wallet is the primary path since #95, so the field sits behind "Paste address".
- * These specs drive an address only - they never connect a wallet.
- */
+/** Fills the account field. These specs drive an address only - they never connect a wallet. */
 export async function enterSourceAddress(page: Page, address: string): Promise<void> {
-  const pasteAddress = page.getByRole("tab", { name: copy(/Paste address/i) });
-  await expect(pasteAddress).toBeVisible({ timeout: 15_000 });
-  await pasteAddress.click();
-  await page.getByPlaceholder(copy(/G\.\.\. \(the account to merge\)/)).fill(address);
+  const field = page.getByPlaceholder(copy("Paste your address, it starts with G"));
+  await expect(field).toBeVisible({ timeout: 15_000 });
+  await field.fill(address);
 }
 
 /** Opens the testnet home page and clears the risk notice. Every merge confirmation the page
@@ -147,7 +137,7 @@ export async function enterSourceAndAnalyze(page: Page, source: string): Promise
 
   await enterSourceAddress(page, source);
 
-  const analyzeButton = page.getByRole("button", { name: copy(/Analyze account/i) });
+  const analyzeButton = page.getByRole("button", { name: copy("See what's in my account") });
   await expect(analyzeButton).toBeEnabled();
   await analyzeButton.click();
 

@@ -7,6 +7,7 @@ import {
 import type { Network } from "@/config/networks";
 import type { Notice } from "@/lib/i18n/notice";
 import { UserFacingError } from "@/lib/utils/user-facing-error";
+import { WALLET_KIT_THEME } from "./theme";
 
 export type WalletKit = typeof StellarWalletsKit;
 
@@ -72,7 +73,7 @@ export function walletKitLoader(importKit: () => Promise<WalletKitBundle>): Wall
       .then(importKit)
       .then(({ kit, modules, Buffer }) => {
         provideBuffer(globalThis as { Buffer?: unknown }, Buffer);
-        kit.init({ modules: modules(), network: KIT_NETWORKS[network] });
+        kit.init({ modules: modules(), network: KIT_NETWORKS[network], theme: WALLET_KIT_THEME });
         loaded = kit;
         return kit;
       })

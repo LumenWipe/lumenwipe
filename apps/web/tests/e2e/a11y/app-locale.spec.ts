@@ -73,7 +73,6 @@ test.describe("a language chosen in the app", () => {
     expect(await page.context().cookies()).toEqual([]);
     await expectNoAxeViolations(page, "home, switched to Spanish");
 
-    await page.getByRole("tab", { name: ENTRY.es.form.modes.address }).click();
     await page.getByPlaceholder(ENTRY.es.form.placeholder).fill(Keypair.random().publicKey());
     await page.getByRole("button", { name: ENTRY.es.form.analyze }).click();
     await expect(page).toHaveURL(/\/testnet\/analyze/);
