@@ -9,8 +9,8 @@ import * as statsHook from "@/hooks/useStats";
 import { expectNotFocused } from "./fixtures/focus";
 
 const KEY = "lumenwipe_risk_accepted";
-const HEADING = "Beta Software - Use at Your Own Risk";
-const ACCEPT = { name: "I understand, continue" };
+const HEADING = "LumenWipe is in beta";
+const ACCEPT = { name: "Got it" };
 
 function gate() {
   return render(
@@ -53,7 +53,7 @@ test("RiskDisclaimerModal › the server sends the app inert and paints no notic
     </RiskDisclaimerModal>
   );
   expect(html).toMatch(/<div[^>]*\binert=""[^>]*><button>Behind/);
-  expect(html).not.toContain("Beta Software");
+  expect(html).not.toContain("LumenWipe is in beta");
   expect(html).not.toContain("dialog");
 });
 
@@ -91,37 +91,30 @@ test("RiskDisclaimerModal › opening focus lands on the text, not the accept bu
   gate();
   const button = screen.getByRole("button", ACCEPT);
   expectNotFocused(button);
-  expect(document.activeElement?.textContent).toContain("permanent and irreversible");
+  expect(document.activeElement?.textContent).toContain("cannot be undone");
 });
 
 test("RiskDisclaimerModal › the copy reads as written", () => {
   gate();
   const text = screen.getByRole("dialog").textContent;
   for (const line of [
-    "LumenWipe is under active development",
-    "Closing a Stellar account is permanent and irreversible - always verify your destination address before signing. Bugs may still exist; use at your own risk.",
-    "Account merge (direct and via exchange relay account)",
-    "Claimable balance claiming",
-    "Anything that cannot be exited blocks the close by name until you handle it yourself.",
-    "This notice appears once per browser session.",
+    "Closing an account cannot be undone.",
+    "Before you sign, we show you each step and you check where your XLM goes.",
+    "Close the account and send its XLM to your wallet or an exchange",
+    "Exit most Blend, Soroswap, Phoenix and Aquarius positions",
+    "If we find something that cannot be closed yet, we tell you what it is before you sign.",
   ]) {
     expect(text).toContain(line);
   }
 });
 
-test("RiskDisclaimerModal › lists the Phoenix and FxDAO exits per network", () => {
+test("RiskDisclaimerModal › what works today starts folded and opens from its summary", () => {
   gate();
-  const text = screen.getByRole("dialog").textContent;
-  for (const line of [
-    "Phoenix liquidity pools, with staked shares unbonded first.",
-    "FxDAO vaults close on testnet, with the debt repaid and the XLM collateral returned;",
-    "on mainnet FxDAO's vaults no longer take repayments, so a vault there blocks the close.",
-    "Aquarius concentrated-liquidity positions are detected but not exited.",
-  ]) {
-    expect(text).toContain(line);
-  }
-  expect(text).not.toContain("tested on testnet");
-  expect(text).not.toMatch(/Phoenix and FxDAO are detected/);
+  const summary = screen.getByText("See what works today");
+  const details = summary.closest("details");
+  expect(details?.open).toBe(false);
+  fireEvent.click(summary);
+  expect(details?.open).toBe(true);
 });
 
 test("RiskDisclaimerModal › a throwing getItem fails closed", () => {
