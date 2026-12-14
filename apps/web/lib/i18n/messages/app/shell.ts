@@ -22,16 +22,17 @@ const en = {
   risk: {
     title: "LumenWipe is in beta",
     permanent: "Closing an account cannot be undone.",
-    rest: "Before you sign, we show you everything and you check where your XLM goes.",
+    rest: "It may still have bugs. Before you sign, we show you each step and you check where your XLM goes.",
     whatWorks: "See what works today",
     works: [
       "Close the account and send its XLM to your wallet or an exchange",
       "Remove assets you no longer use, or convert them to XLM",
       "Cancel open orders, delete stored data and remove extra signers",
       "Claim balances waiting for you",
-      "Exit Blend, Soroswap and Phoenix positions, and Aquarius pools",
+      "Exit most Blend, Soroswap, Phoenix and Aquarius positions",
     ],
-    blockers: "If something cannot be closed, we tell you what it is before you sign.",
+    blockers:
+      "If we find something that cannot be closed yet, we tell you what it is before you sign.",
     accept: "Got it",
   },
   error: {
@@ -72,16 +73,17 @@ const es: ShellCopy = {
   risk: {
     title: "LumenWipe está en beta",
     permanent: "Cerrar una cuenta no se puede deshacer.",
-    rest: "Antes de firmar te mostramos todo y revisas a dónde va tu XLM.",
+    rest: "Todavía puede tener errores. Antes de firmar te mostramos cada paso y revisas a dónde va tu XLM.",
     whatWorks: "Ver qué funciona hoy",
     works: [
       "Cerrar la cuenta y enviar su XLM a tu billetera o a un exchange",
       "Quitar los activos que ya no usas, o cambiarlos a XLM",
       "Cancelar órdenes abiertas, borrar datos guardados y quitar firmantes de más",
       "Reclamar saldos que te están esperando",
-      "Salir de posiciones en Blend, Soroswap y Phoenix, y de pools de Aquarius",
+      "Salir de la mayoría de posiciones en Blend, Soroswap, Phoenix y Aquarius",
     ],
-    blockers: "Si algo no se puede cerrar, te decimos qué es antes de que firmes.",
+    blockers:
+      "Si encontramos algo que todavía no se puede cerrar, te decimos qué es antes de que firmes.",
     accept: "Entendido",
   },
   error: {

@@ -99,10 +99,10 @@ test("RiskDisclaimerModal › the copy reads as written", () => {
   const text = screen.getByRole("dialog").textContent;
   for (const line of [
     "Closing an account cannot be undone.",
-    "Before you sign, we show you everything and you check where your XLM goes.",
+    "It may still have bugs. Before you sign, we show you each step and you check where your XLM goes.",
     "Close the account and send its XLM to your wallet or an exchange",
-    "Exit Blend, Soroswap and Phoenix positions, and Aquarius pools",
-    "If something cannot be closed, we tell you what it is before you sign.",
+    "Exit most Blend, Soroswap, Phoenix and Aquarius positions",
+    "If we find something that cannot be closed yet, we tell you what it is before you sign.",
   ]) {
     expect(text).toContain(line);
   }
