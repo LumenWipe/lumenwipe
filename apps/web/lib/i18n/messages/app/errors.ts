@@ -179,6 +179,8 @@ const en = {
   walletNotFound:
     "We couldn't find your wallet. Make sure the extension is installed and connected, then try again.",
   walletSlow: "Your wallet didn't respond in time. Open it, then try again.",
+  walletOtherNetwork:
+    "Your wallet is connected on the other network. Disconnect it, then connect it again here.",
   notAuthorized: "The service couldn't authorize this request. Please try again shortly.",
   notFoundOnNetwork:
     "We couldn't find that on this network. Check the address and the selected network.",
@@ -519,6 +521,8 @@ const es: ErrorCopy = {
   walletNotFound:
     "No encontramos tu billetera. Asegúrate de que la extensión esté instalada y conectada, y vuelve a intentarlo.",
   walletSlow: "Tu billetera no respondió a tiempo. Ábrela y vuelve a intentarlo.",
+  walletOtherNetwork:
+    "Tu billetera está conectada en la otra red. Desconéctala y vuelve a conectarla aquí.",
   notAuthorized: "El servicio no pudo autorizar esta solicitud. Vuelve a intentarlo en breve.",
   notFoundOnNetwork: "No encontramos eso en esta red. Revisa la dirección y la red seleccionada.",
   tooManyRequests:

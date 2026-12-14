@@ -47,7 +47,8 @@ function standIn() {
   const polyfill = { name: "the buffer package's Buffer" };
   const bundle: WalletKitBundle = {
     kit: kit as unknown as WalletKit,
-    modules: mock(() => modules),
+    modules: mock((_network: "mainnet" | "testnet") => modules),
+    setNetwork: mock((_network: "mainnet" | "testnet") => {}),
     Buffer: polyfill,
   };
   const importKit = mock(async () => bundle);
@@ -165,6 +166,18 @@ test("wallet kit loader › a kit that throws while initializing is not kept", a
   expect(loader.current()).toBeNull();
   expect(await loader.ensure("testnet")).toBe(bundle.kit);
   expect(kit.init).toHaveBeenCalledTimes(2);
+});
+
+test("wallet kit loader › builds the modules for the first network and moves them with the kit", async () => {
+  const { bundle, importKit } = standIn();
+  const loader = walletKitLoader(importKit);
+  await loader.ensure("testnet");
+  await loader.ensure("mainnet");
+  expect(bundle.modules).toHaveBeenCalledWith("testnet");
+  expect((bundle.setNetwork as ReturnType<typeof mock>).mock.calls).toEqual([
+    ["testnet"],
+    ["mainnet"],
+  ]);
 });
 
 test("stored wallet session › only an address the kit saved counts", () => {
