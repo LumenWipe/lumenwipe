@@ -22,7 +22,7 @@ const en = {
   risk: {
     title: "LumenWipe is in beta",
     permanent: "Closing an account cannot be undone.",
-    rest: "It may still have bugs. Before you sign, we show you each step and you check where your XLM goes.",
+    rest: "Before you sign, we show you each step and you check where your XLM goes.",
     whatWorks: "See what works today",
     works: [
       "Close the account and send its XLM to your wallet or an exchange",
@@ -73,7 +73,7 @@ const es: ShellCopy = {
   risk: {
     title: "LumenWipe está en beta",
     permanent: "Cerrar una cuenta no se puede deshacer.",
-    rest: "Todavía puede tener errores. Antes de firmar te mostramos cada paso y revisas a dónde va tu XLM.",
+    rest: "Antes de firmar te mostramos cada paso y revisas a dónde va tu XLM.",
     whatWorks: "Ver qué funciona hoy",
     works: [
       "Cerrar la cuenta y enviar su XLM a tu billetera o a un exchange",
