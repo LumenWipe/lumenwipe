@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { test, expect, spyOn } from "bun:test";
+import type { ModuleInterface } from "@creit-tech/stellar-wallets-kit/types";
 import { LOBSTR_ID } from "@creit-tech/stellar-wallets-kit/modules/lobstr";
 import { FREIGHTER_ID } from "@creit-tech/stellar-wallets-kit/modules/freighter";
 import * as varial from "@creit-tech/stellar-wallets-kit/modules/varial";
@@ -15,6 +17,8 @@ import {
   STELLAR_WALLET_CONNECT_IDS,
   WALLET_CONNECT_APP_KIT_OPTIONS,
   vettedDefaultModules,
+  walletConnectParams,
+  whenWalletConnectReady,
   walletKitModules,
 } from "@/lib/wallet-kit/modules";
 import {
@@ -127,16 +131,40 @@ test("wallet ids › every vetted wallet the app builds has a kit-free id", () =
   expect(ids.sort()).toEqual(vetted.sort());
 });
 
-test("WalletConnect › the picker offers only the Stellar wallets, with no all-wallets list", () => {
-  const options = WALLET_CONNECT_APP_KIT_OPTIONS as {
-    includeWalletIds?: string[];
-    featuredWalletIds?: string[];
-    allWallets?: string;
-    themeMode?: string;
-  };
+test("WalletConnect › the picker offers only the Stellar wallets, the kit's own picks", () => {
+  const params = walletConnectParams("project");
+  expect(params.appKitOptions).toBe(WALLET_CONNECT_APP_KIT_OPTIONS as never);
+  expect(WALLET_CONNECT_APP_KIT_OPTIONS.includeWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
+  expect(WALLET_CONNECT_APP_KIT_OPTIONS.featuredWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
+  expect(WALLET_CONNECT_APP_KIT_OPTIONS.allWallets).toBe("ONLY_MOBILE");
+  expect(WALLET_CONNECT_APP_KIT_OPTIONS.enableWalletGuide).toBe(false);
+
+  const kitSource = readFileSync(
+    Bun.resolveSync("@creit-tech/stellar-wallets-kit/modules/wallet-connect", import.meta.dir),
+    "utf8"
+  );
   expect(STELLAR_WALLET_CONNECT_IDS).toHaveLength(3);
-  expect(options.includeWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
-  expect(options.featuredWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
-  expect(options.allWallets).toBe("HIDE");
-  expect(options.themeMode).toBe("dark");
+  for (const id of STELLAR_WALLET_CONNECT_IDS) expect(kitSource).toContain(id);
+});
+
+function standInWalletConnect(availableAfter: number): ModuleInterface {
+  let asked = 0;
+  return {
+    productId: walletConnect.WALLET_CONNECT_ID,
+    isAvailable: async () => ++asked > availableAfter,
+  } as unknown as ModuleInterface;
+}
+
+test("whenWalletConnectReady › waits for the pairing client before the picker opens", async () => {
+  const walletConnectModule = standInWalletConnect(3);
+  const isAvailable = spyOn(walletConnectModule, "isAvailable");
+  await whenWalletConnectReady([walletConnectModule], 1000, 1);
+  expect(isAvailable).toHaveBeenCalledTimes(4);
+});
+
+test("whenWalletConnectReady › gives up at the deadline, and needs no WalletConnect", async () => {
+  const started = Date.now();
+  await whenWalletConnectReady([standInWalletConnect(Infinity)], 50, 5);
+  expect(Date.now() - started).toBeLessThan(1000);
+  await whenWalletConnectReady(vettedDefaultModules(), 50, 5);
 });

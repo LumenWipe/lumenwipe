@@ -1,4 +1,7 @@
-import { WalletConnectModule } from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
+import {
+  WalletConnectModule,
+  WALLET_CONNECT_ID,
+} from "@creit-tech/stellar-wallets-kit/modules/wallet-connect";
 import { FreighterModule, FREIGHTER_ID } from "@creit-tech/stellar-wallets-kit/modules/freighter";
 import { xBullModule, XBULL_ID } from "@creit-tech/stellar-wallets-kit/modules/xbull";
 import { AlbedoModule, ALBEDO_ID } from "@creit-tech/stellar-wallets-kit/modules/albedo";
@@ -57,11 +60,13 @@ export const STELLAR_WALLET_CONNECT_IDS: readonly string[] = [
   "9c78aee7d8a771255942334d06d2cbab89e2178ee49fee4ea3b6c78032fcac76", // Scopuly
 ];
 
+type AppKitOptions = NonNullable<TWalletConnectModuleParams["appKitOptions"]>;
+
 // The module spreads these over its own AppKit defaults, so a partial set is enough.
 export const WALLET_CONNECT_APP_KIT_OPTIONS = {
   includeWalletIds: [...STELLAR_WALLET_CONNECT_IDS],
   featuredWalletIds: [...STELLAR_WALLET_CONNECT_IDS],
-  allWallets: "HIDE",
+  allWallets: "ONLY_MOBILE",
   enableWalletGuide: false,
   themeMode: "dark",
   themeVariables: {
@@ -69,7 +74,34 @@ export const WALLET_CONNECT_APP_KIT_OPTIONS = {
     "--w3m-accent": "#00B0F0",
     "--w3m-border-radius-master": "2px",
   },
-} as unknown as NonNullable<TWalletConnectModuleParams["appKitOptions"]>;
+} satisfies Partial<AppKitOptions>;
+
+export function walletConnectParams(projectId: string): TWalletConnectModuleParams {
+  return {
+    projectId,
+    metadata: walletConnectMetadata(),
+    appKitOptions: WALLET_CONNECT_APP_KIT_OPTIONS as AppKitOptions,
+  };
+}
+
+/**
+ * Waits, up to `timeoutMs`, for the WalletConnect module's pairing client, which connects to
+ * the relay after the module is built. Opened before then, the picker lists WalletConnect as a
+ * wallet to install. Never rejects.
+ */
+export async function whenWalletConnectReady(
+  modules: ModuleInterface[],
+  timeoutMs = 5000,
+  stepMs = 100
+): Promise<void> {
+  const walletConnect = modules.find((m) => m.productId === WALLET_CONNECT_ID);
+  if (!walletConnect) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await walletConnect.isAvailable().catch(() => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+}
 
 /**
  * Full module list for `StellarWalletsKit.init`. WalletConnect is included only when
@@ -84,13 +116,7 @@ export function walletKitModules(): ModuleInterface[] {
   const projectId = walletConnectProjectId();
   const modules: ModuleInterface[] = [...vettedDefaultModules()];
   if (projectId) {
-    modules.push(
-      new WalletConnectModule({
-        projectId,
-        metadata: walletConnectMetadata(),
-        appKitOptions: WALLET_CONNECT_APP_KIT_OPTIONS,
-      })
-    );
+    modules.push(new WalletConnectModule(walletConnectParams(projectId)));
   }
   return modules;
 }
