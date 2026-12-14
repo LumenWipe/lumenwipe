@@ -12,6 +12,8 @@ import { TREZOR_ID } from "@creit-tech/stellar-wallets-kit/modules/trezor";
 import { WALLET_CONNECT_WALLET_ID } from "@/lib/stellar/signer";
 import {
   ALLOWED_DEFAULT_MODULE_IDS,
+  STELLAR_WALLET_CONNECT_IDS,
+  WALLET_CONNECT_APP_KIT_OPTIONS,
   vettedDefaultModules,
   walletKitModules,
 } from "@/lib/wallet-kit/modules";
@@ -123,4 +125,18 @@ test("wallet ids › every vetted wallet the app builds has a kit-free id", () =
   const ids = vettedDefaultModules().map((m) => m.productId);
   const vetted = Object.values(walletIds).filter((id) => id !== walletIds.WALLET_CONNECT_ID);
   expect(ids.sort()).toEqual(vetted.sort());
+});
+
+test("WalletConnect › the picker offers only the Stellar wallets, with no all-wallets list", () => {
+  const options = WALLET_CONNECT_APP_KIT_OPTIONS as {
+    includeWalletIds?: string[];
+    featuredWalletIds?: string[];
+    allWallets?: string;
+    themeMode?: string;
+  };
+  expect(STELLAR_WALLET_CONNECT_IDS).toHaveLength(3);
+  expect(options.includeWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
+  expect(options.featuredWalletIds).toEqual([...STELLAR_WALLET_CONNECT_IDS]);
+  expect(options.allWallets).toBe("HIDE");
+  expect(options.themeMode).toBe("dark");
 });
