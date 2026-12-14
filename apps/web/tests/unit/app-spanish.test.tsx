@@ -237,7 +237,8 @@ test("the header and the risk notice read in Spanish", async () => {
     "es"
   );
   const text = shownText();
-  expect(text).toContain("Entiendo, continuar");
+  expect(text).toContain("LumenWipe está en beta");
+  expect(text).toContain("Entendido");
   expect(text).toContain("Historial de cierres");
   expect(ENGLISH.exec(text)?.[0]).toBeUndefined();
 });

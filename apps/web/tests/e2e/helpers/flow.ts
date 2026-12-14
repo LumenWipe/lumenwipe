@@ -20,7 +20,7 @@ import { copy, E2E_LOCALE } from "./copy";
  * closes the same race on the way out.
  */
 export async function dismissRiskModal(page: Page): Promise<void> {
-  const notice = page.getByRole("heading", { name: copy(/Beta Software/i) });
+  const notice = page.getByRole("heading", { name: copy("LumenWipe is in beta") });
 
   // Absence is legitimate: the notice is decided from sessionStorage after hydration, so a
   // second navigation inside the same test never shows it. Only this wait is allowed to fail
@@ -33,7 +33,7 @@ export async function dismissRiskModal(page: Page): Promise<void> {
   // the spec fail later on an unrelated locator. Anchoring on the heading rather than the
   // button means a renamed button fails as "cannot click accept", not as a mystery timeout
   // three steps downstream.
-  await page.getByRole("button", { name: copy(/I understand, continue/i) }).click();
+  await page.getByRole("button", { name: copy("Got it") }).click();
   await notice.waitFor({ state: "detached", timeout: 10_000 });
 }
 

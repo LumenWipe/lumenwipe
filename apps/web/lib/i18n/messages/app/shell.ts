@@ -1,9 +1,6 @@
 import type { Network } from "@/config/networks";
 import type { Locale } from "@/lib/i18n/locale";
 
-export type RiskFeature =
-  "merge" | "trustlines" | "conversion" | "offers" | "data" | "signers" | "claims";
-
 const en = {
   nav: {
     home: "LumenWipe home",
@@ -23,24 +20,19 @@ const en = {
     recoveredShort: "recovered on mainnet",
   },
   risk: {
-    title: "Beta Software - Use at Your Own Risk",
-    subtitle: "LumenWipe is under active development",
-    lead: "Closing a Stellar account is",
-    permanent: "permanent and irreversible",
-    rest: " - always verify your destination address before signing. Bugs may still exist; use at your own risk.",
-    confirmed: "Confirmed working",
-    features: {
-      merge: "Account merge (direct and via exchange relay account)",
-      trustlines: "Trustline removal",
-      conversion: "Asset-to-XLM conversion via DEX path payments",
-      offers: "DEX offer cancellation",
-      data: "Data entry removal",
-      signers: "Signer normalization and multisig cleanup",
-      claims: "Claimable balance claiming",
-    } satisfies Record<RiskFeature, string>,
-    defi: "Soroban DeFi positions: Blend pool positions (supply, collateral, debt) leave with the close, BLND emissions claimed first; so do Aquarius liquidity pools, with their AQUA rewards, Soroswap liquidity pools, and Phoenix liquidity pools, with staked shares unbonded first. FxDAO vaults close on testnet, with the debt repaid and the XLM collateral returned; on mainnet FxDAO's vaults no longer take repayments, so a vault there blocks the close. Blend backstop deposits only leave once their withdrawal cooldown has run out - Blend makes you queue and wait. Aquarius concentrated-liquidity positions are detected but not exited. Anything that cannot be exited blocks the close by name until you handle it yourself.",
-    accept: "I understand, continue",
-    oncePerSession: "This notice appears once per browser session.",
+    title: "LumenWipe is in beta",
+    permanent: "Closing an account cannot be undone.",
+    rest: "Before you sign, we show you everything and you check where your XLM goes.",
+    whatWorks: "See what works today",
+    works: [
+      "Close the account and send its XLM to your wallet or an exchange",
+      "Remove assets you no longer use, or convert them to XLM",
+      "Cancel open orders, delete stored data and remove extra signers",
+      "Claim balances waiting for you",
+      "Exit Blend, Soroswap and Phoenix positions, and Aquarius pools",
+    ],
+    blockers: "If something cannot be closed, we tell you what it is before you sign.",
+    accept: "Got it",
   },
   error: {
     title: "Something went wrong",
@@ -78,24 +70,19 @@ const es: ShellCopy = {
     recoveredShort: "recuperados en mainnet",
   },
   risk: {
-    title: "Software beta: úsalo bajo tu propio riesgo",
-    subtitle: "LumenWipe está en desarrollo activo",
-    lead: "Cerrar una cuenta de Stellar es",
-    permanent: "permanente e irreversible",
-    rest: ": verifica siempre tu dirección de destino antes de firmar. Todavía puede haber errores; úsalo bajo tu propio riesgo.",
-    confirmed: "Funciona y está comprobado",
-    features: {
-      merge: "Merge de la cuenta (directo y a través de la relay account del exchange)",
-      trustlines: "Eliminación de trustlines",
-      conversion: "Conversión de activos a XLM con path payments del DEX",
-      offers: "Cancelación de offers del DEX",
-      data: "Eliminación de data entries",
-      signers: "Normalización de signers y limpieza de multifirma",
-      claims: "Reclamo de saldos reclamables",
-    },
-    defi: "Posiciones de DeFi en Soroban: las posiciones en pools de Blend (suministro, colateral, deuda) salen con el cierre, con las emisiones de BLND reclamadas primero; también los pools de liquidez de Aquarius, con sus recompensas en AQUA, los pools de liquidez de Soroswap y los pools de liquidez de Phoenix, con las participaciones en staking liberadas primero. Los vaults de FxDAO se cierran en testnet, con la deuda pagada y el colateral en XLM devuelto; en mainnet los vaults de FxDAO ya no aceptan pagos, así que un vault ahí bloquea el cierre. Los depósitos de backstop de Blend solo salen cuando termina su periodo de espera de retiro: Blend te hace pedir el retiro y esperar. Las posiciones de liquidez concentrada de Aquarius se detectan, pero no se cierran. Todo lo que no se puede cerrar bloquea el cierre, con su nombre, hasta que lo resuelvas tú.",
-    accept: "Entiendo, continuar",
-    oncePerSession: "Este aviso aparece una vez por sesión del navegador.",
+    title: "LumenWipe está en beta",
+    permanent: "Cerrar una cuenta no se puede deshacer.",
+    rest: "Antes de firmar te mostramos todo y revisas a dónde va tu XLM.",
+    whatWorks: "Ver qué funciona hoy",
+    works: [
+      "Cerrar la cuenta y enviar su XLM a tu billetera o a un exchange",
+      "Quitar los activos que ya no usas, o cambiarlos a XLM",
+      "Cancelar órdenes abiertas, borrar datos guardados y quitar firmantes de más",
+      "Reclamar saldos que te están esperando",
+      "Salir de posiciones en Blend, Soroswap y Phoenix, y de pools de Aquarius",
+    ],
+    blockers: "Si algo no se puede cerrar, te decimos qué es antes de que firmes.",
+    accept: "Entendido",
   },
   error: {
     title: "Algo salió mal",
