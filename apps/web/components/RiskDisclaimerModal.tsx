@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,7 +46,6 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
   const T = SHELL[useLocale()].risk;
   const stored = useSyncExternalStore(subscribeToNothing, readStoredDecision, readServerDecision);
   const [acceptedNow, setAcceptedNow] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const decision = acceptedNow ? "accepted" : stored;
 
   function handleAccept() {
@@ -60,11 +59,11 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
         {children}
       </div>
       {decision === "pending" && (
-        <Dialog dismissible={false} initialFocusRef={bodyRef}>
+        <Dialog dismissible={false}>
           <DialogTitle className="mkt-display px-6 pt-6 text-2xl font-extrabold tracking-tight text-white">
             {T.title}
           </DialogTitle>
-          <DialogBody ref={bodyRef} className="space-y-3 px-6 pt-3 pb-2 text-base leading-relaxed">
+          <DialogBody className="space-y-3 px-6 pt-3 pb-2 text-base leading-relaxed">
             <DialogDescription className="text-fg-muted">
               <span className="font-semibold text-white">{T.permanent}</span> {T.rest}
             </DialogDescription>

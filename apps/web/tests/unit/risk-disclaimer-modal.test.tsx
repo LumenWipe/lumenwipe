@@ -87,11 +87,12 @@ test("RiskDisclaimerModal › Escape and the scrim do not dismiss it", () => {
   expect(window.sessionStorage.getItem(KEY)).toBeNull();
 });
 
-test("RiskDisclaimerModal › opening focus lands on the text, not the accept button", () => {
+test("RiskDisclaimerModal › opening focus lands on the dialog, not the accept button", () => {
   gate();
   const button = screen.getByRole("button", ACCEPT);
   expectNotFocused(button);
-  expect(document.activeElement?.textContent).toContain("cannot be undone");
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  expect(screen.getByRole("dialog").className).toContain("outline-none");
 });
 
 test("RiskDisclaimerModal › the copy reads as written", () => {

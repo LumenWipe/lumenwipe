@@ -173,7 +173,7 @@ export function Dialog({
         tabIndex={-1}
         inert={suspended}
         className={cn(
-          "relative m-0 flex w-full flex-col bg-surface p-0 text-fg shadow-2xl",
+          "relative m-0 flex w-full flex-col bg-surface p-0 text-fg shadow-2xl outline-none",
           side === "right"
             ? "h-full max-h-none max-w-sm border-l border-white/10"
             : "max-h-full max-w-md rounded-2xl border border-white/15",
