@@ -59,7 +59,7 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
         {children}
       </div>
       {decision === "pending" && (
-        <Dialog dismissible={false} className="outline-none">
+        <Dialog dismissible={false}>
           <DialogTitle className="mkt-display px-6 pt-6 text-2xl font-extrabold tracking-tight text-white">
             {T.title}
           </DialogTitle>
