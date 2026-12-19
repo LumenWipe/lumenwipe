@@ -63,7 +63,7 @@
     "example:exchange": "bun run --filter '@lumenwipe/verify' build:js && bun run examples/exchange-close.ts"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "0.18.5",
+    "@arethetypeswrong/cli": "0.18.6",
     "@eslint/js": "^10.0.1",
     "@lumenwipe/types": "workspace:*",
     "@lumenwipe/verify": "workspace:*",
