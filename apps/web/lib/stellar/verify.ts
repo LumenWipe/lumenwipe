@@ -1,4 +1,5 @@
 import { Asset, getLiquidityPoolId } from "@stellar/stellar-sdk";
+import { maxSorobanFeeStroops } from "./soroban-fee-cap";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import {
   bundledExchange,
@@ -29,11 +30,6 @@ import type {
 } from "@/types/account";
 import type { IntentOperation, TxIntent } from "@/types/close-api";
 
-/** A DeFi exit's fee comes from the API's simulation, not from a fixed per-operation rate, so it
- *  is the one fee the client cannot predict. A real exit costs a few thousand stroops; this cap
- *  (1 XLM) bounds what a wrong or hostile simulation could make the account pay to the fee pool. */
-const MAX_EXIT_FEE_STROOPS = BigInt(10_000_000);
-
 /** Ten times the 100-stroop base fee the builder sets per operation: room for surge pricing, and
  *  at most 0.01 XLM for a full 100-operation transaction. */
 const MAX_CLASSIC_FEE_PER_OPERATION_STROOPS = BigInt(1_000);
@@ -48,6 +44,10 @@ export { VerificationError };
 export interface CloseExpectation {
   /** The account being closed. */
   source: string;
+  /** The network the transaction is built for: it sets the Soroban fee ceiling. With no network
+   *  named, the stricter mainnet ceiling applies. `verifyCloseTransaction` sets it from its own
+   *  `network` option, never from the caller's expectation. */
+  network?: Network;
   /** The user's chosen final destination. */
   destination: string;
   /** Whether the user's destination routes through the shared intermediary.
@@ -1215,7 +1215,7 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
               "A swap must be the only operation in its transaction."
             );
           }
-          if (BigInt(intent.fee) > MAX_EXIT_FEE_STROOPS) {
+          if (BigInt(intent.fee) > maxSorobanFeeStroops(expected.network)) {
             throw new VerificationError(
               "fee_above_cap",
               "A swap would pay a network fee far above what any swap needs."
@@ -1370,7 +1370,7 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
               "A token transfer must be the only operation in its transaction."
             );
           }
-          if (BigInt(intent.fee) > MAX_EXIT_FEE_STROOPS) {
+          if (BigInt(intent.fee) > maxSorobanFeeStroops(expected.network)) {
             throw new VerificationError(
               "fee_above_cap",
               "A token transfer would pay a network fee far above what any transfer needs."
@@ -1468,7 +1468,7 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
             "A DeFi exit must be the only operation in its transaction."
           );
         }
-        if (BigInt(intent.fee) > MAX_EXIT_FEE_STROOPS) {
+        if (BigInt(intent.fee) > maxSorobanFeeStroops(expected.network)) {
           throw new VerificationError(
             "fee_above_cap",
             "A DeFi exit would pay a network fee far above what any exit needs."
@@ -2010,6 +2010,7 @@ export function verifyCloseWith(opts: CloseVerificationOptions, trust: RegistryT
   // close that needs the intermediary must use it whatever the session or the store says.
   assertCloseIntent(intent, {
     ...opts.expected,
+    network: opts.network,
     depositAddresses: depositAddressesOf(
       [...Object.values(opts.expected.transfers), ...Object.values(opts.expected.tokenTransfers)],
       registry.lookup

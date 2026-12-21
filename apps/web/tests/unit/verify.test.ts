@@ -1444,6 +1444,23 @@ test("rejects an exit whose fee is far above what any exit costs", () => {
   expect(() => assertCloseIntent(exitOnly(exit(), "10000000"), expectation())).not.toThrow();
 });
 
+test("the exit fee cap follows the network: 1 XLM on mainnet, 5 XLM on testnet", () => {
+  const onMainnet = { ...expectation(), network: "mainnet" as const };
+  const onTestnet = { ...expectation(), network: "testnet" as const };
+  expect(() => assertCloseIntent(exitOnly(exit(), "10000000"), onMainnet)).not.toThrow();
+  expectRefusal(
+    () => assertCloseIntent(exitOnly(exit(), "10000001"), onMainnet),
+    "fee_above_cap",
+    /network fee far above/
+  );
+  expect(() => assertCloseIntent(exitOnly(exit(), "50000000"), onTestnet)).not.toThrow();
+  expectRefusal(
+    () => assertCloseIntent(exitOnly(exit(), "50000001"), onTestnet),
+    "fee_above_cap",
+    /network fee far above/
+  );
+});
+
 test("an exit bidding the API's inclusion fee cap on top of a plan-bound resource fee passes", () => {
   // The API's MAX_SOROBAN_INCLUSION_FEE_STROOPS (10,000) plus SOROBAN_EXIT_FEE_ESTIMATE_STROOPS.
   expect(() => assertCloseIntent(exitOnly(exit(), "110000"), expectation())).not.toThrow();
@@ -3464,7 +3481,7 @@ test("a swap may authorize only paying in the token it sells, from this account,
 
 type ExitExpected = Parameters<typeof verifyCloseTransaction>[0]["expected"];
 
-const MAX_EXIT_FEE_STROOPS = 10_000_000;
+const MAX_EXIT_FEE_STROOPS = 50_000_000;
 const OUTSIDER_CONTRACT = StrKey.encodeContract(hash(Buffer.from("outsider contract")));
 
 function realExitExpectation(fixture: RealExitEnvelope, account = fixture.account): ExitExpected {
