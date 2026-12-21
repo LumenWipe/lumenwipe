@@ -9,7 +9,7 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
-import { MAX_SOROBAN_EXIT_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
+import { maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import {
   resolveCode,
@@ -362,7 +362,7 @@ export function assertConversionShape(tx: Transaction, expected: ExpectedConvers
     throw new CheckFailed(text("check.notNextTransaction"));
   }
   if (tx.memo.type !== "none") throw new CheckFailed(text("check.swapMemo"));
-  if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
+  if (BigInt(tx.fee) > maxSorobanExitFeeStroops(tx.networkPassphrase)) {
     throw new CheckFailed(text("check.swapFee"));
   }
   // A swap must expire, and not before it can be signed. Without an upper time bound a signed

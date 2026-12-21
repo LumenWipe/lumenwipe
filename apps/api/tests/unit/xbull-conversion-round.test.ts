@@ -264,7 +264,7 @@ test("bids the inclusion fee it is given on top of a realistic resource fee, und
   );
   const tx = TransactionBuilder.fromXDR(built!.xdr, Networks.PUBLIC);
   expect(BigInt(tx.fee)).toBe(BigInt(MAX_SOROBAN_INCLUSION_FEE_STROOPS) + 84_523n);
-  expect(BigInt(tx.fee)).toBeLessThanOrEqual(BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS));
+  expect(BigInt(tx.fee)).toBeLessThanOrEqual(BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS.mainnet));
 });
 
 test("a failed fetch or a simulation error both build null, never throw", async () => {

@@ -10,7 +10,7 @@ import {
   scValToNative,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import { MAX_SOROBAN_EXIT_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
+import { maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { CheckFailed, checkReason } from "@/i18n/check-failed";
@@ -117,7 +117,7 @@ export function assertPlainRevoke(
       throw new CheckFailed(text("account.revokeCheck.otherArguments"));
     }
   }
-  if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
+  if (BigInt(tx.fee) > maxSorobanExitFeeStroops(tx.networkPassphrase)) {
     throw new CheckFailed(text("account.revokeCheck.feeTooHigh"));
   }
 }

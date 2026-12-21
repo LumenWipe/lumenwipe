@@ -9,7 +9,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { envelopeOps } from "@/lib/stellar/envelope-ops";
 import type { Network } from "@lumenwipe/types";
-import { MAX_SOROBAN_EXIT_FEE_STROOPS, TX_TIMEOUT_SECONDS } from "@/config/constants";
+import { maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { addressOf, bigOf, collectAccounts, CONTRACT_ID } from "@/lib/stellar/scval-read";
 import {
@@ -54,7 +54,7 @@ export function assertXBullConversionShape(
     throw new CheckFailed(text("check.notNextTransaction"));
   }
   if (tx.memo.type !== "none") throw new CheckFailed(text("check.swapMemo"));
-  if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
+  if (BigInt(tx.fee) > maxSorobanExitFeeStroops(tx.networkPassphrase)) {
     throw new CheckFailed(text("check.swapFee"));
   }
   const maxTime = tx.timeBounds ? BigInt(tx.timeBounds.maxTime) : 0n;
@@ -246,7 +246,7 @@ export async function buildXBullConversion(
     const contractArgs = xdr.InvokeContractArgs.fromXdr(contractArgsXDR, "base64");
     const account = new Account(from, sequence);
     // `assembleTransaction` below adds the simulation's resource fee on top of the inclusion fee,
-    // and `assertXBullConversionShape`'s MAX_SOROBAN_EXIT_FEE_STROOPS caps that assembled total.
+    // and `assertXBullConversionShape`'s per-network Soroban fee ceiling caps that assembled total.
     const tx = new TransactionBuilder(account, {
       fee: inclusionFee.toString(),
       networkPassphrase: NETWORK_PASSPHRASES[network],

@@ -361,7 +361,7 @@ describe("the Soroban token transfer round", () => {
       account([{ contract: TOKEN_A, balance: "5" }]),
       { [TOKEN_A]: "transfer" },
       { [TOKEN_A]: DEST },
-      { balances: { [TOKEN_A]: 5n }, transfer: { minResourceFee: "20000000" } }
+      { balances: { [TOKEN_A]: 5n }, transfer: { minResourceFee: "60000000" } }
     );
     await expect(promise).rejects.toMatchObject({ code: "soroban_token_transfer_unsafe" });
     await expect(promise).rejects.toThrow(/fee exceeds/);

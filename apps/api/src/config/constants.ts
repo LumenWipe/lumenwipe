@@ -1,3 +1,5 @@
+import { NETWORK_PASSPHRASES, type Network } from "./networks";
+
 export const DOCS_SITE_URL = "https://docs.lumenwipe.com";
 
 // Stellar protocol constants
@@ -75,10 +77,24 @@ export const SOROBAN_EXIT_FEE_ESTIMATE_STROOPS = 100_000;
  *  with a declared resource fee of 921,890. The bound sits above both, so the figures it feeds
  *  lean low on what a close delivers. */
 export const SOROBAN_SWAP_FEE_ESTIMATE_STROOPS = 1_000_000;
-/** Ceiling on the total fee of one exit transaction as assembled from simulation. A real exit
- *  costs a few thousand stroops; a fee anywhere near this is a simulation gone wrong or an
- *  attempt to grief the account through the fee pool, and is refused rather than offered. */
-export const MAX_SOROBAN_EXIT_FEE_STROOPS = 10_000_000; // 1 XLM
+/** Ceiling on the total fee of one Soroban transaction as assembled from simulation, per network.
+ *  On mainnet a real exit costs a few thousand stroops; a fee anywhere near 1 XLM is a simulation
+ *  gone wrong or an attempt to grief the account through the fee pool, and is refused rather than
+ *  offered. Testnet gets 5 XLM: its per-KB rent and write price follows the live Soroban state size,
+ *  which sits near its target there, so a real Aquarius deposit simulated at about 1.46 XLM on
+ *  2026-12-21. Mainnet's state is far below its target. */
+export const MAX_SOROBAN_EXIT_FEE_STROOPS: Readonly<Record<Network, number>> = {
+  mainnet: 10_000_000, // 1 XLM
+  testnet: 50_000_000, // 5 XLM
+};
+
+/** The Soroban fee ceiling for a transaction built under `networkPassphrase`. A passphrase that is
+ *  neither network gets the stricter mainnet ceiling. */
+export function maxSorobanExitFeeStroops(networkPassphrase: string): bigint {
+  const network: Network =
+    networkPassphrase === NETWORK_PASSPHRASES.testnet ? "testnet" : "mainnet";
+  return BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS[network]);
+}
 /** Ceiling on the inclusion fee one Soroban transaction bids. It leaves the per-transaction plan
  *  bound room for a real exit's resource fee, so the estimate keeps covering what a build charges. */
 export const MAX_SOROBAN_INCLUSION_FEE_STROOPS = SOROBAN_EXIT_FEE_ESTIMATE_STROOPS / 10;

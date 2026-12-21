@@ -88,8 +88,8 @@ test("a swap whose authorization tree reaches a contract other than the token or
   );
 });
 
-test("a swap whose fee exceeds MAX_SOROBAN_EXIT_FEE_STROOPS is refused", () => {
-  const tooExpensive = (BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS) + 1n).toString();
+test("a mainnet swap whose fee exceeds the mainnet Soroban fee cap is refused", () => {
+  const tooExpensive = (BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS.mainnet) + 1n).toString();
   const tx = assembleTestTransaction(fixture.contractArgsXDR, fixture.decoded.from, "0", {
     fee: tooExpensive,
   });

@@ -99,7 +99,7 @@ describe("the Soroban inclusion fee", () => {
       BigInt(SOROBAN_EXIT_FEE_ESTIMATE_STROOPS)
     );
     expect(CAP + BigInt(SOROBAN_EXIT_FEE_ESTIMATE_STROOPS)).toBeLessThan(
-      BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)
+      BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS.mainnet)
     );
   });
 });
