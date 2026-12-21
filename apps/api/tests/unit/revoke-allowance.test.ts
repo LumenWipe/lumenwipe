@@ -168,7 +168,7 @@ describe("the allowance revocation builder", () => {
   });
 
   test("a fee beyond what a revocation can need is refused", async () => {
-    const promise = build({ approve: { minResourceFee: "20000000" } });
+    const promise = build({ approve: { minResourceFee: "60000000" } });
     await expect(promise).rejects.toThrow(RevokeAllowanceBlockedError);
     await expect(promise).rejects.toThrow(/fee exceeds/);
   });

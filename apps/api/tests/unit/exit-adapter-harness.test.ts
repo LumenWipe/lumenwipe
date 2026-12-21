@@ -274,7 +274,7 @@ describe("runExitAdapter catches each invariant violation from outside the adapt
     });
 
     test("cannot push the fee past the cap", async () => {
-      const result = await runWith({ hardenAddsFee: 10_000_000n });
+      const result = await runWith({ hardenAddsFee: 50_000_000n });
       expect(result.next).toBeNull();
       expect(result.blockers.map((b) => b.code)).toEqual(["exit_fee_excessive"]);
     });

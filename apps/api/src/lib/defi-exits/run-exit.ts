@@ -10,7 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   EXIT_SIMULATION_CPU_LEEWAY,
-  MAX_SOROBAN_EXIT_FEE_STROOPS,
+  maxSorobanExitFeeStroops,
   TX_TIMEOUT_SECONDS,
 } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
@@ -564,7 +564,7 @@ export async function runExitAdapter<P extends DefiPosition, L>(
       }
     }
   }
-  if (BigInt(signable.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
+  if (BigInt(signable.fee) > maxSorobanExitFeeStroops(signable.networkPassphrase)) {
     return blocked(
       contract,
       resolution,

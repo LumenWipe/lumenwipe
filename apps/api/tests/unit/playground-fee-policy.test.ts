@@ -25,7 +25,8 @@ test("the fee sponsor's policy is the one in apps/playground's fixture", () => {
   const fixture = {
     baseFeeStroops: BASE_FEE_STROOPS,
     maxFeeBumpStroops: MAX_FEE_BUMP_STROOPS,
-    maxSorobanExitFeeStroops: MAX_SOROBAN_EXIT_FEE_STROOPS,
+    // The playground runs on testnet only, so it mirrors the testnet ceiling.
+    maxSorobanExitFeeStroopsTestnet: MAX_SOROBAN_EXIT_FEE_STROOPS.testnet,
   };
   if (UPDATE) writeFileSync(FIXTURE_PATH, `${JSON.stringify(fixture, null, 2)}\n`);
   expect(existsSync(FIXTURE_PATH)).toBe(true);

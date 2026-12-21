@@ -15,6 +15,14 @@ release is cut.
 
 ### Changed
 
+- The Soroban fee ceiling now follows the network the transaction is verified for: 1 XLM on
+  mainnet, unchanged, and 5 XLM on testnet, where the per-KB rent and write price follows a live
+  Soroban state size near its target (a real Aquarius deposit simulated at about 1.46 XLM). It
+  applies to DeFi exits, swaps and token transfers in `verifyCloseTransaction`, which reads it from
+  its `network` option, and to `verifyRevokeAllowanceTransaction`, which reads it from the network
+  passphrase. A passphrase that is neither network keeps the mainnet ceiling. The conformance
+  vectors' fee-above-cap rejects are testnet vectors and now sit one stroop above 5 XLM.
+
 - The bundled contract registry (version `2026-12-21`) re-pins the testnet Aquarius router
   (`CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD`) and the three testnet pool codes
   (constant-product, stable and concentrated) to the code they run since the upstream upgrade found on

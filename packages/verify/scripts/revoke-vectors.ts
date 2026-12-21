@@ -335,8 +335,8 @@ reject(
 reject(
   revoke,
   "fee-above-cap",
-  "Raises the fee to 10,000,001 stroops, one above the 1 XLM cap.",
-  build({ fee: 10_000_001 }),
+  "Raises the fee to 50,000,001 stroops, one above the 5 XLM testnet cap.",
+  build({ fee: 50_000_001 }),
   refuse(
     "revoke_fee_above_cap",
     "This transaction's fee is higher than a revocation should ever need."

@@ -866,8 +866,11 @@ const multisig: ScenarioDefinition = {
   },
 };
 
-/** The most a Soroban call may pay, in XLM (lib/fee-policy.ts `MAX_SOROBAN_FEE_STROOPS`). */
-const SOROBAN_FEE_CAP_XLM = 1;
+/** The XLM a selection budgets for each Soroban call's fee. It is a funding estimate, not the
+ *  ceiling: the executor refuses a call above `MAX_SOROBAN_FEE_STROOPS` (lib/fee-policy.ts, 5 XLM
+ *  on testnet). A testnet call that costs more than this budget, such as the Aquarius deposit at
+ *  about 1.46 XLM on 2026-12-21, is paid from the `DEMO_HEADROOM_XLM` every demo is funded with. */
+const SOROBAN_FEE_BUDGET_XLM = 1;
 /** A Soroban step simulates, sends and waits for its ledger: slower than a classic one. */
 export const SOROBAN_STEP_SECONDS = 10;
 
@@ -931,10 +934,10 @@ function poolScenario(spec: {
           resolutions: [],
         },
         cost: {
-          // The XLM the deposit locks until the exit pays it back, and the fee ceiling of the
+          // The XLM the deposit locks until the exit pays it back, and the fee budget of the
           // deposit and of the exit. The trustline's reserve and the purchase are the shared
           // purchase's.
-          xlm: Number(spec.seed.depositMaxXlm) + 2 * SOROBAN_FEE_CAP_XLM,
+          xlm: Number(spec.seed.depositMaxXlm) + 2 * SOROBAN_FEE_BUDGET_XLM,
           classicTransactions: 0,
           sorobanTransactions: 1,
           seconds: SOROBAN_STEP_SECONDS + CLOSE_GROUP_SECONDS + SOROBAN_STEP_SECONDS,
@@ -1056,9 +1059,9 @@ const blendSupply: ScenarioDefinition = {
           resolutions: [],
         },
         cost: {
-          // The XLM the collateral locks until the exit withdraws it, and the fee ceiling of the
+          // The XLM the collateral locks until the exit withdraws it, and the fee budget of the
           // seeding call and of each exit. A borrow is paid out to the demo and repaid from it.
-          xlm: Number(BLEND_SEED.supplyXlm) + (1 + exits) * SOROBAN_FEE_CAP_XLM,
+          xlm: Number(BLEND_SEED.supplyXlm) + (1 + exits) * SOROBAN_FEE_BUDGET_XLM,
           classicTransactions: 0,
           sorobanTransactions: 1,
           seconds: SOROBAN_STEP_SECONDS + CLOSE_GROUP_SECONDS + exits * SOROBAN_STEP_SECONDS,
@@ -1166,7 +1169,7 @@ const phoenixLp: ScenarioDefinition = {
           xlm:
             Number(PHOENIX_SEED.swapXlm) +
             Number(PHOENIX_SEED.depositMaxXlm) +
-            (seeds + exits) * SOROBAN_FEE_CAP_XLM,
+            (seeds + exits) * SOROBAN_FEE_BUDGET_XLM,
           classicTransactions: 0,
           sorobanTransactions: seeds,
           seconds:
@@ -1324,7 +1327,7 @@ const sorobanToken: ScenarioDefinition = {
         },
         cost: {
           // The admin pays for the mint; the demo pays only the transfer's fee ceiling.
-          xlm: exits * SOROBAN_FEE_CAP_XLM,
+          xlm: exits * SOROBAN_FEE_BUDGET_XLM,
           classicTransactions: 0,
           sorobanTransactions: 1,
           seconds: (1 + exits) * SOROBAN_STEP_SECONDS,

@@ -94,6 +94,7 @@ function buildRevokeXdr(
     extraOp?: boolean;
     payment?: boolean;
     fee?: string;
+    networkPassphrase?: string;
     timeout?: number;
   } = {}
 ): string {
@@ -115,7 +116,7 @@ function buildRevokeXdr(
       });
   const raw = new TransactionBuilder(new Account(options.txSource ?? OWNER, "100"), {
     fee: options.fee ?? "100",
-    networkPassphrase: Networks.TESTNET,
+    networkPassphrase: options.networkPassphrase ?? Networks.TESTNET,
   });
   raw.addOperation(op);
   if (options.extraOp) raw.addOperation(op);
@@ -323,7 +324,7 @@ test("verifyRevokeAllowanceTransaction › accepts a plain account as the spende
 
 test("verifyRevokeAllowanceTransaction › rejects a fee higher than a revocation should ever need", () => {
   expectRefusal(
-    refusal(buildRevokeXdr({ fee: "20000000" })),
+    refusal(buildRevokeXdr({ fee: "60000000" })),
     "revoke_fee_above_cap",
     "This transaction's fee is higher than a revocation should ever need."
   );
@@ -354,4 +355,17 @@ test("verifyRevokeAllowanceTransaction › rejects a revocation that never expir
 // Declared last: bun runs a file's tests in order, so every refusal above has been recorded.
 test("verifyRevokeAllowanceTransaction › every refusal code is produced by a test above", () => {
   expect([...seen].sort()).toEqual([...REVOKE_ALLOWANCE_VERIFICATION_ERROR_CODES].sort());
+});
+
+test("verifyRevokeAllowanceTransaction › the fee cap follows the network: 5 XLM on testnet, 1 XLM on mainnet", () => {
+  const verifyOn = (fee: string, passphrase: string) => () =>
+    verifyRevokeAllowanceTransaction(
+      buildRevokeXdr({ fee, networkPassphrase: passphrase }),
+      passphrase,
+      expectation()
+    );
+  expect(verifyOn("50000000", Networks.TESTNET)).not.toThrow();
+  expect(verifyOn("50000001", Networks.TESTNET)).toThrow(RevokeAllowanceVerificationError);
+  expect(verifyOn("10000000", Networks.PUBLIC)).not.toThrow();
+  expect(verifyOn("10000001", Networks.PUBLIC)).toThrow(RevokeAllowanceVerificationError);
 });

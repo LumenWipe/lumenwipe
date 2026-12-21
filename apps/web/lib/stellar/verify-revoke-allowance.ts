@@ -1,9 +1,5 @@
 import { intentFromXdr } from "./intent/serialize";
-
-/** Same cap and reasoning as verify.ts's own Soroban-invocation checks: the fee comes from the
- *  API's simulation, the one field here the client cannot predict or re-derive itself, so it is
- *  bounded rather than trusted outright. Mirrors the API's own MAX_SOROBAN_EXIT_FEE_STROOPS. */
-const MAX_REVOKE_FEE_STROOPS = BigInt(10_000_000);
+import { maxSorobanFeeStroopsForPassphrase } from "./soroban-fee-cap";
 
 /** The same expiry window `verify()` holds a close transaction to. */
 const MAX_VALIDITY_SECONDS = BigInt(900);
@@ -103,7 +99,7 @@ export function verifyRevokeAllowanceTransaction(
   if (intent.memo !== null) {
     fail("revoke_memo_present", "This transaction carries a memo, which a revocation never needs.");
   }
-  if (BigInt(intent.fee) > MAX_REVOKE_FEE_STROOPS) {
+  if (BigInt(intent.fee) > maxSorobanFeeStroopsForPassphrase(networkPassphrase)) {
     fail(
       "revoke_fee_above_cap",
       "This transaction's fee is higher than a revocation should ever need."

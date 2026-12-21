@@ -9,6 +9,8 @@ export const CLOSE_FEE_PER_OPERATION_STROOPS = BigInt(100);
  *  100-operation inner transaction plus the fee-bump itself at the base fee. */
 export const MAX_SPONSORED_FEE_STROOPS = BigInt(101) * CLOSE_FEE_PER_OPERATION_STROOPS;
 
-/** The API's `MAX_SOROBAN_EXIT_FEE_STROOPS` (1 XLM): the most a Soroban call may pay, the cap on
- *  the demo's own seeding calls and on a revoke the API builds. */
-export const MAX_SOROBAN_FEE_STROOPS = BigInt(10_000_000);
+/** The API's testnet `MAX_SOROBAN_EXIT_FEE_STROOPS` (5 XLM; mainnet stays at 1 XLM): the most a
+ *  Soroban call may pay on testnet, the cap on the demo's own seeding calls and on a revoke the API
+ *  builds. Testnet's per-KB rent and write price follows its live Soroban state size, which sits
+ *  near the target, so a real Aquarius deposit simulated at about 1.46 XLM on 2026-12-21. */
+export const MAX_SOROBAN_FEE_STROOPS = BigInt(50_000_000);

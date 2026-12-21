@@ -17,11 +17,7 @@ import {
   scValToNative,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import {
-  BASE_FEE_STROOPS,
-  MAX_SOROBAN_EXIT_FEE_STROOPS,
-  TX_TIMEOUT_SECONDS,
-} from "@/config/constants";
+import { BASE_FEE_STROOPS, maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { withSummary } from "@/lib/stellar/intent/summary";
@@ -193,7 +189,7 @@ export function assertPlainTransfer(
       throw new CheckFailed(text("check.transferDifferentArgs"));
     }
   }
-  if (BigInt(tx.fee) > BigInt(MAX_SOROBAN_EXIT_FEE_STROOPS)) {
+  if (BigInt(tx.fee) > maxSorobanExitFeeStroops(tx.networkPassphrase)) {
     throw new CheckFailed(text("check.transferFee"));
   }
 }

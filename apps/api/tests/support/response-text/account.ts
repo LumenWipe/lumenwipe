@@ -296,7 +296,7 @@ const REVOKE_SCENARIOS: Record<string, () => unknown> = {
   "account.revoke.needsRestore": () => revoke({ mode: "restore" }),
   "account.revoke.simulationFailed": () => revoke({ mode: "error" }),
   "account.revoke.unsafe.feeTooHigh": () =>
-    revoke({ minResourceFee: String(MAX_SOROBAN_EXIT_FEE_STROOPS + 1) }),
+    revoke({ minResourceFee: String(MAX_SOROBAN_EXIT_FEE_STROOPS.testnet + 1) }),
   ...Object.fromEntries(
     Object.entries(REVOKE_AUTH).map(([name, auth]) => [
       `account.revoke.unsafe.${name}`,

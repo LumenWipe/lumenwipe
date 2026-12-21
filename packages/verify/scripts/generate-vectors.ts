@@ -1438,11 +1438,11 @@ for (const fixture of REAL_EXIT_ENVELOPES) {
   );
   const envelope = xdr.TransactionEnvelope.fromXdr(fixture.xdr, "base64");
   if (envelope.type !== "envelopeTypeTx") throw new Error(`${fixture.name} is not a v1 envelope`);
-  (envelope.v1.tx as { fee: number }).fee = 10_000_001;
+  (envelope.v1.tx as { fee: number }).fee = 50_000_001;
   reject(
     real,
     `real-exit-${slug}-fee-above-cap`,
-    "Raises the envelope's fee to 10,000,001 stroops, one above the 1 XLM cap on a DeFi exit.",
+    "Raises the envelope's fee to 50,000,001 stroops, one above the 5 XLM testnet cap on a DeFi exit.",
     envelope.toXdr("base64"),
     "fee_above_cap",
     "A DeFi exit would pay a network fee far above what any exit needs."
