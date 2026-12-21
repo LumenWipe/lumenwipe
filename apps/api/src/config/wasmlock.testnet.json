@@ -500,7 +500,7 @@
       "wasmHash": "721badb85470a81d9d0a1c72dd0debb37f5f268419d4b94d125e546cc32d350e"
     },
     {
-      "codeLedgerHint": 6144156,
+      "codeLedgerHint": 6369734,
       "id": "CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD",
       "imports": [
         {
@@ -772,7 +772,7 @@
           "name": "7"
         }
       ],
-      "instanceLedgerHint": 6144205,
+      "instanceLedgerHint": 6369804,
       "interface": {
         "digest": "sha256:b39aaef543e254f606948886d0c42d1802890346a5b9780e18c261ed556c5f3a"
       },
@@ -798,11 +798,11 @@
       "pending": [
         "aquarius-timelock"
       ],
-      "pinnedAt": 6144948,
+      "pinnedAt": 6370066,
       "reach": {
         "kind": "wasm"
       },
-      "wasmHash": "d60eac1cfc21f1172a6151341c201b7ba56741387ab2eebc222149672d029cc0"
+      "wasmHash": "820868745cb6e8738ce98e15bea140b3037015ab33a9b4c09561eb0b4df10439"
     },
     {
       "codeLedgerHint": 5452757,
@@ -1703,7 +1703,7 @@
       "wasmHash": "4b95bbf9caec2c6e00c786f53c5f392c2fcdb8435ac0a862ab5e0645eb65824c"
     },
     {
-      "codeLedgerHint": 6144153,
+      "codeLedgerHint": 6369730,
       "id": "CCS6EFFKPQWG5SKMMYL4UQIXVYVDNIXAPHKHUM7IGJVN7QIAWXD2L7TO",
       "imports": [
         {
@@ -1995,7 +1995,7 @@
           "name": "7"
         }
       ],
-      "instanceLedgerHint": 6140596,
+      "instanceLedgerHint": 6275546,
       "interface": {
         "digest": "sha256:c6eefc69d65d14912d383f2a5af7d5ca29d079bd65a655156df2d2b5074dba90"
       },
@@ -2022,17 +2022,17 @@
           "value": "1.96.0"
         }
       ],
-      "pinnedAt": 6144948,
+      "pinnedAt": 6370066,
       "reach": {
         "kind": "external",
         "owner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
         "ownerEntry": {
-          "hash": "5284ee71b7cf7a911c66d9fa8361ab06a5f76e203623ba755fbd1877055961ca",
-          "lastModifiedLedger": 6144208
+          "hash": "9d0df191ce4e20e511aeec7e9d64f7570ae0220f39db1158857b7de7689173ff",
+          "lastModifiedLedger": 6369801
         },
         "tag": "amm.concentrated"
       },
-      "wasmHash": "5284ee71b7cf7a911c66d9fa8361ab06a5f76e203623ba755fbd1877055961ca"
+      "wasmHash": "9d0df191ce4e20e511aeec7e9d64f7570ae0220f39db1158857b7de7689173ff"
     },
     {
       "codeLedgerHint": 6144152,
@@ -2181,7 +2181,7 @@
       "wasmHash": "54b9edb520116473fc1b6f33e9775259aae1f4fb4f092c7980fee007a510e24e"
     },
     {
-      "codeLedgerHint": 6144157,
+      "codeLedgerHint": 6369731,
       "id": "CDDLEQE6CPQGIK3RU4MK5CX2IAWN6CXWNJ2C3VOXV4FOVF3BBQFVZDIC",
       "imports": [
         {
@@ -2434,10 +2434,6 @@
         },
         {
           "module": "x",
-          "name": "3"
-        },
-        {
-          "module": "x",
           "name": "4"
         },
         {
@@ -2476,20 +2472,20 @@
           "value": "1.96.0"
         }
       ],
-      "pinnedAt": 6144948,
+      "pinnedAt": 6370066,
       "reach": {
         "kind": "external",
         "owner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
         "ownerEntry": {
-          "hash": "a22ae69d5200bf98b9d893110636ecb54125a1dc32edcf7505d5588a028ec123",
-          "lastModifiedLedger": 6144208
+          "hash": "161f798aedf85a94cb937fcbe6e0c4c2c313cb283035c0cba071ed9af4708312",
+          "lastModifiedLedger": 6369801
         },
         "tag": "amm.stable"
       },
-      "wasmHash": "a22ae69d5200bf98b9d893110636ecb54125a1dc32edcf7505d5588a028ec123"
+      "wasmHash": "161f798aedf85a94cb937fcbe6e0c4c2c313cb283035c0cba071ed9af4708312"
     },
     {
-      "codeLedgerHint": 6144154,
+      "codeLedgerHint": 6369728,
       "id": "CDLYWB5CCSNOEXPGHSKYO4FW3R4XFQVI2HR2QC735YDVCSEQJABQDFXI",
       "imports": [
         {
@@ -2742,10 +2738,6 @@
         },
         {
           "module": "x",
-          "name": "3"
-        },
-        {
-          "module": "x",
           "name": "4"
         },
         {
@@ -2757,7 +2749,7 @@
           "name": "7"
         }
       ],
-      "instanceLedgerHint": 6141035,
+      "instanceLedgerHint": 6275546,
       "interface": {
         "digest": "sha256:c780882180446a607768e515a635033ebb2331b9bea1a0b4aaae92e859b8de54"
       },
@@ -2784,17 +2776,17 @@
           "value": "1.96.0"
         }
       ],
-      "pinnedAt": 6144948,
+      "pinnedAt": 6370066,
       "reach": {
         "kind": "external",
         "owner": "CDD3G6M2JSJLXBYLY4N6WLWVU2LB5UGPSKFO5ZV4M6BMYQY555Q6FA46",
         "ownerEntry": {
-          "hash": "bc9664e66f4d73eddb2657965e64fa4e99d3cc1455c14f89beee7ba0a086586b",
-          "lastModifiedLedger": 6144208
+          "hash": "46be48a3a3767b2f3e5fd8e5aba2f89a7f3d83ce6304ab5cf237ffebd5350657",
+          "lastModifiedLedger": 6369801
         },
         "tag": "amm.constant"
       },
-      "wasmHash": "bc9664e66f4d73eddb2657965e64fa4e99d3cc1455c14f89beee7ba0a086586b"
+      "wasmHash": "46be48a3a3767b2f3e5fd8e5aba2f89a7f3d83ce6304ab5cf237ffebd5350657"
     },
     {
       "codeLedgerHint": 82775,
