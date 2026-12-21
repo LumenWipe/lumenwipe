@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { resolveClaimableBalanceSelections, resolveDispositions } from "@/lib/close-api/decisions";
 import type { AssetDisposition, ClaimableBalanceSelection, DecisionAnswer } from "@lumenwipe/types";
 
@@ -32,8 +32,8 @@ const arbAnswer: fc.Arbitrary<DecisionAnswer> = fc.record({
   choice: arbChoice,
 });
 
-test("resolveDispositions never emits an asset outside the known set or a choice outside the domain", () => {
-  fc.assert(
+test("resolveDispositions never emits an asset outside the known set or a choice outside the domain", async () => {
+  await fc.assert(
     fc.property(
       fc.array(arbAnswer, { maxLength: 20 }),
       fc.array(arbAssetId, { maxLength: 10 }),
@@ -57,8 +57,8 @@ test("resolveDispositions never emits an asset outside the known set or a choice
   );
 });
 
-test("resolveClaimableBalanceSelections never emits a balance id outside the known set or an unrecognized selection", () => {
-  fc.assert(
+test("resolveClaimableBalanceSelections never emits a balance id outside the known set or an unrecognized selection", async () => {
+  await fc.assert(
     fc.property(
       fc.array(arbAnswer, { maxLength: 20 }),
       fc.array(arbBalanceId, { maxLength: 10 }),
@@ -89,8 +89,8 @@ test("resolveClaimableBalanceSelections never emits a balance id outside the kno
   );
 });
 
-test("resolveDispositions touches exactly the assets with a valid-choice answer, regardless of answer order", () => {
-  fc.assert(
+test("resolveDispositions touches exactly the assets with a valid-choice answer, regardless of answer order", async () => {
+  await fc.assert(
     fc.property(
       fc.array(arbAnswer, { maxLength: 15 }),
       fc.array(arbAssetId, { maxLength: 8 }),
