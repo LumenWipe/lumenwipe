@@ -331,7 +331,7 @@ describe("reading pools", () => {
 
   test("a failed read is never taken as no pool", async () => {
     const server = { getLedgerEntries: () => Promise.reject(new Error("down")) };
-    expect(readLiquidityPools(server, [poolIdOf("native", USDC)])).rejects.toBeInstanceOf(
+    await expect(readLiquidityPools(server, [poolIdOf("native", USDC)])).rejects.toBeInstanceOf(
       LiveReadError
     );
   });
@@ -421,7 +421,7 @@ describe("the pool round", () => {
       poolShares: [poolShare(XLM_USDC, "70.0000000")],
     });
     snapshot = state.trustlines;
-    expect(
+    await expect(
       buildCloseTransactions(ALL_ON, state, DEST, { [USDC]: "issuer" }, "testnet")
     ).rejects.toBeInstanceOf(LiveReadError);
   });
@@ -435,7 +435,7 @@ describe("the pool round", () => {
       poolShares: [poolShare(XLM_USDC, "70.0000000")],
     });
     snapshot = state.trustlines;
-    expect(
+    await expect(
       buildCloseTransactions(ALL_ON, state, DEST, { [USDC]: "transfer" }, "testnet")
     ).rejects.toThrow(/requires the account to send it to/);
   });
@@ -450,7 +450,7 @@ describe("the pool round", () => {
       poolShares: [poolShare(XLM_USDC, "70.0000000")],
     });
     snapshot = state.trustlines;
-    expect(
+    await expect(
       buildCloseTransactions(ALL_ON, state, DEST, { [USDC]: "issuer" }, "testnet")
     ).rejects.toMatchObject({ code: "close_fee_balance_short" });
   });
@@ -468,7 +468,7 @@ describe("the pool round", () => {
       poolShares: [poolShare(XLM_USDC, "70.0000000")],
     });
     snapshot = state.trustlines;
-    expect(
+    await expect(
       buildCloseTransactions(ALL_ON, state, DEST, { [USDC]: "issuer" }, "testnet")
     ).rejects.toMatchObject({ code: "liquidity_pool_shares_held" });
 

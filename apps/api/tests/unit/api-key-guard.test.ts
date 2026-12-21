@@ -109,7 +109,7 @@ describe("ApiKeyGuard network scope", () => {
 
   test("an unknown key is still a 401 before any scope check", async () => {
     const { run } = setup(null);
-    expect(run("keyed", { network: "mainnet" }).result).rejects.toBeInstanceOf(
+    await expect(run("keyed", { network: "mainnet" }).result).rejects.toBeInstanceOf(
       UnauthorizedException
     );
   });
