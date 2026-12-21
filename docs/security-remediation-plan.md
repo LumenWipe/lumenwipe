@@ -308,10 +308,12 @@ The audit gate reported 13 high or critical advisories published after Section 8
 `undici` 8.12.3, `multer` 2.5.0, `body-parser` 2.4.0, `follow-redirects` 1.16.2, `happy-dom` 21.0.4 and the top-level
 `zod` 4.6.7.
 
-`zod` GHSA-mrhx-c7xc-m3w5 is accepted for the two 3.x copies the wallet kit pins (3.22.4 under `@reown/appkit-wallet`,
-3.25.76 under `@coinbase/cdp-sdk`). No 3.x release is patched, a global override to 4.x would change a library inside the
-signing path's dependencies, and neither copy ships: `next build` output has no zod in its client or server chunks, and
-the API does not depend on them. It is allowlisted in `scripts/audit-allowlist.json` until 2027-01-28, which forces a
+`zod` GHSA-mrhx-c7xc-m3w5 is accepted for the one 3.x copy the wallet kit still pins, 3.22.4 under
+`@reown/appkit-wallet` (its latest release, 2.0.0, pins the same version). No 3.x release is patched, a global override to
+4.x would change a library inside the signing path's dependencies, and the copy does not ship: `next build` output has no
+zod in its client chunks and only zod 4 in its server chunks (re-checked 2026-12-21), and the API does not depend on it.
+The second copy, 3.25.76 under `@coinbase/cdp-sdk`, went away on 2026-12-21 when `@coinbase/cdp-sdk` 1.65.0 moved to
+zod 4. The entry in `scripts/audit-allowlist.json` was renewed on 2026-12-21 until 2027-03-23, which forces the next
 re-check.
 
 `picomatch` GHSA-fc5q-39xc-vjpf, accepted on 2026-11-17, was withdrawn by GitHub on 2026-11-18 and no longer
