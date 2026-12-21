@@ -182,7 +182,7 @@ export const ALLOWANCE_SEED = {
 /**
  * What one `approve` call costs in fees, as an honest estimate rather than a ceiling: testnet
  * charged 0.038 XLM for the farthest expiry on 2026-11-10, and a revoke costs less. The executor's
- * own ceiling is `MAX_SOROBAN_FEE_STROOPS` (1 XLM).
+ * own ceiling is `MAX_SOROBAN_FEE_STROOPS` (5 XLM on testnet).
  */
 export const ALLOWANCE_FEE_ESTIMATE_XLM = 0.2;
 

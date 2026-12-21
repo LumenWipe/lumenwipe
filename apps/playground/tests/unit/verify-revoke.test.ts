@@ -155,8 +155,8 @@ describe("assertRevokeTransaction", () => {
   });
 
   test("a fee over the cap is refused", () => {
-    expect(outcome(revokeTx({ owner: demo, spender, fee: "10000000" }))).toBe("accepted");
-    expect(outcome(revokeTx({ owner: demo, spender, fee: "10000001" }))).toBe(
+    expect(outcome(revokeTx({ owner: demo, spender, fee: "50000000" }))).toBe("accepted");
+    expect(outcome(revokeTx({ owner: demo, spender, fee: "50000001" }))).toBe(
       "revoke_fee_above_cap"
     );
   });

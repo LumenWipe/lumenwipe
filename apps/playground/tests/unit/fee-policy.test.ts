@@ -17,6 +17,6 @@ test("the close fee per operation is the API's base fee", () => {
   expect(CLOSE_FEE_PER_OPERATION_STROOPS).toBe(BigInt(policy.baseFeeStroops));
 });
 
-test("the Soroban fee cap is the API's own cap on a Soroban exit", () => {
-  expect(MAX_SOROBAN_FEE_STROOPS).toBe(BigInt(policy.maxSorobanExitFeeStroops));
+test("the Soroban fee cap is the API's own testnet cap on a Soroban exit", () => {
+  expect(MAX_SOROBAN_FEE_STROOPS).toBe(BigInt(policy.maxSorobanExitFeeStroopsTestnet));
 });
