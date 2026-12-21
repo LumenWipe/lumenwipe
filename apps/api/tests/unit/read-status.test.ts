@@ -66,7 +66,7 @@ describe("the monitor read status", () => {
     const recorder = new ReadStatusRecorder();
     const error = new UpstreamError("timeout", "rpc");
     const body = recorder.watch(() => Promise.reject(error));
-    expect(body()).rejects.toBe(error);
+    await expect(body()).rejects.toBe(error);
     await body().catch(() => undefined);
     expect(recorder.status()).toBe("incomplete");
   });

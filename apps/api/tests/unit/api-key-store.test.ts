@@ -80,7 +80,7 @@ describe("FirestoreApiKeyStore deadline", () => {
       throw new Error("permission denied");
     }) as Firestore["runTransaction"]);
     const store = new FirestoreApiKeyStore(firestore, "apiKeys", 20);
-    expect(store.revoke("hash")).rejects.toThrow("permission denied");
+    await expect(store.revoke("hash")).rejects.toThrow("permission denied");
   });
 });
 
