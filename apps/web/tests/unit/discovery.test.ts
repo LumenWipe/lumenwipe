@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { YAML } from "bun";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -215,12 +216,14 @@ describe("the agent skills index", () => {
     );
   });
 
-  test("each SKILL.md names the skill in its front matter, as the index does", () => {
+  test("each SKILL.md names the skill in YAML front matter that parses, as the index does", () => {
     for (const skill of AGENT_SKILLS) {
       const text = renderSkillMarkdown(skill);
-      const front = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text);
-      expect(front?.[1]).toBe(skill.name);
-      expect(front?.[2]).toBe(skill.description);
+      const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
+      expect(YAML.parse(front?.[1] ?? "")).toEqual({
+        name: skill.name,
+        description: skill.description,
+      });
       expect(index().skills.find((s) => s.name === skill.name)?.description).toBe(
         skill.description
       );
