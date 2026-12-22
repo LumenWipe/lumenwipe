@@ -163,7 +163,7 @@ export function renderSkillMarkdown(skill: AgentSkill): string {
   return [
     "---",
     `name: ${skill.name}`,
-    `description: ${skill.description}`,
+    `description: ${JSON.stringify(skill.description)}`,
     "---",
     "",
     skill.body,
