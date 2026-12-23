@@ -18,7 +18,7 @@ async function switchToKeyAndBack(page: Page): Promise<void> {
   const key = page.getByPlaceholder("S...");
   for (const [name, keyShown] of [
     ["Use secret key (advanced)", true],
-    ["Connect wallet", false],
+    ["Use a wallet instead", false],
   ] as const) {
     const button = page.getByRole("button", { name, exact: true });
     await expect(async () => {

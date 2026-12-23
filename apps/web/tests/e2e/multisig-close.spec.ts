@@ -199,7 +199,7 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
   expect(wallet.signRequests).toHaveLength(1);
 
   // A signer the round still needs completes the normalization. The wallet is not asked while
-  // the user is on the secret-key tab.
+  // the user is in secret-key mode.
   await enterSecretKey(page, coSignerB.secret());
   await expect(add).toBeEnabled();
   await add.click();
@@ -213,7 +213,7 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
 
   // The merge round is a different transaction: the wallet, picked up again with the button below the key,
   // signs it, and that is the only second prompt it ever sees.
-  await page.getByRole("button", { name: copy("Connect wallet") }).click();
+  await page.getByRole("button", { name: copy("Use a wallet instead"), exact: true }).click();
   await expect(page.getByTestId("active-signer")).toContainText(master.publicKey().slice(-4));
   await expect(add).toBeEnabled();
   await add.click();

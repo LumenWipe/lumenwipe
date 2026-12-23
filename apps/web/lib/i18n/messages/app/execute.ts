@@ -61,8 +61,8 @@ const en = {
       "This signer is not one this transaction still needs. Connect or enter a different signer.",
     notASigner: "This key cannot sign for this account. Connect or enter a signer of this account.",
     modes: {
-      wallet: "Connect wallet",
       key: "Use secret key (advanced)",
+      backToWallet: "Use a wallet instead",
     },
     working: "Working…",
     moreSignatures: (collected: number, required: number): string =>
@@ -350,8 +350,8 @@ const es: ExecuteCopy = {
     notASigner:
       "Esta clave no puede firmar por esta cuenta. Conecta o ingresa un signer (firmante adicional de la cuenta) de esta cuenta.",
     modes: {
-      wallet: "Conectar billetera",
       key: "Usar clave secreta (avanzado)",
+      backToWallet: "Usar una billetera",
     },
     working: "Trabajando…",
     moreSignatures: (collected, required) =>

@@ -805,11 +805,13 @@ test("execution-wizard › the wallet comes first, with the secret key one butto
   expect(screen.queryByPlaceholderText("S...")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
-  expect(screen.getByPlaceholderText("S...")).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByPlaceholderText("S..."));
   expect(screen.queryByRole("button", { name: "Use secret key (advanced)" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Connect wallet" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use a wallet instead" }));
   expect(screen.queryByPlaceholderText("S...")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Connect wallet" }));
   screen.getByRole("button", { name: "Use secret key (advanced)" });
 });
 
@@ -1521,7 +1523,7 @@ test("execution-wizard › a secret key the user entered is not replaced by a co
   expect(runSpy.mock.calls[0]?.[0]?.publicKey).toBe(sourceKey.publicKey());
 });
 
-test("execution-wizard › after a pause on the secret-key tab, the wallet is not picked up until the user goes back to it", async () => {
+test("execution-wizard › after a pause in secret-key mode, the wallet is not picked up until the user goes back to it", async () => {
   currentWalletAddress = cosigner;
   currentSignatureStatus = {
     notice: null,
@@ -1540,7 +1542,7 @@ test("execution-wizard › after a pause on the secret-key tab, the wallet is no
   );
   fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
 
-  // The round pauses again while the user is on the secret-key tab.
+  // The round pauses again while the user is in secret-key mode.
   currentSignatureStatus = currentSignatureStatus && {
     ...currentSignatureStatus,
     accumulatedWeight: 1,
@@ -1550,7 +1552,7 @@ test("execution-wizard › after a pause on the secret-key tab, the wallet is no
   const add = screen.getByRole("button", { name: /add signature/i }) as HTMLButtonElement;
   expect(add.disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use a wallet instead" }));
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(cosigner))
   );
@@ -1831,13 +1833,13 @@ test("execution-wizard › Forget key drops the held key signer", async () => {
   expect(held()).toBeNull();
 });
 
-test("execution-wizard › going back to the wallet tab drops the held key signer", async () => {
+test("execution-wizard › going back to the wallet drops the held key signer", async () => {
   const held = watchHeldSigner();
   render(<ExecutionWizard network="testnet" />);
   enterKey(Keypair.random().secret());
   await waitFor(() => expect(held()?.kind).toBe("secret-key"));
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use a wallet instead" }));
   expect(held()).toBeNull();
 });
 
@@ -2098,7 +2100,7 @@ test("execution-wizard › a hash(x) run stops before its next signature once th
   expect(run.signed).not.toHaveBeenCalled();
 });
 
-test("execution-wizard › a partly typed key is wiped when the user switches to the wallet tab", () => {
+test("execution-wizard › a partly typed key is wiped when the user switches back to the wallet", () => {
   const Real = secretKeyInputModule.default;
   let keyRef: { current: string } | null = null;
   spyOn(secretKeyInputModule, "default").mockImplementation((props) => {
@@ -2110,7 +2112,7 @@ test("execution-wizard › a partly typed key is wiped when the user switches to
   enterKey(Keypair.random().secret().slice(0, 55));
   expect(keyRef!.current).toHaveLength(55);
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use a wallet instead" }));
   expect(keyRef!.current).toBe("");
 });
 
