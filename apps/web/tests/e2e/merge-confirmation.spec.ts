@@ -57,7 +57,6 @@ async function pressSign(page: Page, source: Keypair, keyFirst: boolean): Promis
   if (keyFirst) {
     await expectSigningPanel(page);
     await enterSecretKey(page, source.secret());
-    await page.getByRole("checkbox").check();
   }
   const sign = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(sign).toBeEnabled();

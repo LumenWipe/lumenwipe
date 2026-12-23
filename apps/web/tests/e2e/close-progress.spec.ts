@@ -98,7 +98,6 @@ async function multiTransactionClose(page: Page, owner: Keypair): Promise<void> 
     .check({ timeout: TESTNET_STEP_TIMEOUT });
   await enterDestinationAndBegin(page, receiver.publicKey());
   await connectStubWallet(page);
-  await page.getByRole("checkbox").check();
 }
 
 /** "Transaction 2 of N: approve in your wallet", with or without "at least" before N. */

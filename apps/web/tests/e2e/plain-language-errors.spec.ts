@@ -189,7 +189,6 @@ test.describe("execute with a secret key", () => {
     await enterDestinationAndBegin(page, destination.publicKey());
     await expectSigningPanel(page);
     await enterSecretKey(page, source.secret());
-    await page.getByRole("checkbox").check();
   }
 
   async function sign(page: Page): Promise<void> {
@@ -302,7 +301,6 @@ test.describe("execute with a wallet", () => {
     await enterSourceAndAnalyze(page, from.publicKey());
     await enterDestinationAndBegin(page, to.publicKey());
     await connectStubWallet(page);
-    await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   }
 
@@ -410,7 +408,6 @@ test.describe("wallet state checked before signing", () => {
       timeout: TESTNET_STEP_TIMEOUT,
     });
     await expect(page.getByText(copy(/Connected:/))).toHaveCount(0);
-    await page.getByRole("checkbox").check();
     await expect(page.getByRole("button", { name: copy(/Sign & execute close/i) })).toBeDisabled();
     expect(wallet.signRequests).toHaveLength(0);
   });
@@ -433,7 +430,6 @@ test.describe("wallet state checked before signing", () => {
 
     // The account switches inside the wallet, with no event the page could see.
     wallet.set({ sign: { kind: "approve", keypair: other } });
-    await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
     const short = `${other.publicKey().slice(0, 4)}…${other.publicKey().slice(-4)}`;
@@ -464,7 +460,6 @@ test.describe("wallet state checked before signing", () => {
     await expect(
       page.getByText(copy(/Your wallet is on a different network than this page/))
     ).toBeVisible();
-    await page.getByRole("checkbox").check();
     const sign = page.getByRole("button", { name: copy(/Sign & execute close/i) });
     await expect(sign).toBeDisabled();
     await sign.click({ force: true });
@@ -510,7 +505,6 @@ test.describe("a close stopped part way", () => {
     await enterDestinationAndBegin(page, receiver.publicKey());
     await expectSigningPanel(page);
     await enterSecretKey(page, owner.secret());
-    await page.getByRole("checkbox").check();
 
     let builds = 0;
     const raw = "upstream request timed out after 30000ms";

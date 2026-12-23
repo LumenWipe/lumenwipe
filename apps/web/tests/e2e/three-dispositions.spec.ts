@@ -255,7 +255,6 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   await expect(page).toHaveURL(/\/testnet\/execute/, { timeout: TESTNET_STEP_TIMEOUT });
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
-  await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
 

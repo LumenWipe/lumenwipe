@@ -12,14 +12,18 @@ function savedAddress(page: Page): Promise<string | null> {
 
 const NO_KIT = { kitScripts: [], walletConnect: [] };
 
-/** Selects `other`, then "Connect wallet" again. Only a hydrated form switches tabs, and React runs
- *  its pending mount effects, the saved-session check among them, before it handles a click. */
-async function switchSignerTabsAndBack(page: Page, other: string): Promise<void> {
-  for (const name of [other, "Connect wallet"]) {
-    const tab = page.getByRole("tab", { name });
+/** Switches to the secret key and back to the wallet. Only a hydrated page switches, and React
+ *  runs its pending mount effects, the saved-session check among them, before it handles a click. */
+async function switchToKeyAndBack(page: Page): Promise<void> {
+  const key = page.getByPlaceholder("S...");
+  for (const [name, keyShown] of [
+    ["Use secret key (advanced)", true],
+    ["Connect wallet", false],
+  ] as const) {
+    const button = page.getByRole("button", { name, exact: true });
     await expect(async () => {
-      await tab.click();
-      await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+      await button.click();
+      await expect(key).toHaveCount(keyShown ? 1 : 0, { timeout: 1_000 });
     }).toPass();
   }
 }
@@ -111,13 +115,12 @@ test("the signing page loads no wallet kit until a wallet connects, then signs w
   await page.getByRole("button", { name: /Continue to signing/i }).click();
   await expect(page).toHaveURL(/\/testnet\/execute/);
   await expectSigningPanel(page);
-  await switchSignerTabsAndBack(page, "Use secret key (advanced)");
+  await switchToKeyAndBack(page);
   seen.mark();
   expect(await seen.beforeMark()).toEqual(NO_KIT);
 
   await connectStubWallet(page);
   expect(seen.kitScripts.length).toBeGreaterThan(0);
-  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: /Sign & execute close/i }).click();
   await expect(page).toHaveURL(/\/testnet\/receipt\/[^/?#]+$/);
   expect(wallet.signRequests.map((r) => r.networkPassphrase)).toEqual([Networks.TESTNET]);

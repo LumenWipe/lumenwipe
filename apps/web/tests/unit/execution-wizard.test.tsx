@@ -400,7 +400,7 @@ test("execution-wizard › progress that could not be saved shows a notice besid
   render(<ExecutionWizard network="testnet" />);
 
   expect(screen.getByText(en(PROGRESS_NOT_SAVED))).toBeDefined();
-  expect(screen.getByRole("tablist")).toBeDefined();
+  expect(screen.getByRole("group", { name: "How to sign" })).toBeDefined();
   useDemolishStore.setState({ progressNotSaved: false });
 });
 
@@ -411,7 +411,7 @@ test("execution-wizard › a run this mount did not start shows as busy, with no
     render(<ExecutionWizard network="testnet" />);
 
     expect(screen.getAllByText("Working…").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("group", { name: "How to sign" })).toBeNull();
   } finally {
     useDemolishStore.setState({ signingRun: false });
   }
@@ -798,30 +798,26 @@ test("execution-wizard › a view swap never steals focus from a field being typ
   field.remove();
 });
 
-test("execution-wizard › the signer picker is a tablist that arrow keys switch", () => {
+test("execution-wizard › the wallet comes first, with the secret key one button below", () => {
   render(<ExecutionWizard network="testnet" />);
-  screen.getByRole("tablist", { name: "How to sign" });
-  const wallet = screen.getByRole("tab", { name: "Connect wallet" });
-  expect(wallet.getAttribute("aria-selected")).toBe("true");
+  screen.getByRole("group", { name: "How to sign" });
+  expect(screen.queryByRole("tab")).toBeNull();
   expect(screen.queryByPlaceholderText("S...")).toBeNull();
 
-  fireEvent.keyDown(wallet, { key: "ArrowRight" });
-  const secret = screen.getByRole("tab", { name: "Use secret key (advanced)" });
-  expect(secret.getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
   expect(screen.getByPlaceholderText("S...")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Use secret key (advanced)" })).toBeNull();
 
-  fireEvent.keyDown(secret, { key: "ArrowLeft" });
-  expect(screen.getByRole("tab", { name: "Connect wallet" }).getAttribute("aria-selected")).toBe(
-    "true"
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
   expect(screen.queryByPlaceholderText("S...")).toBeNull();
+  screen.getByRole("button", { name: "Use secret key (advanced)" });
 });
 
-test("execution-wizard › the signer tabs are not rendered while the close is running", () => {
+test("execution-wizard › the signer picker is not rendered while the close is running", () => {
   currentProgress = progressAt("network");
   render(<ExecutionWizard network="testnet" />);
-  expect(screen.queryByRole("tablist")).toBeNull();
-  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.queryByRole("group", { name: "How to sign" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Use secret key (advanced)" })).toBeNull();
 });
 
 function wizardStep(index: number, title: string, status: string, txHash: string | null = null) {
@@ -1230,7 +1226,7 @@ test("execution-wizard › a secret key that already signed cannot sign again, a
   runImpl = runSpy;
 
   render(<ExecutionWizard network="testnet" />);
-  fireEvent.click(screen.getByRole("tab", { name: "Use secret key (advanced)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
   fireEvent.change(screen.getByPlaceholderText("S..."), {
     target: { value: sourceKey.secret() },
   });
@@ -1398,6 +1394,19 @@ test("execution-wizard › a wallet whose network is unknown signs only after th
   ).toBeDefined();
 });
 
+test("execution-wizard › a ready signer enables signing with no tick box, since /review took the consent", async () => {
+  currentWalletAddress = source;
+  currentWalletState = { checking: false };
+
+  render(<ExecutionWizard network="testnet" />);
+  await waitFor(() =>
+    expect(screen.getByTestId("active-signer").textContent).toContain(short(source))
+  );
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  const sign = screen.getByRole("button", { name: /Sign & execute close/ }) as HTMLButtonElement;
+  expect(sign.disabled).toBe(false);
+});
+
 test("execution-wizard › a wallet check still running holds the sign button", async () => {
   currentWalletAddress = source;
   currentWalletState = { checking: true };
@@ -1408,7 +1417,6 @@ test("execution-wizard › a wallet check still running holds the sign button", 
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(source))
   );
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   const sign = screen.getByRole("button", { name: /Sign & execute close/ }) as HTMLButtonElement;
   expect(sign.disabled).toBe(true);
   fireEvent.click(sign);
@@ -1497,7 +1505,7 @@ test("execution-wizard › a secret key the user entered is not replaced by a co
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(cosigner))
   );
-  fireEvent.click(screen.getByRole("tab", { name: "Use secret key (advanced)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
   fireEvent.change(screen.getByPlaceholderText("S..."), {
     target: { value: sourceKey.secret() },
   });
@@ -1508,7 +1516,6 @@ test("execution-wizard › a secret key the user entered is not replaced by a co
   rerender(<ExecutionWizard network="testnet" />);
   expect(screen.getByTestId("active-signer").textContent).toContain(short(sourceKey.publicKey()));
 
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   fireEvent.click(screen.getByRole("button", { name: /Sign & execute close/ }));
   await waitFor(() => expect(runSpy).toHaveBeenCalledTimes(1));
   expect(runSpy.mock.calls[0]?.[0]?.publicKey).toBe(sourceKey.publicKey());
@@ -1531,7 +1538,7 @@ test("execution-wizard › after a pause on the secret-key tab, the wallet is no
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(cosigner))
   );
-  fireEvent.click(screen.getByRole("tab", { name: "Use secret key (advanced)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
 
   // The round pauses again while the user is on the secret-key tab.
   currentSignatureStatus = currentSignatureStatus && {
@@ -1543,7 +1550,7 @@ test("execution-wizard › after a pause on the secret-key tab, the wallet is no
   const add = screen.getByRole("button", { name: /add signature/i }) as HTMLButtonElement;
   expect(add.disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(cosigner))
   );
@@ -1561,7 +1568,6 @@ test("execution-wizard › a wallet run is checked again before each signature, 
   await waitFor(() =>
     expect(screen.getByTestId("active-signer").textContent).toContain(short(source))
   );
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   fireEvent.click(screen.getByRole("button", { name: /Sign & execute close/ }));
   await waitFor(() => expect(runSpy).toHaveBeenCalledTimes(1));
   expect(beforeSigning).toHaveBeenCalledWith(source);
@@ -1673,9 +1679,8 @@ test("execution-wizard › while a pre-authorized transaction is being sent, no 
   fireEvent.click(screen.getByRole("button", { name: /submit pre-authorized transaction/i }));
 
   await waitFor(() => expect(add.disabled).toBe(true));
-  for (const tab of screen.getAllByRole("tab")) {
-    expect((tab as HTMLButtonElement).disabled).toBe(true);
-  }
+  const switchSigner = screen.getByRole("button", { name: "Use secret key (advanced)" });
+  expect((switchSigner as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(add);
   expect(runSpy).not.toHaveBeenCalled();
 
@@ -1718,7 +1723,7 @@ function watchHeldSigner(): () => ReturnType<activeSignerHook.ActiveSignerContro
 }
 
 function enterKey(secret: string): void {
-  fireEvent.click(screen.getByRole("tab", { name: "Use secret key (advanced)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use secret key (advanced)" }));
   fireEvent.change(screen.getByPlaceholderText("S..."), { target: { value: secret } });
 }
 
@@ -1832,7 +1837,7 @@ test("execution-wizard › going back to the wallet tab drops the held key signe
   enterKey(Keypair.random().secret());
   await waitFor(() => expect(held()?.kind).toBe("secret-key"));
 
-  fireEvent.click(screen.getByRole("tab", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
   expect(held()).toBeNull();
 });
 
@@ -1935,7 +1940,6 @@ test("execution-wizard › a key that signs for the account is named with its we
     expect(keyStandingText()).toBe(`Key ${ends(key.publicKey())}: Signer on this account, weight 2`)
   );
   expect(screen.queryByText(NOT_A_SIGNER)).toBeNull();
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   expect(signButton().disabled).toBe(false);
   expect(signButton().hasAttribute("aria-describedby")).toBe(false);
   fireEvent.click(signButton());
@@ -1955,7 +1959,6 @@ test("execution-wizard › a key that is not a signer holds signing with the rea
   await waitFor(() =>
     expect(keyStandingText()).toBe(`Key ${ends(key.publicKey())}: Not a signer on this account`)
   );
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   const reason = screen.getByText(NOT_A_SIGNER);
   expect(signButton().disabled).toBe(true);
   expect(signButton().getAttribute("aria-describedby")).toBe(reason.id);
@@ -1978,7 +1981,6 @@ test("execution-wizard › a key listed with weight 0 cannot sign", async () => 
       `Key ${ends(key.publicKey())}: Not a signer on this account: its weight is 0`
     )
   );
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   expect(screen.getByText(NOT_A_SIGNER)).toBeDefined();
   expect(signButton().disabled).toBe(true);
 });
@@ -1990,7 +1992,6 @@ test("execution-wizard › an invalid key names no account and enables nothing",
   expect(keyStandingText()).toBeNull();
   expect(activeSignerText()).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("Not a valid Stellar secret key");
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   expect(signButton().disabled).toBe(true);
   expect(screen.queryByText(NOT_A_SIGNER)).toBeNull();
 });
@@ -2049,7 +2050,6 @@ async function startKeyRun() {
   const view = render(<ExecutionWizard network="testnet" />);
   enterKey(key.secret());
   await waitFor(() => expect(held()?.kind).toBe("secret-key"));
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   fireEvent.click(screen.getByRole("button", { name: /Sign & execute close/ }));
   return view;
 }
@@ -2110,7 +2110,7 @@ test("execution-wizard › a partly typed key is wiped when the user switches to
   enterKey(Keypair.random().secret().slice(0, 55));
   expect(keyRef!.current).toHaveLength(55);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Connect wallet" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
   expect(keyRef!.current).toBe("");
 });
 
@@ -2189,7 +2189,6 @@ test("execution-wizard › signing re-reads the standing and never runs a key th
   render(<ExecutionWizard network="testnet" />);
   enterKey(key.secret());
   await waitFor(() => expect(screen.getByText(NOT_A_SIGNER)).toBeDefined());
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
 
   clickPastDisabled(signButton());
   await act(async () => {});
@@ -2253,7 +2252,6 @@ test("execution-wizard › a pasted key with surrounding whitespace signs as tha
   enterKey(` ${key.secret()}\n`);
 
   await waitFor(() => expect(keyStandingText()).toContain("Signer on this account, weight 1"));
-  fireEvent.click(screen.getByRole("checkbox", { name: /I understand/ }));
   fireEvent.click(signButton());
   await waitFor(() => expect(runSpy).toHaveBeenCalledTimes(1));
   expect(runSpy.mock.calls[0]?.[0]?.publicKey).toBe(key.publicKey());

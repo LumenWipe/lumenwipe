@@ -131,9 +131,6 @@ async function signSingleCloseOnce(page: Page, source: Keypair): Promise<void> {
 
   await enterSecretKey(page, source.secret());
 
-  // Per-step confirmation checkbox (the only checkbox on the execute panel).
-  await page.getByRole("checkbox").check();
-
   const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();

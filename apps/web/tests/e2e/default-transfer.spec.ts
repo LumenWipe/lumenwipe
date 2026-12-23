@@ -114,7 +114,6 @@ test("wallet variant: entering only the destination resolves every no-route asse
 
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
-  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 120_000 });
 

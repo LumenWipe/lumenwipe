@@ -34,7 +34,6 @@ import { walletKitSigner } from "@/lib/wallet-kit/client";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
-import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { PROGRESS_NOT_SAVED } from "@/lib/utils/user-error";
 import { activeStepIndex, isStalled, progressLine } from "@/lib/execution/progress";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
@@ -68,10 +67,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const router = useRouter();
   const locale = useLocale();
   const T = EXECUTE[locale].wizard;
-  const signModes: readonly TabItem<SignMode>[] = [
-    { value: "wallet", label: T.modes.wallet },
-    { value: "secret-key", label: T.modes.key },
-  ];
   const secretKeyRef = useRef<string>("");
 
   const executionPlan = useDemolishStore((s) => s.executionPlan);
@@ -128,7 +123,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // another signature until it settles; unlike a run, its panel stays on screen to show the
   // outcome next to the transaction pasted.
   const [submittingPreAuth, setSubmittingPreAuth] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const [running, setRunning] = useState(false);
   // Lets the user step out of the "failed" view to reconnect a wallet or switch
   // to the secret-key path, without touching the store's `phase` - purely a
@@ -514,17 +508,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // WalletConnectPanel/SecretKeyInput UI as the first, so the two call sites must never
   // drift apart into two implementations of the same picker.
   const renderSignerPicker = () => (
-    <Tabs
-      label={T.howToSign}
-      items={locked ? signModes.map((item) => ({ ...item, disabled: true })) : signModes}
-      value={mode}
-      onValueChange={(next) => {
-        setMode(next);
-        // Going back to the wallet tab drops an entered key, so an already-connected,
-        // matching wallet is picked back up without another "Connect" click.
-        if (next === "wallet" && activeSigner.kind === "secret-key") clearSigner();
-      }}
-    >
+    <div role="group" aria-label={T.howToSign} className="space-y-3">
       {mode === "wallet" ? (
         <WalletConnectPanel
           connection={walletConnection}
@@ -571,7 +555,23 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
           disabled={locked}
         />
       )}
-    </Tabs>
+      <p className="text-center text-sm text-fg-muted">{T.or}</p>
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={locked}
+        onClick={() => {
+          const next: SignMode = mode === "wallet" ? "secret-key" : "wallet";
+          setMode(next);
+          // Going back to the wallet drops an entered key, so an already-connected, matching
+          // wallet is picked back up without another "Connect" click.
+          if (next === "wallet" && activeSigner.kind === "secret-key") clearSigner();
+        }}
+      >
+        {mode === "wallet" ? T.modes.key : T.modes.wallet}
+      </Button>
+    </div>
   );
 
   return (
@@ -813,21 +813,11 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
               )}
               {renderSignerPicker()}
 
-              <label className="flex items-start gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="mt-0.5 accent-accent"
-                />
-                <span className="text-sm text-white/60">{T.understand}</span>
-              </label>
-
               {blockedReasonLine}
               <Button
                 variant="danger"
                 onClick={execute}
-                disabled={!signerReady || walletHeld || !confirmed || signerBlockedReason !== null}
+                disabled={!signerReady || walletHeld || signerBlockedReason !== null}
                 aria-describedby={signerBlockedReason ? "signer-blocked-reason" : undefined}
                 className="w-full"
               >

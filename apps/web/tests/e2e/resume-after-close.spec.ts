@@ -164,7 +164,6 @@ async function startAndInterrupt(browser: Browser): Promise<Interrupted> {
   await enterDestinationAndBegin(page, destination.publicKey());
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
-  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
   await expect
@@ -228,7 +227,6 @@ test("a close interrupted after its first round is resumed with its answers", as
   await enterDestinationAndBegin(page, destination.publicKey());
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
-  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
   expect(await accountExists(source.publicKey())).toBe(false);
@@ -274,7 +272,6 @@ async function removeSomeAndInterrupt(browser: Browser): Promise<Keypair> {
   await enterDestinationAndBegin(page, destination.publicKey());
   await expectSigningPanel(page);
   await enterSecretKey(page, source.secret());
-  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
 
   await expect
