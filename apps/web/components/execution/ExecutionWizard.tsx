@@ -34,7 +34,6 @@ import { walletKitSigner } from "@/lib/wallet-kit/client";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
-import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { PROGRESS_NOT_SAVED } from "@/lib/utils/user-error";
 import { activeStepIndex, isStalled, progressLine } from "@/lib/execution/progress";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
@@ -68,10 +67,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const router = useRouter();
   const locale = useLocale();
   const T = EXECUTE[locale].wizard;
-  const signModes: readonly TabItem<SignMode>[] = [
-    { value: "wallet", label: T.modes.wallet },
-    { value: "secret-key", label: T.modes.key },
-  ];
   const secretKeyRef = useRef<string>("");
 
   const executionPlan = useDemolishStore((s) => s.executionPlan);
@@ -107,6 +102,13 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const walletConnection = useWalletKitConnection(network, { recheckOnFocus: true });
   // Which input the picker shows. It never decides who signs: `activeSigner` does.
   const [mode, setMode] = useState<SignMode>("wallet");
+  const signerPanelRef = useRef<HTMLDivElement>(null);
+  const focusSignerPanel = useRef(false);
+  useEffect(() => {
+    if (!focusSignerPanel.current) return;
+    focusSignerPanel.current = false;
+    signerPanelRef.current?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus();
+  }, [mode]);
   // The one signer `execute()` uses, and the one the screen names. A wallet, a secret key and a
   // hash(x) preimage each become it the same way, so what is shown can never differ from what
   // signs. State holds only its kind and key; the signer itself is held outside React state.
@@ -128,7 +130,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // another signature until it settles; unlike a run, its panel stays on screen to show the
   // outcome next to the transaction pasted.
   const [submittingPreAuth, setSubmittingPreAuth] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const [running, setRunning] = useState(false);
   // Lets the user step out of the "failed" view to reconnect a wallet or switch
   // to the secret-key path, without touching the store's `phase` - purely a
@@ -165,7 +166,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     walletConnection.address !== null && knownEd25519SignerKeys.has(walletConnection.address);
   const signerReady = activeSigner.kind !== "none";
 
-  // Bumped whenever the screen drops its signer on purpose (Forget key, the wallet tab, leaving
+  // Bumped whenever the screen drops its signer on purpose (Forget key, going back to the wallet, leaving
   // the screen, a finished close). A run captures it when it starts and stops before its next
   // signature once it changed, so a run never outlives the signer it was started with. A wallet
   // that only flickers out of use is left to the wallet's own check before each signature.
@@ -216,8 +217,8 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   useEffect(() => {
     if (activeSigner.kind === "secret-key" || activeSigner.kind === "hash-x") return;
     if (walletSigner) {
-      // With no signer, the wallet is picked up only from the wallet tab: on the secret-key tab the
-      // user is choosing a key, and the screen names no signer until one is entered.
+      // With no signer, the wallet is picked up only in wallet mode: in secret-key mode the user is
+      // choosing a key, and the screen names no signer until one is entered.
       const adopt =
         activeSigner.kind === "wallet" ? heldSigner()?.signer !== walletSigner : mode === "wallet";
       if (adopt) selectSigner("wallet", walletSigner);
@@ -228,7 +229,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
   // A round that still needs weight ends this signer's turn: whoever signs next is chosen again,
   // so the screen never keeps offering a signer that has just been used. A secret key is wiped;
-  // a still-connected wallet is picked up again by the effect above, from the wallet tab only.
+  // a still-connected wallet is picked up again by the effect above, in wallet mode only.
   useEffect(() => {
     if (signatureStatus === null) return;
     secretKeyRef.current = "";
@@ -252,7 +253,7 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const forgetKey = clearSigner;
 
   // Entering a working secret key supersedes a connected wallet: exactly one signer is ever live,
-  // so the tabs can never disagree about which one `execute()` uses. An incomplete key only
+  // so the picker can never disagree about which one `execute()` uses. An incomplete key only
   // clears a secret-key signer, never a wallet the user did not touch. Once the signer holds the
   // key, the raw string is dropped: the field is replaced by the loaded-key notice in the same
   // render, so nothing reads it again.
@@ -510,68 +511,77 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
       : undefined;
 
   // Shared by both the "pending more signatures" branch and the normal, first-attempt
-  // branch below - a second signer picks up mid-close via the exact same mode tabs and
+  // branch below - a second signer picks up mid-close via the exact same mode switch and
   // WalletConnectPanel/SecretKeyInput UI as the first, so the two call sites must never
   // drift apart into two implementations of the same picker.
   const renderSignerPicker = () => (
-    <Tabs
-      label={T.howToSign}
-      items={locked ? signModes.map((item) => ({ ...item, disabled: true })) : signModes}
-      value={mode}
-      onValueChange={(next) => {
-        setMode(next);
-        // Going back to the wallet tab drops an entered key, so an already-connected,
-        // matching wallet is picked back up without another "Connect" click.
-        if (next === "wallet" && activeSigner.kind === "secret-key") clearSigner();
-      }}
-    >
-      {mode === "wallet" ? (
-        <WalletConnectPanel
-          connection={walletConnection}
-          disabled={locked}
-          mismatchWarning={walletMismatchWarning}
-          signerKeys={walletMismatchWarning ? [...knownEd25519SignerKeys] : undefined}
-          signingNetwork={network}
-        />
-      ) : activeSigner.kind === "secret-key" ? (
-        <Callout
-          tone={standing?.kind === "signer" ? "success" : "warning"}
-          announce={false}
-          icon={
-            standing?.kind === "signer" ? (
-              <CheckCircle className="h-4 w-4" />
-            ) : (
-              <AlertCircle className="h-4 w-4" />
-            )
-          }
-          className="items-center py-2"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p>{T.keyLoaded}</p>
-              {standing && (
-                <p data-testid="key-standing" className="text-xs">
-                  {T.key}{" "}
-                  <span translate="no" className="font-mono-address">
-                    {keyEnds(activeSigner.id)}
-                  </span>
-                  : {signerStandingText(standing, locale)}
-                </p>
-              )}
+    <div role="group" aria-label={T.howToSign} className="space-y-3">
+      <div ref={signerPanelRef}>
+        {mode === "wallet" ? (
+          <WalletConnectPanel
+            connection={walletConnection}
+            disabled={locked}
+            mismatchWarning={walletMismatchWarning}
+            signerKeys={walletMismatchWarning ? [...knownEd25519SignerKeys] : undefined}
+            signingNetwork={network}
+          />
+        ) : activeSigner.kind === "secret-key" ? (
+          <Callout
+            tone={standing?.kind === "signer" ? "success" : "warning"}
+            announce={false}
+            icon={
+              standing?.kind === "signer" ? (
+                <CheckCircle className="h-4 w-4" />
+              ) : (
+                <AlertCircle className="h-4 w-4" />
+              )
+            }
+            className="items-center py-2"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p>{T.keyLoaded}</p>
+                {standing && (
+                  <p data-testid="key-standing" className="text-xs">
+                    {T.key}{" "}
+                    <span translate="no" className="font-mono-address">
+                      {keyEnds(activeSigner.id)}
+                    </span>
+                    : {signerStandingText(standing, locale)}
+                  </p>
+                )}
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={forgetKey} disabled={locked}>
+                {T.forgetKey}
+              </Button>
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={forgetKey} disabled={locked}>
-              {T.forgetKey}
-            </Button>
-          </div>
-        </Callout>
-      ) : (
-        <SecretKeyInput
-          secretKeyRef={secretKeyRef}
-          onValidityChange={onSecretKeyValidityChange}
-          disabled={locked}
-        />
-      )}
-    </Tabs>
+          </Callout>
+        ) : (
+          <SecretKeyInput
+            secretKeyRef={secretKeyRef}
+            onValidityChange={onSecretKeyValidityChange}
+            disabled={locked}
+          />
+        )}
+      </div>
+      <p className="text-center text-sm text-fg-muted">{T.or}</p>
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={locked}
+        onClick={() => {
+          const next: SignMode = mode === "wallet" ? "secret-key" : "wallet";
+          focusSignerPanel.current = true;
+          setMode(next);
+          // Going back to the wallet drops an entered key, so an already-connected, matching
+          // wallet is picked back up without another "Connect" click.
+          if (next === "wallet" && activeSigner.kind === "secret-key") clearSigner();
+        }}
+      >
+        {mode === "wallet" ? T.modes.key : T.modes.backToWallet}
+      </Button>
+    </div>
   );
 
   return (
@@ -813,21 +823,11 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
               )}
               {renderSignerPicker()}
 
-              <label className="flex items-start gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="mt-0.5 accent-accent"
-                />
-                <span className="text-sm text-white/60">{T.understand}</span>
-              </label>
-
               {blockedReasonLine}
               <Button
                 variant="danger"
                 onClick={execute}
-                disabled={!signerReady || walletHeld || !confirmed || signerBlockedReason !== null}
+                disabled={!signerReady || walletHeld || signerBlockedReason !== null}
                 aria-describedby={signerBlockedReason ? "signer-blocked-reason" : undefined}
                 className="w-full"
               >

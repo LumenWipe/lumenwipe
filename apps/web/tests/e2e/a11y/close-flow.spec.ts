@@ -36,7 +36,7 @@ test("analyze, review, execute, complete and history", async ({ page }) => {
   await expect(page).toHaveTitle("Sign the close | LumenWipe");
   await expectNoAxeViolations(page, "execute, wallet signer");
 
-  await page.getByRole("tab", { name: /Use secret key \(advanced\)/i }).click();
+  await page.getByRole("button", { name: /Use secret key \(advanced\)/i }).click();
   const field = page.getByPlaceholder("S...");
   const reveal = page.getByRole("button", { name: "Show secret key" });
   await field.pressSequentially("not a key");
@@ -54,7 +54,6 @@ test("analyze, review, execute, complete and history", async ({ page }) => {
   // A key that is not a signer on the account is named, and signing is held with the reason.
   await enterSecretKey(page, Keypair.random().secret());
   await expect(page.getByTestId("key-standing")).toContainText("Not a signer on this account");
-  await page.getByRole("checkbox").check();
   const sign = page.getByRole("button", { name: /Sign & execute close/i });
   await expect(sign).toBeDisabled();
   await expect(sign).toHaveAccessibleDescription(/cannot sign for this account/);
@@ -66,7 +65,6 @@ test("analyze, review, execute, complete and history", async ({ page }) => {
   await expect(page.getByTestId("key-standing")).toContainText("Signer on this account, weight 1");
   await expectNoAxeViolations(page, "execute, key loaded");
 
-  await page.getByRole("checkbox").check();
   await askAboutMerges(page);
   await page.getByRole("button", { name: /Sign & execute close/i }).click();
   const dialog = mergeDialog(page);

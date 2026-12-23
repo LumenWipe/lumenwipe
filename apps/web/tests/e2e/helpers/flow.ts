@@ -109,10 +109,11 @@ export const CLOSE_FINISHED_URL = /\/testnet\/(?:complete|receipt\/[^/?#]+)$/;
  * directly stopped finding it. These specs sign with a throwaway testnet key, never a wallet.
  */
 export async function enterSecretKey(page: Page, secret: string): Promise<void> {
-  const useSecretKey = page.getByRole("tab", { name: copy(/Use secret key \(advanced\)/i) });
-  await expect(useSecretKey).toBeVisible({ timeout: TESTNET_STEP_TIMEOUT });
-  await useSecretKey.click();
-  await page.getByPlaceholder("S...").fill(secret);
+  const useSecretKey = page.getByRole("button", { name: copy(/Use secret key \(advanced\)/i) });
+  const field = page.getByPlaceholder("S...");
+  await expect(useSecretKey.or(field)).toBeVisible({ timeout: TESTNET_STEP_TIMEOUT });
+  if (await useSecretKey.isVisible()) await useSecretKey.click();
+  await field.fill(secret);
 }
 
 /**
@@ -125,7 +126,9 @@ export async function enterSecretKey(page: Page, secret: string): Promise<void> 
  * on the page that means what every call site here assumes.
  */
 export async function expectSigningPanel(page: Page): Promise<void> {
-  await expect(page.getByRole("tab", { name: copy(/Use secret key \(advanced\)/i) })).toBeVisible({
+  await expect(
+    page.getByRole("button", { name: copy(/Use secret key \(advanced\)/i) })
+  ).toBeVisible({
     timeout: TESTNET_STEP_TIMEOUT,
   });
 }

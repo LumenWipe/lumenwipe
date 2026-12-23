@@ -119,8 +119,6 @@ async function signMultiRoundCloseOnce(page: Page, source: Keypair): Promise<voi
 
   await enterSecretKey(page, source.secret());
 
-  await page.getByRole("checkbox").check();
-
   const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();

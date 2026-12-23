@@ -229,7 +229,9 @@ function executeSecretKey(state: "signing" | "partial"): Cell {
       stubExecution();
       await show(<ExecutionWizard network="testnet" />);
       await act(async () => {
-        fireEvent.click(screen.getByRole("tab", { name: EXECUTE[shownLocale].wizard.modes.key }));
+        fireEvent.click(
+          screen.getByRole("button", { name: EXECUTE[shownLocale].wizard.modes.key })
+        );
       });
       return storeJourney();
     },

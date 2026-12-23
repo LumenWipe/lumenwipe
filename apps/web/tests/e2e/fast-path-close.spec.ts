@@ -131,9 +131,6 @@ async function driveFusedClose(
   // Secret key (entered once, held in memory for the session).
   await enterSecretKey(page, opts.source.secret());
 
-  // Per-step confirmation checkbox.
-  await page.getByRole("checkbox").check();
-
   const signButton = page.getByRole("button", { name: copy(/Sign & execute close/i) });
   await expect(signButton).toBeEnabled();
   await signButton.click();

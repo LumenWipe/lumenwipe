@@ -61,8 +61,8 @@ const en = {
       "This signer is not one this transaction still needs. Connect or enter a different signer.",
     notASigner: "This key cannot sign for this account. Connect or enter a signer of this account.",
     modes: {
-      wallet: "Connect wallet",
       key: "Use secret key (advanced)",
+      backToWallet: "Use a wallet instead",
     },
     working: "Working…",
     moreSignatures: (collected: number, required: number): string =>
@@ -72,6 +72,7 @@ const en = {
     walletMismatch: (wallet: string): string =>
       `Connected to ${wallet}, but this isn't one of this account's known signers. Disconnect and reconnect a wallet that can sign for it.`,
     howToSign: "How to sign",
+    or: "or",
     keyLoaded: "Secret key loaded for this session",
     key: "Key",
     forgetKey: "Forget key",
@@ -106,8 +107,6 @@ const en = {
         ? `Each transaction needs that full weight on its own, so expect to sign up to ${count} time${count === 1 ? "" : "s"} with each signer.`
         : "Each transaction needs that full weight on its own, so expect to sign once per transaction with each signer.",
     weight: (weight: number): string => `· weight ${weight}`,
-    understand:
-      "I understand this permanently closes the account and sends its balance to the destination above.",
     execute: "Sign & execute close",
   },
   sidebar: {
@@ -351,8 +350,8 @@ const es: ExecuteCopy = {
     notASigner:
       "Esta clave no puede firmar por esta cuenta. Conecta o ingresa un signer (firmante adicional de la cuenta) de esta cuenta.",
     modes: {
-      wallet: "Conectar billetera",
       key: "Usar clave secreta (avanzado)",
+      backToWallet: "Usar una billetera",
     },
     working: "Trabajando…",
     moreSignatures: (collected, required) =>
@@ -362,6 +361,7 @@ const es: ExecuteCopy = {
     walletMismatch: (wallet) =>
       `Conectada a ${wallet}, pero no es uno de los signers (firmantes adicionales de la cuenta) conocidos de esta cuenta. Desconéctala y conecta una billetera que pueda firmar por ella.`,
     howToSign: "Cómo firmar",
+    or: "o",
     keyLoaded: "Clave secreta cargada para esta sesión",
     key: "Clave",
     forgetKey: "Olvidar la clave",
@@ -397,8 +397,6 @@ const es: ExecuteCopy = {
         ? `Cada transacción necesita ese peso completo por sí sola, así que espera firmar hasta ${count} ${count === 1 ? "vez" : "veces"} con cada signer.`
         : "Cada transacción necesita ese peso completo por sí sola, así que espera firmar una vez por transacción con cada signer.",
     weight: (weight) => `· peso ${weight}`,
-    understand:
-      "Entiendo que esto cierra la cuenta para siempre y envía su saldo al destino de arriba.",
     execute: "Firmar y ejecutar el cierre",
   },
   sidebar: {
