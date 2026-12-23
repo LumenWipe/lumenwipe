@@ -640,7 +640,7 @@ const MATRIX: Surface[] = [
     locales: LOCALES,
   },
   {
-    name: "execute trust note",
+    name: "execute heading line",
     cells: [
       executeSetup("signing", {}, ["each-tx-checked", "key-stays-in-browser"]),
       executeSetup("partial", {}, ["each-tx-checked", "key-stays-in-browser"]),
@@ -942,8 +942,8 @@ const SANCTIONED: Record<string, Partial<Record<ClaimKey, Site>>> = {
   },
   "lib/i18n/messages/app/execute.ts": {
     "can-resume": { count: 2, shownBy: "leave and resume control; leave dialog" },
-    "each-tx-checked": { count: 1, shownBy: "execute trust note" },
-    "key-stays-in-browser": { count: 1, shownBy: "execute trust note" },
+    "each-tx-checked": { count: 1, shownBy: "execute heading line" },
+    "key-stays-in-browser": { count: 1, shownBy: "execute heading line" },
     "safe-to-retry": { count: 1, shownBy: "execute failure panel" },
     "may-be-sent": { count: 1, shownBy: "interrupted execute notice" },
     "recorded-progress": { count: 3, shownBy: "interrupted execute notice; resume banner" },

@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle, ExternalLink, ShieldCheck } from "lucide-react";
+import { AlertCircle, CheckCircle, ExternalLink } from "lucide-react";
 import { explorerAccountUrl, explorerTxUrl, type Network } from "@/config/networks";
 import { useDemolishStore } from "@/store/demolish";
 import {
@@ -620,10 +620,6 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
             </h2>
             <p className="mt-1 text-sm text-fg-muted">{T.lede}</p>
           </div>
-
-          <Callout tone="info" icon={<ShieldCheck className="h-4 w-4" />}>
-            {T.trust}
-          </Callout>
 
           {/* Irreversible warning */}
           <Callout tone="danger" announce={false} title={T.permanent} className="p-4">
