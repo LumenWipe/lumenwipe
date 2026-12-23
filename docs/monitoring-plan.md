@@ -435,8 +435,9 @@ two steps run at the same time, each as a request of its own with the 40 second 
 has, so the check fails only when a request would, and the route answers within 44 seconds. The status page
 waits up to 60 seconds for that answer and opens an incident only after a failure holds for two minutes. A verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive
 during a run share it: polling starts at most one run per period, whoever polls. A run makes about 27 Stellar RPC,
-8 Horizon and 4 StellarIndex requests. Its OctoPos answer is reused for 1,800 seconds by both steps, so OctoPos is
-read at most once in that time. The [provider budgets](/runbooks/provider-quotas) allow for all of it, and writes its upstream counts to the store before it answers. The route is not rate limited, not metered
+8 Horizon and 4 StellarIndex requests. Its OctoPos answer is reused for 1,800 seconds by both steps, so each running
+instance reads OctoPos about once in that time. The [provider budgets](/runbooks/provider-quotas) allow for all of it.
+A run writes its upstream counts to the store before it answers. The route is not rate limited, not metered
 and not part of the availability indicator.
 
 If the fixture account is ever merged, the route answers `200` with `status: "fixture_missing"`, because a
