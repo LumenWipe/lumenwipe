@@ -27,7 +27,7 @@
     "provider": "OctoPos",
     "networks": ["mainnet"],
     "upstreams": ["defi"],
-    "monthlyRequests": 21280
+    "monthlyRequests": 6880
   },
   {
     "provider": "StellarIndex",

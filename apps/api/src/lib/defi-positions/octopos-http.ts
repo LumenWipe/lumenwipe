@@ -9,6 +9,7 @@
  * every call site.
  */
 
+import { currentReadMemo } from "@/common/request-context";
 import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
 import { countedFetch, recordUpstream } from "@/lib/stellar/upstream-metrics";
 
@@ -41,10 +42,13 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * short deliberately, since this is a non-essential enhancement that should fail fast into
  * degraded mode rather than stall an analyze call waiting on a third party.
  */
-export async function fetchOctoPosPortfolio(
-  address: string,
-  deps: OctoPosDeps
-): Promise<OctoPosResult> {
+export function fetchOctoPosPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
+  const reads = currentReadMemo();
+  const read = (): Promise<OctoPosResult> => readAndRecord(address, deps);
+  return reads ? reads.read(`octopos:${address}`, read) : read();
+}
+
+async function readAndRecord(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
   const result = await readPortfolio(address, deps);
   if (!result.ok && result.reason === "unavailable") {
     recordUpstream("mainnet", "defi", "unavailable");
