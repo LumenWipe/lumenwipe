@@ -94,5 +94,13 @@
     "reason": "Debian security tracker, trixie glibc 2.41-12+deb13u5 and trixie-security 2.41-12+deb13u6: vulnerable, no-dsa (Minor issue), no fixed version (GLIBC-SA-2026-0036). MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb and wcsrtombs can overflow a buffer sized by it; only the yi_US locale uses CP1255. Exploiting it needs that locale active; the API's environment is set only by the deploy and selects no such locale. Accepted on Debian's rating until a trixie update lands.",
     "added": "2026-12-09",
     "expires": "2027-01-09"
+  },
+  {
+    "advisory": "CVE-2026-120664",
+    "package": "libssl3t64",
+    "severity": "high",
+    "reason": "Debian security tracker, trixie openssl 3.5.9-1~deb13u1 and trixie-security 3.5.10-1~deb13u1: vulnerable, postponed (Minor issue, fix along with next DSA), no fixed version (OpenSSL advisory 2026-12-22). A certificate chain with a malformed RFC 3779 IPAddrBlocks extension can take up to about a minute of CPU to verify, only when the verify callback accepts verification errors; the chain is still rejected and nothing is disclosed. The API never sets such a callback or turns off certificate verification. Accepted on Debian's rating until a trixie update lands.",
+    "added": "2026-12-23",
+    "expires": "2027-01-23"
   }
 ]
