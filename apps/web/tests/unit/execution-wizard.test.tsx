@@ -965,7 +965,7 @@ test("execution-wizard › copying a confirmed hash says so on screen", async ()
 test("execution-wizard › the destination links to the explorer of the network being closed on", () => {
   render(<ExecutionWizard network="testnet" />);
   const destination = useDemolishStore.getState().destinationAddress!;
-  const link = screen.getByRole("link", { name: /View the destination on Stellar Expert/ });
+  const link = screen.getByRole("link", { name: /View on Stellar Expert/ });
   expect(link.getAttribute("href")).toBe(
     `https://stellar.expert/explorer/testnet/account/${destination}`
   );
