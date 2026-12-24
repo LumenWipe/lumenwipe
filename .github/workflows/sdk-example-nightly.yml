@@ -104,6 +104,27 @@ jobs:
           test -s examples/quickstart-close.mjs
           bun run examples/quickstart-close.mjs
 
+      # The step above runs the page's script on the workspace's packages. An integrator installs the
+      # page's package.json from npm instead, where a peer bumped on main but never released leaves
+      # `npm install` failing. So install it exactly as written, outside the workspace, and run the
+      # same script on what npm serves.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Install the quickstart from npm and close a throwaway account with it
+        run: |
+          set -euo pipefail
+          page="$GITHUB_WORKSPACE/docs/integrators/quickstart.mdx"
+          project="$(mktemp -d)"
+          cd "$project"
+          awk '/^```json package.json$/{f=1;next} /^```$/{f=0} f' "$page" > package.json
+          awk '/^```js close.mjs$/{f=1;next} /^```$/{f=0} f' "$page" > close.mjs
+          test -s package.json
+          test -s close.mjs
+          npm install --ignore-scripts --no-audit --no-fund
+          node close.mjs
+
       - name: Show the API log
         if: failure()
         run: tail -n 200 "$RUNNER_TEMP/api.log" || true
