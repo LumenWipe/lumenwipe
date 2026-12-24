@@ -210,8 +210,8 @@ jobs:
       # nothing to do with it. A real break still fails both times.
       - name: Run integration tests
         env:
-          # Gateway first: SDF's endpoint stalls for seconds on a share of calls. SDF stays as the failover.
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          # SDF first: since 2026-12-24 Gateway refuses the token event scan at its 10 s processing limit.
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
         run: |
           bun run --filter '@lumenwipe/api' test:integration ||
             bun run --filter '@lumenwipe/api' test:integration
@@ -255,8 +255,8 @@ jobs:
       - name: Run funded integration tests
         env:
           LUMENWIPE_INTEGRATION_FUNDED: "1"
-          # Gateway first: SDF's endpoint stalls for seconds on a share of calls. SDF stays as the failover.
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          # SDF first: since 2026-12-24 Gateway refuses the token event scan at its 10 s processing limit.
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PHOENIX_TESTNET_TOKEN_ADMIN_SECRET: ${{ secrets.PHOENIX_TESTNET_TOKEN_ADMIN_SECRET }}
           FXDAO_TESTNET_ORACLE_ADMIN_SECRET: ${{ secrets.FXDAO_TESTNET_ORACLE_ADMIN_SECRET }}
           # Not a secret - the public Horizon-compatible endpoint sponsorship.integration.test.ts
@@ -288,7 +288,7 @@ jobs:
         env:
           LUMENWIPE_INTEGRATION_FUNDED: "1"
           LUMENWIPE_ADMIN_KEYS_WITHHELD: "true"
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
         run: |
           bun run --filter '@lumenwipe/api' test:integration ||
