@@ -1,0 +1,60 @@
+---
+title: "LumenWipe on Mainnet: Phoenix Exits, a Public API, and Spanish"
+description: "LumenWipe's production release: Phoenix exits and exchange closes on mainnet, a REST API and TypeScript SDK for wallets, and a close flow reworked after five user tests."
+publishedAt: "2026-12-24"
+category: "Updates"
+tags:
+  [
+    "lumenwipe",
+    "stellar",
+    "mainnet",
+    "defi",
+    "phoenix",
+    "fxdao",
+    "exchanges",
+    "api",
+    "sdk",
+    "launch",
+    "non-custodial",
+  ]
+---
+
+The last release taught LumenWipe to find DeFi positions and exit them. This one is the production release on mainnet. It adds two protocols and opens the close flow to other apps through an API and an SDK. We also reworked the screens people found confusing when we watched them use it.
+
+## Closing accounts on mainnet
+
+**Phoenix.** LumenWipe unbonds any staked liquidity, withdraws it from the pool, and carries on with the close. We ran it on our own mainnet account: one transaction [withdrew the Phoenix liquidity](https://stellar.expert/explorer/public/tx/59a9caa57560450509143c8d0514b69a9138c689f673697c4bf142d4554f1861), and 30 seconds later another [swapped the leftover token, removed the trustline, and merged the account](https://stellar.expert/explorer/public/tx/8a3c88cc4bf14c2218ffaa5120ee24deda10edeba4fe13e64b76ee981ee30436). The destination received 29.9451627 XLM.
+
+**FxDAO, on testnet only.** The exit repays the vault's debt and returns the collateral. FxDAO has stopped operating on mainnet, and its contract there has no exit function we can call, so LumenWipe does not offer one.
+
+**Closing to an exchange.** Many exchanges can't credit an account merge. LumenWipe merges into a relay account that pays your exchange address, with its memo, in the same transaction. If either half fails, neither happens. Here is [a mainnet close into Binance](https://stellar.expert/explorer/public/tx/f4b674a28b51ea24a3234152e4dc1b6df6d5dff57ed9d73465a0c78f6827887b).
+
+**Sponsored fees.** An account sitting at its minimum balance can't pay its own network fee. LumenWipe can now cover it on mainnet as well as testnet.
+
+## An API and SDK for wallets
+
+Removing an account from a wallet app doesn't close it on Stellar, and its reserve stays locked. Wallets can now offer the full close themselves.
+
+The [REST API](https://docs.lumenwipe.com/api-reference/introduction) reads the account, plans the close, and builds each unsigned transaction. Your code verifies, signs, and submits. No private key ever reaches the API. You can [create an API key](https://www.lumenwipe.com/api-keys) by signing a message with a Stellar wallet.
+
+[`@lumenwipe/sdk`](https://www.npmjs.com/package/@lumenwipe/sdk) is the typed client. [`@lumenwipe/verify`](https://www.npmjs.com/package/@lumenwipe/verify) lets you check a transaction before anyone signs it. The [headless example](https://docs.lumenwipe.com/sdk/headless-example) closes a testnet account from start to finish without our web app, and it runs every night in CI.
+
+## What five people showed us
+
+We watched five people close a testnet account. All five finished, but they got stuck in places we had stopped noticing. Here is what we changed:
+
+- Resuming an interrupted close was hard to find. It is now the first action when you come back, and it keeps the decisions you already made.
+- The exchange memo is shown in full before you sign, and the result shows where the funds ended up.
+- Each asset decision is explained in plain language.
+- The merge can't be undone, so it now asks for a deliberate confirmation.
+- The app is available in Spanish, with a language switch.
+
+## Security, and what is still pending
+
+Monitors check hourly that the mainnet protocol contracts still match the code we verified, and watch our two service accounts for anything unexpected. You can follow uptime on the [status page](https://status.lumenwipe.com).
+
+In our last post we said a security review would come before the mainnet launch. That review hasn't happened yet. The [threat model](https://docs.lumenwipe.com/threat-model) and [remediation plan](https://docs.lumenwipe.com/security-remediation-plan) are our own work, and nobody outside the project has checked them. The SDK stays on 0.x until the review is finished and its critical and high findings are resolved. Any report will appear on our [security reports page](/security/reports).
+
+LumenWipe is open source. If something breaks or doesn't make sense, [open an issue](https://github.com/LumenWipe/lumenwipe/issues).
+
+[Close an account](/mainnet) or [try it on testnet first](https://www.lumenwipe.com/testnet).
