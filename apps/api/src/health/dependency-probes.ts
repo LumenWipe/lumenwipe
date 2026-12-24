@@ -26,8 +26,10 @@ import { withTimeout } from "@/lib/utils/with-timeout";
 
 export const PROBE_TIMEOUT_MS = 3_000;
 export const CORE_PROBE_TTL_MS = 60_000;
-/** Longer: these two spend third-party quota on an unauthenticated route. */
+/** Longer: path finding spends third-party quota on an unauthenticated route. */
 export const QUOTA_PROBE_TTL_MS = 300_000;
+/** OctoPos's free tier is far smaller than Horizon's path-finding quota. */
+export const DEFI_PROBE_TTL_MS = 1_800_000;
 
 export type DependencyName = "rpc" | "horizon" | "paths" | "defi";
 export type DependencyState = "up" | "degraded" | "down" | "unconfigured";
@@ -123,7 +125,7 @@ export function liveDependencyProbes(): DependencyProbe[] {
         ),
       },
     ]),
-    { upstream: "defi", network: "mainnet", ttlMs: QUOTA_PROBE_TTL_MS, run: defiProbe },
+    { upstream: "defi", network: "mainnet", ttlMs: DEFI_PROBE_TTL_MS, run: defiProbe },
   ];
 }
 

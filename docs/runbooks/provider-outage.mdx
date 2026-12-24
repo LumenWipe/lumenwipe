@@ -25,7 +25,7 @@ Each network reads through an ordered list of RPC URLs (`STELLAR_RPC_<NET>`) and
    curl -s "$API/health/dependencies" | jq '.dependencies[] | {upstream, network, state, lastErrorClass, lastSuccessAt}'
    ```
 
-   Expected while healthy: `"state": "up"` everywhere. During an outage, the failing upstream shows `degraded` (some providers failing) or `down` (all), with `lastErrorClass` such as `rate_limited`, `unavailable`, `timeout` or `bad_response`. Probe results are cached for one minute (five for `paths` and `defi`). Check the provider's own status page.
+   Expected while healthy: `"state": "up"` everywhere. During an outage, the failing upstream shows `degraded` (some providers failing) or `down` (all), with `lastErrorClass` such as `rate_limited`, `unavailable`, `timeout` or `bad_response`. Probe results are cached for one minute (five for `paths`, thirty for `defi`). Check the provider's own status page.
 
 2. **Rate limiting or short errors**: wait. The cooldown already routes around it, and the outage shows as `degraded`, not `down`.
 

@@ -397,8 +397,8 @@ budget at 70 percent or more, which a log-based alert picks up; the budgets, the
 they reset on every cold start, and exist for compatibility.
 
 `GET /health/dependencies` reports `state`, `latencyMs`, `lastSuccessAt` and `lastErrorClass` per upstream. Each
-row is a separate cached and coalesced probe: 60 seconds for RPC and Horizon, 300 seconds for path finding and the
-DeFi position provider, which spend third-party quota. Probes run only when the route is called. With a provider
+row is a separate cached and coalesced probe: 60 seconds for RPC and Horizon, 300 seconds for path finding, which
+spends third-party quota, and 1,800 seconds for the DeFi position provider, whose free tier is the smallest quota. Probes run only when the route is called. With a provider
 list, `degraded` means some of its providers answered. The body holds fixed values only, never a hostname, key or
 balance. Do not point a startup or liveness probe at it: `/health` stays dependency-free, and `/health/deep` stays
 the cheap RPC check.
@@ -435,8 +435,9 @@ two steps run at the same time, each as a request of its own with the 40 second 
 has, so the check fails only when a request would, and the route answers within 44 seconds. The status page
 waits up to 60 seconds for that answer and opens an incident only after a failure holds for two minutes. A verdict is cached for 300 seconds, or 60 seconds after a failure, and callers that arrive
 during a run share it: polling starts at most one run per period, whoever polls. A run makes about 27 Stellar RPC,
-8 Horizon, 2 OctoPos and 4 StellarIndex requests, which the [provider budgets](/runbooks/provider-quotas) allow
-for, and writes its upstream counts to the store before it answers. The route is not rate limited, not metered
+8 Horizon and 4 StellarIndex requests. Its OctoPos answer is reused for 1,800 seconds by both steps, so each running
+instance reads OctoPos about once in that time. The [provider budgets](/runbooks/provider-quotas) allow for all of it.
+A run writes its upstream counts to the store before it answers. The route is not rate limited, not metered
 and not part of the availability indicator.
 
 If the fixture account is ever merged, the route answers `200` with `status: "fixture_missing"`, because a

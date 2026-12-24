@@ -6,7 +6,9 @@ import {
   currentProviderPins,
   currentUpstreamCalls,
 } from "@/common/request-context";
+import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
 import {
+  USER_PATH_DEFI_READ_TTL_MS,
   USER_PATH_FAILED_TTL_MS,
   USER_PATH_FIXTURE,
   USER_PATH_FIXTURE_MISSING_MESSAGE,
@@ -250,4 +252,34 @@ test("each step gets a keyed request's deadline, so the check fails only when a 
 
 test("the steps and the flush that follows fit the 44 seconds the route is documented to answer in", () => {
   expect(USER_PATH_STEP_BUDGET_MS + 2 * RECORD_TIMEOUT_MS).toBeLessThan(44_000);
+});
+
+test("runs share one OctoPos read for 30 minutes, and requests never reuse it", async () => {
+  let octoposCalls = 0;
+  const octopos = {
+    baseUrl: "https://octopos.example",
+    fetch: (async () => {
+      octoposCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch,
+  };
+  const readDefi = (): Promise<unknown> => fetchOctoPosPortfolio(USER_PATH_FIXTURE.source, octopos);
+  let now = 0;
+  const probe = new UserPathProbe(steps({ analyze: readDefi, plan: readDefi }), {
+    now: () => now,
+  });
+
+  await probe.verdict();
+  expect(octoposCalls).toBe(1);
+  now += USER_PATH_OK_TTL_MS;
+  await probe.verdict();
+  expect(octoposCalls).toBe(1);
+  now = USER_PATH_DEFI_READ_TTL_MS;
+  await probe.verdict();
+  expect(octoposCalls).toBe(2);
+  expect(USER_PATH_DEFI_READ_TTL_MS).toBe(1_800_000);
+
+  await inRequestContext(() => Promise.all([readDefi(), readDefi()]));
+  expect(octoposCalls).toBe(4);
 });

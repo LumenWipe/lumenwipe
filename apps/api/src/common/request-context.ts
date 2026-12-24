@@ -9,6 +9,7 @@ import { negotiateLocale } from "@/i18n/locale";
 import { localize } from "@/i18n/localize";
 import { TextScope } from "@/i18n/text-scope";
 import { createDeadline, type Deadline } from "./deadline";
+import type { ReadMemo } from "./read-memo";
 
 export const REQUEST_ID_HEADER = "x-request-id";
 
@@ -22,6 +23,7 @@ interface RequestContext {
   providerPins: Map<string, unknown>;
   upstreamCalls: Map<string, number>;
   upstreamMs: Map<string, number>;
+  reads?: ReadMemo;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -54,6 +56,11 @@ export function currentUpstreamMs(): Map<string, number> | undefined {
   return storage.getStore()?.upstreamMs;
 }
 
+/** Reads this context may reuse from earlier runs; absent for every request a caller sends. */
+export function currentReadMemo(): ReadMemo | undefined {
+  return storage.getStore()?.reads;
+}
+
 /** Marks a value the current request carried (a deposit memo) as never to be logged. */
 export function markSensitive(value: unknown): void {
   if (typeof value === "string" && value.length > 0) storage.getStore()?.sensitive.add(value);
@@ -63,7 +70,7 @@ export function markSensitive(value: unknown): void {
  * Runs `fn` the way a request of its own would run: a fresh deadline, provider pins and upstream
  * counters, sharing none with the request that happens to be executing.
  */
-export function runInOwnContext<T>(deadlineMs: number, fn: () => T): T {
+export function runInOwnContext<T>(deadlineMs: number, fn: () => T, reads?: ReadMemo): T {
   return storage.run(
     {
       requestId: randomUUID(),
@@ -72,6 +79,7 @@ export function runInOwnContext<T>(deadlineMs: number, fn: () => T): T {
       providerPins: new Map(),
       upstreamCalls: new Map(),
       upstreamMs: new Map(),
+      ...(reads && { reads }),
     },
     fn
   );

@@ -7,6 +7,7 @@
  */
 
 import { HttpException, Logger } from "@nestjs/common";
+import { ReadMemo } from "@/common/read-memo";
 import { currentUpstreamCalls, runInOwnContext } from "@/common/request-context";
 import { REQUEST_DEADLINE_MS } from "@/config/constants";
 import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
@@ -27,6 +28,8 @@ export const USER_PATH_STEP_BUDGET_MS = REQUEST_DEADLINE_MS;
 export const USER_PATH_OK_TTL_MS = 300_000;
 /** Shorter, so a recovery or a one-off failure shows within a minute. */
 export const USER_PATH_FAILED_TTL_MS = 60_000;
+/** OctoPos's free tier is the smallest quota a run spends, so runs reuse its answer this long. */
+export const USER_PATH_DEFI_READ_TTL_MS = 1_800_000;
 
 /** The fixed message a log-based alert matches (monitoring-plan.md). */
 export const USER_PATH_FIXTURE_MISSING_MESSAGE = "user-path probe fixture account not found";
@@ -88,6 +91,7 @@ export class UserPathProbe {
   private readonly afterRun: () => Promise<void>;
   private cached: { verdict: UserPathVerdict; expiresAt: number } | null = null;
   private running: Promise<UserPathVerdict> | null = null;
+  private readonly reads: ReadMemo;
 
   constructor(
     private readonly steps: UserPathStepRuns,
@@ -96,6 +100,7 @@ export class UserPathProbe {
     this.now = options.now ?? Date.now;
     this.stepBudgetMs = options.stepBudgetMs ?? USER_PATH_STEP_BUDGET_MS;
     this.afterRun = options.afterRun ?? (() => Promise.resolve());
+    this.reads = new ReadMemo(USER_PATH_DEFI_READ_TTL_MS, this.now);
   }
 
   verdict(): Promise<UserPathVerdict> {
@@ -143,10 +148,14 @@ export class UserPathProbe {
   ): Promise<{ step: UserPathStep; upstreamCalls: Map<string, number> }> {
     const startedAt = this.now();
     let upstreamCalls = new Map<string, number>();
-    const attempt = runInOwnContext(this.stepBudgetMs, async () => {
-      upstreamCalls = currentUpstreamCalls() ?? upstreamCalls;
-      await this.steps[name]();
-    });
+    const attempt = runInOwnContext(
+      this.stepBudgetMs,
+      async () => {
+        upstreamCalls = currentUpstreamCalls() ?? upstreamCalls;
+        await this.steps[name]();
+      },
+      this.reads
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     const budget = new Promise<typeof TIMED_OUT>((resolve) => {
       timer = setTimeout(() => resolve(TIMED_OUT), this.stepBudgetMs);

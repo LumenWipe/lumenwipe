@@ -5,6 +5,7 @@ import { TerminusModule } from "@nestjs/terminus";
 import {
   CORE_PROBE_TTL_MS,
   DependencyProbes,
+  DEFI_PROBE_TTL_MS,
   QUOTA_PROBE_TTL_MS,
   liveDependencyProbes,
   type DependencyProbe,
@@ -126,12 +127,13 @@ test("a probe that throws reports a fixed class, never its text", async () => {
   expect(JSON.stringify(row)).not.toContain("provider.example");
 });
 
-test("DeFi and path finding keep the longer TTL, and DeFi is one mainnet row", () => {
+test("DeFi and path finding keep the longer TTLs, and DeFi is one mainnet row", () => {
   const rows = liveDependencyProbes();
   for (const row of rows) {
-    const quota = row.upstream === "defi" || row.upstream === "paths";
-    expect(row.ttlMs).toBe(quota ? QUOTA_PROBE_TTL_MS : CORE_PROBE_TTL_MS);
+    if (row.upstream === "defi") expect(row.ttlMs).toBe(DEFI_PROBE_TTL_MS);
+    else expect(row.ttlMs).toBe(row.upstream === "paths" ? QUOTA_PROBE_TTL_MS : CORE_PROBE_TTL_MS);
   }
+  expect(DEFI_PROBE_TTL_MS).toBe(1_800_000);
   expect(QUOTA_PROBE_TTL_MS).toBe(300_000);
   expect(CORE_PROBE_TTL_MS).toBe(60_000);
   expect(rows.filter((r) => r.upstream === "defi").map((r) => r.network)).toEqual(["mainnet"]);
