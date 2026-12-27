@@ -54,7 +54,7 @@ jobs:
           # Public testnet endpoints, and a key that exists only for this run.
           # API_KEYS is a label=key map, so the accepted key is everything after the first `=`.
           API_KEYS: ci=${{ github.run_id }}-sdk-example
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
         run: |
           set -euo pipefail
