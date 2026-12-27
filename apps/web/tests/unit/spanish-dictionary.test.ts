@@ -542,7 +542,7 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-cosign.summary.feeValue": [["0.00002"]],
   "app-cosign.summary.seconds": [[90]],
   "app-decisions.claim.condition.until": [["1/15/2027"]],
-  "app-execute.standing.signer": [[2]],
+  "app-execute.standing.together": [[1, 2]],
   "app-execute.operations.convert": [["5", "USDC", "1.5", "XLM", "GABC…WXYZ"]],
   "app-execute.operations.pay": [["2", "XLM", "GABC…WXYZ"]],
   "app-execute.operations.poolShare": [["XLM", "USDC"]],

@@ -34,12 +34,19 @@ import { walletKitSigner } from "@/lib/wallet-kit/client";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils/cn";
 import { PROGRESS_NOT_SAVED } from "@/lib/utils/user-error";
 import { activeStepIndex, isStalled, progressLine } from "@/lib/execution/progress";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { noticeText } from "@/lib/i18n/notice";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
+import { REVIEW } from "@/lib/i18n/messages/app/review";
+import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
+import { receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
+import { withFeeStroops } from "@/lib/plan/expected-receive";
+import { totalFeeStroops } from "@/lib/plan/review-fees";
+import { shortenAddress } from "@/components/ui/short-address";
 
 /**
  * How long Retry waits for a wallet prompt that timed out to answer. The kit cannot close a
@@ -58,11 +65,6 @@ function shortKey(key: string): string {
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
 }
 
-/** A key as the loaded-key notice shows it: enough of both ends to compare with the account's. */
-function keyEnds(key: string): string {
-  return `${key.slice(0, 6)}…${key.slice(-6)}`;
-}
-
 export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   const router = useRouter();
   const locale = useLocale();
@@ -71,6 +73,8 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
 
   const executionPlan = useDemolishStore((s) => s.executionPlan);
   const destinationAddress = useDemolishStore((s) => s.destinationAddress);
+  const sourceAddress = useDemolishStore((s) => s.sourceAddress);
+  const expectedReceive = useDemolishStore((s) => s.expectedReceive);
   const mediatorRequired = useDemolishStore((s) => s.mediatorRequired);
   const phase = useDemolishStore((s) => s.phase);
   const journey = useJourneyState();
@@ -473,6 +477,20 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // signing stays the guard, this only keeps the screen from walking into it.
   const activeId = activeSigner.kind === "none" ? null : activeSigner.id;
   const standing = activeId ? signerStanding(activeId, standingSigners) : null;
+  // A multisig close may need more than the high threshold, or the master key, before its first
+  // round: only a round's own weight, or a single-key account, can say a key is enough alone.
+  const requiredWeight = signatureStatus
+    ? signatureStatus.requiredWeight
+    : multisigNotice === null
+      ? (accountState?.thresholds.high ?? 1)
+      : null;
+  // The review's own figure, so the two screens never disagree; a resumed close may have none.
+  const totalFee = totalFeeStroops(executionPlan);
+  const figure =
+    expectedReceive && totalFee !== null && !unconfirmed && !journey.mayBeInFlight
+      ? receiveFigure(withFeeStroops(expectedReceive, totalFee))
+      : null;
+  const pickerShown = !busy && !unconfirmed && !failed;
   const signerBlockedReason =
     standing && standing.kind !== "signer"
       ? T.notASigner
@@ -494,7 +512,8 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     activeWalletSigner !== null && activeWalletSigner.mismatchedAccount() !== null;
 
   const activeSignerLine =
-    activeSigner.kind === "none" ? null : (
+    activeSigner.kind === "none" ||
+    (activeSigner.kind === "secret-key" && mode === "secret-key" && pickerShown) ? null : (
       <p data-testid="active-signer" className="text-xs text-fg-muted">
         {T.signingWith} {T.signerKinds[activeSigner.kind]}{" "}
         <span translate="no" className="font-mono-address text-white/80">
@@ -526,36 +545,46 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
             signingNetwork={network}
           />
         ) : activeSigner.kind === "secret-key" ? (
-          <Callout
-            tone={standing?.kind === "signer" ? "success" : "warning"}
-            announce={false}
-            icon={
-              standing?.kind === "signer" ? (
-                <CheckCircle className="h-4 w-4" />
-              ) : (
-                <AlertCircle className="h-4 w-4" />
-              )
-            }
-            className="items-center py-2"
+          <div
+            data-testid="loaded-key"
+            className={cn(
+              "flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm",
+              standing?.kind === "signer" ? "bg-white/[0.04]" : "bg-warning/10 text-warning"
+            )}
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {standing?.kind === "signer" ? (
+                <CheckCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-success" />
+              ) : (
+                <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               <div className="min-w-0">
-                <p>{T.keyLoaded}</p>
+                <p
+                  data-testid="active-signer"
+                  className={standing?.kind === "signer" ? "text-white" : undefined}
+                >
+                  {T.signingWithKey}{" "}
+                  <span translate="no" className="font-mono-address">
+                    {shortKey(activeSigner.id)}
+                  </span>
+                </p>
                 {standing && (
-                  <p data-testid="key-standing" className="text-xs">
-                    {T.key}{" "}
-                    <span translate="no" className="font-mono-address">
-                      {keyEnds(activeSigner.id)}
-                    </span>
-                    : {signerStandingText(standing, locale)}
+                  <p
+                    data-testid="key-standing"
+                    className={cn(
+                      "text-xs",
+                      standing.kind === "signer" ? "text-fg-muted" : undefined
+                    )}
+                  >
+                    {signerStandingText(standing, requiredWeight, locale)}
                   </p>
                 )}
               </div>
-              <Button type="button" variant="ghost" size="sm" onClick={forgetKey} disabled={locked}>
-                {T.forgetKey}
-              </Button>
             </div>
-          </Callout>
+            <Button type="button" variant="ghost" size="sm" onClick={forgetKey} disabled={locked}>
+              {T.forgetKey}
+            </Button>
+          </div>
         ) : (
           <SecretKeyInput
             secretKeyRef={secretKeyRef}
@@ -621,26 +650,53 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
             <p className="mt-1 text-sm text-fg-muted">{T.lede}</p>
           </div>
 
-          {/* Irreversible warning */}
-          <Callout tone="danger" announce={false} title={T.permanent} className="p-4">
-            <p>
-              {T.removed}{" "}
-              <span translate="no" className="font-mono text-white/80 break-all">
+          <section
+            aria-label={T.summary}
+            data-testid="close-summary"
+            className="flex flex-col gap-3 rounded-lg bg-white/[0.04] p-4 text-sm text-fg-muted"
+          >
+            {sourceAddress && (
+              <p className="flex items-baseline justify-between gap-3">
+                <span>{T.closing}</span>
+                <span translate="no" className="font-mono-address text-white/80">
+                  {shortenAddress(sourceAddress)}
+                </span>
+              </p>
+            )}
+            {figure && (
+              <p data-testid="summary-receive">
+                {REVIEW[locale].hero.receive}{" "}
+                <span className="mkt-display block text-3xl font-bold text-value">
+                  {figure.xlm} XLM
+                </span>
+                {figure.feesExceed && (
+                  <span className="mt-1 block text-warning">
+                    {ANALYZE[locale].estimate.feesExceed}
+                  </span>
+                )}
+              </p>
+            )}
+            <div>
+              <p>{figure ? T.at : T.removed}</p>
+              <p translate="no" className="mt-0.5 font-mono text-white/80 break-all">
                 {destinationAddress}
-              </span>
-              {mediatorRequired ? T.viaRelay : T.direct} {T.verify}{" "}
+              </p>
+              {mediatorRequired && <p className="mt-1">{T.viaRelay}</p>}
               <a
                 href={explorerAccountUrl(network, destinationAddress)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-accent hover:underline"
+                className="mt-1 inline-flex items-center gap-1 text-accent hover:underline"
               >
                 {T.viewDestination}
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
                 <span className="sr-only">{T.newTab}</span>
               </a>
+            </div>
+            <p className="text-danger-fg">
+              {T.permanent} {T.verify}
             </p>
-          </Callout>
+          </section>
 
           {progressNotSaved && (
             <Callout tone="warning" icon={<AlertCircle className="h-4 w-4" />}>

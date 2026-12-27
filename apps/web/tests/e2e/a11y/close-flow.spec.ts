@@ -61,8 +61,8 @@ test("analyze, review, execute, complete and history", async ({ page }) => {
   await page.getByRole("button", { name: "Forget key" }).click();
 
   await enterSecretKey(page, source.secret());
-  await expect(page.getByText("Secret key loaded for this session")).toBeVisible();
-  await expect(page.getByTestId("key-standing")).toContainText("Signer on this account, weight 1");
+  await expect(page.getByTestId("active-signer")).toContainText(source.publicKey().slice(-4));
+  await expect(page.getByTestId("key-standing")).toContainText("Can sign this close on its own");
   await expectNoAxeViolations(page, "execute, key loaded");
 
   await askAboutMerges(page);
