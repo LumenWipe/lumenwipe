@@ -83,6 +83,8 @@ import {
   newlyOpenGroup,
   proceedReasons,
   reasonsSummary,
+  type DestinationChoice,
+  type DestinationChoiceFact,
   type DestinationFact,
   type GroupChip,
   type JumpTarget,
@@ -191,6 +193,28 @@ export default function PlanView({
   // The destination the user last picked a memo type for. Kept here only, so a destination whose
   // type is theirs to state (one only the served registry lists) is asked again on a new page.
   const [memoTypeChosenFor, setMemoTypeChosenFor] = useState<string | null>(null);
+  const [chosenDestination, setDestinationChoice] = useState<DestinationChoice | null>(null);
+  // Until the user answers, an address that already says what it is answers for them: a listed
+  // exchange, or a wallet they confirmed (restored with the session, or ticked before).
+  const destinationChoice: DestinationChoice | null =
+    chosenDestination ??
+    (!isValidGAddress(destination)
+      ? null
+      : isCexAddress(destination, network)
+        ? "exchange"
+        : destinationAcknowledgedFor === destination
+          ? "wallet"
+          : null);
+  function chooseDestination(next: DestinationChoice) {
+    setDestinationChoice(next);
+    if (next === "exchange") acknowledgeDestination(null);
+  }
+  function sendToWallet() {
+    setDestination("");
+    setMemo("");
+    acknowledgeDestination(null);
+    setDestinationChoice("wallet");
+  }
   const [proceeding, setProceeding] = useState(false);
   const [error, setError] = useState<Notice | null>(null);
   const busyWait = useBusyWait();
@@ -451,10 +475,12 @@ export default function PlanView({
 
   // One memo, validated once: the value and type checked here are what the draft keeps, what the
   // review shows and what the request carries.
+  // A wallet takes no memo, and its field is not on screen: nothing unseen may ride along.
+  const shownMemo = destinationChoice === "exchange" ? memo : "";
   const memoState = memoField(
     destination,
     network,
-    memo,
+    shownMemo,
     memoType,
     memoTypeChosenFor === destination
   );
@@ -482,7 +508,7 @@ export default function PlanView({
     source: account.address,
     destination,
     acknowledgedFor: destinationAcknowledgedFor,
-    memo,
+    memo: shownMemo,
     refusedFor: Object.fromEntries(
       Object.entries(refusedDefaults).map(([asset, refused]) => [asset, refused.destination])
     ),
@@ -503,9 +529,21 @@ export default function PlanView({
   // closing directly into one is unrecoverable. Only the user knows where the address came
   // from, so their confirmation gates the flow (the API refuses the build without it too).
   const destinationAcknowledged =
+    destinationChoice !== "wallet" ||
     !isValidGAddress(destination) ||
     isCexAddress(destination, network) ||
     destinationAcknowledgedFor === destination;
+  const listedDestination = isValidGAddress(destination) && isCexAddress(destination, network);
+  const destinationChoiceFact: DestinationChoiceFact =
+    destinationChoice === null
+      ? "unchosen"
+      : !isValidGAddress(destination)
+        ? "ok"
+        : destinationChoice === "exchange" && !listedDestination
+          ? "unknown-exchange"
+          : destinationChoice === "wallet" && listedDestination
+            ? "exchange-as-wallet"
+            : "ok";
 
   // Fail closed on a stale registry, but only where staleness can actually cause harm. The
   // registry's memo and mediator rules matter for an exchange destination; for a personal
@@ -521,7 +559,9 @@ export default function PlanView({
         : destination === account.address
           ? "self"
           : "ok";
-  const memoFact: MemoFact = memoState.fact;
+  // Only a recognized exchange shows the memo field, so only there can a memo reason be acted on.
+  const memoFact: MemoFact =
+    destinationChoice === "exchange" && listedDestination ? memoState.fact : "ok";
 
   // A re-plan in flight (a claim answer just changed) still owes this view its conversions and
   // their floors; a plan requested before they land is hashed without them and refused at build.
@@ -539,6 +579,7 @@ export default function PlanView({
         isCexAddress(destination, network) && memoTypeInDispute(destination),
       memo: memoFact,
       destinationUnacknowledged: !destinationAcknowledged,
+      destinationChoice: destinationChoiceFact,
     },
     locale
   );
@@ -815,6 +856,9 @@ export default function PlanView({
             source={account.address}
             acknowledged={destinationAcknowledgedFor === destination}
             onAcknowledgedChange={(ack) => acknowledgeDestination(ack ? destination : null)}
+            choice={destinationChoice}
+            onChoiceChange={chooseDestination}
+            onSendToWallet={sendToWallet}
           />
         </div>
 

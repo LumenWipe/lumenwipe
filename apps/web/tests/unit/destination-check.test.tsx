@@ -170,10 +170,15 @@ test("a failed check throws the API's answer, so the caller can say what went wr
   expect((err as ApiRequestError).retryAfterSeconds).toBe(30);
 });
 
-async function renderReadyPlan(): Promise<void> {
+test("a wallet destination carries no memo, even one kept from before", async () => {
   useDemolishStore.getState().reset();
-  answering(PASSING_ANSWERS[0]);
-  useDemolishStore.setState({ destinationAddress: DEST, destinationAcknowledgedFor: DEST });
+  const fetched = answering(PASSING_ANSWERS[0]);
+  useDemolishStore.setState({
+    destinationAddress: DEST,
+    destinationAcknowledgedFor: DEST,
+    memo: "4242",
+    memoType: "id",
+  });
   await act(async () => {
     render(
       <PlanView
@@ -188,30 +193,13 @@ async function renderReadyPlan(): Promise<void> {
       />
     );
   });
-}
-
-test("the memo type chosen for an unlisted destination is the one stored with the memo", async () => {
-  await renderReadyPlan();
-  fireEvent.click(screen.getByRole("radio", { name: "ID (numbers only)" }));
-  fireEvent.change(screen.getByRole("textbox", { name: /Payment memo/ }), {
-    target: { value: " 4242 " },
-  });
+  expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: /review the full plan/i }));
   await waitFor(() => expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE"));
 
   const { memo, memoType } = useDemolishStore.getState();
-  expect({ memo, memoType }).toEqual({ memo: "4242", memoType: "id" });
-});
-
-test("an optional memo that cannot be sent as typed keeps the button disabled", async () => {
-  await renderReadyPlan();
-  fireEvent.click(screen.getByRole("radio", { name: "ID (numbers only)" }));
-  fireEvent.change(screen.getByRole("textbox", { name: /Payment memo/ }), {
-    target: { value: "007" },
-  });
-
-  const button = screen.getByRole("button", { name: /review the full plan/i }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
-  expect(screen.getByText("The memo is not valid")).toBeDefined();
+  expect({ memo, memoType }).toEqual({ memo: null, memoType: null });
+  const planCall = fetched.mock.calls.find(([url]) => String(url).includes("/close/plan"));
+  expect(JSON.stringify(JSON.parse(String(planCall?.[1]?.body)))).not.toContain("4242");
 });

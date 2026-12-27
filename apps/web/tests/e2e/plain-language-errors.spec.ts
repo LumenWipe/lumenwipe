@@ -22,6 +22,7 @@ import {
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
 import { confirmMergeIfShown } from "./helpers/merge";
+import { confirmDestinationControl } from "./helpers/destination";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 import { ERRORS } from "../../lib/i18n/messages/app/errors";
@@ -176,7 +177,7 @@ test.describe("review", () => {
     await page
       .getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))
       .fill(destination.publicKey());
-    await page.getByRole("checkbox", { name: copy(/personal wallet, not an exchange/i) }).check();
+    await confirmDestinationControl(page);
     await begin.click();
 
     await expectPlainCopy(page, copy(/temporarily unavailable/), raw);

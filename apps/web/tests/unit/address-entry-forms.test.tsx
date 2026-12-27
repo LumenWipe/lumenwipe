@@ -10,6 +10,7 @@ import AssetDispositionCard from "@/components/plan/AssetDispositionCard";
 import TokenDispositionCard from "@/components/plan/TokenDispositionCard";
 import * as walletKit from "@/hooks/useWalletKitConnection";
 import * as recovery from "@/lib/session/recovery";
+import { activeRegistry } from "@/lib/exchange-registry";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
@@ -310,6 +311,9 @@ function destinationInput(onDestinationChange: (value: string) => void = () => {
       source=""
       acknowledged={false}
       onAcknowledgedChange={() => {}}
+      choice="wallet"
+      onChoiceChange={() => {}}
+      onSendToWallet={() => {}}
     />
   );
 }
@@ -318,19 +322,24 @@ test("the destination is named, keeps its placeholder and emits the trimmed valu
   const seen: string[] = [];
   render(destinationInput((value) => seen.push(value)));
 
-  const input = screen.getByRole("textbox", { name: "Destination address" });
+  const input = screen.getByRole("textbox", { name: "Your wallet address" });
   expect(input.getAttribute("placeholder")).toBe("G... (where to send your XLM)");
 
   fireEvent.change(input, { target: { value: ` ${VALID}\n` } });
   expect(seen).toEqual([VALID]);
 });
 
+const TEXT_MEMO_EXCHANGE =
+  activeRegistry().entries.find(
+    (e) => e.requiresMemo && e.memoType === "text" && e.network !== "testnet"
+  )?.address ?? "";
+
 test("the memo is named, described, and passes its value through untouched", () => {
   const seen: string[] = [];
   render(
     <DestinationInput
       network="mainnet"
-      destination=""
+      destination={TEXT_MEMO_EXCHANGE}
       onDestinationChange={() => {}}
       memo=""
       onMemoChange={(value) => seen.push(value)}
@@ -340,12 +349,15 @@ test("the memo is named, described, and passes its value through untouched", () 
       source=""
       acknowledged={false}
       onAcknowledgedChange={() => {}}
+      choice="exchange"
+      onChoiceChange={() => {}}
+      onSendToWallet={() => {}}
     />
   );
 
   const input = screen.getByRole("textbox", { name: /Payment memo/ });
   expect(input.getAttribute("placeholder")).toBe("Enter memo text (max 28 bytes)");
-  expect(describedText(input)).toContain("Required by most exchanges");
+  expect(describedText(input)).toContain("requires a text memo for all deposits");
 
   fireEvent.change(input, { target: { value: " 12 " } });
   expect(seen).toEqual([" 12 "]);
@@ -375,15 +387,18 @@ test("the destination reports a valid address as text alongside its helper", () 
         source=""
         acknowledged={false}
         onAcknowledgedChange={() => {}}
+        choice="wallet"
+        onChoiceChange={() => {}}
+        onSendToWallet={() => {}}
       />
     );
   }
   render(<Controlled />);
-  const input = screen.getByRole("textbox", { name: "Destination address" });
+  const input = screen.getByRole("textbox", { name: "Your wallet address" });
   fireEvent.change(input, { target: { value: VALID } });
   fireEvent.blur(input);
   expect(describedText(input)).toContain("Valid address");
-  expect(describedText(input)).toContain("All XLM from the merged account");
+  expect(describedText(input)).toContain("All the XLM from the account you close arrives here.");
 });
 
 test("taking the wallet back clears what was typed and the field's refusal", () => {
@@ -496,11 +511,14 @@ test("the destination refuses a pasted secret key, and a real address clears the
         source=""
         acknowledged={false}
         onAcknowledgedChange={() => {}}
+        choice="wallet"
+        onChoiceChange={() => {}}
+        onSendToWallet={() => {}}
       />
     );
   }
   render(<Controlled />);
-  const input = screen.getByRole("textbox", { name: "Destination address" });
+  const input = screen.getByRole("textbox", { name: "Your wallet address" });
 
   pasteText(input, SECRET_SHAPED);
   expectRefused(input, []);

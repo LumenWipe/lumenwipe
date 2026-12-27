@@ -348,7 +348,6 @@ test("each card checks the option its default answer names", async () => {
   );
   expect(checked).toMatchInlineSnapshot(`
     {
-      "Memo type": "text",
       "What happens to BACK": "issuer",
       "What happens to DUST": null,
       "What happens to NORT": null,
@@ -358,6 +357,7 @@ test("each card checks the option its default answer names", async () => {
       "What happens to TSWP": null,
       "What happens to the 3 CLMN claimable balance issued by aaaaaaaa": "claim",
       "What happens to the 3 CLMT claimable balance issued by aaaaaaaa": null,
+      "Where are you sending it?": null,
     }
   `);
 });

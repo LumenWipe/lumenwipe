@@ -12,13 +12,33 @@ export type MemoProblem =
 const en = {
   address: "Destination address",
   placeholder: "G... (where to send your XLM)",
-  helper:
-    "All XLM from the merged account will be transferred here. This can be an exchange address.",
+  question: "Where are you sending it?",
+  choices: {
+    wallet: { label: "My wallet", examples: "For example Lobstr, xBull or Freighter" },
+    exchange: { label: "An exchange", examples: "For example Binance, Kraken or Coinbase" },
+  },
+  walletAddress: "Your wallet address",
+  walletHelper: "All the XLM from the account you close arrives here.",
+  exchangeAddress: "Deposit address",
+  exchangeHelper: "Copy the address and the memo from your exchange's XLM deposit screen.",
+  recognized: (exchange: string): string => `We recognize this address: ${exchange}.`,
+  viaRelay: (exchange: string): string =>
+    `It goes through a relay account that forwards it to ${exchange} with your memo.`,
+  unknownExchange: "We don't know this exchange, so we can't send to it directly.",
+  unknownExchangeSteps: [
+    "Close the account into your wallet.",
+    "From your wallet, send the XLM to the exchange with its memo.",
+  ],
+  sendToWallet: "Send to my wallet",
+  requestExchange: "Ask us to add this exchange",
+  exchangeAsWallet: (exchange: string): string =>
+    `This is a ${exchange} deposit address, not a wallet.`,
+  exchangeAsWalletBody: (exchange: string): string =>
+    `For ${exchange} to credit your XLM, it needs your deposit memo.`,
+  switchToExchange: (exchange: string): string => `Send to ${exchange} with a memo`,
   memoType: "Memo type",
   memoTypeServed: (exchange: string): string =>
     `Check the memo type on ${exchange}'s deposit page and choose it here. A memo of the wrong type can leave the funds uncredited.`,
-  memoTypeUnlisted:
-    "Use the type the receiving wallet shows. A numeric id sent as text is not the same memo.",
   memoTypes: { text: "Text", id: "ID (numbers only)" },
   typeMismatch: (exchange: string, listed: "id" | "text", chosen: "id" | "text"): string =>
     `${exchange}'s deposit rules list a ${listed === "id" ? "numeric" : "text"} memo, not the ${chosen === "id" ? "numeric" : "text"} memo you chose. A memo of the wrong type can leave the funds uncredited, so this close cannot go ahead. Check the memo type on the exchange's deposit page. If you are sure of your choice, choose another destination.`,
@@ -37,11 +57,9 @@ const en = {
     `We could not confirm which kind of memo ${exchange} expects: our two copies of its deposit rules disagree. A memo of the wrong kind can leave the funds uncredited, so closing into this exchange is blocked for now. Try again later, or choose another destination.`,
   memoPlaceholderId: "Enter numeric ID",
   memoPlaceholderText: "Enter memo text (max 28 bytes)",
-  unrecognized: "We don't recognize this address as an exchange deposit address.",
-  unrecognizedBody:
-    "That doesn't mean it isn't one. Closing directly into an exchange or custodial account loses the funds: exchanges credit deposits from payments carrying a memo, and cannot credit a closed account. LumenWipe sends to the exchanges it recognizes through a shared relay account, but it cannot do that for an address it does not know. If this one belongs to an exchange, close to a personal wallet you control and send it from there, including the exchange's deposit memo.",
-  acknowledge: "This address is a personal wallet, not an exchange or custodial account.",
-  acknowledgeHint: "Funds sent here do not need a memo to arrive.",
+  acknowledge: "I confirm this address is mine and not an exchange's.",
+  acknowledgeHint:
+    'If it belongs to an exchange, choose "An exchange" above: a close sent straight to an exchange is lost.',
   sameAddress: "Source and destination are the same address.",
   memoProblem: (problem: MemoProblem): string => {
     switch (problem.kind) {
@@ -68,13 +86,33 @@ export type DestinationCopy = typeof en;
 const es: DestinationCopy = {
   address: "Dirección de destino",
   placeholder: "G... (a dónde enviar tu XLM)",
-  helper:
-    "Todo el XLM de la cuenta que cierras se transferirá aquí. Puede ser la dirección de un exchange.",
+  question: "¿A dónde lo envías?",
+  choices: {
+    wallet: { label: "Mi billetera", examples: "Por ejemplo Lobstr, xBull o Freighter" },
+    exchange: { label: "Un exchange", examples: "Por ejemplo Binance, Kraken o Coinbase" },
+  },
+  walletAddress: "Dirección de tu billetera",
+  walletHelper: "Todo el XLM de la cuenta que cierras llega aquí.",
+  exchangeAddress: "Dirección de depósito",
+  exchangeHelper: "Copia la dirección y el memo de la pantalla de depósito de XLM de tu exchange.",
+  recognized: (exchange) => `Reconocemos esta dirección: ${exchange}.`,
+  viaRelay: (exchange) =>
+    `Pasa por una cuenta intermedia que lo reenvía a ${exchange} con tu memo.`,
+  unknownExchange: "No conocemos este exchange, así que no podemos enviarle directo.",
+  unknownExchangeSteps: [
+    "Cierra la cuenta hacia tu billetera.",
+    "Desde tu billetera, envía el XLM al exchange con su memo.",
+  ],
+  sendToWallet: "Enviar a mi billetera",
+  requestExchange: "Pídenos agregar este exchange",
+  exchangeAsWallet: (exchange) =>
+    `Esta es una dirección de depósito de ${exchange}, no una billetera.`,
+  exchangeAsWalletBody: (exchange) =>
+    `Para que ${exchange} acredite tu XLM, necesita tu memo de depósito.`,
+  switchToExchange: (exchange) => `Enviar a ${exchange} con memo`,
   memoType: "Tipo de memo",
   memoTypeServed: (exchange) =>
     `Revisa el tipo de memo en la página de depósito de ${exchange} y elígelo aquí. Un memo del tipo equivocado puede dejar los fondos sin acreditar.`,
-  memoTypeUnlisted:
-    "Usa el tipo que muestra la billetera que recibe. Un id numérico enviado como texto no es el mismo memo.",
   memoTypes: { text: "Texto", id: "ID (solo números)" },
   typeMismatch: (exchange, listed, chosen) =>
     `Las reglas de depósito de ${exchange} indican un memo ${listed === "id" ? "numérico" : "de texto"}, no el memo ${chosen === "id" ? "numérico" : "de texto"} que elegiste. Un memo del tipo equivocado puede dejar los fondos sin acreditar, así que este cierre no puede continuar. Revisa el tipo de memo en la página de depósito del exchange. Si estás seguro de tu elección, elige otro destino.`,
@@ -94,11 +132,9 @@ const es: DestinationCopy = {
     `No pudimos confirmar qué tipo de memo espera ${exchange}: nuestras dos copias de sus reglas de depósito no coinciden. Un memo del tipo equivocado puede dejar los fondos sin acreditar, así que cerrar hacia este exchange queda bloqueado por ahora. Inténtalo más tarde o elige otro destino.`,
   memoPlaceholderId: "Ingresa el ID numérico",
   memoPlaceholderText: "Ingresa el texto del memo (máximo 28 bytes)",
-  unrecognized: "No reconocemos esta dirección como una dirección de depósito de un exchange.",
-  unrecognizedBody:
-    "Eso no significa que no lo sea. Cerrar directo hacia un exchange o una cuenta custodiada hace que se pierdan los fondos: los exchanges acreditan los depósitos de pagos que llevan un memo, y no pueden acreditar el saldo de una cuenta que se cerró. LumenWipe envía a los exchanges que reconoce a través de una relay account (cuenta intermedia que reenvía el saldo) compartida, pero no puede hacerlo con una dirección que no conoce. Si esta pertenece a un exchange, cierra hacia una billetera personal que controles y envía desde ahí, con el memo de depósito del exchange.",
-  acknowledge: "Esta dirección es una billetera personal, no un exchange ni una cuenta custodiada.",
-  acknowledgeHint: "Los fondos que se envían aquí no necesitan un memo para llegar.",
+  acknowledge: "Confirmo que esta dirección es mía y no de un exchange.",
+  acknowledgeHint:
+    'Si es de un exchange, elige "Un exchange" arriba: un cierre enviado directo a un exchange se pierde.',
   sameAddress: "El origen y el destino son la misma dirección.",
   memoProblem: (problem) => {
     switch (problem.kind) {

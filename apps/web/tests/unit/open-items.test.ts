@@ -7,6 +7,7 @@ import {
   proceedReasons,
   reasonsSummary,
   type DestinationFact,
+  type DestinationChoiceFact,
   type MemoFact,
   type OpenItem,
   type ProceedFacts,
@@ -27,6 +28,7 @@ const READY: ProceedFacts = {
   registryMemoTypeDisputed: false,
   memo: "ok",
   destinationUnacknowledged: false,
+  destinationChoice: "ok",
 };
 
 const texts = (facts: Partial<ProceedFacts>): string[] =>
@@ -102,11 +104,11 @@ test("a destination reason links to the field even while decisions are open", ()
   expect(
     proceedReasons({ ...READY, destination: "empty", openItems: [ASSET] }, "en")[1].target
   ).toEqual({
-    selector: "#plan-destination input",
+    selector: '#plan-destination input:not([type="radio"])',
     group: null,
   });
   expect(proceedReasons({ ...READY, destination: "empty" }, "en")[0].target).toEqual({
-    selector: "#plan-destination input",
+    selector: '#plan-destination input:not([type="radio"])',
     group: null,
   });
 });
@@ -118,6 +120,12 @@ test("the reasons are empty exactly when the old gate passes, over every combina
   const bools = [false, true];
   const destinations: DestinationFact[] = ["empty", "invalid", "self", "ok"];
   const memos: MemoFact[] = ["ok", "missing", "invalid", "type-unchosen", "type-mismatch"];
+  const choices: DestinationChoiceFact[] = [
+    "ok",
+    "unchosen",
+    "unknown-exchange",
+    "exchange-as-wallet",
+  ];
   const items: OpenItem[][] = [[], [ASSET], [CONFIRM, CLAIM, ASSET]];
   let combinations = 0;
   for (const replanning of bools)
@@ -127,34 +135,63 @@ test("the reasons are empty exactly when the old gate passes, over every combina
           for (const destination of destinations)
             for (const registryStale of bools)
               for (const memo of memos)
-                for (const destinationUnacknowledged of bools) {
-                  const facts: ProceedFacts = {
-                    replanning,
-                    planStale: false,
-                    otherHardBlockers,
-                    assetCardsWithheld,
-                    openItems,
-                    destination,
-                    registryStale,
-                    registryMemoTypeDisputed: false,
-                    memo,
-                    destinationUnacknowledged,
-                  };
-                  const destinationStepReady =
-                    !assetCardsWithheld && openItems.length === 0 && otherHardBlockers === 0;
-                  const oldGate =
-                    !replanning &&
-                    destinationStepReady &&
-                    destination === "ok" &&
-                    !registryStale &&
-                    memo === "ok" &&
-                    !destinationUnacknowledged;
-                  const reasons = proceedReasons(facts, "en");
-                  expect(reasons.length === 0).toBe(oldGate);
-                  expect(new Set(reasons.map((r) => r.key)).size).toBe(reasons.length);
-                  combinations++;
-                }
-  expect(combinations).toBe(2880);
+                for (const destinationUnacknowledged of bools)
+                  for (const destinationChoice of choices) {
+                    const facts: ProceedFacts = {
+                      replanning,
+                      planStale: false,
+                      otherHardBlockers,
+                      assetCardsWithheld,
+                      openItems,
+                      destination,
+                      registryStale,
+                      registryMemoTypeDisputed: false,
+                      memo,
+                      destinationUnacknowledged,
+                      destinationChoice,
+                    };
+                    const destinationStepReady =
+                      !assetCardsWithheld && openItems.length === 0 && otherHardBlockers === 0;
+                    const oldGate =
+                      !replanning &&
+                      destinationStepReady &&
+                      destination === "ok" &&
+                      !registryStale &&
+                      memo === "ok" &&
+                      !destinationUnacknowledged &&
+                      destinationChoice === "ok";
+                    const reasons = proceedReasons(facts, "en");
+                    expect(reasons.length === 0).toBe(oldGate);
+                    expect(new Set(reasons.map((r) => r.key)).size).toBe(reasons.length);
+                    combinations++;
+                  }
+  expect(combinations).toBe(11520);
+});
+
+test("until the user says where it goes, the question is the one destination reason", () => {
+  const reasons = proceedReasons(
+    { ...READY, destinationChoice: "unchosen", destination: "empty", memo: "missing" },
+    "en"
+  );
+  expect(reasons.map((r) => r.text)).toEqual(["Choose where to send it"]);
+  expect(reasons[0].target?.selector).toBe('[data-jump="destination-choice"]');
+});
+
+test("before the choice, an address that cannot be used still says why", () => {
+  expect(
+    proceedReasons({ ...READY, destinationChoice: "unchosen", destination: "self" }, "en").map(
+      (r) => r.key
+    )
+  ).toEqual(["choice", "destination"]);
+});
+
+test("an address that disagrees with the choice says which way out to take", () => {
+  expect(
+    proceedReasons({ ...READY, destinationChoice: "unknown-exchange" }, "en").map((r) => r.text)
+  ).toEqual(["We can't send straight to this exchange: send to your wallet"]);
+  expect(
+    proceedReasons({ ...READY, destinationChoice: "exchange-as-wallet" }, "en").map((r) => r.text)
+  ).toEqual(['That address is an exchange\'s: choose "An exchange"']);
 });
 
 test("the live summary counts what is left and never counts a re-plan", () => {
