@@ -125,11 +125,10 @@ async function proceed(
   });
   fireEvent.click(screen.getByRole("button", { name: /review the full plan/i }));
   if (waits) await stopTheWait();
-  await waitFor(() => expect(screen.getAllByRole("alert").length).toBe(2));
+  await waitFor(() => expect(screen.getAllByRole("alert").length).toBe(1));
   return { refreshes: () => refreshes };
 }
 
-/** The unrecognized-destination warning is the other alert on this screen. */
 function refusal(): string | null | undefined {
   return screen.getAllByRole("alert").at(-1)?.textContent;
 }

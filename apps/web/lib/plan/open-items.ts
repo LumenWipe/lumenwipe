@@ -74,7 +74,13 @@ export interface ProceedFacts {
   registryMemoTypeDisputed: boolean;
   memo: MemoFact;
   destinationUnacknowledged: boolean;
+  destinationChoice: DestinationChoiceFact;
 }
+
+export type DestinationChoice = "wallet" | "exchange";
+
+/** Whether the kind of destination the user picked agrees with the address they entered. */
+export type DestinationChoiceFact = "ok" | "unchosen" | "unknown-exchange" | "exchange-as-wallet";
 
 /** The selector of the element that holds an open item; the page puts it on that element. */
 export function openItemSelector(id: string): string {
@@ -151,7 +157,12 @@ export function proceedReasons(facts: ProceedFacts, locale: Locale): ProceedReas
   }
   // The destination field is on screen from the first paint, so its reasons always link to it.
   const field = (selector: string): JumpTarget => ({ selector, group: null });
-  const address = field(`#${DESTINATION_ID} input`);
+  const address = field(`#${DESTINATION_ID} input:not([type="radio"])`);
+  const choice = field('[data-jump="destination-choice"]');
+  if (facts.destinationChoice === "unchosen") {
+    reasons.push({ key: "choice", text: T.destinationUnchosen, target: choice });
+    return reasons;
+  }
   if (facts.destination === "empty") {
     reasons.push({ key: "destination", text: T.destinationEmpty, target: address });
   } else if (facts.destination === "invalid") {
@@ -203,6 +214,19 @@ export function proceedReasons(facts: ProceedFacts, locale: Locale): ProceedReas
       key: "memo",
       text: T.memoInvalid,
       target: field('[data-jump="destination-memo"]'),
+    });
+  }
+  if (facts.destinationChoice === "unknown-exchange") {
+    reasons.push({
+      key: "choice",
+      text: T.unknownExchange,
+      target: field('[data-jump="destination-send-to-wallet"]'),
+    });
+  } else if (facts.destinationChoice === "exchange-as-wallet") {
+    reasons.push({
+      key: "choice",
+      text: T.exchangeAsWallet,
+      target: field('[data-jump="destination-switch-to-exchange"]'),
     });
   }
   if (facts.destinationUnacknowledged) {

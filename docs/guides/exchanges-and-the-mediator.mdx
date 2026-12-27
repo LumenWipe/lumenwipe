@@ -35,7 +35,12 @@ A known exchange or anchor needs the correct memo, of the right type (text, ID, 
 
 ## Addresses LumenWipe does not recognize
 
-The list of known exchanges is curated, so an unlisted address may still be an exchange deposit address. LumenWipe does not assume an unlisted address is a personal wallet. It asks you to confirm that the address is a personal wallet, not an exchange or custodial account, and it will not build the transaction until you answer. Confirm only if you know where the address came from.
+The list of known exchanges is curated, so an unlisted address may still be an exchange deposit address. LumenWipe does not assume an unlisted address is a personal wallet. The destination step first asks where the XLM goes, your wallet or an exchange, and the address and memo come from you, copied from your exchange's deposit screen.
+
+- **Your wallet.** For an address the list does not hold, you confirm that it is yours and not an exchange's, and the transaction is not built until you do. Confirm only if you know where the address came from. No memo is sent to a wallet.
+- **An exchange the list holds.** LumenWipe names the exchange, asks for the memo it requires, and sends through the mediator.
+- **An exchange the list does not hold.** LumenWipe cannot send to it directly, because it does not know the memo that exchange expects. Close into your own wallet, then send the XLM to the exchange from there with its memo. You can also [ask for the exchange to be added](https://github.com/LumenWipe/lumenwipe/issues/new?template=exchange_request.md).
+- **A listed exchange address entered as a wallet.** LumenWipe says which exchange it is and asks for the memo before you can continue.
 
 <Warning>
   If you are unsure whether an address belongs to an exchange, check with the exchange before you

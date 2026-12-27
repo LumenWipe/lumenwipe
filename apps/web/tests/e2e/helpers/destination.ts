@@ -2,8 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import { copy } from "./copy";
 
 /**
- * Ticks the "this address is a personal wallet" confirmation that appears for a destination the
- * bundled exchange registry does not recognize (issue #115).
+ * Answers "My wallet" and ticks the confirmation that appears for a wallet the bundled exchange
+ * registry does not recognize (issue #115).
  *
  * Every spec's `Keypair.random()` destination is unrecognized by definition, so the
  * confirmation is expected, not merely tolerated. Asserting it is visible rather than probing
@@ -17,8 +17,9 @@ import { copy } from "./copy";
  * absence is the assertion worth making at that call site.
  */
 export async function confirmDestinationControl(page: Page): Promise<void> {
+  await page.getByRole("radio", { name: copy(/My wallet/) }).check();
   const checkbox = page.getByRole("checkbox", {
-    name: copy(/personal wallet, not an exchange or custodial account/i),
+    name: copy(/this address is mine and not an exchange/i),
   });
   await expect(checkbox).toBeVisible({ timeout: 15_000 });
   await checkbox.check();

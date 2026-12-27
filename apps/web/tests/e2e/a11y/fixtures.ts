@@ -340,6 +340,18 @@ function mergeRound(request: CloseTransactionsRequest): TransactionsResponse {
   };
 }
 
+/** A listed exchange with a text memo, answered the way the bundled registry lists it. */
+export const COINBASE = "GB5CLRWUCBQ6DFK2LR5ZMWJ7QCVEB3XKMPTQUYCDIYB4DRZJBEW6M26D";
+const COINBASE_CHECK: MediatorCheckResult = {
+  requiresMediator: true,
+  reason: "listed exchange",
+  requiresMemo: true,
+  memoType: "text",
+  exchangeName: "Coinbase",
+  available: true,
+  registryFresh: true,
+};
+
 const NOT_AN_EXCHANGE: MediatorCheckResult = {
   requiresMediator: false,
   reason: "not a listed exchange",
@@ -616,6 +628,7 @@ export async function installApiFixtures(page: Page): Promise<{ expectAllAnswere
       return json(route, delivered(new URL(request.url()).searchParams));
     }
     if (method === "POST" && pathname === "/api/mainnet/estimate") return json(route, ESTIMATE);
+    if (pathname === `/api/testnet/mediator/check/${COINBASE}`) return json(route, COINBASE_CHECK);
     if (pathname.startsWith("/api/testnet/mediator/check/")) return json(route, NOT_AN_EXCHANGE);
     if (pathname.startsWith("/api/testnet/allowances/")) return json(route, allowances());
     if (pathname === "/api/config/exchange-registry") return json(route, {}, 503);

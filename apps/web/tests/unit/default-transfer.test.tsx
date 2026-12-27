@@ -365,10 +365,11 @@ describe("the plan page sets the defaults and the page's plan settles them", () 
       });
     });
     await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: /My wallet/ }));
+    });
+    await act(async () => {
       fireEvent.click(
-        screen.getByLabelText(
-          "This address is a personal wallet, not an exchange or custodial account."
-        )
+        screen.getByLabelText("I confirm this address is mine and not an exchange's.")
       );
     });
   }

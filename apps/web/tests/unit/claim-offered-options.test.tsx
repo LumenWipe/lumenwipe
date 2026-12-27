@@ -15,10 +15,12 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { PAST_REPLAN_DELAY } from "./fixtures/replan";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
-/** The radios of the claim cards: the destination's memo type choice is on the page too. */
+/** The radios of the claim cards: the destination's own question is on the page too. */
 function claimRadios(): HTMLElement[] {
-  const memoType = within(screen.getByRole("group", { name: "Memo type" })).getAllByRole("radio");
-  return screen.queryAllByRole("radio").filter((radio) => !memoType.includes(radio));
+  const choice = within(
+    screen.getByRole("group", { name: "Where are you sending it?" })
+  ).getAllByRole("radio");
+  return screen.queryAllByRole("radio").filter((radio) => !choice.includes(radio));
 }
 
 // The card used to offer "add a trustline and claim" for every balance the account could not

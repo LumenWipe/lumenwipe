@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { confirmDestinationControl } from "../helpers/destination";
 import { enterSourceAndAnalyze } from "../helpers/flow";
-import { installApiFixtures, OUTCOMES_ACCOUNT, OUTCOMES_ISSUER } from "./fixtures";
+import { COINBASE, installApiFixtures, OUTCOMES_ACCOUNT, OUTCOMES_ISSUER } from "./fixtures";
 
 // The review leads with what the user consents to. Runs at the phone, tablet and desktop widths
 // of this suite: the facts must fit each one without a sideways scroll.
@@ -74,11 +74,9 @@ test("a memo at its longest is shown whole, in the viewport, and copies exactly"
   const memo = "abcdefghijklmnopqrstuvwxyz01";
   await page.setViewportSize({ width: 320, height: 800 });
   await enterSourceAndAnalyze(page, Keypair.random().publicKey());
-  await page
-    .getByPlaceholder(/G\.\.\. \(where to send your XLM\)/)
-    .fill(Keypair.random().publicKey());
+  // A listed exchange with a text memo: only an exchange destination carries a memo.
+  await page.getByPlaceholder(/G\.\.\. \(where to send your XLM\)/).fill(COINBASE);
   await page.getByPlaceholder("Enter memo text (max 28 bytes)").fill(memo);
-  await confirmDestinationControl(page);
   await page.getByRole("button", { name: /Review the full plan/i }).click();
   await expect(page).toHaveURL(/\/testnet\/review/);
   const line = page.getByTestId("review-hero").getByTestId("memo-line");

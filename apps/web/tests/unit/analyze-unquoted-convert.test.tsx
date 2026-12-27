@@ -160,7 +160,7 @@ describe("a convertible asset with no quote, on PlanView", () => {
     expect(useDemolishStore.getState().assetDispositions).toEqual({});
     expect(useDemolishStore.getState().classicConversionFloors).toEqual({});
     expect(proceedButton().disabled).toBe(true);
-    expect(reasons()).toEqual([NAMED, "Enter a destination"]);
+    expect(reasons()).toEqual([NAMED, "Choose where to send it"]);
     expect(screen.getByText("Handle assets").closest("button")?.textContent ?? "").toContain(
       "Needs your answer (1)"
     );
@@ -184,7 +184,7 @@ describe("a convertible asset with no quote, on PlanView", () => {
     expect(useDemolishStore.getState().classicConversionFloors).toEqual({
       [NOQ]: { minAmountOut: "18810000" },
     });
-    expect(reasons()).toEqual(["Enter a destination"]);
+    expect(reasons()).toEqual(["Choose where to send it"]);
   });
 
   // The invariant behind the round trip: whenever analyze lets the user through, no convert
@@ -306,7 +306,8 @@ describe("analyze, review, confirm", () => {
     await click(screen.getByRole("radio", { name: /^Send my 5\.0000000 NOQ to another account/ }));
     await type(screen.getByRole("textbox", { name: /Destination account for NOQ/ }), PAYEE);
     await type(screen.getByRole("textbox", { name: /Destination address/ }), DEST);
-    await click(screen.getByLabelText(/This address is a personal wallet/));
+    await click(screen.getByRole("radio", { name: /My wallet/ }));
+    await click(screen.getByLabelText(/this address is mine and not an exchange/));
     expect(reasons()).toEqual([]);
 
     await click(proceedButton());
@@ -325,7 +326,8 @@ describe("analyze, review, confirm", () => {
     await click(screen.getByRole("radio", { name: /^Send my 5\.0000000 NOQ to another account/ }));
     await type(screen.getByRole("textbox", { name: /Destination account for NOQ/ }), PAYEE);
     await type(screen.getByRole("textbox", { name: /Destination address/ }), DEST);
-    await click(screen.getByLabelText(/This address is a personal wallet/));
+    await click(screen.getByRole("radio", { name: /My wallet/ }));
+    await click(screen.getByLabelText(/this address is mine and not an exchange/));
     await click(proceedButton());
     await waitFor(() => expect(useDemolishStore.getState().phase).toBe("PREFLIGHT_COMPLETE"));
 

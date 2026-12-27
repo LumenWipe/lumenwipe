@@ -195,7 +195,8 @@ test("the plan, its decisions and the destination read in Spanish", async () => 
   const text = shownText();
   expect(text).toContain("Lo que hará este cierre");
   expect(text).toContain("Qué pasa con NORT");
-  expect(text).toContain("Dirección de destino");
+  expect(text).toContain("¿A dónde lo envías?");
+  expect(text).toContain("Dirección de depósito");
   expect(ENGLISH.exec(text)?.[0]).toBeUndefined();
 });
 

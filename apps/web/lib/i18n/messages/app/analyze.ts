@@ -77,6 +77,9 @@ const en = {
     memoMissing: "Memo is required by this exchange",
     memoInvalid: "The memo is not valid",
     acknowledge: "Confirm the destination is a wallet you control",
+    destinationUnchosen: "Choose where to send it",
+    unknownExchange: "We can't send straight to this exchange: send to your wallet",
+    exchangeAsWallet: 'That address is an exchange\'s: choose "An exchange"',
     ready: "Ready to review the full plan",
     left: (count: number): string =>
       `${n(count, "thing", "things")} left before you can review the plan`,
@@ -245,6 +248,9 @@ const es: AnalyzeCopy = {
     memoMissing: "Este exchange exige un memo",
     memoInvalid: "El memo no es válido",
     acknowledge: "Confirma que el destino es una billetera que controlas",
+    destinationUnchosen: "Elige a dónde lo envías",
+    unknownExchange: "No podemos enviar directo a este exchange: envía a tu billetera",
+    exchangeAsWallet: 'Esa dirección es de un exchange: elige "Un exchange"',
     ready: "Listo para revisar el plan completo",
     left: (count) =>
       `${formEs(count, "Falta", "Faltan")} ${nEs(count, "paso", "pasos")} antes de que puedas revisar el plan`,

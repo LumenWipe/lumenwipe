@@ -3,12 +3,25 @@ import { useState, type ReactElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Keypair } from "@stellar/stellar-sdk";
 import DestinationInput from "@/components/account-entry/DestinationInput";
-import { activeRegistry, bundledRegistry, setRegistry } from "@/lib/exchange-registry";
+import {
+  activeRegistry,
+  bundledRegistry,
+  isCexAddress,
+  setRegistry,
+} from "@/lib/exchange-registry";
 import { confirmedMemo, type ChosenMemoType } from "@/lib/plan/memo-field";
+import type { DestinationChoice } from "@/lib/plan/open-items";
 
 const noop = (): void => {};
 
-function renderInput(destination: string): void {
+const choiceFor = (destination: string): DestinationChoice =>
+  isCexAddress(destination, "mainnet") ? "exchange" : "wallet";
+
+function renderInput(
+  destination: string,
+  choice: DestinationChoice | null = "wallet",
+  handlers: { onChoiceChange?: (c: DestinationChoice) => void; onSendToWallet?: () => void } = {}
+): void {
   render(
     <DestinationInput
       network="mainnet"
@@ -22,33 +35,84 @@ function renderInput(destination: string): void {
       source={Keypair.random().publicKey()}
       acknowledged={false}
       onAcknowledgedChange={noop}
+      choice={choice}
+      onChoiceChange={handlers.onChoiceChange ?? noop}
+      onSendToWallet={handlers.onSendToWallet ?? noop}
     />
   );
 }
 
-test("an unrecognized destination raises one alert carrying the warning and its checkbox", () => {
-  renderInput(Keypair.random().publicKey());
-
-  const alert = screen.getByRole("alert");
-  expect(alert.textContent).toContain("We don't recognize this address");
-  expect(alert.contains(screen.getByRole("checkbox"))).toBe(true);
+test("before the user says where it goes, no memo and no confirmation are asked", () => {
+  renderInput(Keypair.random().publicKey(), null);
+  expect(screen.getByRole("group", { name: "Where are you sending it?" })).toBeDefined();
+  expect(screen.getByRole("radio", { name: /My wallet/ })).toBeDefined();
+  expect(screen.getByRole("radio", { name: /An exchange/ })).toBeDefined();
+  expect(screen.getByRole("textbox", { name: /Destination address/ })).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
-test("the check asks whether the address is a personal wallet, and says what that protects", () => {
-  renderInput(Keypair.random().publicKey());
+test("a wallet asks for its address and a confirmation, never a memo", () => {
+  renderInput(Keypair.random().publicKey(), "wallet");
+  expect(screen.getByRole("textbox", { name: /Your wallet address/ })).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
   const box = screen.getByRole("checkbox", {
-    name: "This address is a personal wallet, not an exchange or custodial account.",
+    name: "I confirm this address is mine and not an exchange's.",
   });
   const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
-  expect(hint?.textContent).toBe("Funds sent here do not need a memo to arrive.");
+  expect(hint?.textContent).toContain('choose "An exchange" above');
 });
 
-test("no alert is raised before the destination is a valid address", () => {
-  renderInput("GABC");
-  expect(screen.queryByRole("alert")).toBeNull();
+test("no confirmation is asked before the wallet address is a valid address", () => {
+  renderInput("GABC", "wallet");
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
-const UNLISTED = Keypair.random().publicKey();
+test("an exchange we recognize is named, and its memo is asked for", () => {
+  const listed = activeRegistry().entries.find(
+    (e) => e.requiresMemo && e.memoType === "id" && e.network !== "testnet"
+  );
+  if (!listed) throw new Error("no id exchange");
+  renderInput(listed.address, "exchange");
+  expect(screen.getByTestId("destination-recognized").textContent).toBe(
+    `We recognize this address: ${listed.name}.`
+  );
+  expect(screen.getByRole("textbox", { name: /Payment memo/ })).toBeDefined();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("an exchange we do not know gets no checkbox and no memo, only the way that works", () => {
+  const sent: string[] = [];
+  renderInput(Keypair.random().publicKey(), "exchange", {
+    onSendToWallet: () => sent.push("wallet"),
+  });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
+  expect(
+    screen.getByText("We don't know this exchange, so we can't send to it directly.")
+  ).toBeDefined();
+  const ask = screen.getByRole("link", { name: "Ask us to add this exchange" });
+  expect(ask.getAttribute("href")).toBe(
+    "https://github.com/LumenWipe/lumenwipe/issues/new?template=exchange_request.md"
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Send to my wallet" }));
+  expect(sent).toEqual(["wallet"]);
+});
+
+test("an exchange address entered as a wallet is named, and one press asks for its memo", () => {
+  const listed = activeRegistry().entries.find((e) => e.requiresMemo && e.network !== "testnet");
+  if (!listed) throw new Error("no exchange");
+  const chosen: DestinationChoice[] = [];
+  renderInput(listed.address, "wallet", { onChoiceChange: (c) => chosen.push(c) });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
+  expect(screen.getByText(`This is a ${listed.name} deposit address, not a wallet.`)).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: `It's ${listed.name}: ask for the memo` }));
+  expect(chosen).toEqual(["exchange"]);
+});
+
 const exchange = (type: "text" | "id") => {
   const entry = activeRegistry().entries.find((e) => e.requiresMemo && e.memoType === type);
   if (!entry) throw new Error(`no ${type} exchange`);
@@ -84,6 +148,9 @@ function Controlled({
       source={Keypair.random().publicKey()}
       acknowledged
       onAcknowledgedChange={noop}
+      choice={choiceFor(destination)}
+      onChoiceChange={noop}
+      onSendToWallet={noop}
     />
   );
 }
@@ -91,7 +158,7 @@ function Controlled({
 const memoInput = () => screen.getByRole("textbox", { name: /Payment memo/ }) as HTMLInputElement;
 
 test("the memo counts bytes live and limits nothing as it is typed", () => {
-  render(<Controlled destination={UNLISTED} />);
+  render(<Controlled destination={exchange("text").address} />);
   const input = memoInput();
   expect(input.getAttribute("maxlength")).toBeNull();
   expect(input.getAttribute("type")).toBe("text");
@@ -103,7 +170,7 @@ test("the memo counts bytes live and limits nothing as it is typed", () => {
 });
 
 test("a memo over the limit shows its error once the field is left", () => {
-  render(<Controlled destination={UNLISTED} />);
+  render(<Controlled destination={exchange("text").address} />);
   const input = memoInput();
   fireEvent.change(input, { target: { value: "€".repeat(10) } });
   expect(screen.queryByText(/A text memo holds at most 28/)).toBeNull();
@@ -112,23 +179,6 @@ test("a memo over the limit shows its error once the field is left", () => {
 
   expect(screen.getByText("This memo is 30 bytes. A text memo holds at most 28.")).toBeDefined();
   expect(input.getAttribute("aria-invalid")).toBe("true");
-});
-
-test("an unlisted destination offers a text or id choice, and the choice is reported", () => {
-  const types: ChosenMemoType[] = [];
-  render(<Controlled destination={UNLISTED} types={types} />);
-
-  fireEvent.click(screen.getByRole("radio", { name: "ID (numbers only)" }));
-
-  expect(types).toEqual(["id"]);
-  expect(memoInput().getAttribute("inputmode")).toBe("numeric");
-  expect(memoInput().getAttribute("type")).toBe("text");
-});
-
-test("an unlisted destination starts on text, as it always has", () => {
-  render(<Controlled destination={UNLISTED} />);
-  expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).checked).toBe(true);
-  expect(screen.queryByText(/deposit page/)).toBeNull();
 });
 
 /** Serves the bundled registry plus one exchange it does not list, then restores what was there,
@@ -212,7 +262,7 @@ test("a bundled exchange keeps its own memo type with no choice offered", () => 
   try {
     const listed = exchange("id");
     render(<Controlled destination={listed.address} initialMemo="4411" />);
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Memo type" })).toBeNull();
     expect(
       screen.getByText(`${listed.name} requires a numeric memo for all deposits.`)
     ).toBeDefined();
@@ -224,7 +274,7 @@ test("a bundled exchange keeps its own memo type with no choice offered", () => 
 
 test("a listed exchange takes its own memo type, with no choice offered", () => {
   render(<Controlled destination={exchange("id").address} />);
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Memo type" })).toBeNull();
   expect(memoInput().getAttribute("inputmode")).toBe("numeric");
 });
 
@@ -270,7 +320,7 @@ test.each([
     return (
       <DestinationInput
         network="mainnet"
-        destination={UNLISTED}
+        destination={exchange("text").address}
         onDestinationChange={noop}
         memo={memo}
         onMemoChange={(value) => {
@@ -283,6 +333,9 @@ test.each([
         source={Keypair.random().publicKey()}
         acknowledged
         onAcknowledgedChange={noop}
+        choice="exchange"
+        onChoiceChange={noop}
+        onSendToWallet={noop}
       />
     );
   }

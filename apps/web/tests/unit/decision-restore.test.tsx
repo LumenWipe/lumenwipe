@@ -198,7 +198,7 @@ describe("a reload keeps the user's choices", () => {
 
     reload();
     await analyzed();
-    const restored = (await screen.findByLabelText(/Destination address/)) as HTMLInputElement;
+    const restored = (await screen.findByLabelText(/Your wallet address/)) as HTMLInputElement;
     expect(restored.value).toBe(DEST);
     expect(useDemolishStore.getState().destinationAcknowledgedFor).toBe(DEST);
   });
