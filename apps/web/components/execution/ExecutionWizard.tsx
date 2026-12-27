@@ -477,13 +477,20 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
   // signing stays the guard, this only keeps the screen from walking into it.
   const activeId = activeSigner.kind === "none" ? null : activeSigner.id;
   const standing = activeId ? signerStanding(activeId, standingSigners) : null;
-  const requiredWeight = signatureStatus?.requiredWeight ?? accountState?.thresholds.high ?? 1;
+  // A multisig close may need more than the high threshold, or the master key, before its first
+  // round: only a round's own weight, or a single-key account, can say a key is enough alone.
+  const requiredWeight = signatureStatus
+    ? signatureStatus.requiredWeight
+    : multisigNotice === null
+      ? (accountState?.thresholds.high ?? 1)
+      : null;
   // The review's own figure, so the two screens never disagree; a resumed close may have none.
   const totalFee = totalFeeStroops(executionPlan);
   const figure =
-    expectedReceive && totalFee !== null
+    expectedReceive && totalFee !== null && !unconfirmed && !journey.mayBeInFlight
       ? receiveFigure(withFeeStroops(expectedReceive, totalFee))
       : null;
+  const pickerShown = !busy && !unconfirmed && !failed;
   const signerBlockedReason =
     standing && standing.kind !== "signer"
       ? T.notASigner
@@ -505,7 +512,8 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
     activeWalletSigner !== null && activeWalletSigner.mismatchedAccount() !== null;
 
   const activeSignerLine =
-    activeSigner.kind === "none" || activeSigner.kind === "secret-key" ? null : (
+    activeSigner.kind === "none" ||
+    (activeSigner.kind === "secret-key" && mode === "secret-key" && pickerShown) ? null : (
       <p data-testid="active-signer" className="text-xs text-fg-muted">
         {T.signingWith} {T.signerKinds[activeSigner.kind]}{" "}
         <span translate="no" className="font-mono-address text-white/80">

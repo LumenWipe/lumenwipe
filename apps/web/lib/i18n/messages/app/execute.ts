@@ -248,6 +248,7 @@ const en = {
       "The page was reloaded while this close was running. This browser recorded no confirmed step, but a transaction may have been in flight. Resuming reads the account again first, so it shows what actually happened before anything is signed.",
   },
   standing: {
+    listed: "Can sign for this account",
     alone: "Can sign this close on its own",
     together: (weight: number, required: number): string =>
       `Signs together with other keys: weight ${weight} of ${required}`,
@@ -370,7 +371,7 @@ const es: ExecuteCopy = {
     heading: "Firma y ejecuta el cierre",
     lede: "Tu clave nunca sale de este dispositivo y cada transacción se revisa antes de que la firmes.",
     summary: "Resumen del cierre",
-    closing: "Cierras",
+    closing: "Cuenta que cierras",
     at: "en",
     permanent: "Esta acción es permanente.",
     removed: "Tu XLM se enviará a",
@@ -537,8 +538,9 @@ const es: ExecuteCopy = {
       "La página se recargó mientras este cierre estaba en curso. Este navegador no registró ningún paso confirmado, pero puede que haya estado en curso una transacción. Al reanudar se vuelve a leer la cuenta primero, así que muestra lo que de verdad pasó antes de que se firme nada.",
   },
   standing: {
+    listed: "Puede firmar por esta cuenta",
     alone: "Puede firmar sola el cierre de esta cuenta",
-    together: (weight, required) => `Firma junto con otras llaves: peso ${weight} de ${required}`,
+    together: (weight, required) => `Firma junto con otras claves: peso ${weight} de ${required}`,
     zeroWeight: "No es signer de esta cuenta: su peso es 0",
     notSigner: "No es signer de esta cuenta",
   },

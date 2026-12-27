@@ -15,15 +15,17 @@ export function signerStanding(key: string, signers: readonly AccountSigner[]): 
   return listed.weight > 0 ? { kind: "signer", weight: listed.weight } : { kind: "zero-weight" };
 }
 
-/** The standing as the signing screen states it, against the weight the close needs. */
+/** The standing as the signing screen states it, against the weight the close needs when that is
+ *  known. */
 export function signerStandingText(
   standing: SignerStanding,
-  requiredWeight: number,
+  requiredWeight: number | null,
   locale: Locale
 ): string {
   const T = EXECUTE[locale].standing;
   switch (standing.kind) {
     case "signer":
+      if (requiredWeight === null) return T.listed;
       return standing.weight >= requiredWeight
         ? T.alone
         : T.together(standing.weight, requiredWeight);

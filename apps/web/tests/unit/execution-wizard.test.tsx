@@ -2292,6 +2292,31 @@ test("execution-wizard › a pasted key with surrounding whitespace signs as tha
   expect(runSpy.mock.calls[0]?.[0]?.publicKey).toBe(key.publicKey());
 });
 
+test("execution-wizard › a loaded key is named once, and still named while it signs", async () => {
+  const key = Keypair.random();
+  seedSigners([{ key: key.publicKey(), weight: 1 }]);
+  const { rerender } = render(<ExecutionWizard network="testnet" />);
+  enterKey(key.secret());
+  await waitFor(() => expect(keyStandingText()).toBe("Can sign this close on its own"));
+  expect(screen.getAllByTestId("active-signer")).toHaveLength(1);
+
+  currentProgress = progressAt("network");
+  rerender(<ExecutionWizard network="testnet" />);
+  expect(screen.queryByTestId("loaded-key")).toBeNull();
+  expect(activeSignerText()).toContain(short(key.publicKey()));
+});
+
+test("execution-wizard › before a multisig close's first round, a key is never said to be enough alone", async () => {
+  const key = Keypair.random();
+  seedSigners([
+    { key: source, weight: 1 },
+    { key: key.publicKey(), weight: 2 },
+  ]);
+  render(<ExecutionWizard network="testnet" />);
+  enterKey(key.secret());
+  await waitFor(() => expect(keyStandingText()).toBe("Can sign for this account"));
+});
+
 test("execution-wizard › while a wallet signs, the panel beside its prompt shows that transaction", () => {
   const destination = Keypair.random().publicKey();
   currentProgress = progressAt("wallet-app");

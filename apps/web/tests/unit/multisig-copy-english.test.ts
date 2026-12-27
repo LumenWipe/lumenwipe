@@ -166,12 +166,14 @@ test("the signer standing in English", () => {
   expect([
     signerStandingText({ kind: "signer", weight: 2 }, 2, "en"),
     signerStandingText({ kind: "signer", weight: 1 }, 2, "en"),
+    signerStandingText({ kind: "signer", weight: 1 }, null, "en"),
     signerStandingText({ kind: "zero-weight" }, 2, "en"),
     signerStandingText({ kind: "not-signer" }, 2, "en"),
   ]).toMatchInlineSnapshot(`
     [
       "Can sign this close on its own",
       "Signs together with other keys: weight 1 of 2",
+      "Can sign for this account",
       "Not a signer on this account: its weight is 0",
       "Not a signer on this account",
     ]
