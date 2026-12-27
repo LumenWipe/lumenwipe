@@ -1,0 +1,66 @@
+---
+title: "Phase 3 Is Complete: LumenWipe Is Ready, and People Are Using It"
+description: "LumenWipe is ready to close your Stellar account on mainnet. 163 accounts closed so far, most of them by people outside our team, plus everything Phase 3 added."
+publishedAt: "2026-12-26"
+category: "Updates"
+tags:
+  [
+    "lumenwipe",
+    "stellar",
+    "mainnet",
+    "account-merge",
+    "exchanges",
+    "phoenix",
+    "defi",
+    "api",
+    "sdk",
+    "launch",
+    "non-custodial",
+  ]
+---
+
+Phase 3 is complete, and LumenWipe is ready to use. If you have a Stellar account you no longer need, you can close it today on mainnet and get back the XLM locked inside.
+
+People already are. LumenWipe has closed 163 accounts on mainnet, and most of them weren't ours.
+
+## From our tests to your accounts
+
+By late November, almost six months after the first close, the counter stood at 20. Those were mostly us, testing with our own money.
+
+In the month since, it went from 20 to 163. Of those, 133 were closed since December 16 by people outside the team. One of them had 26 old accounts and sent them all to an exchange in about an hour and a half, using a feature we had finished less than a week earlier. Another has closed about a hundred, a few minutes apart, and came back day after day to do more.
+
+We built LumenWipe for exactly this: accounts that pile up, each one holding a little XLM that is too much work to recover by hand. You can follow the count on our [stats page](https://www.lumenwipe.com/stats), where the latest closes link to their transactions on Stellar.
+
+## What you can do now
+
+**Close an account that isn't empty.** Tokens, open offers, trustlines, claimable balances, extra signers: LumenWipe finds what is keeping the account open, shows you the plan, and clears it in the right order.
+
+**Send the XLM straight to your exchange.** Many exchanges can't credit an account merge. LumenWipe turns it into a normal payment to your deposit address, with your memo, in the same transaction. It recognizes [14 exchanges](https://docs.lumenwipe.com/reference/supported), including Binance, Coinbase, and Kraken.
+
+**Get your money out of DeFi first.** Phoenix joins Blend, Aquarius, and Soroswap on mainnet. LumenWipe withdraws your position before closing, so nothing stays behind. It can also exit FxDAO vaults on testnet, since FxDAO no longer operates on mainnet.
+
+**Close an account with nothing to spare.** If your account can't pay its own network fee, LumenWipe can cover it.
+
+**Do it all in Spanish.** The whole app is available in English and Spanish.
+
+Through all of it, you sign in your own browser or wallet, and your secret key never reaches us.
+
+## Easier, because we watched people use it
+
+Before finishing Phase 3 we sat with five people while each of them closed a testnet account. All five made it to the end, and they showed us where it was harder than it should be.
+
+So we rewrote the choices in plain language. The memo now appears in full before you sign. If you close the tab halfway, picking up where you left off is the first thing you see when you return. And because closing an account can't be undone, LumenWipe asks you to confirm before the last step.
+
+## If you build a wallet
+
+Deleting an account from a wallet app doesn't close it on Stellar. Your users' XLM stays locked, and they often don't know it.
+
+You can now offer them a real close from inside your app. Our [API](https://docs.lumenwipe.com/api-reference/introduction) and [TypeScript SDK](https://docs.lumenwipe.com/sdk/overview) plan the close and prepare the transactions, and your users sign them with the keys they already have. The [quickstart](https://docs.lumenwipe.com/integrators/quickstart) takes you from an [API key](https://www.lumenwipe.com/api-keys) to a finished testnet close.
+
+## Close yours
+
+[Paste your account's address](/mainnet) to see what it holds and what closing it would take. You don't sign anything to look.
+
+If you'd like to practice first, the [playground](https://playground.lumenwipe.com) gives you a testnet account to close, with no wallet and no real money.
+
+To everyone who has already trusted LumenWipe with an account: thank you. If something could be better, [tell us](https://github.com/LumenWipe/lumenwipe/issues).
