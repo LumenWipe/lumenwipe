@@ -164,12 +164,14 @@ describe("the multisig statement in English", () => {
 
 test("the signer standing in English", () => {
   expect([
-    signerStandingText({ kind: "signer", weight: 2 }, "en"),
-    signerStandingText({ kind: "zero-weight" }, "en"),
-    signerStandingText({ kind: "not-signer" }, "en"),
+    signerStandingText({ kind: "signer", weight: 2 }, 2, "en"),
+    signerStandingText({ kind: "signer", weight: 1 }, 2, "en"),
+    signerStandingText({ kind: "zero-weight" }, 2, "en"),
+    signerStandingText({ kind: "not-signer" }, 2, "en"),
   ]).toMatchInlineSnapshot(`
     [
-      "Signer on this account, weight 2",
+      "Can sign this close on its own",
+      "Signs together with other keys: weight 1 of 2",
       "Not a signer on this account: its weight is 0",
       "Not a signer on this account",
     ]

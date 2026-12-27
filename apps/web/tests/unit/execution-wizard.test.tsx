@@ -972,6 +972,50 @@ test("execution-wizard › the destination links to the explorer of the network 
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 });
 
+const EXPECTED = {
+  totalStroops: "0",
+  balanceStroops: "100000000000",
+  reserveStroops: "10000000",
+  feeStroops: "0",
+  swapStroops: "0",
+  claimStroops: "0",
+  exitStroops: "0",
+  poolStroops: "0",
+  estimated: false,
+  unquotedSwaps: 0,
+  flaggedSwaps: 0,
+  leavesOutDefiExits: false,
+  uncomputedExits: [],
+};
+
+test("execution-wizard › one summary names the account, the review's figure and the full destination", () => {
+  useDemolishStore.setState({
+    executionPlan: [{ id: "s1", estimatedFeeLumens: "0.0001" } as never],
+    expectedReceive: EXPECTED,
+  } as never);
+  render(<ExecutionWizard network="testnet" />);
+  const summary = screen.getByRole("region", { name: "Close summary" });
+  const destination = useDemolishStore.getState().destinationAddress!;
+  expect(summary.textContent).toContain(`Closing${source.slice(0, 4)}`);
+  expect(screen.getByTestId("summary-receive").textContent).toBe(
+    "You will receive about 9999.9999 XLM"
+  );
+  expect(summary.textContent).toContain(`at${destination}`);
+  expect(summary.textContent).toContain("This action is permanent. Verify the address carefully.");
+  expect(summary.textContent).not.toContain("relay account");
+});
+
+test("execution-wizard › without the review's figure the summary says where the XLM goes, and names the relay", () => {
+  useDemolishStore.setState({ expectedReceive: null, mediatorRequired: true } as never);
+  render(<ExecutionWizard network="testnet" />);
+  const summary = screen.getByRole("region", { name: "Close summary" });
+  expect(screen.queryByTestId("summary-receive")).toBeNull();
+  expect(summary.textContent).toContain("Your XLM will be sent to");
+  expect(summary.textContent).toContain(
+    "It goes through the relay account that forwards it to the exchange."
+  );
+});
+
 test("execution-wizard › a wallet that timed out offers Retry and changing the signer, and is no longer busy", () => {
   currentWalletAddress = source;
   useDemolishStore.setState({
@@ -1912,7 +1956,6 @@ test("execution-wizard › a preimage after a key replaces the held key signer",
   expect(held()?.signer).not.toBeInstanceOf(SecretKeySigner);
 });
 
-const ends = (key: string) => `${key.slice(0, 6)}…${key.slice(-6)}`;
 const keyStandingText = (): string | null =>
   screen.queryByTestId("key-standing")?.textContent ?? null;
 
@@ -1938,9 +1981,7 @@ test("execution-wizard › a key that signs for the account is named with its we
   render(<ExecutionWizard network="testnet" />);
   enterKey(key.secret());
 
-  await waitFor(() =>
-    expect(keyStandingText()).toBe(`Key ${ends(key.publicKey())}: Signer on this account, weight 2`)
-  );
+  await waitFor(() => expect(keyStandingText()).toBe("Can sign this close on its own"));
   expect(screen.queryByText(NOT_A_SIGNER)).toBeNull();
   expect(signButton().disabled).toBe(false);
   expect(signButton().hasAttribute("aria-describedby")).toBe(false);
@@ -1958,9 +1999,7 @@ test("execution-wizard › a key that is not a signer holds signing with the rea
   render(<ExecutionWizard network="testnet" />);
   enterKey(key.secret());
 
-  await waitFor(() =>
-    expect(keyStandingText()).toBe(`Key ${ends(key.publicKey())}: Not a signer on this account`)
-  );
+  await waitFor(() => expect(keyStandingText()).toBe("Not a signer on this account"));
   const reason = screen.getByText(NOT_A_SIGNER);
   expect(signButton().disabled).toBe(true);
   expect(signButton().getAttribute("aria-describedby")).toBe(reason.id);
@@ -1979,9 +2018,7 @@ test("execution-wizard › a key listed with weight 0 cannot sign", async () => 
   enterKey(key.secret());
 
   await waitFor(() =>
-    expect(keyStandingText()).toBe(
-      `Key ${ends(key.publicKey())}: Not a signer on this account: its weight is 0`
-    )
+    expect(keyStandingText()).toBe("Not a signer on this account: its weight is 0")
   );
   expect(screen.getByText(NOT_A_SIGNER)).toBeDefined();
   expect(signButton().disabled).toBe(true);
@@ -2141,9 +2178,7 @@ test("execution-wizard › a co-signer added after review is judged by the live 
   enterKey(added.secret());
 
   await waitFor(() =>
-    expect(keyStandingText()).toBe(
-      `Key ${ends(added.publicKey())}: Signer on this account, weight 1`
-    )
+    expect(keyStandingText()).toBe("Signs together with other keys: weight 1 of 2")
   );
   expect(screen.queryByText(NOT_A_SIGNER)).toBeNull();
   const add = screen.getByRole("button", { name: /add signature/i }) as HTMLButtonElement;
@@ -2172,9 +2207,7 @@ test("execution-wizard › a key whose live weight is 0 cannot sign, whatever th
   enterKey(key.secret());
 
   await waitFor(() =>
-    expect(keyStandingText()).toBe(
-      `Key ${ends(key.publicKey())}: Not a signer on this account: its weight is 0`
-    )
+    expect(keyStandingText()).toBe("Not a signer on this account: its weight is 0")
   );
   expect(screen.getByText(NOT_A_SIGNER)).toBeDefined();
   expect(
@@ -2253,7 +2286,7 @@ test("execution-wizard › a pasted key with surrounding whitespace signs as tha
   render(<ExecutionWizard network="testnet" />);
   enterKey(` ${key.secret()}\n`);
 
-  await waitFor(() => expect(keyStandingText()).toContain("Signer on this account, weight 1"));
+  await waitFor(() => expect(keyStandingText()).toBe("Can sign this close on its own"));
   fireEvent.click(signButton());
   await waitFor(() => expect(runSpy).toHaveBeenCalledTimes(1));
   expect(runSpy.mock.calls[0]?.[0]?.publicKey).toBe(key.publicKey());
