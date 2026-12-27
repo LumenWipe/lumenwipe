@@ -161,7 +161,7 @@ export function proceedReasons(facts: ProceedFacts, locale: Locale): ProceedReas
   const choice = field('[data-jump="destination-choice"]');
   if (facts.destinationChoice === "unchosen") {
     reasons.push({ key: "choice", text: T.destinationUnchosen, target: choice });
-    return reasons;
+    if (facts.destination === "empty") return reasons;
   }
   if (facts.destination === "empty") {
     reasons.push({ key: "destination", text: T.destinationEmpty, target: address });

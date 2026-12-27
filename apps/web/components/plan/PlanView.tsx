@@ -207,8 +207,7 @@ export default function PlanView({
           : null);
   function chooseDestination(next: DestinationChoice) {
     setDestinationChoice(next);
-    if (next === "wallet") setMemo("");
-    else acknowledgeDestination(null);
+    if (next === "exchange") acknowledgeDestination(null);
   }
   function sendToWallet() {
     setDestination("");
@@ -560,7 +559,9 @@ export default function PlanView({
         : destination === account.address
           ? "self"
           : "ok";
-  const memoFact: MemoFact = memoState.fact;
+  // Only a recognized exchange shows the memo field, so only there can a memo reason be acted on.
+  const memoFact: MemoFact =
+    destinationChoice === "exchange" && listedDestination ? memoState.fact : "ok";
 
   // A re-plan in flight (a claim answer just changed) still owes this view its conversions and
   // their floors; a plan requested before they land is hashed without them and refused at build.

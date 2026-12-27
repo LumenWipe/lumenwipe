@@ -170,26 +170,6 @@ test("a failed check throws the API's answer, so the caller can say what went wr
   expect((err as ApiRequestError).retryAfterSeconds).toBe(30);
 });
 
-async function renderReadyPlan(): Promise<void> {
-  useDemolishStore.getState().reset();
-  answering(PASSING_ANSWERS[0]);
-  useDemolishStore.setState({ destinationAddress: DEST, destinationAcknowledgedFor: DEST });
-  await act(async () => {
-    render(
-      <PlanView
-        account={account}
-        conversions={[]}
-        claimableBalanceDecisions={[]}
-        blockers={[]}
-        planFeeStroops={null}
-        network="testnet"
-        onRefresh={() => {}}
-        loading={false}
-      />
-    );
-  });
-}
-
 test("a wallet destination carries no memo, even one kept from before", async () => {
   useDemolishStore.getState().reset();
   const fetched = answering(PASSING_ANSWERS[0]);

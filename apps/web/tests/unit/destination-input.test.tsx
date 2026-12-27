@@ -91,7 +91,7 @@ test("an exchange we do not know gets no checkbox and no memo, only the way that
   expect(
     screen.getByText("We don't know this exchange, so we can't send to it directly.")
   ).toBeDefined();
-  const ask = screen.getByRole("link", { name: "Ask us to add this exchange" });
+  const ask = screen.getByRole("link", { name: /^Ask us to add this exchange/ });
   expect(ask.getAttribute("href")).toBe(
     "https://github.com/LumenWipe/lumenwipe/issues/new?template=exchange_request.md"
   );
@@ -109,7 +109,7 @@ test("an exchange address entered as a wallet is named, and one press asks for i
   expect(screen.queryByRole("textbox", { name: /Payment memo/ })).toBeNull();
   expect(screen.getByText(`This is a ${listed.name} deposit address, not a wallet.`)).toBeDefined();
 
-  fireEvent.click(screen.getByRole("button", { name: `It's ${listed.name}: ask for the memo` }));
+  fireEvent.click(screen.getByRole("button", { name: `Send to ${listed.name} with a memo` }));
   expect(chosen).toEqual(["exchange"]);
 });
 

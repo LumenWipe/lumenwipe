@@ -35,12 +35,10 @@ const en = {
     `This is a ${exchange} deposit address, not a wallet.`,
   exchangeAsWalletBody: (exchange: string): string =>
     `For ${exchange} to credit your XLM, it needs your deposit memo.`,
-  switchToExchange: (exchange: string): string => `It's ${exchange}: ask for the memo`,
+  switchToExchange: (exchange: string): string => `Send to ${exchange} with a memo`,
   memoType: "Memo type",
   memoTypeServed: (exchange: string): string =>
     `Check the memo type on ${exchange}'s deposit page and choose it here. A memo of the wrong type can leave the funds uncredited.`,
-  memoTypeUnlisted:
-    "Use the type the receiving wallet shows. A numeric id sent as text is not the same memo.",
   memoTypes: { text: "Text", id: "ID (numbers only)" },
   typeMismatch: (exchange: string, listed: "id" | "text", chosen: "id" | "text"): string =>
     `${exchange}'s deposit rules list a ${listed === "id" ? "numeric" : "text"} memo, not the ${chosen === "id" ? "numeric" : "text"} memo you chose. A memo of the wrong type can leave the funds uncredited, so this close cannot go ahead. Check the memo type on the exchange's deposit page. If you are sure of your choice, choose another destination.`,
@@ -110,13 +108,11 @@ const es: DestinationCopy = {
   exchangeAsWallet: (exchange) =>
     `Esta es una dirección de depósito de ${exchange}, no una billetera.`,
   exchangeAsWalletBody: (exchange) =>
-    `Para que ${exchange} acredite tu XLM necesita tu memo de depósito.`,
-  switchToExchange: (exchange) => `Es de ${exchange}, pedir el memo`,
+    `Para que ${exchange} acredite tu XLM, necesita tu memo de depósito.`,
+  switchToExchange: (exchange) => `Enviar a ${exchange} con memo`,
   memoType: "Tipo de memo",
   memoTypeServed: (exchange) =>
     `Revisa el tipo de memo en la página de depósito de ${exchange} y elígelo aquí. Un memo del tipo equivocado puede dejar los fondos sin acreditar.`,
-  memoTypeUnlisted:
-    "Usa el tipo que muestra la billetera que recibe. Un id numérico enviado como texto no es el mismo memo.",
   memoTypes: { text: "Texto", id: "ID (solo números)" },
   typeMismatch: (exchange, listed, chosen) =>
     `Las reglas de depósito de ${exchange} indican un memo ${listed === "id" ? "numérico" : "de texto"}, no el memo ${chosen === "id" ? "numérico" : "de texto"} que elegiste. Un memo del tipo equivocado puede dejar los fondos sin acreditar, así que este cierre no puede continuar. Revisa el tipo de memo en la página de depósito del exchange. Si estás seguro de tu elección, elige otro destino.`,

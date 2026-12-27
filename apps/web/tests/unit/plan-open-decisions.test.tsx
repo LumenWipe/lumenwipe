@@ -229,3 +229,59 @@ test("a destination typed early survives a re-plan", async () => {
     "4411"
   );
 });
+
+test("an exchange address entered as a wallet gives one reason, and it is the one to act on", async () => {
+  await mount([]);
+  await click(screen.getByRole("radio", { name: /My wallet/ }));
+  await act(async () => {
+    fireEvent.change(screen.getByRole("textbox", { name: /Your wallet address/ }), {
+      target: { value: TESTNET_EXCHANGE.address },
+    });
+  });
+  expect(reasons()).toEqual(['That address is an exchange\'s: choose "An exchange"']);
+
+  await click(screen.getByRole("button", { name: /with a memo$/ }));
+  expect((screen.getByRole("radio", { name: /An exchange/ }) as HTMLInputElement).checked).toBe(
+    true
+  );
+  expect(reasons()).toEqual(["Memo is required by this exchange"]);
+});
+
+test("switching to a wallet and back keeps the memo typed for the exchange", async () => {
+  await mount([]);
+  await act(async () => {
+    fireEvent.change(screen.getByRole("textbox", { name: "Destination address" }), {
+      target: { value: TESTNET_EXCHANGE.address },
+    });
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: /Payment memo/ }), {
+    target: { value: "4411" },
+  });
+  await click(screen.getByRole("radio", { name: /My wallet/ }));
+  await click(screen.getByRole("radio", { name: /An exchange/ }));
+  expect((screen.getByRole("textbox", { name: /Payment memo/ }) as HTMLInputElement).value).toBe(
+    "4411"
+  );
+  expect(reasons()).toEqual([]);
+});
+
+test("an exchange we do not know sends the user to a wallet, with nothing kept from before", async () => {
+  await mount([]);
+  await click(screen.getByRole("radio", { name: /My wallet/ }));
+  await act(async () => {
+    fireEvent.change(screen.getByRole("textbox", { name: /Your wallet address/ }), {
+      target: { value: WALLET },
+    });
+  });
+  await click(screen.getByLabelText(/this address is mine and not an exchange/));
+  await click(screen.getByRole("radio", { name: /An exchange/ }));
+  expect(useDemolishStore.getState().destinationAcknowledgedFor).toBeNull();
+  expect(reasons()).toEqual(["We can't send straight to this exchange: send to your wallet"]);
+
+  await click(screen.getByRole("button", { name: "Send to my wallet" }));
+  expect((screen.getByRole("radio", { name: /My wallet/ }) as HTMLInputElement).checked).toBe(true);
+  expect(
+    (screen.getByRole("textbox", { name: /Your wallet address/ }) as HTMLInputElement).value
+  ).toBe("");
+  expect(reasons()).toEqual(["Enter a destination"]);
+});

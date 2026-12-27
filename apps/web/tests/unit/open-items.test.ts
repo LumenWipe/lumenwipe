@@ -177,6 +177,14 @@ test("until the user says where it goes, the question is the one destination rea
   expect(reasons[0].target?.selector).toBe('[data-jump="destination-choice"]');
 });
 
+test("before the choice, an address that cannot be used still says why", () => {
+  expect(
+    proceedReasons({ ...READY, destinationChoice: "unchosen", destination: "self" }, "en").map(
+      (r) => r.key
+    )
+  ).toEqual(["choice", "destination"]);
+});
+
 test("an address that disagrees with the choice says which way out to take", () => {
   expect(
     proceedReasons({ ...READY, destinationChoice: "unknown-exchange" }, "en").map((r) => r.text)
