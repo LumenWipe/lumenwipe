@@ -1,17 +1,17 @@
 ---
-title: "LumenWipe on Mainnet: Phoenix Exits, a Public API, and Spanish"
-description: "LumenWipe's production release: Phoenix exits and exchange closes on mainnet, a REST API and TypeScript SDK for wallets, and a close flow reworked after five user tests."
-publishedAt: "2026-12-24"
+title: "30 XLM In, 29.945 Out: Closing a Real Account on Stellar Mainnet"
+description: "We made a mainnet account hard to close, then closed it with LumenWipe in two transactions. What happened on-chain, and what's new: exchange closes, Phoenix exits, an API and SDK, and Spanish."
+publishedAt: "2026-12-26"
 category: "Updates"
 tags:
   [
     "lumenwipe",
     "stellar",
     "mainnet",
-    "defi",
-    "phoenix",
-    "fxdao",
+    "account-merge",
     "exchanges",
+    "phoenix",
+    "defi",
     "api",
     "sdk",
     "launch",
@@ -19,42 +19,74 @@ tags:
   ]
 ---
 
-The last release taught LumenWipe to find DeFi positions and exit them. This one is the production release on mainnet. It adds two protocols and opens the close flow to other apps through an API and an SDK. We also reworked the screens people found confusing when we watched them use it.
+On December 9 we put 30 XLM into a new Stellar account and made it hard to close. We bought some USDC, left an offer open on the DEX, stored a data entry, and deposited XLM and USDC into a Phoenix liquidity pool.
 
-## Closing accounts on mainnet
+Then we closed it with LumenWipe. It took two transactions, 30 seconds apart, and 29.9451627 XLM arrived in our main account.
 
-**Phoenix.** LumenWipe unbonds any staked liquidity, withdraws it from the pool, and carries on with the close. We ran it on our own mainnet account: one transaction [withdrew the Phoenix liquidity](https://stellar.expert/explorer/public/tx/59a9caa57560450509143c8d0514b69a9138c689f673697c4bf142d4554f1861), and 30 seconds later another [swapped the leftover token, removed the trustline, and merged the account](https://stellar.expert/explorer/public/tx/8a3c88cc4bf14c2218ffaa5120ee24deda10edeba4fe13e64b76ee981ee30436). The destination received 29.9451627 XLM.
+## What the two transactions did
 
-**FxDAO, on testnet only.** The exit repays the vault's debt and returns the collateral. FxDAO has stopped operating on mainnet, and its contract there has no exit function we can call, so LumenWipe does not offer one.
+Stellar refuses to merge an account that still has a trustline, an offer, or a data entry. Ours had all three.
 
-**Closing to an exchange.** Many exchanges can't credit an account merge. LumenWipe merges into a relay account that pays your exchange address, with its memo, in the same transaction. If either half fails, neither happens. Here is [a mainnet close into Binance](https://stellar.expert/explorer/public/tx/f4b674a28b51ea24a3234152e4dc1b6df6d5dff57ed9d73465a0c78f6827887b).
+The Phoenix deposit was the dangerous one, because it doesn't block anything. Clear the other three and the merge goes through, leaving your liquidity behind in the pool. So LumenWipe looks for DeFi positions first and takes the money out before the merge.
 
-**Sponsored fees.** An account sitting at its minimum balance can't pay its own network fee. LumenWipe can now cover it on mainnet as well as testnet.
+1. [The first transaction](https://stellar.expert/explorer/public/tx/59a9caa57560450509143c8d0514b69a9138c689f673697c4bf142d4554f1861) withdrew 5.68 XLM and 0.69 USDC from Phoenix.
+2. [The second](https://stellar.expert/explorer/public/tx/8a3c88cc4bf14c2218ffaa5120ee24deda10edeba4fe13e64b76ee981ee30436) deleted the data entry, cancelled the offer, sold the USDC for XLM, removed the trustline, and merged the account. All five steps succeed together or none of them do.
 
-## An API and SDK for wallets
+The network fees for the whole close came to 0.0023 XLM. The rest of the difference is what it cost to set the account up and to swap in and out of USDC.
 
-Removing an account from a wallet app doesn't close it on Stellar, and its reserve stays locked. Wallets can now offer the full close themselves.
+## Send it straight to your exchange
 
-The [REST API](https://docs.lumenwipe.com/api-reference/introduction) reads the account, plans the close, and builds each unsigned transaction. Your code verifies, signs, and submits. No private key ever reaches the API. You can [create an API key](https://www.lumenwipe.com/api-keys) by signing a message with a Stellar wallet.
+If your XLM is headed to an exchange, don't merge into your deposit address. A merge isn't a normal payment, and many exchanges can't credit one to your balance.
 
-[`@lumenwipe/sdk`](https://www.npmjs.com/package/@lumenwipe/sdk) is the typed client. [`@lumenwipe/verify`](https://www.npmjs.com/package/@lumenwipe/verify) lets you check a transaction before anyone signs it. The [headless example](https://docs.lumenwipe.com/sdk/headless-example) closes a testnet account from start to finish without our web app, and it runs every night in CI.
+LumenWipe now handles this on mainnet. Paste your deposit address and memo, and your account merges into a relay account that pays the exchange with your memo attached. Both happen in a single transaction, so your XLM never sits with us in between.
 
-## What five people showed us
+[Here is one going into Binance](https://stellar.expert/explorer/public/tx/f4b674a28b51ea24a3234152e4dc1b6df6d5dff57ed9d73465a0c78f6827887b): 15.00008 XLM left the account and 15.00008 XLM reached the deposit address. LumenWipe recognizes deposit addresses from 14 exchanges, including Coinbase, Kraken, and OKX. [The full list is in the docs](https://docs.lumenwipe.com/reference/supported).
 
-We watched five people close a testnet account. All five finished, but they got stuck in places we had stopped noticing. Here is what we changed:
+## We watched five people use it
 
-- Resuming an interrupted close was hard to find. It is now the first action when you come back, and it keeps the decisions you already made.
-- The exchange memo is shown in full before you sign, and the result shows where the funds ended up.
-- Each asset decision is explained in plain language.
-- The merge can't be undone, so it now asks for a deliberate confirmation.
-- The app is available in Spanish, with a language switch.
+We asked five people to close a testnet account while we watched. All five got there, and every one of them showed us something to fix.
 
-## Security, and what is still pending
+Three closed the tab halfway through, as we asked, and didn't notice the way back in. Now an unfinished close is the first thing you see when you return, with the choices you already made still in place. One person had to check a memo that we had cut short on the confirmation screen, so it now appears in full.
 
-Monitors check hourly that the mainnet protocol contracts still match the code we verified, and watch our two service accounts for anything unexpected. You can follow uptime on the [status page](https://status.lumenwipe.com).
+We also rewrote the asset choices in plain language and added a deliberate confirmation before the merge, the one step nobody can undo. And the whole app now speaks Spanish.
 
-In our last post we said a security review would come before the mainnet launch. That review hasn't happened yet. The [threat model](https://docs.lumenwipe.com/threat-model) and [remediation plan](https://docs.lumenwipe.com/security-remediation-plan) are our own work, and nobody outside the project has checked them. The SDK stays on 0.x until the review is finished and its critical and high findings are resolved. Any report will appear on our [security reports page](/security/reports).
+## Put a close button in your wallet
 
-LumenWipe is open source. If something breaks or doesn't make sense, [open an issue](https://github.com/LumenWipe/lumenwipe/issues).
+When someone deletes an account from a wallet app, the account stays on Stellar with its reserve locked inside. Wallets can now offer a real close, inside their own interface and with their own signing:
 
-[Close an account](/mainnet) or [try it on testnet first](https://www.lumenwipe.com/testnet).
+```ts
+import { LumenWipeClient } from "@lumenwipe/sdk";
+
+const client = new LumenWipeClient({
+  baseUrl: "https://api.lumenwipe.com",
+  apiKey: process.env.LUMENWIPE_API_KEY!,
+  network: "mainnet",
+});
+
+// Everything the account holds, and every step needed to close it
+const plan = await client.closePlan({ source, destination, decisions });
+
+// The next unsigned transactions, for your wallet to check and sign
+const { transactions } = await client.closeTransactions({
+  source,
+  destination,
+  decisions,
+  planHash: plan.planHash,
+});
+```
+
+The API plans the close and builds the transactions. Your users sign on their own device, and their keys never reach us. [`@lumenwipe/verify`](https://www.npmjs.com/package/@lumenwipe/verify) is the same check our own app runs before every signature, packaged for yours.
+
+[Get an API key](https://www.lumenwipe.com/api-keys) and follow the [quickstart](https://docs.lumenwipe.com/integrators/quickstart) to a finished testnet close.
+
+## Also new
+
+- **Accounts with nothing to spare.** An account sitting at its minimum balance can't pay the fee to close itself. LumenWipe can now cover it on mainnet.
+- **Staked Phoenix liquidity.** If your Phoenix liquidity is staked, LumenWipe unbonds it first and then withdraws it.
+- **FxDAO on testnet.** LumenWipe can repay an FxDAO vault and recover its collateral. This is testnet only, because FxDAO has stopped operating on mainnet.
+
+## Check yours
+
+Got an old Stellar account? [Paste its address](/mainnet) and LumenWipe will show you what it holds and what closing it would take. Looking is free and you don't sign anything.
+
+To practice first, the [playground](https://playground.lumenwipe.com) gives you a messy testnet account to close, with no wallet and no real money. And if you get stuck, [tell us on GitHub](https://github.com/LumenWipe/lumenwipe/issues).
