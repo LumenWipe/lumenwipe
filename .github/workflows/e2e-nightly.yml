@@ -101,9 +101,8 @@ jobs:
           # The API is started below, so Playwright uses it instead of starting its own.
           E2E_API_STARTED: "1"
           # Public testnet endpoints, and the relay key made for this run alone below.
-          # Gateway first: SDF's endpoint stalls for seconds on a share of calls, which an
-          # analyze of ~40 reads cannot absorb. SDF stays as the failover.
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          # SDF first: Gateway answers 429 after about 30 requests in a burst, and one analyze makes more.
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
           # API_KEYS is a label=key map, so the key the API accepts is everything after the
           # first `=`. Both sides must therefore carry the same string, not the same shape.
@@ -205,8 +204,8 @@ jobs:
         working-directory: apps/playground
         env:
           LUMENWIPE_SEED: ${{ steps.seed.outputs.code }}
-          # Gateway first: SDF's endpoint stalls for seconds on a share of calls. SDF stays as the failover.
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          # SDF first: Gateway answers 429 after about 30 requests in a burst, and one analyze makes more.
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
           # Its own label, as the hosted playground has; the key is everything after the first `=`.
           API_KEYS: playground=${{ github.run_id }}-playground
@@ -253,7 +252,7 @@ jobs:
         id: suite
         working-directory: apps/api
         env:
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
         run: bun run phoenix:testnet-pool --extend-only
 
   # The testnet web authentication contract contract-account sign-in uses (the API's
@@ -282,7 +281,7 @@ jobs:
         id: suite
         working-directory: apps/api
         env:
-          STELLAR_RPC_TESTNET: https://soroban-rpc.testnet.stellar.gateway.fm,https://soroban-testnet.stellar.org
+          STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           INTEGRATOR_WEB_AUTH_CONTRACT_TESTNET: ${{ vars.INTEGRATOR_WEB_AUTH_CONTRACT_TESTNET }}
         run: bun run web-auth:testnet-ttl
 
