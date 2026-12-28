@@ -5,9 +5,12 @@ import {
   RPC_MAX_LEDGER_AGE_SECONDS,
   RPC_PROVIDER_COOLDOWN_MS,
   RPC_READ_TIMEOUT_MS,
+  RPC_REFUSED_RETRY_MS,
   RPC_SIMULATE_TIMEOUT_MS,
 } from "@/config/constants";
+import { rpcRateLimit } from "@/config/rpc-limits";
 import { currentDeadline, currentProviderPins } from "@/common/request-context";
+import { Pacer, type RateLimit } from "@/lib/utils/pacer";
 import { parseLedgerCloseTime } from "./claim-predicates";
 import { recordProviderFailover } from "./provider-failover";
 import { parseRetryAfter, UpstreamError, type UpstreamErrorKind } from "./upstream-client";
@@ -83,8 +86,10 @@ function serversFor(network: Network, provider: ProviderEndpoint): ProviderServe
   let servers = providerServers.get(key);
   if (!servers) {
     servers = {
-      reads: buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS, provider }),
-      simulation: buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS, provider }),
+      reads: paceRequests(buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS, provider })),
+      simulation: paceRequests(
+        buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS, provider })
+      ),
     };
     providerServers.set(key, servers);
   }
@@ -315,6 +320,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isJsonRpcRequest = (body: unknown): boolean => isRecord(body) && body.jsonrpc === "2.0";
 
+const methodOf = (body: unknown): unknown => (isRecord(body) ? body.method : undefined);
+
 const isJsonRpcEnvelope = (data: unknown): boolean =>
   isRecord(data) && (Object.hasOwn(data, "result") || Object.hasOwn(data, "error"));
 
@@ -371,13 +378,6 @@ function typedRead(network: Network, provider: ProviderEndpoint, call: unknown):
   });
 }
 
-// Idempotent reads only: never a submit, and never a simulation, whose cost a retry would double.
-const RETRIED_ON_RATE_LIMIT = new Set<PropertyKey>([
-  "_getLedgerEntries",
-  "getHealth",
-  "getLedgerEntries",
-  "getLatestLedger",
-]);
 const RPC_MAX_RETRY_AFTER_MS = 5_000;
 
 function retryAfterMsOf(error: unknown): number | null {
@@ -399,22 +399,28 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Sends a read once more when the provider refused it with a 429 and a `Retry-After` that ends
- * before the request's deadline. Once only, and only inside a request: a second refusal, a wait
- * past the deadline or no `Retry-After` at all is the outage it was.
+ * True when the provider turned the call away without running it: a 429, or a full simulation
+ * queue. The Blend SDK's own client rejects with the JSON-RPC error itself.
  */
-function retryOnceWhenAsked(prop: PropertyKey, send: () => unknown): unknown {
-  return RETRIED_ON_RATE_LIMIT.has(prop) ? sendWithOneRetry(send) : send();
+function wasTurnedAway(error: unknown): boolean {
+  if (error instanceof UnservedRpcRequest) return error.kind === "rate_limited";
+  if (isRecord(error) && UNSERVED_CODES.get(error.code) === "rate_limited") return true;
+  return httpStatusOf(error) === 429;
 }
 
-async function sendWithOneRetry(send: () => unknown): Promise<unknown> {
+/**
+ * Sends a read or a simulation once more when the provider turned it away, after the `Retry-After`
+ * it gave or a second without one. Once only, and only inside a request: a second refusal, or a
+ * wait past the deadline, is the outage it was. What the provider did run is never repeated.
+ */
+async function sendWithOneRetry<T>(send: () => T | Promise<T>): Promise<T> {
   try {
     return await send();
   } catch (error) {
-    if (httpStatusOf(error) !== 429) throw error;
+    if (!wasTurnedAway(error)) throw error;
     const deadline = currentDeadline();
-    const waitMs = retryAfterMsOf(error);
-    if (!deadline || waitMs === null || waitMs >= deadline.remainingMs()) throw error;
+    const waitMs = retryAfterMsOf(error) ?? RPC_REFUSED_RETRY_MS;
+    if (!deadline || waitMs >= deadline.remainingMs()) throw error;
     await pause(waitMs, deadline.signal);
     if (deadline.signal.aborted) throw error;
     return send();
@@ -430,7 +436,7 @@ function callPinned(network: Network, prop: PropertyKey, args: unknown[]): Promi
     const owner = SIMULATION_METHODS.has(prop) ? servers.simulation : servers.reads;
     const method = Reflect.get(owner, prop, owner) as (...args: unknown[]) => unknown;
     const send = (): unknown => method.apply(owner, withLegacyAuth(prop, args));
-    return isRead(prop) ? typedRead(network, endpoint, retryOnceWhenAsked(prop, send)) : send();
+    return isRead(prop) ? typedRead(network, endpoint, sendWithOneRetry(send)) : send();
   });
   return isRead(prop) ? raceDeadline(call) : call;
 }
@@ -444,8 +450,8 @@ function callPinned(network: Network, prop: PropertyKey, args: unknown[]): Promi
  * its callers.
  */
 function withRequestDeadline(network: Network): rpc.Server {
-  const reads = buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS });
-  const simulation = buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS });
+  const reads = paceRequests(buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS }));
+  const simulation = paceRequests(buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS }));
   return new Proxy(reads, {
     get(target, prop) {
       const owner = SIMULATION_METHODS.has(prop) ? simulation : target;
@@ -461,7 +467,7 @@ function withRequestDeadline(network: Network): rpc.Server {
           typedRead(
             network,
             rpcProviders(network)[0]!,
-            retryOnceWhenAsked(prop, () => bound(...withLegacyAuth(prop, args)))
+            sendWithOneRetry(() => bound(...withLegacyAuth(prop, args)))
           )
         );
     },
@@ -489,8 +495,7 @@ function countRequests(network: Network, server: rpc.Server): rpc.Server {
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<unknown>;
   client.post = ((...args: unknown[]) => {
     recordUpstream(network, "rpc", "requests");
-    const body = args[1];
-    const stopTimer = startUpstreamTimer(rpcTimingKey(isRecord(body) ? body.method : undefined));
+    const stopTimer = startUpstreamTimer(rpcTimingKey(methodOf(args[1])));
     const response = post(...args);
     void response.then(stopTimer, (error: unknown) => {
       stopTimer();
@@ -499,6 +504,55 @@ function countRequests(network: Network, server: rpc.Server): rpc.Server {
     return response;
   }) as typeof client.post;
   return server;
+}
+
+const pacers = new Map<RateLimit, Pacer>();
+
+/** The one pacer every server of a provider shares; null when it publishes no rate limit. */
+function pacerFor(url: URL): Pacer | null {
+  const limit = rpcRateLimit(url.hostname);
+  if (!limit) return null;
+  let pacer = pacers.get(limit);
+  if (!pacer) pacers.set(limit, (pacer = new Pacer(limit)));
+  return pacer;
+}
+
+function inTurn<T>(pacer: Pacer | null, calls: number, send: () => Promise<T>): Promise<T> {
+  if (!pacer) return send();
+  const stopTimer = startUpstreamTimer("rpc.paced");
+  const sendNow = (): Promise<T> => {
+    stopTimer();
+    return send();
+  };
+  return pacer.run(calls, sendNow, currentDeadline()?.signal);
+}
+
+/**
+ * Makes every request of a server wait for its turn, before it is counted, timed or bounded by the
+ * client's timeout. A submit never waits: a signed transaction is only good for so long.
+ */
+function paceRequests(server: rpc.Server): rpc.Server {
+  const client = server.httpClient;
+  const post = client.post.bind(client) as (...args: unknown[]) => Promise<unknown>;
+  client.post = ((...args: unknown[]) =>
+    methodOf(args[1]) === "sendTransaction"
+      ? post(...args)
+      : inTurn(pacerFor(server.serverURL), 1, () => post(...args))) as typeof client.post;
+  return server;
+}
+
+/**
+ * Runs a read that reaches the request's provider over a connection of its own, as the Blend SDK
+ * does. The `calls` requests it makes wait for their turn with the rest, and it is asked once more
+ * if the provider turned it away.
+ */
+export function readOverOwnConnection<T>(
+  network: Network,
+  calls: number,
+  read: () => Promise<T>
+): Promise<T> {
+  const pacer = pacerFor(new URL(pinnedRpcProvider(network).url));
+  return sendWithOneRetry(() => inTurn(pacer, calls, read));
 }
 
 /**

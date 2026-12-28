@@ -1,7 +1,7 @@
 import { Address, Contract, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { TokenMetadata } from "@blend-capital/blend-sdk";
 import type { DefiPosition, DefiPositionDisplay, Network } from "@lumenwipe/types";
-import { blendSdkNetwork } from "@/lib/blend-sdk";
+import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import type { EnrichContext, KnownToken, PositionEnricher } from "./shared";
 import { formatUnits, positionKey } from "./shared";
@@ -124,7 +124,7 @@ export const defaultAquariusEnrichDeps: AquariusEnrichDeps = {
     return readAquariusPool(getRpcServer(network), pool, account, null);
   },
   async tokenMetadata(network, assetId) {
-    const metadata = await TokenMetadata.load(blendSdkNetwork(network), assetId);
+    const metadata = await readWithBlendSdk(network, (sdk) => TokenMetadata.load(sdk, assetId));
     return { symbol: metadata.symbol, decimals: metadata.decimals };
   },
 };

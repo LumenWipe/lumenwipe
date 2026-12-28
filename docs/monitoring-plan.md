@@ -427,7 +427,7 @@ the cheap RPC check.
 Every access log line carries `upstreamCalls`, the attempts that request made per upstream, so the cost of an
 analyze and of each build round can be read from the logs. It also carries `upstreamMs`, the milliseconds the
 request waited on each of `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull` and `rpc.<method>` (a fixed list of JSON-RPC methods, any
-other as `rpc.other`). Each value is the summed wall-clock time of that key's calls, so concurrent calls can add up
+other as `rpc.other`), and in `rpc.paced` the milliseconds its RPC calls waited for their turn before they were sent. Each value is the summed wall-clock time of that key's calls, so concurrent calls can add up
 to more than the request's `latencyMs`.
 
 ### Status page probes

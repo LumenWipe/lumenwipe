@@ -1,7 +1,7 @@
 import { PoolV1, PoolV2, TokenMetadata, Version, type Positions } from "@blend-capital/blend-sdk";
 import type { DefiPosition, DefiPositionDisplay, Network } from "@lumenwipe/types";
 import { entriesForNetwork, type ContractRegistryEntry } from "@/lib/contract-registry";
-import { blendSdkNetwork, blendSdkVersion } from "@/lib/blend-sdk";
+import { blendSdkVersion, loadBlendPool, readWithBlendSdk } from "@/lib/blend-sdk";
 import type { EnrichContext, KnownToken, PositionEnricher } from "./shared";
 import { formatUnits, positionKey } from "./shared";
 
@@ -40,30 +40,30 @@ export interface BlendEnrichDeps {
   registryEntries(network: Network): ContractRegistryEntry[];
 }
 
-function view(pool: PoolV1 | PoolV2): BlendEnrichPoolView {
+function view(network: Network, pool: PoolV1 | PoolV2): BlendEnrichPoolView {
   return {
     name:
       typeof pool.metadata.name === "string" && pool.metadata.name.trim()
         ? pool.metadata.name
         : null,
     reserves: [...pool.reserves.values()],
-    loadUser: (userId) => pool.loadUser(userId),
+    loadUser: (userId) => readWithBlendSdk(network, () => pool.loadUser(userId)),
   };
 }
 
 export const defaultBlendEnrichDeps: BlendEnrichDeps = {
   async loadPool(network, poolId, version) {
-    const sdkNetwork = blendSdkNetwork(network);
-    if (version === Version.V1) return view(await PoolV1.load(sdkNetwork, poolId));
-    if (version === Version.V2) return view(await PoolV2.load(sdkNetwork, poolId));
+    const load = async (known: Version): Promise<BlendEnrichPoolView> =>
+      view(network, await loadBlendPool(network, known, poolId));
+    if (version !== null) return load(version);
     try {
-      return view(await PoolV2.load(sdkNetwork, poolId));
+      return await load(Version.V2);
     } catch {
-      return view(await PoolV1.load(sdkNetwork, poolId));
+      return load(Version.V1);
     }
   },
   async tokenMetadata(network, assetId) {
-    const metadata = await TokenMetadata.load(blendSdkNetwork(network), assetId);
+    const metadata = await readWithBlendSdk(network, (sdk) => TokenMetadata.load(sdk, assetId));
     return { symbol: metadata.symbol, decimals: metadata.decimals };
   },
   registryEntries: entriesForNetwork,

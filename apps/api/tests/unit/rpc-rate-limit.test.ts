@@ -9,8 +9,15 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { inRequestContext } from "../support/request-context";
-import { REQUEST_DEADLINE_MS, SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS } from "@/config/constants";
+import {
+  REQUEST_DEADLINE_MS,
+  RPC_REFUSED_RETRY_MS,
+  SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+} from "@/config/constants";
 import { RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
+import { RPC_RATE_LIMITS, rpcRateLimit } from "@/config/rpc-limits";
+import { currentUpstreamMs } from "@/common/request-context";
+import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { mapDomainError, PLAN_ERRORS, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
 import { getRpcServer, readLatestLedger, resetRpcCooldowns } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
@@ -39,6 +46,7 @@ type Handler = (method: string) => Reply;
 interface Call {
   host: string;
   method: string;
+  at: number;
 }
 
 function fakeRpc(hosts: Record<string, Handler>): Call[] {
@@ -46,7 +54,7 @@ function fakeRpc(hosts: Record<string, Handler>): Call[] {
   globalThis.fetch = fakeFetch(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const { method } = JSON.parse(String(init?.body)) as { method: string };
-    calls.push({ host: url.origin, method });
+    calls.push({ host: url.origin, method, at: performance.now() });
     const reply = hosts[url.origin]!(method);
     if ("throws" in reply) throw reply.throws;
     if ("hangs" in reply) return new Promise<Response>(() => undefined);
@@ -94,7 +102,9 @@ const provider =
     method === "getHealth" ? { result: health(100) } : entries;
 
 const EMPTY_ENTRIES: Reply = { result: { entries: [], latestLedger: 100 } };
-const RATE_LIMITED: Reply = { status: 429 };
+/** Refused every time, naming a wait so short that the one retry costs the test nothing. */
+const RATE_LIMITED: Reply = { status: 429, retryAfter: "0.01" };
+const REFUSED_WITHOUT_A_WAIT: Reply = { status: 429 };
 
 /** Headers, then a body that never completes: the SDK's client reads it as no data at all. */
 const CUT_OFF: Reply = {
@@ -225,7 +235,7 @@ test("a rate-limited provider answers this request with a 503 and is skipped by 
   useProviders(A, B);
   let calls = fakeRpc({ [A]: provider(RATE_LIMITED), [B]: provider(EMPTY_ENTRIES) });
   expect(await readEntries()).toMatchObject({ kind: "rate_limited" });
-  expect(hostsOf(calls, "getLedgerEntries")).toEqual([A]);
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual([A, A]);
 
   calls = fakeRpc({ [A]: provider(RATE_LIMITED), [B]: provider(EMPTY_ENTRIES) });
   expect(await readEntries()).toMatchObject({ entries: [] });
@@ -453,11 +463,15 @@ test("a second refusal is not retried again", async () => {
   expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone, lone]);
 });
 
-test("a refusal without Retry-After is not retried", async () => {
+test("a refusal that names no wait is asked again after a second", async () => {
   const lone = useLoneProvider();
-  const calls = fakeRpc({ [lone]: scripted("getLedgerEntries", RATE_LIMITED, EMPTY_ENTRIES) });
-  expect(await readEntries()).toMatchObject({ kind: "rate_limited" });
-  expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone]);
+  const calls = fakeRpc({
+    [lone]: scripted("getLedgerEntries", REFUSED_WITHOUT_A_WAIT, EMPTY_ENTRIES),
+  });
+  expect(await readEntries()).toMatchObject({ entries: [] });
+  const [first, second, ...more] = calls.filter((c) => c.method === "getLedgerEntries");
+  expect(more).toEqual([]);
+  expect(second!.at - first!.at).toBeGreaterThan(RPC_REFUSED_RETRY_MS - 5);
 });
 
 test("a Retry-After that ends past the request's deadline is not waited for", async () => {
@@ -497,24 +511,17 @@ test("outside a request a refusal is not retried", async () => {
   expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone]);
 });
 
-test("a send and a simulation refused with a short Retry-After are sent once", async () => {
-  const setups = [useLoneProvider, () => (useProviders(A, B), A)];
-  for (const [method, setup] of setups.flatMap((s) =>
-    (["sendTransaction", "simulateTransaction"] as const).map((m) => [m, s] as const)
-  )) {
-    resetRpcCooldowns();
-    const lone = setup();
+test("a send refused with a short Retry-After is sent once", async () => {
+  for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
+    const host = setup();
     const calls = fakeRpc({
-      [lone]: scripted(method, ASKS_SHORT_WAIT, EMPTY_ENTRIES),
+      [host]: scripted("sendTransaction", ASKS_SHORT_WAIT, EMPTY_ENTRIES),
       [B]: provider(EMPTY_ENTRIES),
     });
-    const server = getRpcServer("testnet");
-    await inRequestContext((): Promise<unknown> =>
-      method === "sendTransaction"
-        ? server.sendTransaction(signedTransaction())
-        : server.simulateTransaction(signedTransaction())
+    await inRequestContext(() =>
+      getRpcServer("testnet").sendTransaction(signedTransaction())
     ).catch((e: unknown) => e);
-    expect(hostsOf(calls, method)).toEqual([lone]);
+    expect(hostsOf(calls, "sendTransaction")).toEqual([host]);
   }
 });
 
@@ -531,9 +538,9 @@ const simulate = (): Promise<unknown> =>
 
 test("a simulation the node had no room or time for is a typed outage, a 503 and an unread monitor read", async () => {
   for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
-    for (const [answer, kind, counted] of [
-      [QUEUE_FULL, "rate_limited", "rate_limited"],
-      [OVER_LIMIT, "timeout", "timeouts"],
+    for (const [answer, kind, counted, asked] of [
+      [QUEUE_FULL, "rate_limited", "rate_limited", 2],
+      [OVER_LIMIT, "timeout", "timeouts", 1],
     ] as const) {
       const host = setup();
       drainUpstreamCounts();
@@ -545,12 +552,22 @@ test("a simulation the node had no room or time for is a typed outage, a 503 and
         code: "service_unavailable",
         status: 503,
       });
-      expect(hostsOf(calls, "simulateTransaction")).toEqual([host]);
-      expect(rpcFailureCounts()).toEqual({ [counted]: 1 });
+      expect(hostsOf(calls, "simulateTransaction")).toEqual(Array(asked).fill(host));
+      expect(rpcFailureCounts()).toEqual({ [counted]: asked });
       const monitor = new ReadStatusRecorder();
       monitor.record(failure);
       expect(monitor.status()).toBe("incomplete");
     }
+  }
+});
+
+test("a simulation turned away is answered by its one retry, with a 429 or a full queue", async () => {
+  const simulated: Reply = { result: { latestLedger: 100, error: "HostError: synthetic" } };
+  for (const refusal of [ASKS_SHORT_WAIT, QUEUE_FULL]) {
+    const lone = useLoneProvider();
+    const calls = fakeRpc({ [lone]: scripted("simulateTransaction", refusal, simulated) });
+    expect(await simulate()).toMatchObject({ error: "HostError: synthetic" });
+    expect(hostsOf(calls, "simulateTransaction")).toEqual([lone, lone]);
   }
 });
 
@@ -602,4 +619,151 @@ test("a raw ledger read the provider fails is a typed outage, and one short Retr
   const calls = fakeRpc({ [lone]: scripted("getLedgerEntries", ASKS_SHORT_WAIT, EMPTY_ENTRIES) });
   expect(await readRawEntries()).toMatchObject({ entries: [] });
   expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone, lone]);
+});
+
+const PACED_CALLS = 4;
+const PACED_WINDOW_MS = 150;
+let pacedProviders = 0;
+
+/** A primary with a rate limit, new for every test so none waits for the places of another. */
+function usePacedProvider(): string {
+  const domain = `paced-${++pacedProviders}.test`;
+  RPC_RATE_LIMITS[domain] = { calls: PACED_CALLS, windowMs: PACED_WINDOW_MS };
+  const url = `https://rpc.${domain}`;
+  useProviders(url, B);
+  return url;
+}
+
+function busiestWindow(calls: Call[]): number {
+  return Math.max(
+    ...calls.map(
+      ({ at }) => calls.filter((c) => c.at >= at && c.at < at + PACED_WINDOW_MS - 5).length
+    )
+  );
+}
+
+const readTogether = (reads: number): Promise<unknown[]> =>
+  Promise.all(Array.from({ length: reads }, () => getRpcServer("testnet").getLedgerEntries(KEY)));
+
+test("reads and simulations together stay inside the provider's rate limit", async () => {
+  const host = usePacedProvider();
+  const calls = fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  const waited = await inRequestContext(async () => {
+    const simulations = Array.from({ length: 4 }, () =>
+      getRpcServer("testnet").simulateTransaction(signedTransaction())
+    );
+    await Promise.all([readTogether(6), ...simulations]);
+    return currentUpstreamMs()?.get("rpc.paced");
+  });
+  // The probe that pinned the provider took a turn as well.
+  expect(calls.map((c) => c.host)).toEqual(Array(11).fill(host));
+  expect(busiestWindow(calls)).toBe(PACED_CALLS);
+  expect(waited).toBeGreaterThan(PACED_WINDOW_MS);
+});
+
+test("a lone provider is kept inside its rate limit as well", async () => {
+  const origin = useLoneProvider();
+  const { hostname } = new URL(origin);
+  RPC_RATE_LIMITS[hostname] = { calls: PACED_CALLS, windowMs: PACED_WINDOW_MS };
+  try {
+    const calls = fakeRpc({ [origin]: provider(EMPTY_ENTRIES) });
+    await inRequestContext(() => readTogether(2 * PACED_CALLS));
+    expect(calls).toHaveLength(2 * PACED_CALLS);
+    expect(busiestWindow(calls)).toBe(PACED_CALLS);
+  } finally {
+    delete RPC_RATE_LIMITS[hostname];
+  }
+});
+
+test("a request with one read does not wait behind another request's many", async () => {
+  const host = usePacedProvider();
+  const calls = fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  const many = inRequestContext(() => readTogether(5 * PACED_CALLS));
+  await Bun.sleep(20);
+  await inRequestContext(() => getRpcServer("testnet").getNetwork());
+  await many;
+  const methods = calls.map((c) => c.method);
+  expect(methods.indexOf("getNetwork")).toBeLessThan(methods.length / 2);
+  expect(busiestWindow(calls)).toBe(PACED_CALLS);
+});
+
+test("a provider with no rate limit of its own is asked at once", async () => {
+  useProviders(A, B);
+  const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  const waited = await inRequestContext(async () => {
+    await readTogether(40);
+    return currentUpstreamMs()?.has("rpc.paced");
+  });
+  expect(busiestWindow(calls.filter((c) => c.method === "getLedgerEntries"))).toBe(40);
+  expect(waited).toBe(false);
+});
+
+test("a send leaves at once while reads wait for their turn", async () => {
+  const host = usePacedProvider();
+  const calls = fakeRpc({
+    [host]: scripted("sendTransaction", {
+      result: { status: "PENDING", hash: "ab".repeat(32), latestLedger: 100 },
+    }),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  await inRequestContext(async () => {
+    const reads = readTogether(3 * PACED_CALLS);
+    await Bun.sleep(20);
+    const asked = calls.length;
+    await getRpcServer("testnet").sendTransaction(signedTransaction());
+    expect(calls.map((c) => c.method).indexOf("sendTransaction")).toBe(asked);
+    await reads;
+  });
+});
+
+test("a read whose deadline passes while it waits is a typed timeout and is never sent", async () => {
+  const host = usePacedProvider();
+  const calls = fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  const failure = await inRequestContext(
+    () => readTogether(3 * PACED_CALLS),
+    PACED_WINDOW_MS / 2
+  ).catch((e: unknown) => e);
+  expect(failure).toMatchObject({ kind: "timeout" });
+  await Bun.sleep(2 * PACED_WINDOW_MS);
+  expect(calls).toHaveLength(PACED_CALLS);
+});
+
+test("a read through the Blend SDK waits for its turn, and one turned away is asked once more", async () => {
+  const host = usePacedProvider();
+  const calls = fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  const refusals = [
+    { response: { status: 429, headers: new Headers({ "Retry-After": "0.01" }) } },
+    { code: -32004, message: "preflight queue full; retry later" },
+  ];
+  for (const refusal of refusals) {
+    const started: number[] = [];
+    const seen = await inRequestContext(async () => {
+      // The probe and these reads leave no room for the three calls below.
+      const reads = readTogether(PACED_CALLS - 1);
+      await Bun.sleep(20);
+      const read = readWithBlendSdk(
+        "testnet",
+        async (sdk) => {
+          started.push(performance.now());
+          if (started.length === 1) throw refusal;
+          return sdk.rpc;
+        },
+        3
+      );
+      await reads;
+      return read;
+    });
+    expect(seen).toBe(host);
+    expect(started).toHaveLength(2);
+    expect(started[0]! - calls.at(-1)!.at).toBeGreaterThan(PACED_WINDOW_MS - 5);
+  }
+});
+
+test("a limit covers every host of its provider and no other domain", () => {
+  const gateway = rpcRateLimit("soroban-rpc.mainnet.stellar.gateway.fm");
+  expect(gateway).not.toBeNull();
+  expect(rpcRateLimit("soroban-rpc.testnet.stellar.gateway.fm")).toBe(gateway);
+  for (const host of ["soroban-testnet.stellar.org", "notgateway.fm", "gateway.fm.example"]) {
+    expect(rpcRateLimit(host)).toBeNull();
+  }
 });
