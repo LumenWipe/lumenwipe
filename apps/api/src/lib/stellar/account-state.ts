@@ -445,10 +445,10 @@ async function finishTokenReads(
 /**
  * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
  * reads in order: the account, then its positions, then its tokens.
- * - Whatever moves after the account was read also moves its sequence number, and nothing built on
- *   the old one can be sent. What was read before the account has no such guard.
- * - An exit turns a position into a token. With the token read last, an RPC that sees the exit
- *   halfway still shows the value as one or the other. Read the other way around it can show it as
+ * - What the account moves after it was read also moves its sequence number, and nothing built on
+ *   the old one can be sent. A position or a token read before the account has no such guard.
+ * - An exit turns a position into a token. With the token read last, an RPC that reaches the exit
+ *   halfway still shows the value as one or the other. The other way around it could show it as
  *   neither, and the merge would leave it behind.
  *
  * Either way the snapshot is awaited first, so an account that does not exist is that answer even
