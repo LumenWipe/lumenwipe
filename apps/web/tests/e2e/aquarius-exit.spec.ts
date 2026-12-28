@@ -15,6 +15,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { contractDataVal } from "./fixtures/ledger-entry";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E for the Aquarius exit, against live TESTNET, API-only (plan -> transactions -> sign ->
 // submit, repeated until done). It seeds a real LP position in an existing XLM/AQUA
@@ -22,7 +23,6 @@ import { contractDataVal } from "./fixtures/ledger-entry";
 // the router, deposits both, and holds the pool's share tokens. It then asserts ON-CHAIN that the
 // close withdrew the shares (balance 0) and merged the account away. Testnet only, never mainnet.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const SOROBAN_RPC = "https://soroban-testnet.stellar.org";
 

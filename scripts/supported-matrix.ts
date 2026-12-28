@@ -669,6 +669,9 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
     PLAYGROUND_DEV_FILE_STORE: optional(
       "`1` keeps sessions in a private local file; ignored by production builds and on Vercel"
     ),
+    TESTNET_HORIZON_URL: optional(
+      "The testnet Horizon to read and submit through; the SDF's public one when empty"
+    ),
     LUMENWIPE_API_URL: {
       required: "Yes",
       secret: false,

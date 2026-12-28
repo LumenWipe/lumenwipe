@@ -7,7 +7,8 @@ import { networkStroops } from "./stroops";
 
 /** The single source for the playground's Horizon base URL - imported rather than repeated,
  *  so pointing the playground at a different Horizon is a one-line change. */
-export const HORIZON_TESTNET_URL = "https://horizon-testnet.stellar.org";
+export const HORIZON_TESTNET_URL =
+  process.env.TESTNET_HORIZON_URL || "https://horizon-testnet.stellar.org";
 
 /** The Soroban RPC lib/soroban-submit.ts simulates and sends through; sequences still come from
  *  Horizon above. */

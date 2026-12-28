@@ -18,6 +18,7 @@ import {
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
 import { copy, apiCopy, copyText, phrase } from "./helpers/copy";
 import { EXECUTE } from "../../lib/i18n/messages/app/execute";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for "the multisig path" - named as an explicit target in
 // docs/architecture.md §17 and never previously exercised end to end. Configures a real
@@ -29,7 +30,6 @@ import { EXECUTE } from "../../lib/i18n/messages/app/execute";
 // wallet would).
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON = "https://horizon-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 
 async function fund(pub: string): Promise<void> {

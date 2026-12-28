@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for the close-account REST API, exercised end-to-end against TESTNET.
 // This spec talks only to the API (plan -> transactions -> submit), signs locally with
@@ -7,7 +8,6 @@ import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 // away. Per repo rules: testnet only, never mainnet. It uses friendbot/Horizon-testnet
 // directly only for setup and the final assertion.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 
 async function fund(pub: string): Promise<void> {

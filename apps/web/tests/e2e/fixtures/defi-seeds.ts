@@ -4,6 +4,7 @@
  * Everything here talks to the public testnet RPC and Horizon; nothing touches mainnet.
  */
 import { expect } from "@playwright/test";
+import { HORIZON } from "../helpers/horizon";
 import { contractDataVal } from "./ledger-entry";
 import {
   Address,
@@ -19,7 +20,6 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-export const HORIZON = "https://horizon-testnet.stellar.org";
 export const FRIENDBOT = "https://friendbot.stellar.org";
 export const SOROBAN_RPC = "https://soroban-testnet.stellar.org";
 export const XLM_SAC = Asset.native().contractId(Networks.TESTNET);

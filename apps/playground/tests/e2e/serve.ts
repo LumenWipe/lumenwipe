@@ -27,7 +27,8 @@ const API_ONLY_SECRETS = ["PLAYGROUND_E2E_FEE_SECRET", "PLAYGROUND_E2E_MEDIATOR_
 
 /** The trustlines and standing offers the market maker needs, as the reaper would post them. */
 async function postStandingLiquidity(mm: Keypair, issuerPublic: string): Promise<void> {
-  const server = new Horizon.Server(HORIZON);
+  // The fallback server labels a long refusal as gzip when it is not.
+  const server = new Horizon.Server(HORIZON, { headers: { "accept-encoding": "identity" } });
   const account = await server.loadAccount(mm.publicKey());
   const native = account.balances.find((b) => b.asset_type === "native");
   const { ops } = standingLiquidityOps(issuerPublic, Number(native?.balance ?? "0"), [], []);

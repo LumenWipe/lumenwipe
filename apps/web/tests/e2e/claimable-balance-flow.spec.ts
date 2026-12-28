@@ -18,6 +18,7 @@ import {
 } from "./helpers/flow";
 import { copy, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for issue #70: a claimable balance for an asset the account holds no trustline
 // for is no longer an unconditional blocker. The guided flow offers "add a trustline and
@@ -32,7 +33,6 @@ import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 // Testnet only, per repo rules: the app's testnet RPC submission path is hit by the browser;
 // this spec only ever talks to friendbot/Horizon-testnet directly for setup and assertions.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const BASE_FEE = "1000"; // generous per-op fee for setup txs; the app builds its own fee

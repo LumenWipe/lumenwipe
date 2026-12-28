@@ -8,6 +8,7 @@ import {
   expectSigningPanel,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 // The confirmation is lost after the transaction reached the network: the submit goes through
 // for real, and the browser is told the connection dropped. The screen has to reach completion
@@ -16,7 +17,6 @@ import { copy } from "./helpers/copy";
 // Testnet only, per repo rules.
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON = "https://horizon-testnet.stellar.org";
 
 async function fund(pub: string): Promise<void> {
   const res = await fetch(`${FRIENDBOT}/?addr=${encodeURIComponent(pub)}`);

@@ -17,6 +17,7 @@ import {
 } from "./helpers/flow";
 import { copy, ANY_VALUE, copyText, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for the REDESIGNED single-transaction flow, exercised end-to-end
 // against TESTNET through the real secret-key UI.
@@ -38,7 +39,6 @@ import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 // the browser; this spec only ever talks to friendbot/Horizon-testnet directly
 // for setup and final assertions.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const BASE_FEE = "1000"; // generous per-op fee for setup txs; the app builds its own fee

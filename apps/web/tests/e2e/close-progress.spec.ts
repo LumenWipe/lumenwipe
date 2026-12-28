@@ -21,6 +21,7 @@ import { confirmMergeIfShown } from "./helpers/merge";
 import { copy, ANY_VALUE, E2E_LOCALE, phrase } from "./helpers/copy";
 import { EXECUTE } from "../../lib/i18n/messages/app/execute";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { HORIZON } from "./helpers/horizon";
 
 // A close of more than one transaction, signed through the shared wallet stub, watched while it
 // runs: the step list and the progress line must follow each transaction, not stay on step 1.
@@ -29,7 +30,6 @@ import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 // wallet is then left unanswered on the next one, so the throwaway account stays part closed.
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON = "https://horizon-testnet.stellar.org";
 
 async function fund(pub: string): Promise<void> {
   const res = await fetch(`${FRIENDBOT}/?addr=${encodeURIComponent(pub)}`);

@@ -26,6 +26,7 @@ import { confirmDestinationControl } from "./helpers/destination";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 import { ERRORS } from "../../lib/i18n/messages/app/errors";
+import { HORIZON } from "./helpers/horizon";
 
 // Every failure here is injected at the proxy boundary, so nothing is ever submitted and one
 // funded account serves every case. What is asserted is the copy the user reads: it must be the
@@ -35,7 +36,6 @@ import { ERRORS } from "../../lib/i18n/messages/app/errors";
 // Testnet only, per repo rules.
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON = "https://horizon-testnet.stellar.org";
 
 const RAW_LEAK =
   /\b(tx|op)_[a-z_]+\b|\b\w*(Error|Exception)\b|HostFunction|RPC_ERROR|\bat \S+ \(|\(\d{3}\)|LumenWipe API|Request failed|undefined|\[object/;

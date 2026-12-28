@@ -19,8 +19,8 @@ import {
 } from "./helpers/flow";
 import { ANY_VALUE, copy, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { HORIZON } from "./helpers/horizon";
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 
 async function fund(address: string): Promise<void> {
