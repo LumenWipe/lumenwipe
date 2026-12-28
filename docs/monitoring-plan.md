@@ -231,6 +231,27 @@ a minute and compares once more, and the second run is the result, so one refuse
 issue. A mismatch is never retried. A comparison that is still incomplete, or that crashed or timed out, opens or updates the issue and
 alerts without the mention, labelled as an incomplete read rather than a mismatch; it is never clean.
 
+#### The re-pin pull request
+
+A mismatch found on `main` also opens a pull request that re-pins it, one per network, for a person to review
+and merge. Nothing merges it automatically: a new hash can be malicious code, and exits through the contract
+stay halted until the merge. It changes the registry entry, the network's wasmlock lockfile and the changelog
+of `@lumenwipe/verify`, and its description carries the interface diff and, when the RPC still has it, the
+upgrade transaction and who authorized it. Its checks compare the hashes with the ledger again.
+
+- One job reads the ledger and writes the files with no secret (`bun run wasmlock:repin`, which also works by
+  hand). A second job, in the `registry-repins` environment that only `main` can use, installs nothing and opens
+  the pull request with a GitHub App's token. The App trusts that job's identity (workload identity federation),
+  so no key is stored. Without the variable `REPIN_APP_CLIENT_ID` the job skips. A manual run also starts it, to
+  prove the App still accepts it. Neither job changes the issue or the channel message.
+- The same set of hashes is proposed once. Closing the pull request without merging it rejects them. A later
+  upgrade opens a new one and closes the old one, unless a person committed to it.
+- A contract that now reaches its code another way (a new owner or tag) is not proposed: the description lists it when
+  another contract is, and the job log always does. If a changed contract cannot be read, that network gets no
+  proposal until the next run.
+- The mainnet FxDAO vault's test names its hash on purpose, so its re-pin fails the checks until a person has
+  decided whether the new code can be exited.
+
 #### A second opinion: wasmlock
 
 After the comparison, the same job runs [wasmlock](https://github.com/LumenWipe/wasmlock) in `check` mode
@@ -473,7 +494,7 @@ leave the route: no name, explanation, uptime figure or history from the page do
 | `S4b.Elevation.1.M.1`   | High     | Notify the maintainers; disable the sponsored-fee endpoint ([incident response](/runbooks/incident-response#first-fifteen-minutes)); audit the inner transactions sponsored.                                                                       | Maintainers | Planned                                         | 2026-09-17    |
 | `S4b.Denial.1.M.1`      | Medium   | Top up the sponsor ([drained fee sponsor](/runbooks/drained-sponsor)); review the per-key rate limit against the observed rate.                                                                                                                    | Maintainers | Balance active (scheduled hourly); rate planned | 2026-10-07    |
 | `S4b.Information.1.M.1` | Critical | [Rotate the fee sponsor](/runbooks/rotate-fee-sponsor) immediately; audit every transaction it paid for.                                                                                                                                           | Maintainers | Active (scheduled hourly)                       | 2026-10-07    |
-| `S7.Tampering.1.M.1`    | High     | Re-verify the contract against the protocol's own release, update the registry entry ([registry expiry](/runbooks/registry-expiry), step 2), and re-run the integration suite before exits resume.                                                 | Maintainers | Active (scheduled hourly)                       | 2026-09-18    |
+| `S7.Tampering.1.M.1`    | High     | Re-verify the contract against the protocol's own release, then review and merge the re-pin pull request the monitor opened, or write it with `bun run wasmlock:repin`. Exits resume when the merge deploys.                                       | Maintainers | Active (scheduled hourly)                       | 2026-09-18    |
 
 **Status is honest, not aspirational.** Five monitors are Active, all on the hourly schedule (best effort, see how the live ones run): the registry hash comparison,
 the two service-key checks, the mediator's balance-and-forward check and the sponsor's balance floor.

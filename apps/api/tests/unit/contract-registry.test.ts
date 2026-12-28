@@ -17,6 +17,7 @@ import { PHOENIX_BLENDED_VERSION } from "@/lib/defi-exits/phoenix";
 import shippedRegistry from "@/config/contract-registry.json";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { CodeIdentity } from "@/lib/stellar/contract-instance";
+import { registryHash } from "../support/registry-hash";
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -208,6 +209,8 @@ test("the mainnet FxDAO vault is pinned to its live code as a no-exit version, r
   expect(vault).toMatchObject({
     kind: "vault",
     address: "CCUN4RXU5VNDHSF4S4RKV4ZJYMX2YWKOH6L4AKEKVNVDQ7HY5QIAO4UB",
+    // Written out on purpose: new code here may be exit-capable again, so its re-pin must fail this
+    // test until a person has decided whether the version is still `wind-down`.
     wasmHash: "0245bac3d0ada657e247346273316c22b106c113f2085dbbc2c46faa0c28d498",
     version: "wind-down",
     // Verified live, so the mainnet canary keeps re-reading its hash.
@@ -258,8 +261,8 @@ test("the testnet contracts LumenWipe deployed itself are marked, and only those
 });
 
 const XBULL_ROUTER = "CCKXBE5GKJOCE7IKL64HLYKW3IJSUPVOLC4CS77GQT5QQHDZLDYV3DFT";
-// The router's code since its 2026-11-16 upgrade (ledger 65514477), and the code it replaced.
-const XBULL_ROUTER_HASH = "e2acb145fa324907437321dd2d1ad0d51e5dd5f07bf31f25f89bf30896a95e31";
+// The pinned code, and the code the 2026-11-16 upgrade (ledger 65514477) replaced.
+const XBULL_ROUTER_HASH = registryHash("mainnet", XBULL_ROUTER);
 const XBULL_ROUTER_RETIRED_HASH =
   "c2b3ec57fbd45d5bade9df2ad30c464d1588cead18495a5ce327a98c45c02219";
 
@@ -309,8 +312,8 @@ test("the shipped mainnet xBull router is pinned to its upgraded code alone, and
 });
 
 const SOROSWAP_AGGREGATOR = "CARVQXFP4JF5ELLXUMQ6DALR346YVGBMQOHB4ENA7SSVXAYABXLBDDC4";
-// The aggregator's code since its 2026-11-23 upgrade (ledger 65628395), and the code it replaced.
-const SOROSWAP_AGGREGATOR_HASH = "72138d720c2d89831906a5f6e88dcf832abda02125fa32e9f0ebf1714041901f";
+// The pinned code, and the code the 2026-11-23 upgrade (ledger 65628395) replaced.
+const SOROSWAP_AGGREGATOR_HASH = registryHash("mainnet", SOROSWAP_AGGREGATOR);
 const SOROSWAP_AGGREGATOR_RETIRED_HASH =
   "437653282e9c93b0b4d736d8fde01bf002adefb61bfb75917e609f5336ee3190";
 
@@ -336,8 +339,8 @@ test("the shipped mainnet Soroswap aggregator is pinned to its upgraded code alo
 });
 
 const AQUARIUS_ROUTER = "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK";
-// The router's code since its 2026-12-06 upgrade (ledger 65861029), and the code it replaced.
-const AQUARIUS_ROUTER_HASH = "b369fb31aea78d4bae7678405b1b46fe6349ea1b9997cf643fb23ffe72865442";
+// The pinned code, and the code the 2026-12-06 upgrade (ledger 65861029) replaced.
+const AQUARIUS_ROUTER_HASH = registryHash("mainnet", AQUARIUS_ROUTER);
 const AQUARIUS_ROUTER_RETIRED_HASH =
   "2f8e7d7f237eca17e188c4e5d08b73b0065584b3d39f9e1d801993a8510a3107";
 
@@ -362,24 +365,21 @@ test("the shipped mainnet Aquarius router is pinned to its upgraded code alone, 
   });
 });
 
-// Each pool code since the 2026-12-06 emergency-mode upgrade (ledgers 65859973-65860074), and the code it replaced.
+// Each pool code, and the code the 2026-12-06 emergency-mode upgrade (ledgers 65859973-65860074) replaced.
 const AQUARIUS_POOL_CODES = [
   {
     version: "constant_product",
     address: "CCSY43EHJAHT3NQDYKAMJXRFBEEH7OXDL3J3VNGO33UUSEXWNN27GBIZ",
-    hash: "ba2e2579b70bb3bf1df0ce47908b4c490bb17a926d3836fd5fc033e598b556b5",
     retired: "d691135aade93ff0f7c229e009cde042130a05124cf7202b03d11246b4f9b473",
   },
   {
     version: "stable",
     address: "CDKVJYMN34ZIEXSLNFYHVAFF6M6FM5E2U6OHXOTBKH2WLBULXOE53YDP",
-    hash: "616d95d8dd8ffde2d9697c930fac25dee9a06aff52dfad1c9411c682c41693ea",
     retired: "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e",
   },
   {
     version: "concentrated",
     address: "CB3ZWHICKIYJOSQ7W2GFN2U2CVSGTFBQ6GCDVGQ354BQYJCKX6L22CNH",
-    hash: "ea1bcc8e68fded8838af05c9cac5de109f2cce30a318b706521855ca3bf3b17a",
     retired: "155a17b9929ffb1f9e84bd6ef5c00a4d613c1ab5f4ad4c502d84515250cc2907",
   },
 ];
@@ -388,10 +388,11 @@ test("each shipped mainnet Aquarius pool code is pinned to its upgraded code alo
   const pools = entriesForProtocol("mainnet", "aquarius").filter((e) => e.kind === "pool");
   expect(pools).toHaveLength(AQUARIUS_POOL_CODES.length);
   for (const code of AQUARIUS_POOL_CODES) {
+    const hash = registryHash("mainnet", code.address);
     expect(pools.filter((e) => e.version === code.version)).toEqual([
-      expect.objectContaining({ address: code.address, wasmHash: code.hash }),
+      expect.objectContaining({ address: code.address, wasmHash: hash }),
     ]);
-    expect(resolveCode("mainnet", wasm(code.hash))).toMatchObject({
+    expect(resolveCode("mainnet", wasm(hash))).toMatchObject({
       status: "known",
       protocol: "aquarius",
       kind: "pool",

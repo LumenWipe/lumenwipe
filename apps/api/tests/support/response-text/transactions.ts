@@ -55,6 +55,7 @@ import * as rpcModule from "@/lib/stellar/rpc";
 import { readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { readLiveLedger } from "@/lib/stellar/live-ledger";
 import { readMemoRequired } from "@/lib/stellar/memo-required";
+import { registryHash } from "../registry-hash";
 import {
   fetchLiveTrustlineBalance,
   filterExistingClaimableBalances,
@@ -430,9 +431,9 @@ function sendToken(
 const XLM = xlmContractId("mainnet");
 const AGGREGATOR = "CARVQXFP4JF5ELLXUMQ6DALR346YVGBMQOHB4ENA7SSVXAYABXLBDDC4";
 const ROUTER = "CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH";
-const ROUTER_HASH_LIVE = "4c3db3ebd2d6a2ab23de1f622eaabb39501539b4611b68622ec4e47f76c4ba07";
+const ROUTER_HASH_LIVE = registryHash("mainnet", ROUTER);
 const XBULL_ROUTER = xbullFixture.decoded.contractAddress;
-const XBULL_ROUTER_HASH_LIVE = "e2acb145fa324907437321dd2d1ad0d51e5dd5f07bf31f25f89bf30896a95e31";
+const XBULL_ROUTER_HASH_LIVE = registryHash("mainnet", XBULL_ROUTER);
 const PAIR = contract(9);
 const STRANGER = contract(8);
 const ALLOWED = { aggregator: [AGGREGATOR], adapters: [], routers: [ROUTER] };
