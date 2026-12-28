@@ -62,7 +62,9 @@ const TIMED_RPC_METHODS = [
 
 type TimedRpcMethod = (typeof TIMED_RPC_METHODS)[number];
 
-export type UpstreamTimingKey = Exclude<Upstream, "rpc"> | `rpc.${TimedRpcMethod}` | "rpc.other";
+/** `rpc.paced` is the wait for a turn before a call is sent, which no method's own time includes. */
+export type UpstreamTimingKey =
+  Exclude<Upstream, "rpc"> | `rpc.${TimedRpcMethod}` | "rpc.other" | "rpc.paced";
 
 const isTimedRpcMethod = (method: unknown): method is TimedRpcMethod =>
   (TIMED_RPC_METHODS as readonly unknown[]).includes(method);

@@ -8,8 +8,6 @@ import {
   PoolContractV1,
   PoolContractV2,
   PoolOracle,
-  PoolV1,
-  PoolV2,
   Positions,
   PositionsEstimate,
   RequestType,
@@ -25,7 +23,7 @@ import type {
 } from "@lumenwipe/types";
 import { xdr } from "@stellar/stellar-sdk";
 import { codedMessage, text, type Text } from "@/i18n/text";
-import { blendSdkNetwork, blendSdkVersion } from "@/lib/blend-sdk";
+import { blendSdkVersion, loadBlendPool, readWithBlendSdk } from "@/lib/blend-sdk";
 import {
   EXIT_POSITION_GONE,
   type BuiltExitStep,
@@ -265,13 +263,15 @@ export function backstopViewFrom(readout: BackstopReadout): BlendBackstopView {
 
 export const defaultBlendDeps: BlendDeps = {
   loadPool(network, poolId, version) {
-    const sdkNetwork = blendSdkNetwork(network);
-    return version === Version.V1
-      ? PoolV1.load(sdkNetwork, poolId)
-      : PoolV2.load(sdkNetwork, poolId);
+    return loadBlendPool(network, version, poolId);
   },
   loadOracle(network, oracleId, assetIds) {
-    return PoolOracle.load(blendSdkNetwork(network), oracleId, assetIds);
+    // Its decimals and one price per asset, all asked for at once.
+    return readWithBlendSdk(
+      network,
+      (sdk) => PoolOracle.load(sdk, oracleId, assetIds),
+      1 + assetIds.length
+    );
   },
   estimate(pool, oracle, positions) {
     // The real pool is a real SDK Pool; the view type only narrows what the adapter touches.
@@ -316,13 +316,13 @@ export const defaultBlendDeps: BlendDeps = {
     return emissionsFromSides(sides, now);
   },
   async loadBackstop(network, version, backstopId, poolId, account, now) {
-    const sdkNetwork = blendSdkNetwork(network);
+    const BackstopPool = version === Version.V1 ? BackstopPoolV1 : BackstopPoolV2;
     const [config, user, backstopPool] = await Promise.all([
-      BackstopConfig.load(sdkNetwork, backstopId),
-      BackstopPoolUser.load(sdkNetwork, backstopId, poolId, account, now),
-      version === Version.V1
-        ? BackstopPoolV1.load(sdkNetwork, backstopId, poolId, now)
-        : BackstopPoolV2.load(sdkNetwork, backstopId, poolId, now),
+      readWithBlendSdk(network, (sdk) => BackstopConfig.load(sdk, backstopId)),
+      readWithBlendSdk(network, (sdk) =>
+        BackstopPoolUser.load(sdk, backstopId, poolId, account, now)
+      ),
+      readWithBlendSdk(network, (sdk) => BackstopPool.load(sdk, backstopId, poolId, now)),
     ]);
     return backstopViewFrom({
       backstopId,
@@ -412,7 +412,7 @@ export function blendExitAdapter(
         const now = Math.floor(ctx.now.getTime() / 1000);
         const pool = await deps.loadPool(ctx.network, position.contractAddress, version);
         const [user, backstop] = await Promise.all([
-          pool.loadUser(ctx.account),
+          readWithBlendSdk(ctx.network, () => pool.loadUser(ctx.account)),
           deps.loadBackstop(
             ctx.network,
             version,

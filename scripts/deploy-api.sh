@@ -35,7 +35,7 @@ ANALYZE_TIMEOUT="${ANALYZE_TIMEOUT:-45}"
 # Every deploy and restore sets these, so the service never drifts from this file (docs/architecture.md,
 # "Infrastructure and deployment"). MIN_INSTANCES is the number of instances kept allocated while idle:
 # 0 pays a cold start on the first request after an idle period (12 to 15 s), 1 does not. One instance
-# at most: four pieces of per-process state degrade above one. Eight requests in flight at most: the
+# at most: five pieces of per-process state degrade above one. Eight requests in flight at most: the
 # last stage of the load ramp before the providers refused it. CPU is billed per request: nothing runs
 # between requests (upstream counts flush inside one, SIGTERM gets CPU for the rest).
 MIN_INSTANCES=0

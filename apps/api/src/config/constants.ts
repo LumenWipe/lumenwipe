@@ -35,6 +35,8 @@ export const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
 // window covers both or the client's retry lands back on the provider that failed.
 export const RPC_PROVIDER_COOLDOWN_MS =
   SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS * 1000 + REQUEST_DEADLINE_MS;
+// How long a refused RPC read waits before it is asked again when the refusal names no wait.
+export const RPC_REFUSED_RETRY_MS = 1_000;
 // OctoPos is an optional enhancement - fail fast into degraded mode rather than stall the
 // analyze call waiting on a third-party DeFi position provider. Combined with the 1-retry
 // budget in octopos-http.ts, worst case is 2 * 2500ms + one 300ms backoff ~= 5.3s, leaving
