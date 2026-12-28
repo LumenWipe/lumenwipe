@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { defaultDeps } from "../../scripts/phoenix-testnet-pool";
 import { TESTNET_HORIZONS, firstThatReadsAccounts } from "../integration/fixtures/testnet-horizon";
 import { fakeFetch } from "../support/fetch";
 
@@ -32,4 +33,18 @@ test.each([500, 429, null])("a first server that answers %p gives way to the sec
 test("with neither able to read accounts the first is used, so its own error is what fails", async () => {
   const { ask } = servers({ [first]: 500, [second]: null });
   expect(await firstThatReadsAccounts(ask)).toBe(first);
+});
+
+test("the TTL scripts read their payer's sequence through the second when the first is down", async () => {
+  const ask = fakeFetch(async (input: string | URL | Request) =>
+    String(input).startsWith(first)
+      ? new Response("{}", { status: 500 })
+      : new Response('{"sequence":"7"}', { status: String(input).endsWith("/GPAYER") ? 200 : 404 })
+  );
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(ask);
+  try {
+    expect(await defaultDeps().loadSequence("GPAYER")).toBe("7");
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });

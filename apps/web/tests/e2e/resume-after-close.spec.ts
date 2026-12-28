@@ -33,6 +33,7 @@ import { confirmMergeIfShown } from "./helpers/merge";
 import { ANALYZE } from "../../lib/i18n/messages/app/analyze";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 import { ENTRY } from "../../lib/i18n/messages/app/entry";
+import { HORIZON } from "./helpers/horizon";
 
 // A close interrupted partway, then picked up again with the tab gone.
 //
@@ -47,7 +48,6 @@ import { ENTRY } from "../../lib/i18n/messages/app/entry";
 // Testnet only. Every account is a throwaway made here and its keys live only in memory; the one
 // asset is issued by an account of this spec.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const CODE = "LWRESUME";

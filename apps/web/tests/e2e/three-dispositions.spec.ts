@@ -19,6 +19,7 @@ import {
 } from "./helpers/flow";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for issue #113: one close where all three per-asset dispositions run together -
 // one asset swapped to XLM, one transferred intact to another account, one returned to its
@@ -32,7 +33,6 @@ import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 //
 // Testnet only, per repo rules.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const BASE_FEE = "1000";

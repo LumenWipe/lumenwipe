@@ -15,6 +15,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { contractDataVal } from "./fixtures/ledger-entry";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E for the Soroswap exit, against live TESTNET, API-only (plan -> transactions -> sign ->
 // submit, repeated until done). It seeds a real LP position first: a throwaway classic asset gets
@@ -23,7 +24,6 @@ import { contractDataVal } from "./fixtures/ledger-entry";
 // It then asserts ON-CHAIN that the close withdrew the liquidity (no shares left) and merged the
 // account away. Testnet only, never mainnet.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const SOROBAN_RPC = "https://soroban-testnet.stellar.org";
 

@@ -9,9 +9,9 @@ import {
 } from "./helpers/flow";
 import { askAboutMerges, confirmMerge, mergeDialog } from "./helpers/merge";
 import { copy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON = "https://horizon-testnet.stellar.org";
 /** The registry's testnet stand-in exchange: relay route, id memo. */
 const TESTNET_EXCHANGE = "GB4VXLVR2DDIJUPVVY74QVPEIHINBMMXO6WUY67JUEYO42LQSDS5IMKW";
 

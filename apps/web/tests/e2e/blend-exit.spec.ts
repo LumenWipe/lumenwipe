@@ -15,6 +15,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { contractDataVal } from "./fixtures/ledger-entry";
 import { blendOraclePricesEveryReserve } from "./fixtures/defi-seeds";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E for the DeFi exit round, against live TESTNET, API-only (plan -> transactions -> sign ->
 // submit, repeated until done). It seeds a real Blend position first - 10 XLM supplied to the
@@ -25,7 +26,6 @@ import { blendOraclePricesEveryReserve } from "./fixtures/defi-seeds";
 // intent serializer, and the Soroban simulation all run for real, end to end. Per repo rules:
 // testnet only, never mainnet.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const SOROBAN_RPC = "https://soroban-testnet.stellar.org";
 

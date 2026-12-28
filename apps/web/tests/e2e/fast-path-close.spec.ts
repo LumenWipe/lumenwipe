@@ -15,6 +15,7 @@ import {
   expectSigningPanel,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 // E2E coverage for the fused single-transaction fast-path, exercised end-to-end
 // against TESTNET through the real secret-key UI (not the custodial playground
@@ -26,7 +27,6 @@ import { copy } from "./helpers/copy";
 // the browser; this spec only ever talks to friendbot/Horizon-testnet directly
 // for setup and final assertions.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const BASE_FEE = "1000"; // generous per-op fee for setup txs; the app builds its own fee

@@ -10,6 +10,7 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { copy, apiCopy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 // Regression coverage for issue #73: "Review the full plan" must land on the whole-plan review
 // gate (/review), not skip straight into /execute, and nothing may be persisted to a
@@ -17,7 +18,6 @@ import { copy, apiCopy } from "./helpers/copy";
 //
 // Testnet only, per repo rules.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const BASE_FEE = "1000";

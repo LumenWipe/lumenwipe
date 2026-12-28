@@ -1,9 +1,10 @@
 // Public testnet endpoints the e2e suite funds and reads accounts through. Testnet only: nothing
 // in this suite ever touches mainnet.
 
+import { HORIZON_TESTNET_URL as HORIZON } from "../../lib/horizon-submit";
 import { PINNED_ASSETS } from "../../lib/scenarios";
 
-export const HORIZON = "https://horizon-testnet.stellar.org";
+export { HORIZON };
 const FRIENDBOT = "https://friendbot.stellar.org";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

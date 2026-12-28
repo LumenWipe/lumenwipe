@@ -31,6 +31,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { RPC_URLS } from "@/config/networks";
 import { entriesForProtocol } from "@/lib/contract-registry";
+import { testnetHorizonUrl } from "../tests/integration/fixtures/testnet-horizon";
 
 /** Where the token admin's secret lives, for this script and the funded integration tests. */
 export const ADMIN_SECRET_ENV = "PHOENIX_TESTNET_TOKEN_ADMIN_SECRET";
@@ -166,13 +167,12 @@ export interface PhoenixTestnetDeps {
 }
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
 
 export const defaultDeps = (): PhoenixTestnetDeps => ({
   rpc: new rpc.Server(RPC_URLS.testnet),
   mainnetRpc: new rpc.Server(RPC_URLS.mainnet),
   loadSequence: async (address) => {
-    const res = await fetch(`${HORIZON_TESTNET}/accounts/${encodeURIComponent(address)}`);
+    const res = await fetch(`${await testnetHorizonUrl()}/accounts/${encodeURIComponent(address)}`);
     if (!res.ok) throw new PhoenixTestnetError(`account_unreadable: ${res.status}`);
     return ((await res.json()) as { sequence: string }).sequence;
   },

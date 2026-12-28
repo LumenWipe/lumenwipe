@@ -6,6 +6,7 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 // Regression coverage for issue #115: the exchange registry used to fail open. An address it
 // did not recognize was treated as a personal wallet, so the close built a direct
@@ -20,7 +21,6 @@ import { copy } from "./helpers/copy";
 //
 // Testnet only, per repo rules.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 
 // A registry entry, so the confirmation must not appear for it. It also requires a memo, which

@@ -84,6 +84,13 @@ jobs:
           echo "The web suite runs the app in: $LOCALE"
           echo "locale=$LOCALE" >> "$GITHUB_OUTPUT"
 
+      # One server for the whole run: the specs write through it and read back what they wrote.
+      - name: Choose the testnet Horizon
+        run: |
+          TESTNET_HORIZON_URL=$(bun apps/api/scripts/testnet-horizon-url.ts)
+          echo "The suite reads and submits through $TESTNET_HORIZON_URL"
+          echo "TESTNET_HORIZON_URL=$TESTNET_HORIZON_URL" >> "$GITHUB_ENV"
+
       # No stored secret. The relay the exchange-variant specs close through is a keypair made
       # here, masked before anything else touches it, funded by Friendbot through its public key,
       # and handed only to the API process's environment: never GITHUB_ENV, an output, a file or
@@ -188,6 +195,12 @@ jobs:
       - name: Install Playwright browser
         run: bunx playwright install chromium
         working-directory: apps/playground
+
+      - name: Choose the testnet Horizon
+        run: |
+          TESTNET_HORIZON_URL=$(bun apps/api/scripts/testnet-horizon-url.ts)
+          echo "The suite reads and submits through $TESTNET_HORIZON_URL"
+          echo "TESTNET_HORIZON_URL=$TESTNET_HORIZON_URL" >> "$GITHUB_ENV"
 
       # The day's replay code, or a manual run's once it reads as one: logged as a notice and
       # carried into the failure issue, so the night's random wallet can be replayed. The input

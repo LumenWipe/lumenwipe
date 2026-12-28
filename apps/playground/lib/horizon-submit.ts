@@ -7,7 +7,8 @@ import { networkStroops } from "./stroops";
 
 /** The single source for the playground's Horizon base URL - imported rather than repeated,
  *  so pointing the playground at a different Horizon is a one-line change. */
-export const HORIZON_TESTNET_URL = "https://horizon-testnet.stellar.org";
+export const HORIZON_TESTNET_URL =
+  process.env.TESTNET_HORIZON_URL || "https://horizon-testnet.stellar.org";
 
 /** The Soroban RPC lib/soroban-submit.ts simulates and sends through; sequences still come from
  *  Horizon above. */
@@ -244,7 +245,11 @@ interface HorizonSubmitResponse {
 export async function submitClassicViaHorizon(signedXdr: string): Promise<{ txHash: string }> {
   const res = await fetch(`${HORIZON_TESTNET_URL}/transactions`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      // The fallback server labels a long refusal as gzip when it is not, which loses its code.
+      "Accept-Encoding": "identity",
+    },
     body: new URLSearchParams({ tx: signedXdr }),
     signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
   });

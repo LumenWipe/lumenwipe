@@ -14,6 +14,7 @@ import {
   expectSigningPanel,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
+import { HORIZON } from "./helpers/horizon";
 
 // Leaving a close mid-way is a decision: on /execute, after the review confirm, the logo and
 // the network switcher ask first, and declining keeps the wizard where it was.
@@ -22,7 +23,6 @@ import { copy } from "./helpers/copy";
 // one asset is issued by an account of this spec, so no third-party asset or contract is
 // involved. Nothing is signed through the app: the test stops at the confirm.
 
-const HORIZON = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 
