@@ -4,12 +4,12 @@ import type { AccountState } from "@lumenwipe/types";
 import { ALL_ON } from "@/config/kill-switches";
 import { HORIZON_FALLBACKS, PATH_ROUTING_API_URLS } from "@/config/networks";
 import * as readAccount from "@/lib/close-api/read-account";
-import * as mergePreflight from "@/lib/close-api/merge-preflight";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { stubMergePreflight } from "./fixtures/merge-preflight";
 
 const SOURCE = Keypair.random().publicKey();
 const ASSETS = 150;
@@ -55,7 +55,7 @@ beforeEach(() => {
   lookups = [];
   stubIssuance();
   stubLedgerConfirmation();
-  spyOn(mergePreflight, "assessMergePreflight").mockResolvedValue([]);
+  stubMergePreflight();
   PATH_ROUTING_API_URLS.mainnet = "https://paths.example";
   HORIZON_FALLBACKS.mainnet = [];
   spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {

@@ -4,7 +4,8 @@ import { OP_BATCH_LIMIT } from "@/config/constants";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import { getFeeAccountKeypair } from "@/lib/stellar/fee-account";
-import { getRpcServer, readLatestLedger } from "@/lib/stellar/rpc";
+import { requestLedger } from "@/lib/stellar/rpc";
+import { ahead } from "@/lib/utils/ahead";
 import { codedMessage, english, localized, text } from "@/i18n/text";
 
 export type MergePreflightProblemCode =
@@ -56,7 +57,7 @@ export interface MergePreflightDeps {
 
 export const defaultMergePreflightDeps = (): MergePreflightDeps => ({
   accountExists: async (address, network) => (await readTrustlinesOnly(address, network)) !== null,
-  latestLedger: async (network) => (await readLatestLedger(getRpcServer(network))).sequence,
+  latestLedger: async (network) => (await requestLedger(network)).sequence,
   mediator: getMediatorPublicKey,
   feeAccount: (network) => getFeeAccountKeypair(network)?.publicKey() ?? null,
 });
@@ -134,53 +135,70 @@ async function boundingLedger(
 }
 
 /**
- * What would make the final merge fail, checked before any transaction is built. Without it a
- * multi-round close strips the account and only the last transaction is refused, leaving an
- * emptied account still open.
- *
  * A registry exchange is never read: it is paid through the mediator, so its own account is not
  * what the merge lands on. A failed read throws rather than reporting "missing", so a
  * provider outage is never taken for an unfunded destination.
  */
+async function destinationProblem(
+  source: string,
+  destination: string | null,
+  network: Network,
+  deps: MergePreflightDeps
+): Promise<MergePreflightProblem | null> {
+  if (destination === null) return null;
+  if (destination === source) {
+    return codedMessage("destination_is_source", text("blocker.destinationIsSource"));
+  }
+  if (destination === deps.mediator(network)) {
+    return codedMessage("destination_is_relay", text("blocker.destinationIsRelay"));
+  }
+  if (destination === deps.feeAccount(network)) {
+    return codedMessage("destination_is_fee_account", text("blocker.destinationIsFeeAccount"));
+  }
+  if (lookupExchange(destination, network) !== null) return null;
+  let exists: boolean;
+  try {
+    exists = await deps.accountExists(destination, network);
+  } catch {
+    throw new DestinationReadError(destination);
+  }
+  return exists
+    ? null
+    : codedMessage("destination_missing", text("blocker.destinationMissing", { network }));
+}
+
+/**
+ * What would make the final merge fail, checked before any transaction is built. Without it a
+ * multi-round close strips the account and only the last transaction is refused, leaving an
+ * emptied account still open.
+ *
+ * The destination does not depend on what the closing account holds, so its read starts here; the
+ * returned function judges it with the account once that has been read too.
+ */
+export function startMergePreflight(
+  source: string,
+  destination: string | null,
+  network: Network,
+  deps: MergePreflightDeps = defaultMergePreflightDeps()
+): (state: AccountState) => Promise<MergePreflightProblem[]> {
+  const landing = ahead(destinationProblem(source, destination, network, deps));
+  const viaMediator =
+    destination !== null && lookupExchange(destination, network)?.requiresMediator === true;
+  return async (state) => {
+    const sequence = sequenceProblem(
+      state.sequence,
+      await boundingLedger(state, network, deps),
+      remainingTransactionBound(state, viaMediator)
+    );
+    return [sequence, await landing].filter((problem) => problem !== null);
+  };
+}
+
 export async function assessMergePreflight(
   state: AccountState,
   destination: string | null,
   network: Network,
   deps: MergePreflightDeps = defaultMergePreflightDeps()
 ): Promise<MergePreflightProblem[]> {
-  const problems: MergePreflightProblem[] = [];
-  const viaMediator =
-    destination !== null && lookupExchange(destination, network)?.requiresMediator === true;
-
-  const latest = await boundingLedger(state, network, deps);
-  const sequence = sequenceProblem(
-    state.sequence,
-    latest,
-    remainingTransactionBound(state, viaMediator)
-  );
-  if (sequence) problems.push(sequence);
-  if (destination === null) return problems;
-
-  if (destination === state.address) {
-    problems.push(codedMessage("destination_is_source", text("blocker.destinationIsSource")));
-  } else if (destination === deps.mediator(network)) {
-    problems.push(codedMessage("destination_is_relay", text("blocker.destinationIsRelay")));
-  } else if (destination === deps.feeAccount(network)) {
-    problems.push(
-      codedMessage("destination_is_fee_account", text("blocker.destinationIsFeeAccount"))
-    );
-  } else if (lookupExchange(destination, network) === null) {
-    let exists: boolean;
-    try {
-      exists = await deps.accountExists(destination, network);
-    } catch {
-      throw new DestinationReadError(destination);
-    }
-    if (!exists) {
-      problems.push(
-        codedMessage("destination_missing", text("blocker.destinationMissing", { network }))
-      );
-    }
-  }
-  return problems;
+  return startMergePreflight(state.address, destination, network, deps)(state);
 }

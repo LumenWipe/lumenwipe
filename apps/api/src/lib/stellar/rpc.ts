@@ -65,8 +65,8 @@ const READ_METHODS = new Set<PropertyKey>([
 
 export interface RpcPin {
   endpoint: ProviderEndpoint;
-  /** The ledger the probe saw; null when no probe ran. */
-  ledger: number | null;
+  /** The newest ledger the probe saw; null when no probe ran. */
+  latest: LatestLedger | null;
 }
 
 interface PinEntry {
@@ -145,13 +145,13 @@ async function latestFreshLedger(
   network: Network,
   provider: ProviderEndpoint,
   capMs: number
-): Promise<number> {
+): Promise<LatestLedger> {
   const latest = await withinMs(readLatestLedger(serversFor(network, provider).reads), capMs);
   const closeTime = parseLedgerCloseTime(latest.closeTime);
   if (closeTime === null || Date.now() / 1000 - closeTime > RPC_MAX_LEDGER_AGE_SECONDS) {
     throw new UpstreamError("unavailable", "rpc");
   }
-  return latest.sequence;
+  return latest;
 }
 
 // Process-local: when each provider that answered 429 or 5xx may be probed again.
@@ -189,7 +189,7 @@ async function probeProviders(network: Network, all: ProviderEndpoint[]): Promis
     const share = Math.floor((deadline?.remainingMs() ?? Infinity) / (providers.length - i));
     try {
       const capMs = Math.min(share, RPC_READ_TIMEOUT_MS);
-      return { endpoint, ledger: await latestFreshLedger(network, endpoint, capMs) };
+      return { endpoint, latest: await latestFreshLedger(network, endpoint, capMs) };
     } catch {
       const next = providers[i + 1];
       if (next) recordProviderFailover("rpc", network, endpoint.url, next.url, "probe_failed");
@@ -208,7 +208,7 @@ const pinKey = (network: Network): string => `rpc:${network}`;
  */
 export function pinRpcProvider(network: Network): Promise<RpcPin> {
   const providers = rpcProviders(network);
-  const primary: RpcPin = { endpoint: providers[0]!, ledger: null };
+  const primary: RpcPin = { endpoint: providers[0]!, latest: null };
   const pins = currentProviderPins();
   if (providers.length === 1 || !pins) return Promise.resolve(primary);
 
@@ -231,12 +231,31 @@ export function pinnedRpcProvider(network: Network): ProviderEndpoint {
   return entry?.settled?.endpoint ?? rpcProviders(network)[0]!;
 }
 
+const ledgerKey = (network: Network): string => `ledger:${network}`;
+
+/**
+ * The newest ledger this request knows of: the one its probe saw, or one read that every caller in
+ * the request shares. A read that failed is dropped, so the next caller asks again. It can be as old
+ * as the request, which is fine for a bound or a date in a plan. What builds a transaction reads its
+ * own.
+ */
+export async function requestLedger(network: Network): Promise<LatestLedger> {
+  const { latest } = await pinRpcProvider(network);
+  if (latest) return latest;
+  const pins = currentProviderPins();
+  const key = ledgerKey(network);
+  const shared = pins?.get(key) as Promise<LatestLedger> | undefined;
+  if (shared) return shared;
+  const read = readLatestLedger(getRpcServer(network));
+  pins?.set(key, read);
+  read.catch(() => pins?.delete(key));
+  return read;
+}
+
 /** The ledger a Horizon-compatible snapshot is judged against. */
 export async function rpcReferenceLedger(network: Network): Promise<number> {
-  const { ledger } = await pinRpcProvider(network);
-  if (ledger !== null) return ledger;
   try {
-    return (await readLatestLedger(getRpcServer(network))).sequence;
+    return (await requestLedger(network)).sequence;
   } catch {
     throw new UpstreamError("unavailable", "rpc");
   }

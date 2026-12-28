@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -93,6 +93,8 @@ function account(): AccountState {
 
 describe("what the close builds and hashes is the same in every language", () => {
   beforeEach(() => {
+    // The time bounds count from now, and the two languages are built one after the other.
+    setSystemTime(new Date("2026-01-01T00:00:00Z"));
     stubIssuance();
     stubLedgerConfirmation();
     stubLedgerConfirmation();
@@ -104,14 +106,17 @@ describe("what the close builds and hashes is the same in every language", () =>
     );
     spyOn(rpcModule, "pinRpcProvider").mockImplementation(async () => ({
       endpoint: { url: "https://rpc.invalid", headers: {} },
-      ledger: null,
+      latest: null,
     }));
     spyOn(networks, "getMediatorPublicKey").mockReturnValue(
       StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 9))
     );
   });
 
-  afterEach(() => mock.restore());
+  afterEach(() => {
+    setSystemTime();
+    mock.restore();
+  });
 
   test("the plan and its hash", async () => {
     const planIn = (language: string) =>

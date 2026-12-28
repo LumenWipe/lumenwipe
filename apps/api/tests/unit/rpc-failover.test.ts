@@ -18,6 +18,7 @@ import {
   pinnedRpcProvider,
   pinRpcProvider,
   readLatestLedger,
+  requestLedger,
   rpcReferenceLedger,
 } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
@@ -25,6 +26,7 @@ import { submitAndWait, type SubmitClock } from "@/lib/stellar/submit";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { TxSubmitError } from "@/lib/utils/errors";
 import { fakeFetch } from "../support/fetch";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const A = "https://rpc-a.test";
 const B = "https://rpc-b.test";
@@ -133,7 +135,7 @@ test("with every URL failing, the caller gets the typed unavailable", async () =
 test("a provider whose newest ledger is old is passed over; a recent one is pinned", async () => {
   const calls = fakeRpc({ [A]: alive(90, 45), [B]: alive(100, 25) });
   const pin = await inRequestContext(() => pinRpcProvider("testnet"));
-  expect(pin).toMatchObject({ endpoint: { url: B }, ledger: 100 });
+  expect(pin).toMatchObject({ endpoint: { url: B }, latest: { sequence: 100 } });
   expect(hostsOf(calls, "getHealth")).toEqual([A, B]);
 });
 
@@ -191,7 +193,7 @@ test("each request settles its own provider", async () => {
 
 test("outside a request the primary is used, with no probe", async () => {
   const calls = fakeRpc({ [A]: alive(100), [B]: alive(100) });
-  expect(await pinRpcProvider("testnet")).toMatchObject({ endpoint: { url: A }, ledger: null });
+  expect(await pinRpcProvider("testnet")).toMatchObject({ endpoint: { url: A }, latest: null });
   await getRpcServer("testnet").getNetwork();
   expect(hostsOf(calls, "getHealth")).toEqual([]);
   expect(hostsOf(calls, "getNetwork")).toEqual([A]);
@@ -213,7 +215,7 @@ test("a one-entry list probes nothing and keeps its singleton", async () => {
       return shared;
     });
     expect(server).toBe(getRpcServer("testnet"));
-    expect(await inRequestContext(() => pinRpcProvider("testnet"))).toMatchObject({ ledger: null });
+    expect(await inRequestContext(() => pinRpcProvider("testnet"))).toMatchObject({ latest: null });
     expect(send).toHaveBeenCalledTimes(1);
     expect(latest).not.toHaveBeenCalled();
     expect(providerFailoverCount()).toBe(0);
@@ -275,6 +277,35 @@ test("the reference ledger is the pin's, or a read on a lone provider", async ()
   }
 });
 
+test("every caller of one request shares the ledger its probe saw", async () => {
+  const calls = fakeRpc({ [A]: alive(100), [B]: alive(200) });
+  const [first, second, reference] = await inRequestContext(() =>
+    Promise.all([requestLedger("testnet"), requestLedger("testnet"), rpcReferenceLedger("testnet")])
+  );
+  expect([first.sequence, second.sequence, reference]).toEqual([100, 100, 100]);
+  expect(hostsOf(calls, "getHealth")).toEqual([A]);
+});
+
+test("on a lone provider one request reads the ledger once, and again only if that read failed", async () => {
+  RPC_FALLBACKS.testnet = [];
+  const health = spyOn(rpc.Server.prototype, "getHealth");
+  try {
+    health.mockRejectedValueOnce(new Error("connection refused"));
+    health.mockResolvedValueOnce(healthAnswer(300));
+    health.mockResolvedValueOnce(healthAnswer(301));
+    await inRequestContext(async () => {
+      await expect(requestLedger("testnet")).rejects.toThrow("connection refused");
+      const shared = await Promise.all([requestLedger("testnet"), requestLedger("testnet")]);
+      const later = await requestLedger("testnet");
+      expect([...shared, later].map((l) => l.sequence)).toEqual([300, 300, 300]);
+    });
+    expect(health).toHaveBeenCalledTimes(2);
+    expect((await inRequestContext(() => requestLedger("testnet"))).sequence).toBe(301);
+  } finally {
+    health.mockRestore();
+  }
+});
+
 test("the next provider wraps around from the last, and a lone list has none", async () => {
   RPC_FALLBACKS.testnet = [
     { url: B, headers: {} },
@@ -290,21 +321,6 @@ test("the next provider wraps around from the last, and a lone list has none", a
   RPC_FALLBACKS.testnet = [];
   expect(nextRpcServer("testnet")).toBeNull();
 });
-
-async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
-  const unhandled: unknown[] = [];
-  const listener = (reason: unknown): void => {
-    unhandled.push(reason);
-  };
-  process.on("unhandledRejection", listener);
-  try {
-    await run();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  } finally {
-    process.off("unhandledRejection", listener);
-  }
-  return unhandled;
-}
 
 const pastDeadline = async <T>(call: () => Promise<T>): Promise<unknown> =>
   inRequestContext(async () => {

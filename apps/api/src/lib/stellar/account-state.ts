@@ -11,6 +11,7 @@ import {
 } from "@/lib/utils/errors";
 import { fetchOffersFromAdapter, fetchClaimableBalancesForClaimant } from "./horizon-adapter";
 import { detectSubEntryMismatch } from "./scan-fallback";
+import { ahead } from "@/lib/utils/ahead";
 import { horizonAssetToString } from "@/lib/utils/assets";
 import { enumerateSponsoredEntries } from "@/lib/stellar/sponsorship";
 import { horizonGet, type HorizonDeps } from "./horizon-http";
@@ -20,11 +21,9 @@ import { UpstreamError } from "./upstream-client";
 import {
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
-  startTokenEventScan,
-  startTokenIndexerScan,
+  startTokenReads,
   type SorobanTokensDeps,
-  type TokenEventScan,
-  type TokenIndexerScan,
+  type TokenReads,
 } from "./soroban-tokens";
 import {
   resolveDefiPositions,
@@ -33,7 +32,7 @@ import {
 import { enrichDefiPositions, knownTokensFor } from "@/lib/defi-positions/enrich";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { parseLedgerCloseTime } from "./claim-predicates";
-import { getRpcServer, pinRpcProvider, readLatestLedger, rpcReferenceLedger } from "./rpc";
+import { getRpcServer, pinRpcProvider, requestLedger, rpcReferenceLedger } from "./rpc";
 import { MEMO_REQUIRED_DATA_NAME } from "./memo-required";
 import { readLiquidityPools } from "./liquidity-pools";
 import { Logger } from "@nestjs/common";
@@ -47,6 +46,7 @@ import type {
   AccountSigner,
   ClaimableBalance,
   DataEntry,
+  DefiPosition,
   OpenOffer,
   Trustline,
   TrustlineAuthorization,
@@ -277,9 +277,9 @@ async function readPoolsOrNone(
   }
 }
 
-export async function readLedgerCloseTime(network: Network): Promise<number | null> {
+async function readLedgerCloseTime(network: Network): Promise<number | null> {
   try {
-    return parseLedgerCloseTime((await readLatestLedger(getRpcServer(network))).closeTime);
+    return parseLedgerCloseTime((await requestLedger(network)).closeTime);
   } catch {
     return null;
   }
@@ -320,6 +320,14 @@ async function readCollections(
   return { openOffers, claimableRead };
 }
 
+/** The body and its collections, asked at once. The body is judged first: when it says there is no
+ *  such account, that is the answer, whatever happened to the collections. */
+async function readTogether(address: string, deps: HorizonDeps) {
+  const collections = ahead(readCollections(address, deps));
+  const account = await readAccountBody(address, deps);
+  return { account, ...(await collections) };
+}
+
 interface LedgerRecord {
   deps: HorizonDeps;
   ledgers: number[];
@@ -358,8 +366,7 @@ function assertKeepsUp(read: LedgerRecord, reference: number | null): void {
 /** Reads the Horizon part once more, and refuses when it still does not settle on one ledger. */
 async function rereadSnapshot(address: string, deps: HorizonDeps, reference: number | null) {
   const recorded = recordLedgers(deps);
-  const account = await readAccountBody(address, recorded.deps);
-  const collections = await readCollections(address, recorded.deps);
+  const read = await readTogether(address, recorded.deps);
   assertKeepsUp(recorded, reference);
   const { ledgers } = recorded;
   if (!withinLedgerSpan(ledgers)) {
@@ -367,7 +374,7 @@ async function rereadSnapshot(address: string, deps: HorizonDeps, reference: num
       `account reads spanned ledgers ${Math.min(...ledgers)} to ${Math.max(...ledgers)}`
     );
   }
-  return { account, ...collections, ledgers };
+  return { ...read, ledgers };
 }
 
 /** One provider's whole snapshot. The ledger record is per attempt: a span measured across two
@@ -375,20 +382,70 @@ async function rereadSnapshot(address: string, deps: HorizonDeps, reference: num
 async function readSnapshot(
   address: string,
   deps: HorizonDeps,
-  reference: number | null,
-  onBodyRead: () => void
+  referenceRead: Promise<number | null>
 ) {
   const first = recordLedgers(deps);
-  const account = await readAccountBody(address, first.deps);
-  onBodyRead();
-  const collections = await readCollections(address, first.deps);
+  const read = await readTogether(address, first.deps);
+  const reference = await referenceRead;
   assertKeepsUp(first, reference);
   const snapshot = withinLedgerSpan(first.ledgers)
-    ? { account, ...collections, ledgers: first.ledgers }
+    ? { ...read, ledgers: first.ledgers }
     : await rereadSnapshot(address, deps, reference);
   return { ...snapshot, source: deps };
 }
 
+/** Async, so that dependencies which cannot even be built fail the token read and nothing else. */
+async function beginTokenReads(
+  address: string,
+  network: Network,
+  options: AccountReadOptions
+): Promise<{ deps: SorobanTokensDeps; reads: TokenReads }> {
+  const deps =
+    options.sorobanTokensDeps?.() ??
+    defaultSorobanTokensDeps(network, [], options.manualTokenCandidates ?? [], {
+      budgetMs: options.sorobanTokensBudgetMs,
+      scanEvents: options.scanTokenEvents,
+      useIndexer: options.useTokenIndexer,
+    });
+  return { deps, reads: startTokenReads(address, network, deps) };
+}
+
+async function finishTokenReads(
+  address: string,
+  network: Network,
+  started: ReturnType<typeof beginTokenReads>,
+  positions: DefiPosition[]
+): Promise<SorobanTokensResult> {
+  try {
+    const { deps, reads } = await started;
+    return await discoverSorobanTokens(address, network, { ...deps, positions }, reads);
+  } catch (err) {
+    // The discovery module never throws by design; this is the belt to its braces.
+    return {
+      tokens: [],
+      unreadable: [],
+      coverage: [],
+      eventsScanned: null,
+      warnings: [
+        codedMessage(
+          "soroban_tokens_partial",
+          text("account.tokens.scanFailed", {
+            reason: err instanceof Error ? err.message : String(err),
+          })
+        ),
+      ],
+    };
+  }
+}
+
+/**
+ * Every read that needs only the address starts at once. What needs an earlier answer waits for that
+ * answer alone: the pools the account holds shares in and its sponsorships for the snapshot, the
+ * tokens an exit pays out and the positions' presentation for the positions.
+ *
+ * The snapshot is awaited first, so an account that does not exist is that answer even when the RPC
+ * fails too, and only a Horizon read can move the snapshot to another provider.
+ */
 export async function readAccountStateFrom(
   address: string,
   network: Network,
@@ -401,18 +458,13 @@ export async function readAccountStateFrom(
   const closeActivity = options.recentCloseActivity
     ? readRecentCloseActivity(address, network, deps)
     : null;
-  const reference =
+  const reference = ahead(
     fallbacks.length > 0
-      ? await (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
-      : null;
-
-  // Not Horizon reads, so a restart must not repeat them; resolving twice is a no-op. Joined with
-  // the read in one Promise.all so a rejection on either side always has a handler.
-  let startDetection!: () => void;
-  const detectionStarted = new Promise<void>((resolve) => {
-    startDetection = resolve;
-  });
-  const detection = detectionStarted.then(() =>
+      ? (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
+      : Promise.resolve(null)
+  );
+  // Not Horizon reads, so a snapshot that starts over on another provider does not repeat them.
+  const detection = ahead(
     Promise.all([
       resolveDefiPositions(address, network, {
         ...defiDeps,
@@ -421,38 +473,13 @@ export async function readAccountStateFrom(
       (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
     ])
   );
-  // The event scan needs no positions, so it runs alongside detection; only the candidate set
-  // waits for them. Settled into a value here, so a read that fails while the scan is in flight
-  // leaves no rejection behind.
-  const tokenScan: Promise<
-    | {
-        deps: SorobanTokensDeps;
-        events: Promise<TokenEventScan>;
-        indexer: Promise<TokenIndexerScan>;
-      }
-    | { failure: unknown }
-  > = detectionStarted
-    .then(() => {
-      const tokenDeps =
-        options.sorobanTokensDeps?.() ??
-        defaultSorobanTokensDeps(network, [], options.manualTokenCandidates ?? [], {
-          budgetMs: options.sorobanTokensBudgetMs,
-          scanEvents: options.scanTokenEvents,
-          useIndexer: options.useTokenIndexer,
-        });
-      return {
-        deps: tokenDeps,
-        events: startTokenEventScan(address, tokenDeps),
-        indexer: startTokenIndexerScan(address, tokenDeps.indexer),
-      };
-    })
-    .catch((failure: unknown) => ({ failure }));
-  const [snapshot, [detectedPositions, ledgerCloseTime]] = await Promise.all([
-    withHorizonFailover(network, deps, fallbacks, (attempt) =>
-      readSnapshot(address, attempt, reference, startDetection)
-    ),
-    detection,
-  ]);
+  const tokenReads = ahead(beginTokenReads(address, network, options));
+
+  // A reference that failed is the RPC's outage, reported below. It is no verdict on Horizon.
+  const judgedAgainst = reference.catch(() => null);
+  const snapshot = await withHorizonFailover(network, deps, fallbacks, (attempt) =>
+    readSnapshot(address, attempt, judgedAgainst)
+  );
   if (fallbacks.length > 0) pinHorizonSource(network, snapshot.source);
   const { account, openOffers, claimableRead } = snapshot;
 
@@ -463,16 +490,29 @@ export async function readAccountStateFrom(
   const heldShares = account.balances.filter(
     (b) => b.asset_type === "liquidity_pool_shares" && b.liquidity_pool_id
   );
-  const pools = await readPoolsOrNone(
-    heldShares.map((b) => b.liquidity_pool_id!),
-    network,
-    options.liquidityPools
+  const numSubEntries = account.subentry_count;
+
+  // `?? 0` would turn a missing field into a confident "sponsors nothing". The endpoint is
+  // only Horizon-compatible, not Horizon, so presence is the trust signal: an absent
+  // num_sponsoring means we do not know, and enumerateSponsoredEntries is told so.
+  const numSponsoringKnown = typeof account.num_sponsoring === "number";
+  const numSponsoring = account.num_sponsoring ?? 0;
+  const rest = ahead(
+    Promise.all([
+      readPoolsOrNone(
+        heldShares.map((b) => b.liquidity_pool_id!),
+        network,
+        options.liquidityPools
+      ),
+      enumerateSponsoredEntries(
+        address,
+        network,
+        numSponsoring,
+        numSponsoringKnown,
+        snapshot.source
+      ),
+    ])
   );
-  const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
-    poolId: b.liquidity_pool_id!,
-    balance: b.balance,
-    pool: pools.get(b.liquidity_pool_id!) ?? null,
-  }));
 
   const dataEntries: DataEntry[] = Object.entries(account.data ?? {}).map(([key, value]) => ({
     key,
@@ -488,6 +528,8 @@ export async function readAccountStateFrom(
     .filter((s): s is AccountSigner => s !== null);
 
   const { balances: claimableBalances, more: claimableBalancesMore } = claimableRead;
+  await reference;
+  const [detectedPositions, ledgerCloseTime] = await detection;
   // The gate judges the detection result as returned, before the enrichment below spends time
   // on pool reads - otherwise a snapshot near the staleness threshold could age past it here.
   const defiPositionsWarnings = assessDefiPositionsGate(
@@ -496,53 +538,25 @@ export async function readAccountStateFrom(
     trustlines.length
   );
   // Presentation for what detection found (pool name, symbol, underlying amount, yield). Never
-  // changes positions or blockers. The Soroban token read runs alongside: it needs the positions
-  // (their payout tokens are candidates, their share tokens are not) and nothing else here.
+  // changes positions or blockers.
   // The enrichers read the provider's URL synchronously, so the pin has to have settled. A pin that
   // failed leaves them on the primary: they are presentation, and never fail the read.
   await pinRpcProvider(network).catch(() => undefined);
-  const [defiPositions, sorobanTokens] = await Promise.all([
-    enrichDefiPositions(detectedPositions, {
-      network,
-      account: address,
-      knownTokens: knownTokensFor(trustlines, network),
-    }),
-    tokenScan
-      .then((scan) => {
-        if ("failure" in scan) throw scan.failure;
-        const tokenDeps = { ...scan.deps, positions: detectedPositions.positions };
-        return discoverSorobanTokens(address, network, tokenDeps, scan.events, scan.indexer);
-      })
-      .catch((err: unknown): SorobanTokensResult => ({
-        // The discovery module never throws by design; this is the belt to its braces.
-        tokens: [],
-        unreadable: [],
-        coverage: [],
-        eventsScanned: null,
-        warnings: [
-          codedMessage(
-            "soroban_tokens_partial",
-            text("account.tokens.scanFailed", {
-              reason: err instanceof Error ? err.message : String(err),
-            })
-          ),
-        ],
-      })),
-  ]);
-  const numSubEntries = account.subentry_count;
-
-  // `?? 0` would turn a missing field into a confident "sponsors nothing". The endpoint is
-  // only Horizon-compatible, not Horizon, so presence is the trust signal: an absent
-  // num_sponsoring means we do not know, and enumerateSponsoredEntries is told so.
-  const numSponsoringKnown = typeof account.num_sponsoring === "number";
-  const numSponsoring = account.num_sponsoring ?? 0;
-  const { sponsoredEntries, sponsorshipEnumerationIncomplete } = await enumerateSponsoredEntries(
-    address,
-    network,
-    numSponsoring,
-    numSponsoringKnown,
-    snapshot.source
-  );
+  const [[pools, { sponsoredEntries, sponsorshipEnumerationIncomplete }], defiPositions, tokens] =
+    await Promise.all([
+      rest,
+      enrichDefiPositions(detectedPositions, {
+        network,
+        account: address,
+        knownTokens: knownTokensFor(trustlines, network),
+      }),
+      finishTokenReads(address, network, tokenReads, detectedPositions.positions),
+    ]);
+  const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
+    poolId: b.liquidity_pool_id!,
+    balance: b.balance,
+    pool: pools.get(b.liquidity_pool_id!) ?? null,
+  }));
 
   const recentCloseActivity = closeActivity === null ? undefined : await closeActivity;
   return {
@@ -589,7 +603,7 @@ export async function readAccountStateFrom(
     }),
     defiPositions,
     defiPositionsWarnings,
-    sorobanTokens,
+    sorobanTokens: tokens,
     ...(recentCloseActivity === undefined ? {} : { recentCloseActivity }),
   };
 }

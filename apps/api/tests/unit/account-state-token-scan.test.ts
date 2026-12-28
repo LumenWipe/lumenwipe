@@ -9,6 +9,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { fakeFetch } from "../support/fetch";
 import { healthAnswer } from "../support/rpc-fixtures";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const ADDRESS = Keypair.random().publicKey();
 const NO_DEFI: ResolveDefiPositionsDeps = {
@@ -16,8 +17,8 @@ const NO_DEFI: ResolveDefiPositionsDeps = {
   directRead: { registryEntries: [] },
 };
 
-/** A Horizon-compatible provider; with `offersStatus`, the offers read fails after the account
- *  body has been read, so detection has started by the time the snapshot rejects. */
+/** A Horizon-compatible provider; with `offersStatus`, the offers read fails and the snapshot with
+ *  it, while detection and the token reads are under way. */
 const horizonWith = (offersStatus?: number) => ({
   baseUrl: "https://horizon.example",
   fetch: fakeFetch(async (input: string | URL | Request) => {
@@ -83,21 +84,6 @@ function heldRead(scanEvents = true) {
   };
   const read = readAccountStateFrom(ADDRESS, "testnet", horizon, NO_DEFI, options);
   return { read, detection, scanLedger, scanStarted, tokens };
-}
-
-async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
-  const unhandled: unknown[] = [];
-  const listener = (reason: unknown): void => {
-    unhandled.push(reason);
-  };
-  process.on("unhandledRejection", listener);
-  try {
-    await run();
-    await settle();
-  } finally {
-    process.off("unhandledRejection", listener);
-  }
-  return unhandled;
 }
 
 afterEach(() => {
@@ -188,7 +174,10 @@ test("a token deps factory that throws while the snapshot read fails leaves only
     readAccountStateFrom(ADDRESS, "testnet", horizonWith(400), NO_DEFI, options).catch(
       (e: unknown) => e
     );
-  const expected = await read({ ledgerCloseTime: () => Promise.resolve(null) });
+  const expected = await read({
+    ledgerCloseTime: () => Promise.resolve(null),
+    sorobanTokensDeps: () => fakeSorobanDeps({ world: { tokens: [] } }),
+  });
   expect(expected).toBeInstanceOf(Error);
   let failure: unknown;
   const unhandled = await unhandledDuring(async () => {

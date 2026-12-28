@@ -103,7 +103,7 @@ beforeEach(() => {
   );
   spyOn(rpcModule, "pinRpcProvider").mockResolvedValue({
     endpoint: { url: "https://rpc.invalid", headers: {} },
-    ledger: null,
+    latest: null,
   });
   spyOn(registry, "requiresMediatorForAddress").mockReturnValue(false);
 });
