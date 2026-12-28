@@ -608,6 +608,25 @@ describe("tokens read before any position is known", () => {
     expect(instanceReads).toBe(1);
   });
 
+  test("held back, nothing shows what the account holds until discovery asks, and only of real tokens", async () => {
+    const stellarAsset = held(SAC, 1n, { isStellarAsset: true });
+    const deps = fakeSorobanDeps({
+      world: {
+        tokens: [held(NATIVE_A, 5n), stellarAsset],
+        indexer: [{ status: 200, body: indexerMovementsBody([], null) }],
+      },
+      listCandidates: [NATIVE_A, SAC, GHOST],
+    });
+    const seen = watchBalances(deps);
+    const reads = startTokenReads(ACCOUNT, "testnet", deps, false);
+    await reads.named.instances;
+    expect([seen.asked, deps.rpc.eventRequests, deps.indexerCalls]).toEqual([[], [], []]);
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(seen.asked.filter((c) => c.startsWith("balance"))).toEqual([`balance ${NATIVE_A}`]);
+    expect([deps.rpc.eventRequests.length, deps.indexerCalls.length]).toEqual([1, 1]);
+  });
+
   test("a listed token that an exit pays out is named even when the account holds none", async () => {
     const deps = fakeSorobanDeps({
       world: { tokens: [held(NATIVE_A, 0n, { symbol: "AAA" }), held(NATIVE_B, 3n)] },

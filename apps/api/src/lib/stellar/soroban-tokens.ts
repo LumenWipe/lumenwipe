@@ -632,31 +632,19 @@ function startTokenIndexerScan(
   );
 }
 
-/** What discovery can read before any position is known. */
-export interface TokenReads {
+/** What the account received, and what it holds of the contracts asked about. */
+interface Holdings {
   events: Promise<TokenEventScan>;
   indexer: Promise<TokenIndexerScan>;
-  /** The contracts the user and the bundled lists name. */
-  named: {
-    contracts: ReadonlySet<string>;
-    instances: Promise<Instances>;
-    probes: Promise<ReadonlyMap<string, Probe>>;
-  };
+  probes: Promise<ReadonlyMap<string, Probe>>;
 }
 
-/**
- * Starts every read that needs only the address, so an account read can run them beside the
- * detection of its positions. A named contract's balance is asked for along with its instance: a
- * list holds tokens only, and a wrong guess about one the user typed costs a call.
- */
-export function startTokenReads(
+function readHoldings(
   address: string,
   network: Network,
-  deps: SorobanTokensDeps
-): TokenReads {
-  const contracts = [...new Set([...deps.manualCandidates, ...deps.listCandidates])]
-    .filter(isContract)
-    .slice(0, MAX_CANDIDATES);
+  deps: SorobanTokensDeps,
+  contracts: string[]
+): Holdings {
   const deadline = deps.now() + deps.budgetMs;
   const probes = mapConcurrent(
     contracts,
@@ -669,13 +657,43 @@ export function startTokenReads(
   return {
     events: startTokenEventScan(address, deps),
     indexer: startTokenIndexerScan(address, deps.indexer),
+    probes: ahead(probes.then((all) => new Map(all))),
+  };
+}
+
+/** What discovery can read before any position is known. */
+export interface TokenReads {
+  /** The contracts the user and the bundled lists name. */
+  named: { contracts: ReadonlySet<string>; instances: Promise<Instances> };
+  /** Null when they have to wait for the positions. */
+  holdings: Holdings | null;
+}
+
+/**
+ * Starts the reads that need only the address, so an account read can run them beside the detection
+ * of its positions. A named contract's balance is asked for along with its instance: a list holds
+ * tokens only, and a wrong guess about one the user typed costs a call.
+ *
+ * A round that builds has to see the positions before it sees the holdings, for the reason
+ * `readAccountStateFrom` gives. Without `withHoldings` those are left to `discoverSorobanTokens`.
+ */
+export function startTokenReads(
+  address: string,
+  network: Network,
+  deps: SorobanTokensDeps,
+  withHoldings = true
+): TokenReads {
+  const contracts = [...new Set([...deps.manualCandidates, ...deps.listCandidates])]
+    .filter(isContract)
+    .slice(0, MAX_CANDIDATES);
+  return {
     named: {
       contracts: new Set(contracts),
       instances: ahead(
         withTimeout(readInstances(contracts, deps.rpc), deps.budgetMs, "instance read")
       ),
-      probes: ahead(probes.then((all) => new Map(all))),
     },
+    holdings: withHoldings ? readHoldings(address, network, deps, contracts) : null,
   };
 }
 
@@ -694,6 +712,7 @@ export async function discoverSorobanTokens(
   reads: TokenReads = startTokenReads(address, network, deps)
 ): Promise<SorobanTokensResult> {
   const deadline = deps.now() + deps.budgetMs;
+  const holdings = reads.holdings ?? readHoldings(address, network, deps, []);
   const coverage: SorobanTokenCoverage[] = [];
   const warnings: PlanBlocker[] = [];
 
@@ -724,7 +743,7 @@ export async function discoverSorobanTokens(
   coverage.push({ source: "positions", status: "ok" });
   coverage.push({ source: "list", status: deps.listCandidates.length > 0 ? "ok" : "skipped" });
 
-  const [events, indexer] = await Promise.all([reads.events, reads.indexer]);
+  const [events, indexer] = await Promise.all([holdings.events, holdings.indexer]);
   for (const c of events.contracts) candidates.add(c, "events");
   coverage.push(events.coverage);
   const eventsScanned = events.scanned;
@@ -802,7 +821,7 @@ export async function discoverSorobanTokens(
       );
     }
     // Awaited before any other is asked, so BALANCE_CONCURRENCY bounds both together.
-    const named = await reads.named.probes;
+    const named = await holdings.probes;
     const probes = await mapConcurrent(
       readable,
       BALANCE_CONCURRENCY,

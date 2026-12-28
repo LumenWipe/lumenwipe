@@ -485,6 +485,26 @@ test("with nothing to build, every read that needs only the address is asked bef
   }
 });
 
+test("the account body is asked for first, and a round that builds asks for the positions once it is in", async () => {
+  let positionsAsked!: () => void;
+  const asked = new Promise<void>((resolve) => (positionsAsked = resolve));
+  const fake = fakeProviders({
+    a: async (path) => {
+      // Positions that waited for the account's lists would keep them from ever being answered.
+      if (path !== `/accounts/${ADDRESS}`) await asked;
+      return healthy(110)(path);
+    },
+  });
+  const state = await read(chain(fake.fetch, "a"), {
+    ledgerCloseTime: async () => {
+      positionsAsked();
+      return 1;
+    },
+  });
+  expect(state.snapshotLedger).toBe(110);
+  expect(fake.calls[0]!.path).toBe(`/accounts/${ADDRESS}`);
+});
+
 test("a snapshot that moves to the next provider repeats its own reads and no other", async () => {
   for (const buildsNothing of [true, false]) {
     const runs = { reference: 0, detection: 0, tokens: 0 };

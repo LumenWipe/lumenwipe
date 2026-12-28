@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { Address, Keypair } from "@stellar/stellar-sdk";
 import type { AccountState } from "@lumenwipe/types";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
-import { readAccountStateFrom } from "@/lib/stellar/account-state";
-import { fakeProviders, type FakeAnswer } from "./fixtures/fake-providers";
+import { MAX_SNAPSHOT_LEDGER_SPAN, readAccountStateFrom } from "@/lib/stellar/account-state";
+import { EVENTS_CHUNK_LEDGERS } from "@/lib/stellar/soroban-tokens";
+import { after, fakeProviders, type FakeAnswer } from "./fixtures/fake-providers";
 import { fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -58,19 +59,29 @@ function horizonAnswer(path: string, { number, sequence }: Ledger): FakeAnswer {
   return { body, ledger: number };
 }
 
-/** The read of a round that builds. Each provider is asked anew which ledger it is on every time. */
-async function readToBuild(
-  on: { horizon: () => Ledger; rpc: () => Ledger },
-  firstHorizonDown = false
-): Promise<AccountState> {
+interface World {
+  /** What each provider shows, asked anew on every request. */
+  horizon: () => Ledger;
+  rpc: () => Ledger;
+  /** What the first Horizon provider fails to answer. */
+  fails?: "everything" | "the account's lists";
+  /** Whether only the recent events tell of the token the pool pays out. */
+  unlisted?: boolean;
+}
+
+const LATEST = 1_000_000;
+
+/** The read of a round that builds. */
+async function readToBuild({ horizon, rpc, fails, unlisted }: World): Promise<AccountState> {
   const providers = fakeProviders({
     a: async (path) => {
-      if (!firstHorizonDown) return horizonAnswer(path, on.horizon());
-      // Long enough for any read that does not wait for the account to be answered.
-      await new Promise((resolve) => setTimeout(resolve, 2));
-      return { status: 500 };
+      const isBody = path === `/accounts/${ADDRESS}`;
+      if (isBody && fails !== "everything") return horizonAnswer(path, horizon());
+      // Long enough for any read that did not wait for this one to be answered.
+      await after(2, null);
+      return fails ? { status: 500 } : horizonAnswer(path, horizon());
     },
-    b: (path) => horizonAnswer(path, on.horizon()),
+    b: (path) => horizonAnswer(path, horizon()),
   });
   const [first, second] = ["a", "b"].map((host) => ({
     baseUrl: `https://${host}`,
@@ -79,17 +90,26 @@ async function readToBuild(
   }));
   const positions = fakeRpcServer({
     getLedgerEntries: async (...keys) =>
-      mockRpc(phoenixLpEntries(POOL, CODE, SHARE, ADDRESS, on.rpc().shares)).getLedgerEntries(
-        ...keys
-      ),
+      mockRpc(phoenixLpEntries(POOL, CODE, SHARE, ADDRESS, rpc().shares)).getLedgerEntries(...keys),
   });
   const payout = { contract: PAYOUT, balance: 0n };
-  const tokens = fakeSorobanDeps({ world: { tokens: [payout] }, manualCandidates: [PAYOUT] });
-  tokens.scanEvents = false;
-  const simulate = tokens.rpc.simulateTransaction;
+  const received = { contracts: [] as string[] };
+  const tokens = fakeSorobanDeps({
+    world: {
+      latestLedger: LATEST,
+      tokens: [payout],
+      events: { [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: received },
+    },
+    manualCandidates: unlisted ? [] : [PAYOUT],
+  });
+  const { simulateTransaction, getEvents } = tokens.rpc;
   tokens.rpc.simulateTransaction = (...args) => {
-    payout.balance = on.rpc().payout;
-    return simulate(...args);
+    payout.balance = rpc().payout;
+    return simulateTransaction(...args);
+  };
+  tokens.rpc.getEvents = (...args) => {
+    received.contracts = unlisted && rpc().payout > 0n ? [PAYOUT] : [];
+    return getEvents(...args);
   };
   return readAccountStateFrom(
     ADDRESS,
@@ -117,28 +137,39 @@ async function atEveryMoment(read: (landed: () => boolean) => Promise<void>): Pr
 
 test("an exit the RPC is late to show is read as the position or as what it paid out, never as neither", async () => {
   const before: Ledger = { number: 100, sequence: "42", shares: 7n, payout: 0n };
-  const after: Ledger = { number: 101, sequence: "43", shares: 0n, payout: 9n };
-  const moments = await atEveryMoment(async (rpcCaughtUp) => {
-    const state = await readToBuild({
-      horizon: () => after,
-      rpc: () => (rpcCaughtUp() ? after : before),
+  const landed: Ledger = { number: 101, sequence: "43", shares: 0n, payout: 9n };
+  for (const unlisted of [false, true]) {
+    const moments = await atEveryMoment(async (rpcCaughtUp) => {
+      const state = await readToBuild({
+        horizon: () => landed,
+        rpc: () => (rpcCaughtUp() ? landed : before),
+        unlisted,
+      });
+      const found = [
+        ...state.defiPositions.positions.map((p) => p.contractAddress),
+        ...(state.sorobanTokens?.tokens ?? []).map((t) => t.contract),
+      ];
+      expect([[POOL], [PAYOUT], [POOL, PAYOUT]]).toContainEqual(found);
     });
-    const found = [
-      ...state.defiPositions.positions.map((p) => p.contractAddress),
-      ...(state.sorobanTokens?.tokens ?? []).map((t) => t.contract),
-    ];
-    expect([[POOL], [PAYOUT], [POOL, PAYOUT]]).toContainEqual(found);
-  });
-  expect(moments).toBeGreaterThan(4);
+    expect(moments).toBeGreaterThan(4);
+  }
 });
 
 test("an account read after a deposit comes with the position the deposit made", async () => {
   const before: Ledger = { number: 100, sequence: "42", shares: 0n, payout: 9n };
-  const after: Ledger = { number: 101, sequence: "43", shares: 7n, payout: 0n };
-  for (const firstHorizonDown of [false, true]) {
-    const moments = await atEveryMoment(async (landed) => {
-      const now = (): Ledger => (landed() ? after : before);
-      const state = await readToBuild({ horizon: now, rpc: now }, firstHorizonDown);
+  const landed: Ledger = { number: 101, sequence: "43", shares: 7n, payout: 0n };
+  // Every way the account comes to be read again: from the next provider, after the first gave
+  // nothing or only its body, and from the same one, when its reads are too many ledgers apart.
+  const worlds: Array<{ landed: Ledger; fails?: World["fails"] }> = [
+    { landed },
+    { landed, fails: "everything" },
+    { landed, fails: "the account's lists" },
+    { landed: { ...landed, number: before.number + MAX_SNAPSHOT_LEDGER_SPAN + 1 } },
+  ];
+  for (const { landed, fails } of worlds) {
+    const moments = await atEveryMoment(async (hasLanded) => {
+      const now = (): Ledger => (hasLanded() ? landed : before);
+      const state = await readToBuild({ horizon: now, rpc: now, fails });
       if (state.sequence === before.sequence) return;
       expect(state.defiPositions.positions.map((p) => p.contractAddress)).toEqual([POOL]);
     });

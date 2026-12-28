@@ -47,6 +47,7 @@ import type {
   ClaimableBalance,
   DataEntry,
   DefiPosition,
+  DefiPositionsResult,
   OpenOffer,
   Trustline,
   TrustlineAuthorization,
@@ -321,12 +322,30 @@ async function readCollections(
   return { openOffers, claimableRead };
 }
 
-/** The body and its collections, asked at once. The body is judged first: when it says there is no
- *  such account, that is the answer, whatever happened to the collections. */
-async function readTogether(address: string, deps: HorizonDeps) {
+type Detection = Promise<[DefiPositionsResult, number | null]>;
+
+/** The positions that go with an account body just read, told apart by its sequence number. */
+type PositionsFor = (sequence: string) => Detection;
+
+/** Detection that starts once a body is in. A later body with the same sequence number shares it:
+ *  the account did nothing in between. */
+function detectAfterBody(detect: () => Detection): PositionsFor {
+  let last: { sequence: string; detection: Detection } | null = null;
+  return (sequence) => {
+    if (last?.sequence !== sequence) last = { sequence, detection: detect() };
+    return last.detection;
+  };
+}
+
+/** The body and its collections, asked at once. The body goes first: later reads wait for it, and
+ *  over new connections the first request is answered soonest. It is also judged first: when it says
+ *  there is no such account, that is the answer, whatever happened to the collections. */
+async function readTogether(address: string, deps: HorizonDeps, positionsFor: PositionsFor) {
+  const body = readAccountBody(address, deps);
   const collections = ahead(readCollections(address, deps));
-  const account = await readAccountBody(address, deps);
-  return { account, ...(await collections) };
+  const account = await body;
+  const detection = positionsFor(account.sequence);
+  return { account, detection, ...(await collections) };
 }
 
 interface LedgerRecord {
@@ -366,9 +385,14 @@ function keepsUp(read: LedgerRecord, reference: number | null): boolean {
  * provider behind the network is judged first and ends as an outage: left to the span check, its
  * old state would read as the account having changed.
  */
-async function rereadSnapshot(address: string, deps: HorizonDeps, reference: number | null) {
+async function rereadSnapshot(
+  address: string,
+  deps: HorizonDeps,
+  reference: number | null,
+  positionsFor: PositionsFor
+) {
   const recorded = recordLedgers(deps);
-  const read = await readTogether(address, recorded.deps);
+  const read = await readTogether(address, recorded.deps, positionsFor);
   if (!keepsUp(recorded, reference)) throw new UpstreamError("unavailable", "horizon");
   const { ledgers } = recorded;
   if (!withinLedgerSpan(ledgers)) {
@@ -384,17 +408,18 @@ async function rereadSnapshot(address: string, deps: HorizonDeps, reference: num
 async function readSnapshot(
   address: string,
   deps: HorizonDeps,
-  referenceRead: Promise<number | null>
+  referenceRead: Promise<number | null>,
+  positionsFor: PositionsFor
 ) {
   const first = recordLedgers(deps);
-  const read = await readTogether(address, first.deps);
+  const read = await readTogether(address, first.deps, positionsFor);
   const reference = await referenceRead;
   // The reference can be newer than reads that did not wait for it, so a provider that looks late
   // is asked again before it counts as one.
   const settled = keepsUp(first, reference) && withinLedgerSpan(first.ledgers);
   const snapshot = settled
     ? { ...read, ledgers: first.ledgers }
-    : await rereadSnapshot(address, deps, reference);
+    : await rereadSnapshot(address, deps, reference, positionsFor);
   return { ...snapshot, source: deps };
 }
 
@@ -411,7 +436,7 @@ async function beginTokenReads(
       scanEvents: options.scanTokenEvents,
       useIndexer: options.useTokenIndexer,
     });
-  return { deps, reads: startTokenReads(address, network, deps) };
+  return { deps, reads: startTokenReads(address, network, deps, options.buildsNothing === true) };
 }
 
 async function finishTokenReads(
@@ -444,9 +469,9 @@ async function finishTokenReads(
 
 /**
  * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
- * reads in order: the account, then its positions, then its tokens.
- * - What the account moves after it was read also moves its sequence number, and nothing built on
- *   the old one can be sent. A position or a token read before the account has no such guard.
+ * reads in order: the account's body, then its positions, then its tokens.
+ * - What the account moves after its body was read also moves its sequence number, and nothing built
+ *   on the old one can be sent. A position or a token read before the body has no such guard.
  * - An exit turns a position into a token. With the token read last, an RPC that reaches the exit
  *   halfway still shows the value as one or the other. The other way around it could show it as
  *   neither, and the merge would leave it behind.
@@ -471,7 +496,7 @@ export async function readAccountStateFrom(
       ? (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
       : Promise.resolve(null)
   );
-  const detectPositions = () =>
+  const detectPositions = (): Detection =>
     ahead(
       Promise.all([
         resolveDefiPositions(address, network, {
@@ -481,20 +506,18 @@ export async function readAccountStateFrom(
         (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
       ])
     );
-  const readTokens = () => ahead(beginTokenReads(address, network, options));
   // Not Horizon reads, so a snapshot that starts over on another provider does not repeat them.
-  const early = options.buildsNothing
-    ? { detection: detectPositions(), tokens: readTokens() }
-    : null;
+  const early = options.buildsNothing ? detectPositions() : null;
+  const positionsFor = early ? () => early : detectAfterBody(detectPositions);
+  const tokenReads = ahead(beginTokenReads(address, network, options));
 
   // A reference that failed is the RPC's outage, reported below. It is no verdict on Horizon.
   const judgedAgainst = reference.catch(() => null);
   const snapshot = await withHorizonFailover(network, deps, fallbacks, (attempt) =>
-    readSnapshot(address, attempt, judgedAgainst)
+    readSnapshot(address, attempt, judgedAgainst, positionsFor)
   );
   if (fallbacks.length > 0) pinHorizonSource(network, snapshot.source);
-  const detection = early?.detection ?? detectPositions();
-  const { account, openOffers, claimableRead } = snapshot;
+  const { account, detection, openOffers, claimableRead } = snapshot;
 
   const nativeBalance = account.balances.find((b) => b.asset_type === "native");
 
@@ -563,12 +586,7 @@ export async function readAccountStateFrom(
         account: address,
         knownTokens: knownTokensFor(trustlines, network),
       }),
-      finishTokenReads(
-        address,
-        network,
-        early?.tokens ?? readTokens(),
-        detectedPositions.positions
-      ),
+      finishTokenReads(address, network, tokenReads, detectedPositions.positions),
     ]);
   const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
     poolId: b.liquidity_pool_id!,
