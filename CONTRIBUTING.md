@@ -281,7 +281,7 @@ Three consequences worth knowing:
 
 ### Accessibility gate (`tests/e2e/a11y/`)
 
-Every PR that can change the web app runs axe through Playwright on the home, entry, analyze, review, execute and complete screens, the allowance inspector, the history panel, and the error and not-found pages, at 360, 768 and 1280 px wide. It also checks that Tab reaches every control on the entry and analyze screens and that each one shows the focus ring. The CI job is `web accessibility (axe)`, and it feeds the required `type-check · lint · test` check. It reports without running the specs on a PR that changes nothing the web app is built from, nor CI itself: `scripts/ci-affected.mjs` decides, from the list Vercel uses to skip a build (`scripts/vercel-ignore.mjs`). A push to `main` always runs them.
+Every PR that can change the web app runs axe through Playwright on the home, entry, analyze, review, execute and complete screens, the allowance inspector, the history panel, and the error and not-found pages, at 360, 768 and 1280 px wide. It also checks that Tab reaches every control on the entry and analyze screens and that each one shows the focus ring. CI divides the specs between the `web accessibility (axe)` jobs, which feed the required `type-check · lint · test` check. They report without running the specs on a PR that changes nothing the web app is built from, nor CI itself: `scripts/ci-affected.mjs` decides, from the list Vercel uses to skip a build (`scripts/vercel-ignore.mjs`). A push to `main` always runs them.
 
 ```bash
 bun run --filter '@lumenwipe/web' test:a11y

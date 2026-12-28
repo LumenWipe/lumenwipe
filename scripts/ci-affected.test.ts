@@ -130,7 +130,11 @@ describe("reading what a pull request changes", () => {
 
 describe("the jobs that skip", () => {
   type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string };
-  type Job = { if?: string; steps: (Step & { with?: Record<string, unknown> })[] };
+  type Job = {
+    if?: string;
+    strategy?: { matrix?: { shard?: number[] } };
+    steps: (Step & { with?: Record<string, unknown> })[];
+  };
   const ci = YAML.parse(
     readFileSync(join(import.meta.dir, "..", ".github", "workflows", "ci.yml"), "utf8")
   ) as { jobs: Record<string, Job> };
@@ -173,6 +177,18 @@ describe("the jobs that skip", () => {
       }
     }
   );
+
+  test("the web accessibility specs are divided with none left out", () => {
+    const { strategy, steps } = ci.jobs.a11y!;
+    const matrix = strategy?.matrix ?? {};
+    expect(Object.keys(matrix)).toEqual(["shard"]);
+    expect(matrix.shard).toEqual(Array.from(matrix.shard ?? [], (_, i) => i + 1));
+    expect(steps.filter((step) => step.run?.includes("playwright test"))).toEqual([
+      expect.objectContaining({
+        run: expect.stringContaining("--shard=${{ matrix.shard }}/${{ strategy.job-total }}"),
+      }),
+    ]);
+  });
 
   test("the playground's row skips its install and its checks", () => {
     const named = (name: string): Step | undefined =>
