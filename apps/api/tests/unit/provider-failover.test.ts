@@ -127,9 +127,9 @@ test("every read of the round, sponsorship included, lands on the winning provid
   PATH_ROUTING_API_URLS.testnet = "https://a";
   const [a, b] = chain(fake.fetch, "a", "b");
   const state = await read([a!, { ...b!, headers: { "x-key": "synthetic-b" } }]);
-  const onA = fake.callsOn("a").map((c) => c.path);
-  expect(onA).toHaveLength(3);
-  expect(onA.some((p) => p.includes("/operations") || p.includes("sponsor="))).toBe(false);
+  const onA = fake.callsOn("a");
+  expect(onA).toHaveLength(1);
+  expect(onA[0]!.path).toBe(`/accounts/${ADDRESS}`);
   const onB = fake.callsOn("b").map((c) => c.path);
   expect(onB.some((p) => p.includes("/operations"))).toBe(true);
   expect(onB.some((p) => p.includes("sponsor="))).toBe(true);
@@ -150,7 +150,7 @@ test("a later read of the same request stays on the provider of the snapshot", a
   } finally {
     globalThis.fetch = saved;
   }
-  expect(fake.callsOn("a").some((c) => c.path === `/accounts/${owner}`)).toBe(false);
+  expect(fake.callsOn("a")).toHaveLength(1);
   expect(fake.callsOn("b").some((c) => c.path === `/accounts/${owner}`)).toBe(true);
 });
 
@@ -193,7 +193,7 @@ test("lag across every provider is unavailable, never state_changed", async () =
 
 test("a lagging provider whose reads also span ledgers is judged on lag first", async () => {
   const spanning = (path: string): FakeAnswer => {
-    const ledger = path.includes("/offers") ? 104 : 100;
+    const ledger = path.includes("/offers") ? REFERENCE : 100;
     return healthy(ledger)(path);
   };
   const fake = fakeProviders({ a: spanning, b: spanning });
@@ -505,7 +505,7 @@ test("the account body is asked for first, and a round that builds asks for the 
   expect(fake.calls[0]!.path).toBe(`/accounts/${ADDRESS}`);
 });
 
-test("a snapshot that moves to the next provider repeats its own reads and no other", async () => {
+test("a snapshot that moves to the next provider repeats its own reads, and a round that builds its positions too", async () => {
   for (const buildsNothing of [true, false]) {
     const runs = { reference: 0, detection: 0, tokens: 0 };
     const fake = fakeProviders({
@@ -528,7 +528,7 @@ test("a snapshot that moves to the next provider repeats its own reads and no ot
       buildsNothing,
     });
     expect(fake.callsOn("b")).toHaveLength(3);
-    expect(runs).toEqual({ reference: 1, detection: 1, tokens: 1 });
+    expect(runs).toEqual({ reference: 1, detection: buildsNothing ? 1 : 2, tokens: 1 });
   }
 });
 
@@ -755,7 +755,7 @@ test("a full read pins its winner, so the issuance read that follows lands on it
     await read(chain(fake.fetch, "a", "b"));
     expect(await assessIssuance(ADDRESS, "testnet")).toBeNull();
   });
-  expect(fake.callsOn("a").some((c) => c.path.startsWith("/assets"))).toBe(false);
+  expect(fake.callsOn("a")).toHaveLength(1);
   expect(fake.callsOn("b").some((c) => c.path.startsWith("/assets"))).toBe(true);
 });
 

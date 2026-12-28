@@ -324,28 +324,23 @@ async function readCollections(
 
 type Detection = Promise<[DefiPositionsResult, number | null]>;
 
-/** The positions that go with an account body just read, told apart by its sequence number. */
-type PositionsFor = (sequence: string) => Detection;
-
-/** Detection that starts once a body is in. A later body with the same sequence number shares it:
- *  the account did nothing in between. */
-function detectAfterBody(detect: () => Detection): PositionsFor {
-  let last: { sequence: string; detection: Detection } | null = null;
-  return (sequence) => {
-    if (last?.sequence !== sequence) last = { sequence, detection: detect() };
-    return last.detection;
-  };
+/** How the reads around an account body are ordered; `readAccountStateFrom` says why. */
+interface ReadOrder {
+  /** Its collections are asked for along with it, not after it. */
+  atOnce: boolean;
+  /** The positions that go with a body just read. */
+  positions: () => Detection;
 }
 
-/** The body and its collections, asked at once. The body goes first: later reads wait for it, and
- *  over new connections the first request is answered soonest. It is also judged first: when it says
- *  there is no such account, that is the answer, whatever happened to the collections. */
-async function readTogether(address: string, deps: HorizonDeps, positionsFor: PositionsFor) {
+/** The body is asked for first: later reads wait for it, and over new connections the first request
+ *  is answered soonest. It is also judged first: when it says there is no such account, that is the
+ *  answer, whatever happened to the collections. */
+async function readAccount(address: string, deps: HorizonDeps, { atOnce, positions }: ReadOrder) {
   const body = readAccountBody(address, deps);
-  const collections = ahead(readCollections(address, deps));
+  const early = atOnce ? ahead(readCollections(address, deps)) : null;
   const account = await body;
-  const detection = positionsFor(account.sequence);
-  return { account, detection, ...(await collections) };
+  const detection = positions();
+  return { account, detection, ...(await (early ?? readCollections(address, deps))) };
 }
 
 interface LedgerRecord {
@@ -389,10 +384,10 @@ async function rereadSnapshot(
   address: string,
   deps: HorizonDeps,
   reference: number | null,
-  positionsFor: PositionsFor
+  order: ReadOrder
 ) {
   const recorded = recordLedgers(deps);
-  const read = await readTogether(address, recorded.deps, positionsFor);
+  const read = await readAccount(address, recorded.deps, order);
   if (!keepsUp(recorded, reference)) throw new UpstreamError("unavailable", "horizon");
   const { ledgers } = recorded;
   if (!withinLedgerSpan(ledgers)) {
@@ -409,17 +404,17 @@ async function readSnapshot(
   address: string,
   deps: HorizonDeps,
   referenceRead: Promise<number | null>,
-  positionsFor: PositionsFor
+  order: ReadOrder
 ) {
   const first = recordLedgers(deps);
-  const read = await readTogether(address, first.deps, positionsFor);
+  const read = await readAccount(address, first.deps, order);
   const reference = await referenceRead;
   // The reference can be newer than reads that did not wait for it, so a provider that looks late
   // is asked again before it counts as one.
   const settled = keepsUp(first, reference) && withinLedgerSpan(first.ledgers);
   const snapshot = settled
     ? { ...read, ledgers: first.ledgers }
-    : await rereadSnapshot(address, deps, reference, positionsFor);
+    : await rereadSnapshot(address, deps, reference, order);
   return { ...snapshot, source: deps };
 }
 
@@ -469,9 +464,10 @@ async function finishTokenReads(
 
 /**
  * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
- * reads in order: the account's body, then its positions, then its tokens.
+ * reads in order: the account's body, then its collections and its positions, then its tokens.
  * - What the account moves after its body was read also moves its sequence number, and nothing built
- *   on the old one can be sent. A position or a token read before the body has no such guard.
+ *   on the old one can be sent. Anything read before the body has no such guard, so a body that is
+ *   read again gets its positions read again too.
  * - An exit turns a position into a token. With the token read last, an RPC that reaches the exit
  *   halfway still shows the value as one or the other. The other way around it could show it as
  *   neither, and the merge would leave it behind.
@@ -508,13 +504,16 @@ export async function readAccountStateFrom(
     );
   // Not Horizon reads, so a snapshot that starts over on another provider does not repeat them.
   const early = options.buildsNothing ? detectPositions() : null;
-  const positionsFor = early ? () => early : detectAfterBody(detectPositions);
+  const order: ReadOrder = {
+    atOnce: early !== null,
+    positions: () => early ?? detectPositions(),
+  };
   const tokenReads = ahead(beginTokenReads(address, network, options));
 
   // A reference that failed is the RPC's outage, reported below. It is no verdict on Horizon.
   const judgedAgainst = reference.catch(() => null);
   const snapshot = await withHorizonFailover(network, deps, fallbacks, (attempt) =>
-    readSnapshot(address, attempt, judgedAgainst, positionsFor)
+    readSnapshot(address, attempt, judgedAgainst, order)
   );
   if (fallbacks.length > 0) pinHorizonSource(network, snapshot.source);
   const { account, detection, openOffers, claimableRead } = snapshot;

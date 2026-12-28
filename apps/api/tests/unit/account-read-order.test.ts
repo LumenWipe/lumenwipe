@@ -38,11 +38,24 @@ interface Ledger {
   /** What it holds in the pool, and of the token the pool pays out. */
   shares: bigint;
   payout: bigint;
+  /** Whether it has set a claimable balance aside for itself. */
+  setAside?: boolean;
 }
 
 const EMPTY_PAGE = { _embedded: { records: [] } };
 
-function horizonAnswer(path: string, { number, sequence }: Ledger): FakeAnswer {
+const SET_ASIDE = {
+  id: "00".repeat(36),
+  asset: "native",
+  amount: "30.0000000",
+  last_modified_time: "2026-01-01T00:00:00Z",
+  claimants: [{ destination: ADDRESS, predicate: { unconditional: true } }],
+};
+
+function horizonAnswer(path: string, { number, sequence, setAside }: Ledger): FakeAnswer {
+  if (path.includes("/claimable_balances") && setAside) {
+    return { body: { _embedded: { records: [SET_ASIDE] } }, ledger: number };
+  }
   if (path.includes("/offers") || path.includes("/claimable_balances")) {
     return { body: EMPTY_PAGE, ledger: number };
   }
@@ -65,6 +78,8 @@ interface World {
   rpc: () => Ledger;
   /** What the first Horizon provider fails to answer. */
   fails?: "everything" | "the account's lists";
+  /** Whether that provider answers for the account itself after its lists, not before. */
+  bodyLast?: boolean;
   /** Whether only the recent events tell of the token the pool pays out. */
   unlisted?: boolean;
 }
@@ -72,14 +87,20 @@ interface World {
 const LATEST = 1_000_000;
 
 /** The read of a round that builds. */
-async function readToBuild({ horizon, rpc, fails, unlisted }: World): Promise<AccountState> {
+async function readToBuild({
+  horizon,
+  rpc,
+  fails,
+  bodyLast,
+  unlisted,
+}: World): Promise<AccountState> {
   const providers = fakeProviders({
     a: async (path) => {
       const isBody = path === `/accounts/${ADDRESS}`;
-      if (isBody && fails !== "everything") return horizonAnswer(path, horizon());
       // Long enough for any read that did not wait for this one to be answered.
-      await after(2, null);
-      return fails ? { status: 500 } : horizonAnswer(path, horizon());
+      if (fails === "everything" || isBody === (bodyLast ?? false)) await after(2, null);
+      if (fails === "everything" || (fails && !isBody)) return { status: 500 };
+      return horizonAnswer(path, horizon());
     },
     b: (path) => horizonAnswer(path, horizon()),
   });
@@ -175,4 +196,16 @@ test("an account read after a deposit comes with the position the deposit made",
     });
     expect(moments).toBeGreaterThan(6);
   }
+});
+
+test("an account read after it set a balance aside for itself comes with that balance", async () => {
+  const before: Ledger = { number: 100, sequence: "42", shares: 0n, payout: 0n };
+  const landed: Ledger = { ...before, number: 101, sequence: "43", setAside: true };
+  const moments = await atEveryMoment(async (hasLanded) => {
+    const now = (): Ledger => (hasLanded() ? landed : before);
+    const state = await readToBuild({ horizon: now, rpc: now, bodyLast: true });
+    if (state.sequence === before.sequence) return;
+    expect(state.claimableBalances.map((b) => b.id)).toEqual([SET_ASIDE.id]);
+  });
+  expect(moments).toBeGreaterThan(6);
 });
