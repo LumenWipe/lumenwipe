@@ -39,7 +39,7 @@ export async function analyzeAccount(
       // What a close started elsewhere left on the chain, said beside the plan when this browser
       // holds no saved record of it. One more Horizon read, made alongside the others.
       recentCloseActivity: true,
-      rememberedPools: true,
+      buildsNothing: true,
     });
   } catch (err) {
     if (err instanceof HttpException) throw err;

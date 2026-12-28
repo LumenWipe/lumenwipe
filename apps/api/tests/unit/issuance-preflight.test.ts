@@ -408,6 +408,31 @@ describe("the plan's supply read", () => {
     expect(supplyBlockers(plan)).toEqual(["issuer_supply_not_acknowledged"]);
   });
 
+  test("is asked again once the account is in when the early one failed, and refuses when that fails too", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    let asked = 0;
+    const failing = (failures: number): void => {
+      asked = 0;
+      spyOn(issuancePreflight, "assessIssuance").mockImplementation(async () => {
+        if (++asked <= failures) throw new IssuerReadError();
+        return ISSUING;
+      });
+    };
+    spyOn(readAccount, "readAccountState").mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(asked).toBe(1);
+      return state();
+    });
+    const plan = () => buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON);
+    failing(1);
+    expect(supplyBlockers(await plan())).toEqual(["issuer_supply_not_acknowledged"]);
+    expect(asked).toBe(2);
+    failing(2);
+    await expect(plan()).rejects.toBeInstanceOf(IssuerReadError);
+    expect(asked).toBe(2);
+  });
+
   test("an account that cannot be read is the plan's error, whatever failed beside it", async () => {
     arrangePlan();
     spyOn(accountStateModule, "readTrustlinesOnly").mockRejectedValue(new Error("horizon 500"));
@@ -420,6 +445,25 @@ describe("the plan's supply read", () => {
       await expect(buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON)).rejects.toBeInstanceOf(
         AccountNotFoundError
       );
+    });
+    expect(unhandled).toEqual([]);
+  });
+
+  test("a plan that fails before it waits for this read leaves nothing unhandled", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    spyOn(issuancePreflight, "assessIssuance").mockRejectedValue(new IssuerReadError());
+    const [trustline] = state().trustlines;
+    spyOn(readAccount, "readAccountState").mockResolvedValue({
+      ...state(),
+      trustlines: [{ ...trustline!, balance: "not a number" }],
+    });
+    const unhandled = await unhandledDuring(async () => {
+      const failure = await buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON).catch(
+        (e: unknown) => e
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(IssuerReadError);
     });
     expect(unhandled).toEqual([]);
   });

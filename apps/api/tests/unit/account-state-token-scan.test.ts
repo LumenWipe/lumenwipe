@@ -81,6 +81,7 @@ function heldRead(scanEvents = true) {
   const options: AccountReadOptions = {
     ledgerCloseTime: () => Promise.resolve(null),
     sorobanTokensDeps: () => tokens,
+    buildsNothing: true,
   };
   const read = readAccountStateFrom(ADDRESS, "testnet", horizon, NO_DEFI, options);
   return { read, detection, scanLedger, scanStarted, tokens };

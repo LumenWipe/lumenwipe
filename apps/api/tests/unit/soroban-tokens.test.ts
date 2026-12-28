@@ -32,6 +32,7 @@ import {
   type FakeToken,
 } from "./fixtures/fake-soroban-tokens";
 import { ARCHIVED } from "./fixtures/entry-archival";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const token = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
 const NATIVE_A = token(1);
@@ -656,6 +657,18 @@ describe("tokens read before any position is known", () => {
       expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_unreadable"]);
     }
   });
+});
+
+test("token reads started ahead for an account that then could not be read fail in silence", async () => {
+  const deps = fakeSorobanDeps({ world: { tokens: [] }, listCandidates: [NATIVE_A] });
+  const down = (): Promise<never> => Promise.reject(new Error("rpc down"));
+  deps.latestLedger = down;
+  deps.rpc.getLedgerEntries = down;
+  deps.rpc.simulateTransaction = down;
+  const unhandled = await unhandledDuring(async () => {
+    startTokenReads(ACCOUNT, "testnet", deps);
+  });
+  expect(unhandled).toEqual([]);
 });
 
 describe("the indexer source", () => {

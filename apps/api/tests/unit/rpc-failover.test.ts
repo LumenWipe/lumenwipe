@@ -306,6 +306,25 @@ test("on a lone provider one request reads the ledger once, and again only if th
   }
 });
 
+test("the ledger one request shares is each network's own", async () => {
+  RPC_FALLBACKS.testnet = [];
+  const fallbacks = RPC_FALLBACKS.mainnet;
+  RPC_FALLBACKS.mainnet = [];
+  const health = spyOn(rpc.Server.prototype, "getHealth");
+  try {
+    health.mockResolvedValueOnce(healthAnswer(300));
+    health.mockResolvedValueOnce(healthAnswer(900));
+    const [testnet, mainnet] = await inRequestContext(async () => [
+      await requestLedger("testnet"),
+      await requestLedger("mainnet"),
+    ]);
+    expect([testnet!.sequence, mainnet!.sequence]).toEqual([300, 900]);
+  } finally {
+    RPC_FALLBACKS.mainnet = fallbacks;
+    health.mockRestore();
+  }
+});
+
 test("the next provider wraps around from the last, and a lone list has none", async () => {
   RPC_FALLBACKS.testnet = [
     { url: B, headers: {} },

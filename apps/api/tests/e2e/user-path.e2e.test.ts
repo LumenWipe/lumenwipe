@@ -83,7 +83,7 @@ test("both steps passing answers 200 through the code the keyed routes run", asy
         manualTokenCandidates: [],
         scanTokenEvents: true,
         recentCloseActivity: true,
-        rememberedPools: true,
+        buildsNothing: true,
       },
     ],
   ]);

@@ -256,9 +256,10 @@ export interface AccountReadOptions {
   /** Whether to read the account's latest transactions for close-shaped ones (one Horizon read,
    *  alongside the rest). The analysis asks for it; a close round's re-read does not. */
   recentCloseActivity?: boolean;
-  /** Whether position detection may take the lists of AMM pools from a recent sweep; see
-   *  `DirectReadDeps.rememberedPools`. Default false. */
-  rememberedPools?: boolean;
+  /** The caller shows what it reads and builds nothing from it. Positions and tokens are then read
+   *  beside the account instead of after it, and detection may take the lists of AMM pools from a
+   *  recent sweep (`DirectReadDeps.rememberedPools`). Default false; see `readAccountStateFrom`. */
+  buildsNothing?: boolean;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -350,24 +351,25 @@ function recordLedgers(deps: HorizonDeps): LedgerRecord {
   };
 }
 
-/**
- * Judged before the span check, and on the oldest read: a provider behind the network must end as
- * an outage. Left to the checks after it, its old state would read as the account having changed.
- */
-function assertKeepsUp(read: LedgerRecord, reference: number | null): void {
-  if (reference === null) return;
-  const behind =
-    read.isMissing() ||
-    read.ledgers.length === 0 ||
-    reference - Math.min(...read.ledgers) > MAX_SNAPSHOT_LEDGER_SPAN;
-  if (behind) throw new UpstreamError("unavailable", "horizon");
+/** Judged on the oldest read. */
+function keepsUp(read: LedgerRecord, reference: number | null): boolean {
+  if (reference === null) return true;
+  return (
+    !read.isMissing() &&
+    read.ledgers.length > 0 &&
+    reference - Math.min(...read.ledgers) <= MAX_SNAPSHOT_LEDGER_SPAN
+  );
 }
 
-/** Reads the Horizon part once more, and refuses when it still does not settle on one ledger. */
+/**
+ * Reads the Horizon part once more, and refuses when it still does not settle on one ledger. A
+ * provider behind the network is judged first and ends as an outage: left to the span check, its
+ * old state would read as the account having changed.
+ */
 async function rereadSnapshot(address: string, deps: HorizonDeps, reference: number | null) {
   const recorded = recordLedgers(deps);
   const read = await readTogether(address, recorded.deps);
-  assertKeepsUp(recorded, reference);
+  if (!keepsUp(recorded, reference)) throw new UpstreamError("unavailable", "horizon");
   const { ledgers } = recorded;
   if (!withinLedgerSpan(ledgers)) {
     throw new AccountStateChangedError(
@@ -387,8 +389,10 @@ async function readSnapshot(
   const first = recordLedgers(deps);
   const read = await readTogether(address, first.deps);
   const reference = await referenceRead;
-  assertKeepsUp(first, reference);
-  const snapshot = withinLedgerSpan(first.ledgers)
+  // The reference can be newer than reads that did not wait for it, so a provider that looks late
+  // is asked again before it counts as one.
+  const settled = keepsUp(first, reference) && withinLedgerSpan(first.ledgers);
+  const snapshot = settled
     ? { ...read, ledgers: first.ledgers }
     : await rereadSnapshot(address, deps, reference);
   return { ...snapshot, source: deps };
@@ -439,12 +443,16 @@ async function finishTokenReads(
 }
 
 /**
- * Every read that needs only the address starts at once. What needs an earlier answer waits for that
- * answer alone: the pools the account holds shares in and its sponsorships for the snapshot, the
- * tokens an exit pays out and the positions' presentation for the positions.
+ * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
+ * reads in order: the account, then its positions, then its tokens.
+ * - Whatever moves after the account was read also moves its sequence number, and nothing built on
+ *   the old one can be sent. What was read before the account has no such guard.
+ * - An exit turns a position into a token. With the token read last, an RPC that sees the exit
+ *   halfway still shows the value as one or the other. Read the other way around it can show it as
+ *   neither, and the merge would leave it behind.
  *
- * The snapshot is awaited first, so an account that does not exist is that answer even when the RPC
- * fails too, and only a Horizon read can move the snapshot to another provider.
+ * Either way the snapshot is awaited first, so an account that does not exist is that answer even
+ * when the RPC fails too, and only a Horizon read can move the snapshot to another provider.
  */
 export async function readAccountStateFrom(
   address: string,
@@ -463,17 +471,21 @@ export async function readAccountStateFrom(
       ? (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
       : Promise.resolve(null)
   );
+  const detectPositions = () =>
+    ahead(
+      Promise.all([
+        resolveDefiPositions(address, network, {
+          ...defiDeps,
+          directRead: { ...defiDeps.directRead, rememberedPools: options.buildsNothing },
+        }),
+        (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
+      ])
+    );
+  const readTokens = () => ahead(beginTokenReads(address, network, options));
   // Not Horizon reads, so a snapshot that starts over on another provider does not repeat them.
-  const detection = ahead(
-    Promise.all([
-      resolveDefiPositions(address, network, {
-        ...defiDeps,
-        directRead: { ...defiDeps.directRead, rememberedPools: options.rememberedPools },
-      }),
-      (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
-    ])
-  );
-  const tokenReads = ahead(beginTokenReads(address, network, options));
+  const early = options.buildsNothing
+    ? { detection: detectPositions(), tokens: readTokens() }
+    : null;
 
   // A reference that failed is the RPC's outage, reported below. It is no verdict on Horizon.
   const judgedAgainst = reference.catch(() => null);
@@ -481,6 +493,7 @@ export async function readAccountStateFrom(
     readSnapshot(address, attempt, judgedAgainst)
   );
   if (fallbacks.length > 0) pinHorizonSource(network, snapshot.source);
+  const detection = early?.detection ?? detectPositions();
   const { account, openOffers, claimableRead } = snapshot;
 
   const nativeBalance = account.balances.find((b) => b.asset_type === "native");
@@ -550,7 +563,12 @@ export async function readAccountStateFrom(
         account: address,
         knownTokens: knownTokensFor(trustlines, network),
       }),
-      finishTokenReads(address, network, tokenReads, detectedPositions.positions),
+      finishTokenReads(
+        address,
+        network,
+        early?.tokens ?? readTokens(),
+        detectedPositions.positions
+      ),
     ]);
   const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
     poolId: b.liquidity_pool_id!,

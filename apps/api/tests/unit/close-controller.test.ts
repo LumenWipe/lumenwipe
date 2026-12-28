@@ -757,7 +757,7 @@ describe("transactions", () => {
     expect(result.status).toBe("ready");
   });
 
-  test("a round that builds reads every pool live, never a remembered list", async () => {
+  test("a round that builds never asks for the read of one that builds nothing", async () => {
     const reads: unknown[][] = [];
     const { controller } = await makeController({
       readAccountState: async (...args) => {

@@ -44,16 +44,16 @@ test("a close round reads the account with the quick token scan inside its budge
     sorobanTokensBudgetMs: 8_000,
     scanTokenEvents: false,
     useTokenIndexer: false,
-    rememberedPools: false,
+    buildsNothing: false,
   });
   expect(CLOSE_ROUND_TOKENS_BUDGET_MS).toBe(8_000);
 });
 
-test("a plan, which builds nothing, reads the account with remembered pools", async () => {
+test("a plan reads the account as one that builds nothing", async () => {
   const read = spyOn(accountStateModule, "getAccountState").mockRejectedValue(new Error("enough"));
   const plan = buildAccountPlan(ADDRESS, null, [], "testnet", readKillSwitches("testnet"));
   await expect(plan).rejects.toThrow("enough");
-  expect(read.mock.calls[0]?.[2]?.rememberedPools).toBe(true);
+  expect(read.mock.calls[0]?.[2]?.buildsNothing).toBe(true);
 });
 
 test("without named contracts a round passes no manual candidates", async () => {

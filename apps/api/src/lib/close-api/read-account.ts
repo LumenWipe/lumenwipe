@@ -19,19 +19,20 @@ import { getAccountState, type AccountReadOptions } from "@/lib/stellar/account-
 // round.
 export const CLOSE_ROUND_TOKENS_BUDGET_MS = 8_000;
 
-/** `rememberedPools` is for a plan, which builds nothing. A round that builds leaves it out, so what
- *  gets signed rests on every pool as the ledger has it at that moment. */
+/** `buildsNothing` is for a plan. A round that builds leaves it out, so what gets signed rests on the
+ *  account, its positions and its tokens read in that order, with every pool as the ledger has it at
+ *  that moment. */
 export async function readAccountState(
   address: string,
   network: Network,
   manualTokenCandidates: string[] = [],
-  { rememberedPools = false }: Pick<AccountReadOptions, "rememberedPools"> = {}
+  { buildsNothing = false }: Pick<AccountReadOptions, "buildsNothing"> = {}
 ): Promise<AccountState> {
   return getAccountState(address, network, {
     manualTokenCandidates,
     sorobanTokensBudgetMs: CLOSE_ROUND_TOKENS_BUDGET_MS,
     scanTokenEvents: false,
     useTokenIndexer: false,
-    rememberedPools,
+    buildsNothing,
   });
 }

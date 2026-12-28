@@ -106,11 +106,11 @@ test("one account read makes a constant number of upstream calls, whatever the a
 });
 
 // A round that builds what gets signed leaves the option out, so it must read every pool.
-test("detection remembers pools only for a read that asks for it", async () => {
+test("detection remembers pools only for a read that builds nothing", async () => {
   const pool = newPool();
   const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(pool)] });
   const poolKey = new Contract(pool.address).getFootprint().toXdr("base64");
-  const readsThePool = async (option: { rememberedPools?: boolean }): Promise<boolean> => {
+  const readsThePool = async (option: { buildsNothing?: boolean }): Promise<boolean> => {
     server.reset();
     await readAccountStateFrom(
       ADDRESS,
@@ -125,8 +125,8 @@ test("detection remembers pools only for a read that asks for it", async () => {
     return server.asked().has(poolKey);
   };
   expect(await readsThePool({})).toBe(true);
-  expect(await readsThePool({ rememberedPools: true })).toBe(false);
-  expect(await readsThePool({ rememberedPools: false })).toBe(true);
+  expect(await readsThePool({ buildsNothing: true })).toBe(false);
+  expect(await readsThePool({ buildsNothing: false })).toBe(true);
   expect(await readsThePool({})).toBe(true);
 });
 

@@ -167,7 +167,7 @@ const readDestinationTrustlines: AccountReader = (address, net) => readTrustline
 /**
  * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
  * comes from, which is not known yet: the returned function, called once the account has been read,
- * asks again when that turned out to be another one.
+ * asks again when that turned out to be another one, or when the early read failed.
  */
 function startIssuanceRead(
   source: string,
@@ -175,9 +175,10 @@ function startIssuanceRead(
 ): () => Promise<IssuanceSummary | null> {
   const provider = (): string =>
     pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
+  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
   const asked = provider();
-  const read = ahead(assessIssuance(source, network));
-  return () => (provider() === asked ? read : ahead(assessIssuance(source, network)));
+  const early = ahead(ask());
+  return () => ahead(provider() === asked ? early.catch(ask) : ask());
 }
 
 export function pricedAmountsPerAsset(
@@ -235,7 +236,7 @@ export async function buildAccountPlan(
     source,
     network,
     tokenContractsFromAnswers(decisions),
-    { rememberedPools: true }
+    { buildsNothing: true }
   );
   const issuancePromise = issuanceRead();
   const mediatorRequired = destination ? requiresMediatorForAddress(destination, network) : false;

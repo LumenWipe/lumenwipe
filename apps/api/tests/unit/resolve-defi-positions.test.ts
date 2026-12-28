@@ -1,6 +1,7 @@
 import { afterEach, test, expect, mock, spyOn } from "bun:test";
-import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import {
+  DIRECT_READ_FALLBACK_TIMEOUT_MS,
   resolveDefiPositions,
   DEGRADED_SOURCE,
   DEGRADED_SOURCE_CONFIRMED,
@@ -13,6 +14,8 @@ import {
   detectDefiPositionsViaDirectRead,
 } from "@/lib/defi-positions/testnet-direct-read";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
+import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
+import { fakeClock } from "./fixtures/fake-providers";
 import {
   contractInstanceEntry,
   mockRpc,
@@ -198,6 +201,40 @@ test("an account OctoPos tracks never waits for the direct read, nor hears of it
       expect(result.source).toBe("empty");
     });
     expect(unhandled).toEqual([]);
+  }
+});
+
+test("the mainnet direct read remembers pools only for a caller that allows it", async () => {
+  const pool = newPool();
+  const poolKey = new Contract(pool.address).getFootprint().toXdr("base64");
+  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(pool)] });
+  const readsThePool = async (rememberedPools?: boolean): Promise<boolean> => {
+    server.reset();
+    await resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: { baseUrl: "" },
+      directRead: { rpc: server.rpc, registryEntries: AMM_REGISTRY, rememberedPools },
+    });
+    return server.asked().has(poolKey);
+  };
+  expect(await readsThePool()).toBe(true);
+  expect(await readsThePool(true)).toBe(false);
+  expect(await readsThePool()).toBe(true);
+});
+
+test("a direct read that never ends is given up on, and confirms nothing", async () => {
+  const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  try {
+    const result = await resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: { baseUrl: "" },
+      directRead: {
+        rpc: fakeRpcServer({ getLedgerEntries: () => new Promise<never>(() => undefined) }),
+        registryEntries: [PHOENIX_ENTRY],
+      },
+    });
+    expect(result.source).toBe(DEGRADED_SOURCE);
+    expect(clock.elapsed()).toBe(DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  } finally {
+    clock.restore();
   }
 });
 
