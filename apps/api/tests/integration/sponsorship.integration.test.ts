@@ -12,7 +12,6 @@ import {
   Operation,
   Asset,
   BASE_FEE,
-  Horizon,
   LiquidityPoolAsset,
   LiquidityPoolFeeV18,
   getLiquidityPoolId,
@@ -21,9 +20,9 @@ import { getAccountState } from "@/lib/stellar/account-state";
 import { assessSponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
 import { revokeSponsorshipOps } from "@/lib/stellar/tx-builder/sponsorship";
 import type { AccountState } from "@lumenwipe/types";
+import { testnetHorizon } from "./fixtures/testnet-horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 // The public Soroban RPC testnet endpoint is load-balanced across nodes that lag
 // each other and lag Horizon (see the ACCOUNT_VISIBILITY_* comment in
@@ -99,7 +98,7 @@ async function readAccountStateUntilTrustlineNotSponsored(
 test.skipIf(!RUN_INTEGRATION)(
   "getAccountState › reports a real sponsored trustline created on testnet",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
     const sponsor = Keypair.random();
     const sponsored = Keypair.random();
     const issuer = Keypair.random();
@@ -148,7 +147,7 @@ test.skipIf(!RUN_INTEGRATION)(
 test.skipIf(!RUN_INTEGRATION)(
   "assessSponsorshipAffordability + revokeSponsorshipOps › revoking a real sponsored trustline on testnet clears the sponsorship",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
     const sponsor = Keypair.random();
     const sponsored = Keypair.random();
     const issuer = Keypair.random();
@@ -256,7 +255,7 @@ async function readAccountStateUntil(
 test.skipIf(!RUN_INTEGRATION)(
   "a pool share trustline sponsored on testnet is enumerated by pool id, affordable, and revoked for 2 reserves",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
     const sponsor = Keypair.random();
     const sponsored = Keypair.random();
     const issuer = Keypair.random();

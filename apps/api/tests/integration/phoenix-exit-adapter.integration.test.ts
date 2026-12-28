@@ -2,7 +2,7 @@
 // for the full rationale (config/networks.ts reads process.env at import time).
 import "@/env";
 import { test, expect } from "bun:test";
-import { Horizon, Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { PhoenixLpPosition } from "@lumenwipe/types";
 import { EXIT_POSITION_GONE, phoenixExitAdapter, runExitAdapter } from "@/lib/defi-exits";
 import { detectDefiPositionsViaDirectRead } from "@/lib/defi-positions/testnet-direct-read";
@@ -15,6 +15,7 @@ import {
   mintPhoenixTokenA,
   providePhoenixLiquidity,
 } from "./fixtures/phoenix-pool-setup";
+import { testnetHorizon } from "./fixtures/testnet-horizon";
 
 // This is the "own fixture" tier of the integration suite (issue #286): it funds a fresh testnet
 // account, provides real liquidity into the project's own reference Phoenix pool, stakes part of
@@ -27,7 +28,6 @@ const RUN_INTEGRATION =
 const ADMIN_KEYS_WITHHELD = process.env.LUMENWIPE_ADMIN_KEYS_WITHHELD === "true";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const DEPOSIT = 100_000_000n; // 10 units of each side, 7-decimal base units
 
 async function fund(publicKey: string): Promise<void> {
@@ -52,7 +52,7 @@ test.skipIf(!RUN_INTEGRATION || ADMIN_KEYS_WITHHELD)(
     // withdraw leg - not just whichever one a single-round test would happen to exercise.
     await bondPhoenixShares(account, 40_000_000n);
 
-    const horizon = new Horizon.Server(HORIZON_URL);
+    const horizon = await testnetHorizon();
     const rpc = getRpcServer("testnet");
     const position: PhoenixLpPosition = {
       protocol: "phoenix",
@@ -124,7 +124,7 @@ test.skipIf(!RUN_INTEGRATION || ADMIN_KEYS_WITHHELD)(
     if (lp?.positionType !== "lp") throw new Error("expected the provided liquidity as LP shares");
     await bondPhoenixShares(account, BigInt(lp.shareAmount));
 
-    const horizon = new Horizon.Server(HORIZON_URL);
+    const horizon = await testnetHorizon();
     const rpc = getRpcServer("testnet");
     const adapter = phoenixExitAdapter();
     const calls: string[] = [];

@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import {
   Asset,
   BASE_FEE,
-  Horizon,
+  type Horizon,
   Keypair,
   LiquidityPoolAsset,
   LiquidityPoolFeeV18,
@@ -20,9 +20,9 @@ import { ALL_ON } from "@/config/kill-switches";
 import { getAccountState } from "@/lib/stellar/account-state";
 import { buildPlan } from "@/lib/stellar/tx-builder";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
+import { testnetHorizon } from "./fixtures/testnet-horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 // Funds throwaway testnet accounts through friendbot and submits real transactions against pools
 // this run creates from assets it issues itself, never a shared contract or pool. Runs under the
 // same pair of flags as the other funded tests.
@@ -87,7 +87,7 @@ async function signAndSubmit(
 test.skipIf(!RUN_INTEGRATION)(
   "an account holding shares in an XLM pool and a pool of two issued assets closes end to end",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
     const issuerA = Keypair.random();
     const issuerB = Keypair.random();
     const holder = Keypair.random();

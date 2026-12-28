@@ -3,16 +3,16 @@ import { expect, test } from "bun:test";
 import {
   Asset,
   BASE_FEE,
-  Horizon,
+  type Horizon,
   Keypair,
   Networks,
   Operation,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { assessIssuance, type IssuanceSummary } from "@/lib/close-api/issuance-preflight";
+import { testnetHorizon, testnetHorizonUrl } from "./fixtures/testnet-horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const POLL_INTERVAL_MS = 2_500;
 const POLL_BUDGET_MS = 90_000;
 
@@ -20,8 +20,6 @@ const POLL_BUDGET_MS = 90_000;
 // under the same pair of flags as the other funded tests. Testnet only.
 const RUN_INTEGRATION =
   !!process.env.LUMENWIPE_RUN_INTEGRATION && !!process.env.LUMENWIPE_INTEGRATION_FUNDED;
-
-const deps = { horizon: () => ({ baseUrl: HORIZON_URL }) };
 
 async function fund(publicKey: string): Promise<void> {
   const deadline = Date.now() + POLL_BUDGET_MS;
@@ -64,7 +62,9 @@ async function submit(
 test.skipIf(!RUN_INTEGRATION)(
   "an issuer's outstanding supply is counted, and a payment to a merged issuer succeeds as a burn",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
+    const horizonUrl = await testnetHorizonUrl();
+    const deps = { horizon: () => ({ baseUrl: horizonUrl }) };
     const issuer = Keypair.random();
     const holder = Keypair.random();
     await Promise.all([fund(issuer.publicKey()), fund(holder.publicKey())]);
@@ -84,7 +84,7 @@ test.skipIf(!RUN_INTEGRATION)(
 
     await submit(server, issuer, [Operation.accountMerge({ destination: holder.publicKey() })]);
     await until(
-      () => fetch(`${HORIZON_URL}/accounts/${issuer.publicKey()}`).then((r) => r.status),
+      () => fetch(`${horizonUrl}/accounts/${issuer.publicKey()}`).then((r) => r.status),
       (status: number) => status === 404
     );
 
