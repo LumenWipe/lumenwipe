@@ -20,7 +20,7 @@ test.describe("a browser that asks for Spanish", () => {
     expect(html).toContain('lang="es-419"');
     expect(html).toContain(ENTRY.es.home.title);
     expect(response?.headers()["set-cookie"]).toBeUndefined();
-    await dismissRiskModal(page);
+    await dismissRiskModal(page, "es");
     await expect(heading(page)).toHaveText(ENTRY.es.home.title);
     await expectNoAxeViolations(page, "home, in Spanish");
     expect(await page.context().cookies()).toEqual([]);
@@ -39,7 +39,7 @@ test.describe("a language chosen in the app", () => {
     const response = await page.goto("/testnet");
     // The server answered in the browser's language; the stored one takes over before display.
     expect((await response?.text()) ?? "").toContain('lang="en"');
-    await dismissRiskModal(page);
+    await dismissRiskModal(page, "es");
     await expect(heading(page)).toHaveText(ENTRY.es.home.title);
     await expect(page.locator("html")).toHaveAttribute("lang", "es-419");
     await expect(page.locator("html")).not.toHaveAttribute("data-locale-pending", /.*/);

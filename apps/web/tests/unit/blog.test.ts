@@ -1,4 +1,4 @@
-import { test, expect, beforeAll, afterAll, spyOn } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import fs from "fs";
 import readingTime from "reading-time";
 import { BLOG } from "@/lib/i18n/messages/blog";
@@ -17,15 +17,11 @@ import {
   slugify,
   type PostMeta,
 } from "@/lib/blog";
+import { withPost } from "./fixtures/blog-post";
 
 const CONTENT_DIR = path.join(process.cwd(), "content/blog");
 const DRAFT_SLUG = "test-draft-fixture";
-const DRAFT_PATH = path.join(CONTENT_DIR, `${DRAFT_SLUG}.mdx`);
-
-beforeAll(() => {
-  fs.writeFileSync(
-    DRAFT_PATH,
-    `---
+const DRAFT = `---
 title: "Draft fixture"
 description: "A draft post used only by blog.test.ts."
 publishedAt: "pending"
@@ -35,20 +31,18 @@ tags: []
 ---
 
 Draft content that should never be published.
-`
-  );
-});
+`;
 
-afterAll(() => {
-  fs.rmSync(DRAFT_PATH, { force: true });
-});
+function withDraft<T>(run: () => T): T {
+  return withPost(`${DRAFT_SLUG}.mdx`, DRAFT, run);
+}
 
 test("getAllSlugs › excludes draft posts", () => {
-  expect(getAllSlugs()).not.toContain(DRAFT_SLUG);
+  expect(withDraft(() => getAllSlugs())).not.toContain(DRAFT_SLUG);
 });
 
 test("getAllPostMetas › excludes draft posts", () => {
-  const slugs = getAllPostMetas().map((post) => post.slug);
+  const slugs = withDraft(() => getAllPostMetas()).map((post) => post.slug);
   expect(slugs).not.toContain(DRAFT_SLUG);
 });
 
@@ -74,7 +68,7 @@ test("getAllPostMetas › posts of the same day keep one order whatever order th
 });
 
 test("getPost › throws for a draft post instead of returning unpublished content", () => {
-  expect(() => getPost(DRAFT_SLUG)).toThrow();
+  withDraft(() => expect(() => getPost(DRAFT_SLUG)).toThrow());
 });
 
 test("getAllPostMetas › every listed post has a publishedAt that parses to a valid date", () => {
@@ -189,23 +183,22 @@ test("parseFrontMatter › still applies the updatedAt rule", () => {
 
 test("getAllPostMetas › a published post with a bad category fails with a readable message", () => {
   const slug = "test-invalid-fixture";
-  const file = path.join(CONTENT_DIR, `${slug}.mdx`);
-  fs.writeFileSync(
-    file,
-    `---\ntitle: "Invalid"\ndescription: "Used only by blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guide"\ntags: ["fixture"]\n---\n\nBody.\n`
+  withPost(
+    `${slug}.mdx`,
+    `---\ntitle: "Invalid"\ndescription: "Used only by blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guide"\ntags: ["fixture"]\n---\n\nBody.\n`,
+    () => {
+      expect(() => getAllPostMetas()).toThrow(`Post "${slug}" has invalid front matter`);
+      expect(() => getAllSlugs()).toThrow(`Post "${slug}" has invalid front matter`);
+    }
   );
-  try {
-    expect(() => getAllPostMetas()).toThrow(`Post "${slug}" has invalid front matter`);
-    expect(() => getAllSlugs()).toThrow(`Post "${slug}" has invalid front matter`);
-  } finally {
-    fs.rmSync(file, { force: true });
-  }
 });
 
 test("getPost › a slug with no published post is not found, and is never read as a path", () => {
-  for (const slug of ["no-such-post", "../blog/phase-0-launch", DRAFT_SLUG]) {
-    expect(() => getPost(slug)).toThrow(PostNotFoundError);
-  }
+  withDraft(() => {
+    for (const slug of ["no-such-post", "../blog/phase-0-launch", DRAFT_SLUG]) {
+      expect(() => getPost(slug)).toThrow(PostNotFoundError);
+    }
+  });
 });
 
 function meta(slug: string, tags: string[], publishedAt = "2026-06-02"): PostMeta {
@@ -239,7 +232,6 @@ test("relatedPosts › ranks by shared tags, then newest, and leaves out the pos
   expect(relatedPosts(meta("lonely", ["z"]), all)).toEqual([]);
 });
 
-const SPANISH_DIR = path.join(CONTENT_DIR, "es");
 const TRANSLATED = "how-do-i-remove-a-trustline-on-stellar";
 
 test("getAllPostMetas › a locale reads only its own folder, and English leaves the translations out", () => {
@@ -248,7 +240,7 @@ test("getAllPostMetas › a locale reads only its own folder, and English leaves
   expect(spanish).toContain(TRANSLATED);
   expect(english).not.toContain("es");
   const files = fs.readdirSync(CONTENT_DIR).filter((f) => f.endsWith(".mdx"));
-  expect(english.length).toBe(files.filter((f) => f !== `${DRAFT_SLUG}.mdx`).length);
+  expect(english.length).toBe(files.length);
   expect(getAllPostMetas("es").map((p) => p.slug)).toEqual([...spanish].sort());
   expect(getPost(TRANSLATED, "es").title).not.toBe(getPost(TRANSLATED).title);
 });
@@ -275,33 +267,27 @@ test("getPost › a post missing in a locale is not found there", () => {
 
 test("getAllPostMetas › a translation with no published English post fails the build by name", () => {
   const slug = "test-orphan-fixture";
-  const file = path.join(SPANISH_DIR, `${slug}.mdx`);
-  fs.writeFileSync(
-    file,
-    `---\ntitle: "Huérfano"\ndescription: "Solo para blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guides"\ntags: ["fixture"]\n---\n\nCuerpo.\n`
+  withPost(
+    `es/${slug}.mdx`,
+    `---\ntitle: "Huérfano"\ndescription: "Solo para blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guides"\ntags: ["fixture"]\n---\n\nCuerpo.\n`,
+    () => {
+      const orphan = `Post "es/${slug}" has no published English post`;
+      expect(() => getAllPostMetas("es")).toThrow(orphan);
+      expect(() => getAllSlugs("es")).toThrow(orphan);
+      expect(getAllSlugs()).not.toContain(slug);
+    }
   );
-  try {
-    expect(() => getAllPostMetas("es")).toThrow(`Post "es/${slug}" has no published English post`);
-    expect(() => getAllSlugs("es")).toThrow(`Post "es/${slug}" has no published English post`);
-    expect(getAllSlugs()).not.toContain(slug);
-  } finally {
-    fs.rmSync(file, { force: true });
-  }
 });
 
 test("getAllPostMetas › a translation's front matter is validated and named with its locale", () => {
-  const file = path.join(SPANISH_DIR, "phase-0-launch.mdx");
-  fs.writeFileSync(
-    file,
-    `---\ntitle: "Inválido"\ndescription: "Solo para blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guía"\ntags: ["fixture"]\n---\n\nCuerpo.\n`
+  withPost(
+    "es/phase-0-launch.mdx",
+    `---\ntitle: "Inválido"\ndescription: "Solo para blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guía"\ntags: ["fixture"]\n---\n\nCuerpo.\n`,
+    () =>
+      expect(() => getAllPostMetas("es")).toThrow(
+        'Post "es/phase-0-launch" has invalid front matter'
+      )
   );
-  try {
-    expect(() => getAllPostMetas("es")).toThrow(
-      'Post "es/phase-0-launch" has invalid front matter'
-    );
-  } finally {
-    fs.rmSync(file, { force: true });
-  }
 });
 
 // The anchor every heading had before slugify learned accents: letters and digits of the ASCII
@@ -373,17 +359,13 @@ test("postSlug › takes a post's slug from its file name, lowercase words joine
 
 test("getAllPostMetas › a post file with an invalid name fails the build by name, in either locale", () => {
   const front = `---\ntitle: "Bad"\ndescription: "Used only by blog.test.ts."\npublishedAt: "2026-06-02"\ncategory: "Guides"\ntags: ["fixture"]\n---\n\nBody.\n`;
-  for (const [dir, locale, name] of [
-    [CONTENT_DIR, "en", "Test_Bad Name.mdx"],
-    [SPANISH_DIR, "es", "es/Test_Bad Name.mdx"],
+  for (const [locale, name] of [
+    ["en", "Test_Bad Name.mdx"],
+    ["es", "es/Test_Bad Name.mdx"],
   ] as const) {
-    const file = path.join(dir, "Test_Bad Name.mdx");
-    fs.writeFileSync(file, front);
-    try {
+    withPost(name, front, () => {
       expect(() => getAllPostMetas(locale)).toThrow(`Post file "${name}" has an invalid name`);
       expect(() => getAllSlugs(locale)).toThrow(`Post file "${name}" has an invalid name`);
-    } finally {
-      fs.rmSync(file, { force: true });
-    }
+    });
   }
 });

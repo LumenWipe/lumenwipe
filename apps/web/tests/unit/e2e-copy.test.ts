@@ -13,11 +13,12 @@ function files(dir: string): string[] {
   });
 }
 
-/** Every literal the nightly suite finds the page by, as `copy(...)` is given it. */
+/** Every literal the nightly suite finds the page by, as `copy(...)` or `copyIn(locale, ...)` is
+ *  given it. */
 const LITERALS = files(E2E).flatMap((file) =>
   [
     ...readFileSync(file, "utf8").matchAll(
-      /\bcopy\((\/(?:\\\/|[^/\n])+\/[a-z]*|"(?:\\"|[^"\n])*")\)/g
+      /\bcopy(?:In\(\w+, |\()(\/(?:\\\/|[^/\n])+\/[a-z]*|"(?:\\"|[^"\n])*")\)/g
     ),
   ].map((m) => ({ at: relative(E2E, file), literal: m[1]! }))
 );

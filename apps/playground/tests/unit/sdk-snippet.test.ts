@@ -20,6 +20,7 @@ import { resolvePlan, EXCHANGE_STAND_IN, type ScenarioSelection } from "@/lib/sc
 import { PHOENIX, PLAYGROUND_TOKEN } from "@/lib/scenarios/pinned";
 import type { NewSessionData } from "@/lib/session-store";
 import { expectationFromSession, sharedExpectation } from "@/lib/verify";
+import { affected } from "../../../../scripts/ci-affected.mjs";
 import { LWPHX_DECISION } from "./phoenix-fixtures";
 import { memoryStore, newSessionData } from "./session-fixtures";
 
@@ -738,4 +739,15 @@ describe("a batch's snippet", () => {
     expect(refused([a, { ...b, source: a.source }])).toBe("batch source");
     expect(refused([a, { ...b, source: Keypair.random().secret() }])).toBe("source");
   });
+});
+
+test("a change to any source the snippet is checked against makes CI run this suite", () => {
+  const entries = [at("packages/sdk/src/index.ts"), at("packages/verify/src/index.ts")];
+  const read = ts
+    .createProgram(entries, OPTIONS)
+    .getSourceFiles()
+    .map((file) => path.relative(ROOT, file.fileName))
+    .filter((file) => !file.startsWith("..") && !file.includes("node_modules"));
+  expect(read).toContain("apps/web/lib/stellar/verify.ts");
+  expect(read.filter((file) => !affected("playground", [file]).run)).toEqual([]);
 });

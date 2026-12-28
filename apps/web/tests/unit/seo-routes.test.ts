@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Metadata } from "next";
 import sitemap from "@/app/sitemap";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/site/pages";
 import { spanishPages } from "@/lib/site/spanish-pages";
 import { siteOrigin, siteUrl } from "@/lib/site/url";
+import { withPost } from "./fixtures/blog-post";
 
 const APP = join(import.meta.dir, "..", "..", "app");
 const MARKETING = join(APP, "(marketing)");
@@ -356,17 +357,12 @@ describe("the sitemap", () => {
 
   test("dates a post edited after publishing by its updatedAt", () => {
     const slug = "test-updated-fixture";
-    const file = join(MARKETING, "..", "..", "content", "blog", `${slug}.mdx`);
-    writeFileSync(
-      file,
-      `---\ntitle: "Updated fixture"\ndescription: "Used only by seo-routes.test.ts."\npublishedAt: "2026-01-02"\nupdatedAt: "2026-03-04"\ncategory: "Updates"\ntags: ["fixture"]\n---\n\nBody.\n`
+    const entry = withPost(
+      `${slug}.mdx`,
+      `---\ntitle: "Updated fixture"\ndescription: "Used only by seo-routes.test.ts."\npublishedAt: "2026-01-02"\nupdatedAt: "2026-03-04"\ncategory: "Updates"\ntags: ["fixture"]\n---\n\nBody.\n`,
+      () => sitemap().find((e) => e.url === siteUrl(`/blog/${slug}`))
     );
-    try {
-      const entry = sitemap().find((e) => e.url === siteUrl(`/blog/${slug}`));
-      expect(entry?.lastModified).toEqual(new Date("2026-03-04"));
-    } finally {
-      rmSync(file, { force: true });
-    }
+    expect(entry?.lastModified).toEqual(new Date("2026-03-04"));
   });
 
   test("lists the hreflang set of each translated pair, and of nothing else", () => {

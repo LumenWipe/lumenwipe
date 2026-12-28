@@ -229,7 +229,7 @@ secret, so a fork PR can go green on its own.
 
 | Required check                             | What it covers                                                                                                                                                                                                                                                      |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api`, `web`, `sdk`, `types`, `playground` | That package's type-check, lint and tests (and, for the SDK, its API report, pack and release checks)                                                                                                                                                               |
+| `api`, `web`, `sdk`, `types`, `playground` | That package's type-check, lint and tests (and, for the SDK, its API report, pack and release checks). The playground's run only on a PR that can change it                                                                                                         |
 | `prettier`                                 | `bun run format:check`                                                                                                                                                                                                                                              |
 | `api image`                                | The API image builds, boots, keeps its pins and passes its vulnerability scan                                                                                                                                                                                       |
 | `web vercel build (adapter)`               | The web app built the way Vercel builds it, with its CSP checked                                                                                                                                                                                                    |
@@ -251,11 +251,12 @@ The test suite has two tiers. Automated tests **never touch mainnet**.
 
 ### Unit tests (`tests/unit/`)
 
-Run with `bun test`. Test pure logic with deterministic fixtures: transaction construction, fee estimation, reserve math, routing parameter derivation, state machine transitions, input validation, batching. The transaction builder (`apps/api/src/lib/stellar/tx-builder/`) is the highest-coverage module and new logic there must be unit-tested.
+Run with `bun run test` in a workspace, which gives each file its own process and runs one per core. A test must not write anywhere another file reads: use a temporary directory, or a helper such as `withPost` (`apps/web/tests/unit/fixtures/blog-post.ts`). Test pure logic with deterministic fixtures: transaction construction, fee estimation, reserve math, routing parameter derivation, state machine transitions, input validation, batching. The transaction builder (`apps/api/src/lib/stellar/tx-builder/`) is the highest-coverage module and new logic there must be unit-tested.
 
 ```bash
-bun test              # run all unit tests
-bun test:watch        # watch mode during development
+bun run test                                      # every workspace
+bun run --filter '@lumenwipe/web' test            # one workspace
+bun run --filter '@lumenwipe/web' test:watch      # watch mode during development
 ```
 
 The trust-boundary modules carry a per-file line coverage gate: `scripts/coverage-thresholds.json` lists them (the transaction builder, submit, signature, the close-round account read and path finding in the API, `verify.ts` and the mediator helper in the web, the SDK client and close engine). CI runs `test:coverage` and then `coverage:gate` for the api, web and sdk, which fails when a listed file drops below its minimum and prints the gated files in the job summary. A minimum is the file's measured line coverage rounded down to the nearest 5, so a fully covered file is gated at 100. When a Bun upgrade changes how lines are counted, the gate fails on that upgrade and the threshold is adjusted on purpose in the same PR. Run it locally with `bun run --filter '@lumenwipe/api' test:coverage && bun run --filter '@lumenwipe/api' coverage:gate`.
@@ -280,7 +281,7 @@ Three consequences worth knowing:
 
 ### Accessibility gate (`tests/e2e/a11y/`)
 
-Every PR runs axe through Playwright on the home, entry, analyze, review, execute and complete screens, the allowance inspector, the history panel, and the error and not-found pages, at 360, 768 and 1280 px wide. It also checks that Tab reaches every control on the entry and analyze screens and that each one shows the focus ring. The CI job is `web accessibility (axe)`, and it feeds the required `type-check · lint · test` check.
+Every PR that can change the web app runs axe through Playwright on the home, entry, analyze, review, execute and complete screens, the allowance inspector, the history panel, and the error and not-found pages, at 360, 768 and 1280 px wide. It also checks that Tab reaches every control on the entry and analyze screens and that each one shows the focus ring. CI divides the specs between the `web accessibility (axe)` jobs, which feed the required `type-check · lint · test` check. They report without running the specs on a PR that changes nothing the web app is built from, nor CI itself: `scripts/ci-affected.mjs` decides, from the list Vercel uses to skip a build (`scripts/vercel-ignore.mjs`). A push to `main` always runs them.
 
 ```bash
 bun run --filter '@lumenwipe/web' test:a11y
@@ -291,7 +292,7 @@ bun run --filter '@lumenwipe/web' test:a11y
 - **Reduced motion.** The specs run with `prefers-reduced-motion: reduce`, so axe reads each element in its final state rather than halfway through a fade.
 - **Suppressions.** Disabling a rule or excluding a node needs an inline comment with the reason and a link to an open issue, and the PR description lists it. There are none today.
 
-The playground has the same gate in `apps/playground/tests/e2e/a11y/`, run by the `playground accessibility (axe)` job at 320, 360 and 1280 px: the start screen, a set-up demo with its live state and revealed key, a refused key request, the countdown's warning and end, a setup step refused for time, a finished demo, and the scene's list view. It also checks the scene's keyboard model, that the orbit stands still under reduced motion and stops with its pause button, and that at 320 px nothing scrolls sideways, the controls come before the scene and every node fits inside it. Its fixtures answer every playground route in the browser against the production build, so nothing is funded or sent, and a route no fixture answers fails the test. The nightly testnet suite skips this folder.
+The playground has the same gate in `apps/playground/tests/e2e/a11y/`, run by the `playground accessibility (axe)` job at 320, 360 and 1280 px on a PR that can change the playground: the start screen, a set-up demo with its live state and revealed key, a refused key request, the countdown's warning and end, a setup step refused for time, a finished demo, and the scene's list view. It also checks the scene's keyboard model, that the orbit stands still under reduced motion and stops with its pause button, and that at 320 px nothing scrolls sideways, the controls come before the scene and every node fits inside it. Its fixtures answer every playground route in the browser against the production build, so nothing is funded or sent, and a route no fixture answers fails the test. The nightly testnet suite skips this folder.
 
 ```bash
 bun run --filter '@lumenwipe/playground' test:a11y
@@ -299,7 +300,7 @@ bun run --filter '@lumenwipe/playground' test:a11y
 
 ### Lighthouse report
 
-On a PR that changes what the web app is built from, the `web accessibility (axe)` job also runs Lighthouse against its production build: `/`, `/how-it-works`, one blog post and `/mainnet`, three mobile runs each on the fixed profile in `apps/web/lighthouserc.json`, with every host but localhost unresolvable. The medians and any third-party request a page attempted are in the job summary, and the reports are in the `lighthouse-report` artifact. It reports only and never fails the job. Compare against the [web performance baseline](docs/web-performance-baseline.mdx).
+On a PR that can change the web app, the `web lighthouse (report only)` job runs Lighthouse against its production build: `/`, `/how-it-works`, one blog post and `/mainnet`, three mobile runs each on the fixed profile in `apps/web/lighthouserc.json`, with every host but localhost unresolvable. The medians and any third-party request a page attempted are in the job summary, and the reports are in the `lighthouse-report` artifact. It reports only, and no check waits for it. Compare against the [web performance baseline](docs/web-performance-baseline.mdx).
 
 ### What to test for a new protocol exit
 
