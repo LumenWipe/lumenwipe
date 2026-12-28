@@ -8,7 +8,9 @@ type KeysById = ReadonlyMap<string, xdr.LedgerKey>;
 
 /** The keys a sweep asked for with its account left out: the bytes before and after its name, or
  *  the key itself when it names no account. */
-export type SweptKeys = ReadonlyArray<xdr.LedgerKey | readonly [before: Buffer, after: Buffer]>;
+export type SweptKeys = ReadonlyArray<
+  xdr.LedgerKey | readonly [before: Uint8Array, after: Uint8Array]
+>;
 
 /**
  * One sweep's reads. Each key is fetched once, so a contract two steps look at is judged on one
@@ -69,7 +71,12 @@ export function withoutAccount(account: string, keys: KeysById): SweptKeys {
   return [...keys].map(([id, key]) => {
     const raw = Buffer.from(id, "base64");
     const at = raw.indexOf(name);
-    return at === -1 ? key : ([raw.subarray(0, at), raw.subarray(at + name.length)] as const);
+    if (at === -1) return key;
+    // Copies, because a view would keep the whole key in memory, account included.
+    return [
+      new Uint8Array(raw.subarray(0, at)),
+      new Uint8Array(raw.subarray(at + name.length)),
+    ] as const;
   });
 }
 

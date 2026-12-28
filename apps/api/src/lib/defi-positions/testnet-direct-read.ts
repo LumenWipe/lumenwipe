@@ -493,9 +493,9 @@ export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
  * The pools a full sweep found, kept only for a factory or router that was read without a gap.
  * The indexes behind them only grow (the factory's `PairAddressesNIndexed`, the router's
  * `TokensSet`), so entries past a remembered list are the new ones, and which pools a token set
- * has is read every time. What can go stale is a pool's own instance, and only when its contract
- * is upgraded: the share token is written once, at creation. A pool the account holds the
- * remembered share token of is read again; any other is taken as it was until this expires.
+ * has is read every time. What can go stale is a pool's own instance. One the account holds the
+ * remembered share token of is read again; any other is taken as it was until this expires. Only
+ * an upgrade can change the share token, which a pool writes once, at creation.
  */
 interface PoolCatalogue {
   readAt: number;
@@ -1242,8 +1242,8 @@ function probedEntries(entries: ContractRegistryEntry[]): ContractRegistryEntry[
   });
 }
 
-/** What the sweeps against one reader and registry share. Once a sweep ends, nothing here says
- *  which account it read or what it found. */
+/** What the sweeps against one reader and registry share. Once a sweep ends, nothing here names the
+ *  account it read, though the keys kept can include a pool that account held. */
 interface SweepMemory {
   /** By network, address and whether the sweep may use remembered pools. */
   inFlight: Map<string, Promise<DefiPositionsResult>>;

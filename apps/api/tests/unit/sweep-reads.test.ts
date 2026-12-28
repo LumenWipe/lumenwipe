@@ -42,11 +42,16 @@ test("one account's keys become the next one's, whatever bytes the first is made
   }
 });
 
-test("what is kept of a sweep does not name the account it read", () => {
+test("what is kept of a sweep does not hold the account it read, seen or unseen", () => {
   const account = Keypair.random().publicKey();
   const kept = withoutAccount(account, byId(keysOf(account)));
-  const bytes = Buffer.concat(
-    kept.flatMap((key) => (key instanceof xdr.LedgerKey ? [Buffer.from(key.toXdr())] : key))
+  // The memory behind each part, which is more than the part when it is a view.
+  const memory = Buffer.concat(
+    kept.flatMap((key) =>
+      Array.isArray(key)
+        ? key.map((part: Uint8Array) => new Uint8Array(part.buffer))
+        : [new Uint8Array((key as xdr.LedgerKey).toXdr())]
+    )
   );
-  expect(bytes.includes(Buffer.from(StrKey.decodeEd25519PublicKey(account)))).toBe(false);
+  expect(memory.includes(Buffer.from(StrKey.decodeEd25519PublicKey(account)))).toBe(false);
 });
