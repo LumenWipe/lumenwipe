@@ -292,6 +292,24 @@ class MalformedRpcAnswer extends Error {
   }
 }
 
+/**
+ * The JSON-RPC codes stellar-rpc answers, on a 200, for a request it did not finish for lack of
+ * room or time: a full simulation queue (-32004) and its own processing limit (-32001). Nothing
+ * was judged, so neither is an answer about the request.
+ */
+const UNSERVED_CODES = new Map<unknown, UpstreamErrorKind>([
+  [-32004, "rate_limited"],
+  [-32001, "timeout"],
+]);
+
+/** A JSON-RPC error that says the provider did not get to the request. */
+class UnservedRpcRequest extends Error {
+  constructor(readonly kind: UpstreamErrorKind) {
+    super("The data provider was too busy to answer.");
+    this.name = "UnservedRpcRequest";
+  }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -300,8 +318,13 @@ const isJsonRpcRequest = (body: unknown): boolean => isRecord(body) && body.json
 const isJsonRpcEnvelope = (data: unknown): boolean =>
   isRecord(data) && (Object.hasOwn(data, "result") || Object.hasOwn(data, "error"));
 
-/** Rejects a JSON-RPC answer with no envelope before the SDK parses it. */
-function rejectMalformedAnswers(server: rpc.Server): rpc.Server {
+function unservedKind(data: unknown): UpstreamErrorKind | undefined {
+  return isRecord(data) && isRecord(data.error) ? UNSERVED_CODES.get(data.error.code) : undefined;
+}
+
+/** Rejects a JSON-RPC answer with no envelope, or one that says it went unserved, before the SDK
+ *  parses it. */
+function rejectNonAnswers(server: rpc.Server): rpc.Server {
   const client = server.httpClient;
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<{ data: unknown }>;
   client.post = ((...args: unknown[]) =>
@@ -309,18 +332,21 @@ function rejectMalformedAnswers(server: rpc.Server): rpc.Server {
       if (isJsonRpcRequest(args[1]) && !isJsonRpcEnvelope(response.data)) {
         throw new MalformedRpcAnswer();
       }
+      const unserved = unservedKind(response.data);
+      if (unserved) throw new UnservedRpcRequest(unserved);
       return response;
     })) as typeof client.post;
   return server;
 }
 
 /**
- * What a failed RPC request means. Only the HTTP status, a transport timeout or an answer with no
- * JSON-RPC envelope counts: a JSON-RPC error, a missing entry or a 4xx is the provider's answer,
- * never an outage, so it maps to null.
+ * What a failed RPC request means. Only the HTTP status, a transport timeout, an answer with no
+ * JSON-RPC envelope or a code in `UNSERVED_CODES` counts: any other JSON-RPC error, a missing
+ * entry or a 4xx is the provider's answer, never an outage, so it maps to null.
  */
 function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
   if (error instanceof MalformedRpcAnswer) return "unavailable";
+  if (error instanceof UnservedRpcRequest) return error.kind;
   const status = httpStatusOf(error);
   if (status === 429) return "rate_limited";
   if (status !== undefined) return status >= 500 ? "unavailable" : null;
@@ -331,13 +357,14 @@ function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
  * Types a read's outage as an `UpstreamError`, which every route answers as a 503. A provider that
  * refused (429), failed (5xx) or answered with no envelope cools down, so the next requests pin
  * another one; the current request stays on its pin. A timeout already spent its share of the
- * budget and cools nothing.
+ * budget and cools nothing, and neither does a full simulation queue: the provider still serves
+ * every other read.
  */
 function typedRead(network: Network, provider: ProviderEndpoint, call: unknown): Promise<unknown> {
   return Promise.resolve(call).catch((error: unknown) => {
     const kind = rpcFailureKind(error);
     if (kind === null) throw error;
-    if (kind !== "timeout") {
+    if (kind !== "timeout" && !(error instanceof UnservedRpcRequest)) {
       coolingUntil.set(cooldownKey(network, provider), Date.now() + RPC_PROVIDER_COOLDOWN_MS);
     }
     throw new UpstreamError(kind, "rpc");
@@ -453,9 +480,9 @@ function recordRpcFailure(network: Network, error: unknown): void {
 /**
  * Counts below the SDK's methods, on its HTTP client: `pollTransaction` is many requests behind
  * one method, while a missing account or a JSON-RPC error is a successful response that a method
- * turns into a throw. A rejection here is a transport failure, an error status or a body with no
- * envelope, never an answer. The caller gets the same promise, so a send is still one call and is
- * never retried.
+ * turns into a throw. A rejection here is a transport failure, an error status, a body with no
+ * envelope or a request the provider says it did not serve, never an answer. The caller gets the
+ * same promise, so a send is still one call and is never retried.
  */
 function countRequests(network: Network, server: rpc.Server): rpc.Server {
   const client = server.httpClient;
@@ -492,7 +519,7 @@ export function buildRpcServer(
   };
   return countRequests(
     network,
-    rejectMalformedAnswers(
+    rejectNonAnswers(
       new rpc.Server(url, {
         allowHttp: false,
         ...(Object.keys(headers).length > 0 && { headers }),
