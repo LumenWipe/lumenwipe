@@ -13,7 +13,7 @@ import type { Deadline } from "@/common/deadline";
 import type { Network } from "@/config/networks";
 import { english, localized, text, Text } from "@/i18n/text";
 import {
-  pathOnBase,
+  nextPagePath,
   resolveDeadline,
   UpstreamError,
   upstreamGetJson,
@@ -147,7 +147,7 @@ export async function horizonPaginateUpTo<R>(
     // collection of exactly `maxTotal` - an account with exactly 1000 offers - truncated.
     if (out.length > maxTotal) return { records: out.slice(0, maxTotal), overflowed: true };
 
-    path = more ? pathOnBase(nextHref!, deps.baseUrl, "horizon") : null;
+    path = more ? nextPagePath(path, nextHref!, "horizon") : null;
   }
 
   return { records: out, overflowed: false };

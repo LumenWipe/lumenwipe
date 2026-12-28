@@ -52,7 +52,7 @@ jobs:
       - name: Check every provider
         working-directory: apps/api
         env:
-          PATH_ROUTING_API_TESTNET: ${{ secrets.PATH_ROUTING_API_TESTNET || 'https://horizon-testnet.stellar.org' }}
+          PATH_ROUTING_API_TESTNET: ${{ secrets.PATH_ROUTING_API_TESTNET || 'https://horizon-testnet.stellar.org,https://rpc.ankr.com/http/stellar_testnet_horizon' }}
           PATH_ROUTING_API_HEADER_NAME_TESTNET: ${{ secrets.PATH_ROUTING_API_HEADER_NAME_TESTNET }}
           PATH_ROUTING_API_HEADER_VALUE_TESTNET: ${{ secrets.PATH_ROUTING_API_HEADER_VALUE_TESTNET }}
           PATH_ROUTING_API_HEADER_NAME_TESTNET_2: ${{ secrets.PATH_ROUTING_API_HEADER_NAME_TESTNET_2 }}

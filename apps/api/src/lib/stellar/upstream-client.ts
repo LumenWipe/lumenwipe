@@ -141,28 +141,23 @@ export function resolveUpstreamUrl(baseUrl: string, path: string, target: string
 }
 
 /**
- * Turns a provider-supplied `next` link into a path relative to the configured base.
- *
- * Compares parsed origins, not string prefixes: `https://horizon.example.attacker.com` starts
- * with `https://horizon.example`. Anything off-origin is refused rather than rewritten. The
- * result is relative to the base's own path so providers served under a prefix
- * (`https://host/horizon/v1`) do not get that prefix twice on page two onward.
+ * The path of the page after `path`: the same request, with only the cursor taken from the
+ * provider's `next` link. The link itself is never followed, so it cannot send the read to another
+ * host or collection, and a provider behind a proxy whose links name an internal address works.
  */
-export function pathOnBase(href: string, baseUrl: string, target: string): string {
-  let base: URL;
-  let link: URL;
+export function nextPagePath(path: string, nextHref: string, target: string): string {
+  let cursor: string | null;
   try {
-    base = new URL(baseUrl.replace(/\/+$/, ""));
-    link = new URL(href, base);
+    cursor = new URL(nextHref, "https://relative.invalid").searchParams.get("cursor");
   } catch {
-    throw new UpstreamError("bad_response", target);
+    cursor = null;
   }
-  if (link.origin !== base.origin) throw new UpstreamError("bad_response", target);
-  const basePath = base.pathname.replace(/\/+$/, "");
-  const full = `${link.pathname}${link.search}`;
-  if (basePath && full.startsWith(`${basePath}/`)) return full.slice(basePath.length);
-  if (basePath && full === basePath) return "";
-  return full;
+  const [route = "", search] = path.split("?");
+  const params = new URLSearchParams(search);
+  // Without one the next request would be the first page again.
+  if (!cursor) throw new UpstreamError("bad_response", target);
+  params.set("cursor", cursor);
+  return `${route}?${params}`;
 }
 
 export function resolveDeadline(explicit?: Deadline): Deadline {

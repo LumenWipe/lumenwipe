@@ -239,7 +239,7 @@ const en = {
           {
             list: [
               "Stellar RPC providers, today mainnet.sorobanrpc.com and soroban-rpc.mainnet.stellar.gateway.fm on mainnet and soroban-testnet.stellar.org on testnet: reads of the account and its contracts, transactions to simulate, and signed transactions to submit.",
-              "Horizon providers, today horizon.stellar.org and horizon.stellar.lobstr.co on mainnet and horizon-testnet.stellar.org on testnet: the account, its offers, claimable balances and operations, and payment paths for its assets.",
+              "Horizon providers, today horizon.stellar.org and horizon.stellar.lobstr.co on mainnet and horizon-testnet.stellar.org and rpc.ankr.com on testnet: the account, its offers, claimable balances and operations, and payment paths for its assets.",
               "StellarIndex: the account address and network, to list the Soroban tokens the account has received and the approvals it has granted.",
               "OctoPos, on mainnet: the account address, to find its DeFi positions.",
               "The Soroswap API: the token and the amount, for a quote, and the account address, to build a conversion you chose.",
@@ -590,7 +590,7 @@ const es: LegalCopy = {
           {
             list: [
               "Proveedores de Stellar RPC, hoy mainnet.sorobanrpc.com y soroban-rpc.mainnet.stellar.gateway.fm en mainnet y soroban-testnet.stellar.org en testnet: lecturas de la cuenta y de sus contratos, transacciones para simular y transacciones firmadas para enviar.",
-              "Proveedores de Horizon, hoy horizon.stellar.org y horizon.stellar.lobstr.co en mainnet y horizon-testnet.stellar.org en testnet: la cuenta, sus órdenes, saldos reclamables y operaciones, y rutas de pago para sus activos.",
+              "Proveedores de Horizon, hoy horizon.stellar.org y horizon.stellar.lobstr.co en mainnet y horizon-testnet.stellar.org y rpc.ankr.com en testnet: la cuenta, sus órdenes, saldos reclamables y operaciones, y rutas de pago para sus activos.",
               "StellarIndex: la dirección de la cuenta y la red, para listar los tokens de Soroban que la cuenta ha recibido y las aprobaciones que ha otorgado.",
               "OctoPos, en mainnet: la dirección de la cuenta, para encontrar sus posiciones DeFi.",
               "La API de Soroswap: el token y el monto, para una cotización, y la dirección de la cuenta, para armar una conversión que usted eligió.",

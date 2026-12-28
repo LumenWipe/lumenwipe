@@ -4,7 +4,7 @@ import { createDeadline } from "@/common/deadline";
 import {
   MAX_RATE_LIMIT_HOLD_MS,
   parseRetryAfter,
-  pathOnBase,
+  nextPagePath,
   resolveUpstreamUrl,
   RATE_LIMIT_HOLD_MS,
   rateLimitHits,
@@ -373,17 +373,12 @@ test("a refused path is never fetched", async () => {
   expect(calls).toHaveLength(0);
 });
 
-test("a next link is followed only on the base origin, relative to the base path", () => {
-  const base = "https://host.example/horizon/v1";
-  expect(pathOnBase("https://host.example/horizon/v1/offers?cursor=2", base, "h")).toBe(
-    "/offers?cursor=2"
+test("the next page is the same request with the link's cursor, encoded", () => {
+  expect(
+    nextPagePath("/offers?limit=2", "https://any.example/x?cursor=a%26b%2F..&limit=9", "h")
+  ).toBe("/offers?limit=2&cursor=a%26b%2F..");
+  expect(nextPagePath("/offers?limit=2&cursor=1", "/offers?cursor=2", "h")).toBe(
+    "/offers?limit=2&cursor=2"
   );
-  for (const hostile of [
-    "https://host.example.evil.example/offers",
-    "//evil.example/offers",
-    "https://user@evil.example/offers",
-    "https://evil.example\\@host.example/offers",
-  ]) {
-    expect(() => pathOnBase(hostile, base, "h")).toThrow(UpstreamError);
-  }
+  expect(() => nextPagePath("/offers", "https://any.example/offers", "h")).toThrow(UpstreamError);
 });

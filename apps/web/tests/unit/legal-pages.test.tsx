@@ -173,8 +173,8 @@ for (const [doc, requirements] of Object.entries(PAGES) as [LegalDoc, Requiremen
         const html = renderToStaticMarkup(<LegalPage doc={doc} locale={locale} />);
         expect(html).toContain(
           locale === "en"
-            ? "Last updated December 5, 2026."
-            : "Última actualización: 5 de diciembre de 2026."
+            ? "Last updated December 28, 2026."
+            : "Última actualización: 28 de diciembre de 2026."
         );
       });
     });

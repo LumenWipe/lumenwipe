@@ -14,7 +14,7 @@ import { fakeFetch } from "../support/fetch";
 const SELLER = Keypair.random().publicKey();
 const CLAIMANT = Keypair.random().publicKey();
 const SPONSOR = Keypair.random().publicKey();
-const LINKS = { next: { href: "https://provider.example/next" } };
+const LINKS = { next: { href: "https://provider.example/next?cursor=2" } };
 
 const OFFER = {
   id: "1",
@@ -163,6 +163,23 @@ test("an emptied derived route still answers for its paging link and records arr
   );
   expect(await checkProviderContract("mainnet", lostRecords.get)).toEqual([
     "/claimable_balances?sponsor: missing _embedded.records (expected array)",
+  ]);
+});
+
+test("a paging link without a cursor is drift: the next page could not be asked for", async () => {
+  const noCursor = provider((path) =>
+    path.startsWith(`/accounts/${SELLER}/offers`)
+      ? {
+          body: {
+            _embedded: { records: [OFFER] },
+            _links: { next: { href: "https://x.example/" } },
+          },
+          hasLatestLedger: true,
+        }
+      : undefined
+  );
+  expect(await checkProviderContract("mainnet", noCursor.get)).toEqual([
+    "/accounts/{id}/offers: _links.next.href has no cursor",
   ]);
 });
 

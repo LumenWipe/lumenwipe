@@ -3,7 +3,7 @@ import type { Network } from "@/config/networks";
 import { SPONSORSHIP_MAX_OPERATIONS_SCANNED } from "@/config/constants";
 import type { Deadline } from "@/common/deadline";
 import {
-  pathOnBase,
+  nextPagePath,
   rateLimitHits,
   resolveDeadline,
   upstreamGetJson,
@@ -209,7 +209,7 @@ async function discoverSponsorshipCandidates(
 
     nextPath =
       nextHref && recordCount === OPERATIONS_PAGE_LIMIT
-        ? pathOnBase(nextHref, source.baseUrl, "sponsorship")
+        ? nextPagePath(nextPath, nextHref, "sponsorship")
         : null;
   }
 
@@ -372,7 +372,7 @@ export async function fetchOwnerLiveState(
         try {
           nextPath =
             nextHref && records.length === 200
-              ? pathOnBase(nextHref, source.baseUrl, "sponsorship")
+              ? nextPagePath(nextPath, nextHref, "sponsorship")
               : null;
         } catch {
           offersFetchFailed = true;
@@ -508,7 +508,7 @@ async function fetchClaimableBalancesBySponsor(
 
     nextPath =
       nextHref && recordCount === CB_PAGE_LIMIT
-        ? pathOnBase(nextHref, source.baseUrl, "sponsorship")
+        ? nextPagePath(nextPath, nextHref, "sponsorship")
         : null;
   }
   if (nextPath) incomplete = true; // hit CB_MAX_TOTAL with more pages remaining

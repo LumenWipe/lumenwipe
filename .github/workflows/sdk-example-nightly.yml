@@ -55,7 +55,7 @@ jobs:
           # API_KEYS is a label=key map, so the accepted key is everything after the first `=`.
           API_KEYS: ci=${{ github.run_id }}-sdk-example
           STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
-          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
+          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org,https://rpc.ankr.com/http/stellar_testnet_horizon
         run: |
           set -euo pipefail
           read -r MEDIATOR_SECRET MEDIATOR_PUBLIC < <(cd packages/sdk && bun -e 'import { Keypair } from "@stellar/stellar-sdk"; const k = Keypair.random(); console.log(k.secret(), k.publicKey())')
