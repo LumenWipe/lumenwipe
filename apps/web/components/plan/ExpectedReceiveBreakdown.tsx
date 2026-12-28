@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import type { ExpectedReceive, ExitTargetRef } from "@/lib/plan/expected-receive";
 import { formatStroops } from "@/lib/api/plan-adapters";
 import { PROTOCOL_LABELS } from "@/lib/plan/describe-position";
@@ -13,6 +14,12 @@ import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 export function receiveFigure(expected: ExpectedReceive): { xlm: string; feesExceed: boolean } {
   const negative = expected.totalStroops.startsWith("-");
   return { xlm: negative ? "0" : formatStroops(expected.totalStroops), feesExceed: negative };
+}
+
+export function reserveNote(expected: ExpectedReceive, locale: Locale): string | null {
+  const reserve = BigInt(expected.reserveStroops);
+  if (reserve <= BigInt(0) || reserve > BigInt(expected.totalStroops)) return null;
+  return ANALYZE[locale].estimate.includesReserve(formatStroops(expected.reserveStroops));
 }
 
 export function estimateNote(expected: ExpectedReceive, locale: Locale): string {
@@ -86,20 +93,24 @@ export function ExpectedReceiveBreakdown({
 
   return (
     <dl className="space-y-1 text-xs">
-      {lines.map(({ label, value }) => (
-        <div key={label} className="flex justify-between gap-3">
-          <dt className="text-fg-muted">{label}</dt>
-          <dd translate="no" className="mkt-mono text-white/80">
-            {value}
-          </dd>
-        </div>
+      {lines.map(({ label, value }, i) => (
+        <Fragment key={label}>
+          <div className="flex justify-between gap-3">
+            <dt className="text-fg-muted">{label}</dt>
+            <dd translate="no" className="mkt-mono text-white/80">
+              {value}
+            </dd>
+          </div>
+          {i === 0 && (
+            <div className="flex justify-between gap-3 pl-3">
+              <dt className="text-fg-subtle">{T.reserves}</dt>
+              <dd translate="no" className="mkt-mono text-fg-subtle">
+                {formatStroops(expected.reserveStroops)} XLM
+              </dd>
+            </div>
+          )}
+        </Fragment>
       ))}
-      <div className="flex justify-between gap-3 pl-3">
-        <dt className="text-fg-subtle">{T.reserves}</dt>
-        <dd translate="no" className="mkt-mono text-fg-subtle">
-          {formatStroops(expected.reserveStroops)} XLM
-        </dd>
-      </div>
       {showTotal && (
         <div
           className="flex justify-between gap-3 border-t border-white/10 pt-1"

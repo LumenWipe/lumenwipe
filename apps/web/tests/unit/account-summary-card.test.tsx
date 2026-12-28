@@ -76,8 +76,28 @@ test("the summary leads with what the close is expected to deliver, as an estima
   expect(lead.textContent).toContain("An estimate, after network fees.");
   expect(lead.textContent).not.toMatch(/guarantee|exactly/i);
   expect(screen.getByText("- 0.00001 XLM")).toBeTruthy();
-  expect(screen.getByText("of which locked in reserves")).toBeTruthy();
+  expect(screen.getByText("of which Stellar was holding back")).toBeTruthy();
   expect(screen.getByText("1 XLM")).toBeTruthy();
+});
+
+test("under the figure, it says how much of it Stellar was holding back", () => {
+  const account = baseAccount();
+  renderCard(account);
+  expect(screen.getByTestId("reserve-note").textContent).toBe(
+    "Includes 1 XLM that Stellar was holding back for this account."
+  );
+});
+
+test("no reserve line when nothing was held back, or when it would be more than arrives", () => {
+  const account = baseAccount();
+  renderCard(account, expectedFor(account, { reserveStroops: "0" }));
+  expect(screen.queryByTestId("reserve-note")).toBeNull();
+  cleanup();
+  renderCard(account, expectedFor(account, { totalStroops: "5000000" }));
+  expect(screen.queryByTestId("reserve-note")).toBeNull();
+  cleanup();
+  renderCard(account, expectedFor(account, { totalStroops: "-100" }));
+  expect(screen.queryByTestId("reserve-note")).toBeNull();
 });
 
 test("with a swap or a claim the note says the figure counts swap minimums", () => {

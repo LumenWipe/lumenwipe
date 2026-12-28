@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { SE_EXPLORER_BASE, type Network } from "@/config/networks";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import type { DestinationKind, MemoLine } from "@/lib/plan/destination-kind";
-import { receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
+import { receiveFigure, reserveNote } from "@/components/plan/ExpectedReceiveBreakdown";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
 import { REVIEW, type ReviewCopy } from "@/lib/i18n/messages/app/review";
@@ -31,7 +31,8 @@ function ExplorerLink({
   address: string;
   label: string;
 }) {
-  const T = REVIEW[useLocale()].hero;
+  const locale = useLocale();
+  const T = REVIEW[locale].hero;
   return (
     <Button asChild variant="ghost" size="sm">
       <a
@@ -108,6 +109,11 @@ export default function ReviewHero({
             </span>
             {receiveFigure(expected).feesExceed && (
               <span className="mt-1 block text-warning">{feesExceed}</span>
+            )}
+            {reserveNote(expected, locale) && (
+              <span className="mt-1 block text-fg" data-testid="reserve-note">
+                {reserveNote(expected, locale)}
+              </span>
             )}
           </p>
         ) : (

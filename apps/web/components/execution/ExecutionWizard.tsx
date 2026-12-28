@@ -43,7 +43,7 @@ import { noticeText } from "@/lib/i18n/notice";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
 import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { ANALYZE } from "@/lib/i18n/messages/app/analyze";
-import { receiveFigure } from "@/components/plan/ExpectedReceiveBreakdown";
+import { receiveFigure, reserveNote } from "@/components/plan/ExpectedReceiveBreakdown";
 import { withFeeStroops } from "@/lib/plan/expected-receive";
 import { totalFeeStroops } from "@/lib/plan/review-fees";
 import { shortenAddress } from "@/components/ui/short-address";
@@ -486,10 +486,12 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
       : null;
   // The review's own figure, so the two screens never disagree; a resumed close may have none.
   const totalFee = totalFeeStroops(executionPlan);
-  const figure =
+  const shownExpected =
     expectedReceive && totalFee !== null && !unconfirmed && !journey.mayBeInFlight
-      ? receiveFigure(withFeeStroops(expectedReceive, totalFee))
+      ? withFeeStroops(expectedReceive, totalFee)
       : null;
+  const figure = shownExpected ? receiveFigure(shownExpected) : null;
+  const reserveLine = shownExpected ? reserveNote(shownExpected, locale) : null;
   const pickerShown = !busy && !unconfirmed && !failed;
   const signerBlockedReason =
     standing && standing.kind !== "signer"
@@ -672,6 +674,11 @@ export default function ExecutionWizard({ network }: ExecutionWizardProps) {
                 {figure.feesExceed && (
                   <span className="mt-1 block text-warning">
                     {ANALYZE[locale].estimate.feesExceed}
+                  </span>
+                )}
+                {reserveLine && (
+                  <span className="mt-1 block text-fg" data-testid="reserve-note">
+                    {reserveLine}
                   </span>
                 )}
               </p>
