@@ -412,7 +412,13 @@ The adapter uses the authenticated tier where an API key is configured and the p
 
 ### 7.2 Caching
 
-The API keeps no read cache for account state, positions or routes: every plan and every build reads live. Caching happens in the web's proxy, on five routes, and holds public read-only data with no keys and no user identity. A cached response never becomes an input to a signed or verified value; `apps/web/tests/unit/cached-response-boundary.test.ts` and `apps/web/tests/unit/cached-routes.test.ts` enforce that and this table.
+The API keeps no read cache for account state, positions or routes: every plan and every build reads the account live.
+
+What it does remember, in memory and for ten minutes, is which AMM pools exist: the Soroswap pairs, and each Aquarius pool's code, tokens and share token (`POOL_CATALOGUE_TTL_MS` in `apps/api/src/lib/defi-positions/testnet-direct-read.ts`). With that list an analysis or a plan asks for the account's balance in every pool in one round of ledger reads, instead of listing the pools again first. A pool added in the meantime is still found, because the number of pairs and token sets, and the pools of each token set, are read every time. A pool the account holds a position in is read again before it is reported, and if it changed, the list is dropped and the whole read starts over. `/close/transactions` never uses the list: the round that builds what gets signed reads every pool live. `apps/api/tests/unit/direct-read-memory.test.ts` holds a remembering read to the same answer as one that remembers nothing.
+
+Each of these reads also starts by asking for the keys the previous one needed, with the account changed. That decides when a key is read, never what it holds: a wrong guess costs a wasted key or one more round trip.
+
+Caching happens in the web's proxy, on five routes, and holds public read-only data with no keys and no user identity. A cached response never becomes an input to a signed or verified value; `apps/web/tests/unit/cached-response-boundary.test.ts` and `apps/web/tests/unit/cached-routes.test.ts` enforce that and this table.
 
 | Route                                     | Time to live                 | Why it cannot affect a signed value                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -688,7 +694,7 @@ The tool runs on light, replaceable infrastructure, which follows from the non-c
   - CPU: billed per request (`--cpu-throttling`), so Cloud Run gives the instance CPU only while a request is in flight. Nothing in the API needs CPU between requests: there is no timer, the upstream counts and key activity are written inside a request at most once a minute, and the last of them on SIGTERM, which Cloud Run gives CPU to. Billing CPU for the instance's whole life would add nothing: the counts and key activity are written by the request that finds them due or by the shutdown hook (`UpstreamMetricsService` and `KeyActivityService`), never by a timer, so a warm instance needs request-billed CPU as much as a cold one.
   - Every deploy and restore sets these flags (`RESOURCE_FLAGS` in `scripts/deploy-api.sh`) instead of leaving them on the service, so a hand edit on the service is undone by the next deploy rather than drifting.
 - Web client: the Next.js app, deployed to Vercel. It reaches the API only through its own server-side proxy routes, which inject the API key, so the browser never holds one.
-- Cache: short-lived public read data only, held in the web proxy on three routes (Section 7.2). The API keeps no read cache.
+- Cache: short-lived public read data only, held in the web proxy on five routes (Section 7.2). The API keeps no read cache of accounts, positions or routes, and remembers which AMM pools exist for ten minutes.
 - Stellar access: Stellar RPC through ecosystem providers, configurable per deployment.
 - Data services: see Section 5.
 

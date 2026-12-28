@@ -130,7 +130,8 @@ test("a sweep started after another settled reads the ledger again", async () =>
   const first = await detect(HOLDER, rpc);
   inner = ledger(9n);
   const second = await detect(HOLDER, rpc);
-  expect(calls()).toBe(2 * ONE_SWEEP);
+  // One call, not two: it asks at once for what the first sweep needed two rounds to learn.
+  expect(calls()).toBe(ONE_SWEEP + 1);
   expect(first.positions[0]).toMatchObject({ bTokenAmount: "5" });
   expect(second.positions[0]).toMatchObject({ bTokenAmount: "9" });
 });

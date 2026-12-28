@@ -214,7 +214,8 @@ export async function buildAccountPlan(
   const accountState = await readAccountState(
     source,
     network,
-    tokenContractsFromAnswers(decisions)
+    tokenContractsFromAnswers(decisions),
+    { rememberedPools: true }
   );
   const mediatorRequired = destination ? requiresMediatorForAddress(destination, network) : false;
   const issuancePromise = assessIssuance(source, network);

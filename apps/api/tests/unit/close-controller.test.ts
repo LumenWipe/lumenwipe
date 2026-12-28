@@ -757,6 +757,18 @@ describe("transactions", () => {
     expect(result.status).toBe("ready");
   });
 
+  test("a round that builds reads every pool live, never a remembered list", async () => {
+    const reads: unknown[][] = [];
+    const { controller } = await makeController({
+      readAccountState: async (...args) => {
+        reads.push(args);
+        return accountState();
+      },
+    });
+    await controller.transactions("testnet", body());
+    expect(reads).toEqual([[SOURCE, "testnet", []]]);
+  });
+
   test("T10 a held asset without a disposition answer is reported as missing", async () => {
     const { controller } = await makeController({
       readAccountState: async () =>

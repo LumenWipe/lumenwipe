@@ -936,9 +936,9 @@ test("Soroswap: a large factory is read in chunks that stay under the RPC's key 
     registryEntries: SOROSWAP_REGISTRY(),
   });
   expect(result.positions.map((p) => p.contractAddress)).toEqual([pairs[229]]);
-  expect(Math.max(...sizes)).toBeLessThanOrEqual(150);
-  // 1 registry verification + 1 factory instance + 2 index chunks + 2 balance chunks + 1 held-pair chunk.
-  expect(sizes.length).toBe(7);
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(200);
+  // 1 registry verification, which reads the factory + 2 index chunks + 2 balance chunks + 1 held pair.
+  expect(sizes.length).toBe(6);
 });
 
 test("the representative pair entry itself is never probed for balances - pairs come from the factory", async () => {
@@ -1718,9 +1718,9 @@ test("once one read fails, the detection rejects and its queued reads never reac
   await expect(
     detectDefiPositionsViaDirectRead(USER, "testnet", { rpc, registryEntries: SOROSWAP_REGISTRY() })
   ).rejects.toThrow("boom");
-  // 1 registry verification + 1 factory instance + the chunks already in flight when one failed.
+  // 1 registry verification, which reads the factory + the chunks already in flight when one failed.
   // The chunks still queued behind the limit were dropped, not sent.
-  expect(sizes.length).toBeLessThanOrEqual(2 + LEDGER_READ_CONCURRENCY);
+  expect(sizes.length).toBeLessThanOrEqual(1 + LEDGER_READ_CONCURRENCY);
 });
 
 test("enumerateAquariusPools bounds its own concurrency when handed a raw reader", async () => {
