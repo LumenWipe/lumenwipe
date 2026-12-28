@@ -18,6 +18,7 @@ import { submitAndWait } from "@/lib/stellar/submit";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
 import { fakeFetch } from "../support/fetch";
+import { ReadStatusRecorder } from "../support/read-status";
 
 const A = "https://rpc-a.test";
 const B = "https://rpc-b.test";
@@ -30,7 +31,7 @@ type Reply =
   | { result: unknown }
   | { status: number; retryAfter?: string }
   | { hangs: true }
-  | { rpcError: string }
+  | { rpcError: string; code?: number }
   | { throws: Error }
   | { raw: () => ConstructorParameters<typeof Response>[0] };
 type Handler = (method: string) => Reply;
@@ -57,7 +58,7 @@ function fakeRpc(hosts: Record<string, Handler>): Call[] {
     if ("raw" in reply) return new Response(reply.raw(), { status: 200 });
     const body =
       "rpcError" in reply
-        ? { jsonrpc: "2.0", id: 1, error: { code: -32602, message: reply.rpcError } }
+        ? { jsonrpc: "2.0", id: 1, error: { code: reply.code ?? -32602, message: reply.rpcError } }
         : { jsonrpc: "2.0", id: 1, result: reply.result };
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -515,6 +516,63 @@ test("a send and a simulation refused with a short Retry-After are sent once", a
     ).catch((e: unknown) => e);
     expect(hostsOf(calls, method)).toEqual([lone]);
   }
+});
+
+const QUEUE_FULL: Reply = { rpcError: "preflight queue full; retry later", code: -32004 };
+const OVER_LIMIT: Reply = {
+  rpcError: "request exceeded processing limit threshold",
+  code: -32001,
+};
+
+const simulate = (): Promise<unknown> =>
+  inRequestContext(() => getRpcServer("testnet").simulateTransaction(signedTransaction())).catch(
+    (e: unknown) => e
+  );
+
+test("a simulation the node had no room or time for is a typed outage, a 503 and an unread monitor read", async () => {
+  for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
+    for (const [answer, kind, counted] of [
+      [QUEUE_FULL, "rate_limited", "rate_limited"],
+      [OVER_LIMIT, "timeout", "timeouts"],
+    ] as const) {
+      const host = setup();
+      drainUpstreamCounts();
+      const calls = fakeRpc({ [host]: provider(answer), [B]: provider(EMPTY_ENTRIES) });
+      const failure = await simulate();
+      expect(failure).toBeInstanceOf(UpstreamError);
+      expect(failure).toMatchObject({ kind });
+      expect(mapDomainError(PLAN_ERRORS, failure)).toMatchObject({
+        code: "service_unavailable",
+        status: 503,
+      });
+      expect(hostsOf(calls, "simulateTransaction")).toEqual([host]);
+      expect(rpcFailureCounts()).toEqual({ [counted]: 1 });
+      const monitor = new ReadStatusRecorder();
+      monitor.record(failure);
+      expect(monitor.status()).toBe("incomplete");
+    }
+  }
+});
+
+test("a full simulation queue does not move the next requests off the provider", async () => {
+  useProviders(A, B);
+  fakeRpc({ [A]: provider(QUEUE_FULL), [B]: provider(EMPTY_ENTRIES) });
+  await simulate();
+  const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  expect(await readEntries()).toMatchObject({ entries: [] });
+  expect(calls.map((c) => c.host)).toEqual([A, A]);
+  expect(providerFailoverCount()).toBe(0);
+});
+
+test("a send the node had no time for is sent once and stays untyped", async () => {
+  const lone = useLoneProvider();
+  const calls = fakeRpc({ [lone]: provider(OVER_LIMIT) });
+  const failure = await inRequestContext(() =>
+    getRpcServer("testnet").sendTransaction(signedTransaction())
+  ).catch((e: unknown) => e);
+  expect(failure).toBeInstanceOf(Error);
+  expect(failure).not.toBeInstanceOf(UpstreamError);
+  expect(hostsOf(calls, "sendTransaction")).toEqual([lone]);
 });
 
 const readRawEntries = (): Promise<unknown> =>
