@@ -79,7 +79,12 @@ test("both steps passing answers 200 through the code the keyed routes run", asy
     [
       source,
       "mainnet",
-      { manualTokenCandidates: [], scanTokenEvents: true, recentCloseActivity: true },
+      {
+        manualTokenCandidates: [],
+        scanTokenEvents: true,
+        recentCloseActivity: true,
+        rememberedPools: true,
+      },
     ],
   ]);
   expect(plan.mock.calls).toHaveLength(1);

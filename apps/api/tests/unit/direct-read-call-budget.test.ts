@@ -168,12 +168,12 @@ afterEach(() => {
   mock.restore();
 });
 
-test("a mainnet-shaped sweep merges its reads into 16 calls, none above the key cap", async () => {
+test("a first mainnet-shaped sweep merges its reads into 12 calls, none above the key cap", async () => {
   const { rpc, sizes } = budgetedRpc(Infinity);
   const result = await detectDefiPositionsViaDirectRead(USER, "mainnet", { rpc });
   expect(result.unrecognizedPositions).toEqual([]);
   expect(result.positions).toEqual([]);
-  expect(sizes).toHaveLength(16);
+  expect(sizes).toHaveLength(12);
   expect(Math.max(...sizes)).toBeLessThanOrEqual(LEDGER_KEYS_PER_CALL);
   const pools = AQUARIUS_SETS + AQUARIUS_DOUBLE_SETS;
   const phoenix = only("phoenix", "pool").length;
@@ -187,15 +187,34 @@ test("a mainnet-shaped sweep merges its reads into 16 calls, none above the key 
         !(e.protocol === "aquarius" && e.kind === "router")
       )
   ).length;
-  const backstopKeys = only("blend", "backstop").length + blendPools;
   const keys =
     probed +
-    (2 * blendPools + backstopKeys + phoenix + 2) +
+    (3 * blendPools + phoenix) +
     (2 * phoenix + SOROSWAP_PAIRS + AQUARIUS_SETS) +
     (SOROSWAP_PAIRS + AQUARIUS_SETS) +
     pools +
     pools;
   expect(sizes.reduce((a, b) => a + b, 0)).toBe(keys);
+});
+
+test("the sweeps after it ask for everything at once: 11 calls, 6 with remembered pools", async () => {
+  const { rpc, sizes } = budgetedRpc(Infinity);
+  const callsOf = async (rememberedPools: boolean): Promise<number> => {
+    sizes.length = 0;
+    const account = Keypair.random().publicKey();
+    const result = await detectDefiPositionsViaDirectRead(account, "mainnet", {
+      rpc,
+      rememberedPools,
+    });
+    expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions).toEqual([]);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(LEDGER_KEYS_PER_CALL);
+    return sizes.length;
+  };
+  await callsOf(false);
+  expect(await callsOf(false)).toBe(11);
+  expect(await callsOf(true)).toBe(6);
+  expect(await callsOf(true)).toBe(6);
 });
 
 test("under a call budget the merged sweep completes and confirms the account", async () => {

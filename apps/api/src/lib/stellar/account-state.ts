@@ -256,6 +256,9 @@ export interface AccountReadOptions {
   /** Whether to read the account's latest transactions for close-shaped ones (one Horizon read,
    *  alongside the rest). The analysis asks for it; a close round's re-read does not. */
   recentCloseActivity?: boolean;
+  /** Whether position detection may take the lists of AMM pools from a recent sweep; see
+   *  `DirectReadDeps.rememberedPools`. Default false. */
+  rememberedPools?: boolean;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -411,7 +414,10 @@ export async function readAccountStateFrom(
   });
   const detection = detectionStarted.then(() =>
     Promise.all([
-      resolveDefiPositions(address, network, defiDeps),
+      resolveDefiPositions(address, network, {
+        ...defiDeps,
+        directRead: { ...defiDeps.directRead, rememberedPools: options.rememberedPools },
+      }),
       (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
     ])
   );
