@@ -20,8 +20,7 @@ import { getAccountState, type AccountReadOptions } from "@/lib/stellar/account-
 export const CLOSE_ROUND_TOKENS_BUDGET_MS = 8_000;
 
 /** `buildsNothing` is for a plan. A round that builds leaves it out, so what gets signed rests on the
- *  account, its positions and its tokens read in that order, with every pool as the ledger has it at
- *  that moment. */
+ *  account, its positions and its token balances read in that order, and on no remembered pool. */
 export async function readAccountState(
   address: string,
   network: Network,

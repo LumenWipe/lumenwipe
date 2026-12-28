@@ -465,10 +465,10 @@ async function finishTokenReads(
 /**
  * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
  * reads in order: the account's body, then its collections and its positions, then its tokens.
- * - What the account moves after its body was read also moves its sequence number, and nothing built
- *   on the old one can be sent. Anything read before the body has no such guard, so a body that is
- *   read again gets its positions read again too.
- * - An exit turns a position into a token. With the token read last, an RPC that reaches the exit
+ * - A transaction the account sends after its body was read moves its sequence number, and nothing
+ *   built on the old one can be sent. Anything read before the body has no such guard, so a body
+ *   that is read again gets its positions read again too.
+ * - An exit turns a position into a token. With the balance read last, an RPC that reaches the exit
  *   halfway still shows the value as one or the other. The other way around it could show it as
  *   neither, and the merge would leave it behind.
  *
@@ -502,7 +502,7 @@ export async function readAccountStateFrom(
         (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
       ])
     );
-  // Not Horizon reads, so a snapshot that starts over on another provider does not repeat them.
+  // Outside the snapshot, so one that starts over on another provider does not repeat it.
   const early = options.buildsNothing ? detectPositions() : null;
   const order: ReadOrder = {
     atOnce: early !== null,

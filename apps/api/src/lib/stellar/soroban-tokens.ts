@@ -770,13 +770,16 @@ export async function discoverSorobanTokens(
     let instances: Instances;
     try {
       const others = kept.map(([c]) => c).filter((c) => !reads.named.contracts.has(c));
-      const [named, found] = await Promise.all([
-        reads.named.instances,
+      const read = (contracts: string[]): Promise<Instances> =>
         withTimeout(
-          readInstances(others, deps.rpc),
+          readInstances(contracts, deps.rpc),
           Math.max(1_000, deadline - deps.now()),
           "instance read"
-        ),
+        );
+      const [named, found] = await Promise.all([
+        // An early read that failed is asked again, as a balance is below: the provider may be back.
+        reads.named.instances.catch(() => read([...reads.named.contracts])),
+        read(others),
       ]);
       instances = new Map([...named, ...found]);
     } catch (err) {
@@ -828,7 +831,9 @@ export async function discoverSorobanTokens(
       async ([contract, sources]) => {
         const describeEmpty = sources.includes("positions");
         const known = named.get(contract);
-        if (known && !(describeEmpty && known.status === "empty")) return known;
+        const again =
+          known?.status === "unreadable" || (describeEmpty && known?.status === "empty");
+        if (known && !again) return known;
         return probe(contract, address, network, deps.rpc, deps.now, deadline, describeEmpty);
       }
     );

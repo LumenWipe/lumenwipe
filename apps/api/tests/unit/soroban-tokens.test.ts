@@ -656,8 +656,27 @@ describe("tokens read before any position is known", () => {
     expect(seen.most).toBe(BALANCE_CONCURRENCY);
   });
 
-  test("instances that fail to load, before or after detection, leave every token unreadable", async () => {
-    for (const failing of [1, 2]) {
+  test("what failed ahead is asked again once the positions are known", async () => {
+    const refuse = (): Promise<never> => Promise.reject(new Error("rpc down"));
+    for (const failing of ["instances", "balances"]) {
+      const deps = fakeSorobanDeps({
+        world: { tokens: [held(NATIVE_A, 5n)] },
+        listCandidates: [NATIVE_A],
+      });
+      const healthy = { ...deps.rpc };
+      if (failing === "instances") deps.rpc.getLedgerEntries = refuse;
+      else deps.rpc.simulateTransaction = refuse;
+      const reads = startTokenReads(ACCOUNT, "testnet", deps);
+      await reads.holdings!.probes;
+      Object.assign(deps.rpc, healthy);
+      const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
+      expect(result.tokens.map((t) => [t.contract, t.balance])).toEqual([[NATIVE_A, "5"]]);
+      expect([result.unreadable, result.warnings]).toEqual([[], []]);
+    }
+  });
+
+  test("instances that fail to load, ahead and again or after detection, leave every token unreadable", async () => {
+    for (const failing of [[1, 3], [2]]) {
       const deps = fakeSorobanDeps({
         world: { tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)] },
         listCandidates: [NATIVE_A],
@@ -665,7 +684,7 @@ describe("tokens read before any position is known", () => {
       const entries = deps.rpc.getLedgerEntries;
       let read = 0;
       deps.rpc.getLedgerEntries = async (...keys) => {
-        if (++read === failing) throw new Error("rpc down");
+        if (failing.includes(++read)) throw new Error("rpc down");
         return entries(...keys);
       };
       const reads = startTokenReads(ACCOUNT, "testnet", deps);

@@ -176,7 +176,7 @@ test("an exit the RPC is late to show is read as the position or as what it paid
   }
 });
 
-test("an account read after a deposit comes with the position the deposit made", async () => {
+test("an account read after a deposit comes with the position the deposit made, from an RPC as recent", async () => {
   const before: Ledger = { number: 100, sequence: "42", shares: 0n, payout: 9n };
   const landed: Ledger = { number: 101, sequence: "43", shares: 7n, payout: 0n };
   // Every way the account comes to be read again: from the next provider, after the first gave
