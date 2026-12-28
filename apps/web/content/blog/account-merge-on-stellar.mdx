@@ -2,7 +2,7 @@
 title: "Account Merge on Stellar: A Complete Technical Reference"
 description: "A technical reference for the AccountMerge operation on Stellar: prerequisites, reserve recovery math, XDR structure, result codes, and how automated wind-down tools handle the full flow."
 publishedAt: "2026-06-02"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-28"
 category: "Technical"
 tags: ["stellar", "account-merge", "xlm", "reserves", "trustlines", "protocol", "xdr"]
 ---
@@ -27,7 +27,7 @@ When it succeeds:
 2. The source account's ledger entry is removed permanently
 3. The source account's sequence number no longer exists on the ledger
 
-There is no undo. The public/private keypair continues to exist mathematically, but the account entry does not. Re-activating that address requires a new `CreateAccount` operation, which resets the sequence number to zero.
+There is no undo. The public/private keypair continues to exist mathematically, but the account entry does not. Re-activating that address requires a new `CreateAccount` operation. The new account does not continue the old sequence number: the network sets a new one from the ledger in which the account is created.
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ The prerequisite chain:
 
 ### No open offers
 
-Open DEX offers, whether buy orders or sell orders, are sub-entries on the account. Each must be cancelled with `ManageSellOffer` or `ManageBuyOffer` using `amount: 0`. Offers that were created as part of a liquidity pool position may require a different removal path.
+Open DEX offers, whether buy orders or sell orders, are sub-entries on the account. Each must be cancelled with `ManageSellOffer` or `ManageBuyOffer` using `amount: 0`. Liquidity pool deposits are not offers: withdraw the shares, then remove the pool share trustline.
 
 ### No data entries
 
@@ -60,7 +60,7 @@ If the account is sponsoring any ledger entries through Stellar's [sponsored res
 
 ### Destination must exist
 
-The destination account must already be present on the ledger. If it does not exist, the operation fails with `ACCOUNT_MERGE_NO_ACCOUNT`. Creating a new account and merging into it in the same transaction is not possible.
+The destination account must already be present on the ledger. If it does not exist, the operation fails with `ACCOUNT_MERGE_NO_ACCOUNT`. It can be created in the same transaction, as long as `CreateAccount` comes before `AccountMerge`.
 
 ### Source and destination must differ
 
@@ -150,7 +150,7 @@ The account's current-state entry is deleted from the ledger when the merge conf
 
 ### Can a merged account be recovered?
 
-Not in the usual sense. The keypair still exists, so you can still sign with that private key. But the account's on-chain state is gone, including its sequence number. If you send XLM to a merged address, the network treats it as a new `CreateAccount` operation, creating a fresh account with sequence number 0. Any transactions signed before the merge, or any application state tied to the old sequence number, would be invalid.
+Not in the usual sense. The keypair still exists, so you can still sign with that private key. But the account's on-chain state is gone, including its sequence number. A regular payment to a merged address fails with `op_no_destination`. The address can only be opened again with a `CreateAccount` operation, which creates a fresh account with a new sequence number and none of the old balances, trustlines or settings.
 
 ### What happens to the XLM held by the merged account?
 
@@ -162,14 +162,15 @@ LumenWipe queries the Stellar network to enumerate every sub-entry on the source
 
 The sequence is:
 
-1. Fetch account state: trustlines, offers, data entries, signers, and balances
-2. Build swap paths: for each non-XLM balance, find a DEX path back to XLM
-3. Execute path payments: swap assets down to zero balance for each trustline
-4. Remove trustlines: submit `ChangeTrust(limit: 0)` once each balance is zero
-5. Cancel offers: submit `ManageSellOffer(amount: 0)` or `ManageBuyOffer(amount: 0)` for each open order
-6. Merge: submit `AccountMerge` once all sub-entries are cleared
+1. Fetch account state: trustlines, offers, data entries, signers, balances and sponsored entries
+2. Reset extra signers, so the master key alone can authorize the rest, and revoke the sponsorships the account can end
+3. Remove data entries: submit `ManageData` with no value for each one
+4. Cancel offers: submit `ManageSellOffer(amount: 0)` for each open order
+5. Empty each non-XLM balance: swap it to XLM, return it to its issuer or send it to another account
+6. Remove trustlines: submit `ChangeTrust(limit: 0)` once each balance is zero
+7. Merge: `AccountMerge` runs last, once nothing else is left
 
-Each step is a separate transaction. Session state is persisted locally, so the process can be resumed if interrupted at any point.
+Offers go before balances because an open offer reserves part of the balance it sells. Steps 2 to 7 fit in one transaction for most accounts. Claiming balances, leaving a liquidity pool or a DeFi protocol, and collecting several signatures add transactions before it, and a close with more than 100 operations is split in the same order. Progress is kept in the browser, so an interrupted close can be resumed.
 
 ---
 
