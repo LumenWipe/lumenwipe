@@ -109,7 +109,7 @@ test("labelForTx › names the phases, not every step title", () => {
     confirmedStep(4, "MERGE", "Merge account", "H1"),
   ]);
 
-  expect(labelForTx(ledger[0]!, "en")).toBe("Handle assets · Remove trustlines · Merge account");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Handle assets · Remove the tokens · Merge account");
 });
 
 test("labelForTx › a type split across batches appears once", () => {
@@ -131,7 +131,7 @@ test("labelForTx › keeps first-occurrence order, not alphabetical", () => {
     confirmedStep(1, "CANCEL_OFFERS", "Cancel offers", "H1"),
   ]);
 
-  expect(labelForTx(ledger[0]!, "en")).toBe("Merge account · Cancel offers");
+  expect(labelForTx(ledger[0]!, "en")).toBe("Merge account · Cancel the open orders");
 });
 
 test("labelForTx › the fused close is a single phase", () => {

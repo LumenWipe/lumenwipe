@@ -92,8 +92,8 @@ test("grouping by type is a second view, with every step still shown", () => {
   fireEvent.click(screen.getByRole("tab", { name: "By type" }));
   const groups = screen.getAllByRole("region");
   expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
-    "Cancel offers",
-    "Remove trustlines",
+    "Cancel the open orders",
+    "Remove the tokens",
     "Merge account",
   ]);
   expect(within(groups[0]).getAllByTestId("plan-step")).toHaveLength(2);

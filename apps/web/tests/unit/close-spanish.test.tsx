@@ -415,8 +415,8 @@ test("the finished close and its receipt read in Spanish", async () => {
   expect(text).toContain("Cuenta cerrada");
   expect(text).toContain("NORT → devuelto al emisor");
   expect(text).toContain("Se hizo el merge de la cuenta");
-  expect(text).toContain("Cancelar las offers");
-  expect(text).toContain("Hacer el merge de la cuenta");
+  expect(text).toContain("Cancelar las órdenes abiertas");
+  expect(text).toContain("Cerrar la cuenta y enviar todo");
 });
 
 test("a close that did not finish reads in Spanish", async () => {

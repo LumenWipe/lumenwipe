@@ -294,8 +294,8 @@ describe("a resumed close on analyze and review", () => {
     expect(box.textContent).toContain("as recorded in this browser");
     expect(within(box).getByText(HASH_A).getAttribute("href")).toContain(`/tx/${HASH_A}`);
     expect(within(box).getByText(HASH_B)).toBeTruthy();
-    expect(box.textContent).toContain("Cancel offers");
-    expect(box.textContent).toContain("Remove trustlines");
+    expect(box.textContent).toContain("Cancel the open orders");
+    expect(box.textContent).toContain("Remove the tokens");
   });
 
   test("analyze of another account shows no resume notice", async () => {

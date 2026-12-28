@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/i18n/locale";
 import { RECEIPT } from "@/lib/i18n/messages/app/receipt";
-import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
+import { EARLIER_STEP_LABELS_EN, STEP_LABELS } from "@/lib/i18n/messages/app/steps";
 import { describePositionLine } from "@/lib/plan/describe-position";
 import { labelForTx } from "@/lib/utils/txLedger";
 import type { ReceiptGroup, ReceiptGroupKey, ReceiptTransaction } from "@/types/history";
@@ -132,11 +132,14 @@ function isStepType(type: unknown): type is StepType {
 }
 
 /** What a confirmed transaction did, as the receipt labels it for a reader of `locale`. Only a
- *  label this version writes is worded again: one saved in another form, such as a step's own
+ *  label written from the step types, now or with their earlier names, is worded again: one saved in another form, such as a step's own
  *  title in a receipt from before the record carried a version, is shown as it was saved. */
 export function transactionLabel(tx: ReceiptTransaction, locale: Locale): string {
   const types: unknown = tx.stepTypes;
   if (!Array.isArray(types) || types.length === 0 || !types.every(isStepType)) return tx.label;
   const entry = { txHash: tx.txHash, stepTypes: types, stepTitles: tx.stepTitles };
-  return tx.label === labelForTx(entry, "en") ? labelForTx(entry, locale) : tx.label;
+  const written =
+    tx.label === labelForTx(entry, "en") ||
+    tx.label === labelForTx(entry, "en", EARLIER_STEP_LABELS_EN);
+  return written ? labelForTx(entry, locale) : tx.label;
 }

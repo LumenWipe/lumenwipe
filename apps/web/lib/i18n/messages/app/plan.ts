@@ -15,18 +15,19 @@ const en = {
   defiTitle: "DeFi positions",
   summaries: {
     signers: (count: number): string =>
-      `${n(count, "extra signer", "extra signers")}, reset thresholds`,
+      `${n(count, "other key", "other keys")} with access to the account; only yours stays`,
     sponsorships: (count: number): string =>
       `${n(count, "sponsored entry", "sponsored entries")} on other accounts`,
-    data: (count: number): string => n(count, "data entry", "data entries"),
-    offers: (count: number): string => n(count, "open offer", "open offers"),
+    data: (count: number): string => `${n(count, "note", "notes")} saved on the account`,
+    offers: (count: number): string =>
+      n(count, "open buy or sell order", "open buy or sell orders"),
     claims: (count: number): string => n(count, "claimable balance", "claimable balances"),
     positions: (count: number): string => `${n(count, "position", "positions")} detected`,
     positionsUnconfirmed: "Could not be confirmed - verify manually",
     pools: (count: number): string => `${n(count, "pool", "pools")}, withdrawn before the close`,
     assets: (count: number): string => `${n(count, "asset", "assets")} with a balance`,
-    trustlines: (count: number): string => n(count, "trustline", "trustlines"),
-    mergeRelay: "via relay account, 2 transactions",
+    trustlines: (count: number): string => `${n(count, "token", "tokens")} added to your account`,
+    mergeRelay: "through an intermediate account, in 2 steps",
     mergeDirect: "directly to your destination",
     mergePending: "Destination: to be entered",
   },
@@ -54,9 +55,9 @@ const en = {
   destination: "Destination:",
   destinationAddress: "destination address",
   mergeRelay:
-    "Your destination is an exchange. The merge is routed through a shared relay account, which passes your funds on to the exchange, as a co-signed transfer. This is a second transaction after the cleanup.",
+    "Your destination is an exchange. Everything goes first to a shared intermediate account, which sends it on to the exchange. It is a second step on the Stellar network, after the cleanup.",
   mergeDirect:
-    "Your account is merged directly into the destination, removing it from the Stellar ledger.",
+    "Your account closes and everything goes straight to the destination. After that, the account no longer exists on Stellar.",
   mergePending: "The destination is entered after every item above is decided.",
   positions: {
     kinds: {
@@ -78,10 +79,10 @@ const en = {
       `${protocol} vault · ${denomination} · collateral ${collateral}, debt ${debt}`,
   },
   contents: {
-    trustlines: "Trustlines",
-    offers: "Open offers",
-    data: "Data entries",
-    signers: "Extra signers",
+    trustlines: "Tokens added",
+    offers: "Open buy or sell orders",
+    data: "Notes saved on the account",
+    signers: "Other keys with access",
     positions: "DeFi positions",
     octopos: "Verified with OctoPos",
     lumenwipe: "Verified by LumenWipe",
@@ -94,19 +95,20 @@ const es: PlanCopy = {
   defiTitle: "Posiciones de DeFi",
   summaries: {
     signers: (count) =>
-      `${nEs(count, "signer adicional", "signers adicionales")}, umbrales restablecidos`,
+      `${nEs(count, "otra llave", "otras llaves")} con permiso sobre la cuenta; solo queda la tuya`,
     sponsorships: (count) =>
       `${nEs(count, "entrada patrocinada", "entradas patrocinadas")} en otras cuentas`,
-    data: (count) => nEs(count, "data entry", "data entries"),
-    offers: (count) => nEs(count, "offer abierta", "offers abiertas"),
+    data: (count) => `${nEs(count, "nota guardada", "notas guardadas")} en la cuenta`,
+    offers: (count) =>
+      nEs(count, "orden de compra o venta abierta", "órdenes de compra o venta abiertas"),
     claims: (count) => nEs(count, "saldo reclamable", "saldos reclamables"),
     positions: (count) =>
       `${nEs(count, "posición", "posiciones")} ${formEs(count, "detectada", "detectadas")}`,
     positionsUnconfirmed: "No se pudo confirmar: verifícalo a mano",
     pools: (count) => `${nEs(count, "pool", "pools")}, retirados antes del cierre`,
     assets: (count) => `${nEs(count, "activo", "activos")} con saldo`,
-    trustlines: (count) => nEs(count, "trustline", "trustlines"),
-    mergeRelay: "por la relay account, 2 transacciones",
+    trustlines: (count) => `${nEs(count, "token agregado", "tokens agregados")} a tu cuenta`,
+    mergeRelay: "por una cuenta intermedia, en 2 pasos",
     mergeDirect: "directo a tu destino",
     mergePending: "Destino: por ingresar",
   },
@@ -134,9 +136,9 @@ const es: PlanCopy = {
   destination: "Destino:",
   destinationAddress: "dirección de destino",
   mergeRelay:
-    "Tu destino es un exchange. El merge pasa por una relay account (cuenta intermedia que reenvía el saldo) compartida, que entrega tus fondos al exchange en una transferencia cofirmada. Es una segunda transacción, después de la limpieza.",
+    "Tu destino es un exchange. Todo pasa primero por una cuenta intermedia compartida, que lo envía al exchange. Es un segundo paso en la red de Stellar, después de la limpieza.",
   mergeDirect:
-    "Tu cuenta se fusiona directamente con el destino, lo que la elimina del ledger de Stellar.",
+    "Tu cuenta se cierra y todo se envía directo al destino. Después de eso, la cuenta deja de existir en Stellar.",
   mergePending: "El destino se ingresa cuando decidas cada elemento de arriba.",
   positions: {
     kinds: {
@@ -158,10 +160,10 @@ const es: PlanCopy = {
       `Vault de ${protocol} · ${denomination} · colateral ${collateral}, deuda ${debt}`,
   },
   contents: {
-    trustlines: "Trustlines",
-    offers: "Offers abiertas",
-    data: "Data entries",
-    signers: "Signers adicionales",
+    trustlines: "Tokens agregados",
+    offers: "Órdenes de compra o venta abiertas",
+    data: "Notas guardadas en la cuenta",
+    signers: "Otras llaves con permiso",
     positions: "Posiciones de DeFi",
     octopos: "Verificado con OctoPos",
     lumenwipe: "Verificado por LumenWipe",

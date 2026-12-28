@@ -167,7 +167,7 @@ test("the account counts are shown open", async () => {
   await show();
   const details = screen.getByText("What is on this account").closest("details")!;
   expect(details.open).toBe(true);
-  expect(details.textContent).toContain("Trustlines");
+  expect(details.textContent).toContain("Tokens added");
 });
 
 test("the relay is said from the registry, not from the stored flag", async () => {

@@ -13,7 +13,7 @@ test("after a completed sweep it states what the sweep found and asks about the 
       onAcknowledgedChange={() => {}}
     />
   );
-  expect(screen.getByText("Confirm what this account's trustlines are for.")).toBeDefined();
+  expect(screen.getByText("Confirm what the tokens added to this account are for.")).toBeDefined();
   expect(screen.getByText(/found no open DeFi positions in the protocols LumenWipe/)).toBeDefined();
   expect(screen.queryByText(/could not be confirmed/)).toBeNull();
 });
@@ -57,7 +57,7 @@ test("next to detected positions it asks only about the trustlines, never claimi
       onAcknowledgedChange={() => {}}
     />
   );
-  expect(screen.getByText("Confirm what this account's trustlines are for.")).toBeDefined();
+  expect(screen.getByText("Confirm what the tokens added to this account are for.")).toBeDefined();
   expect(screen.getByText(/found the DeFi positions shown below/)).toBeDefined();
   expect(screen.queryByText(/found no open DeFi positions/)).toBeNull();
   expect(screen.queryByText(/could not be confirmed/)).toBeNull();

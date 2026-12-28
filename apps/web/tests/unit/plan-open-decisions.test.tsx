@@ -141,7 +141,7 @@ test("the button is always there, and says exactly what is missing until it enab
 test("group chips follow the answers and say informational for groups with nothing to decide", async () => {
   await mount([NO_ROUTE]);
   expect(header("Handle assets").textContent).toContain("Needs your answer (1)");
-  expect(header("Remove data").textContent).toContain("Informational");
+  expect(header("Delete the saved notes").textContent).toContain("Informational");
 
   await click(screen.getByLabelText(/^Return my 5 NORT to the issuer/));
   expect(header("Handle assets").textContent).toContain("Done");

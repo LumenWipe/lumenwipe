@@ -83,7 +83,9 @@ test("plan accordion › a closed panel's controls sit inside an inert subtree",
   const controls = panel?.querySelectorAll(FOCUSABLE) ?? [];
   expect(controls.length).toBeGreaterThan(0);
 
-  fireEvent.click(screen.getByText("Remove data").closest("button") as HTMLButtonElement);
+  fireEvent.click(
+    screen.getByText("Delete the saved notes").closest("button") as HTMLButtonElement
+  );
 
   expect(assetsHeader.getAttribute("aria-expanded")).toBe("false");
   for (const control of Array.from(controls)) {
@@ -94,7 +96,7 @@ test("plan accordion › a closed panel's controls sit inside an inert subtree",
 
 test("plan accordion › reopening a panel removes inert", () => {
   const { container } = renderPlan();
-  const header = screen.getByText("Remove data").closest("button") as HTMLButtonElement;
+  const header = screen.getByText("Delete the saved notes").closest("button") as HTMLButtonElement;
   const panel = container.querySelector(`[id="${header.getAttribute("aria-controls")}"]`);
   expect(panel?.hasAttribute("inert")).toBe(true);
 

@@ -47,13 +47,17 @@ export function buildTxLedger(confirmedSteps: PlannedStep[]): TxEntry[] {
  *
  * Deduped by type in first-occurrence order: a phase split across batches is still one phase.
  */
-export function labelForTx(entry: TxEntry, locale: Locale): string {
+export function labelForTx(
+  entry: TxEntry,
+  locale: Locale,
+  labels: Partial<Record<StepType, string>> = {}
+): string {
   const seen = new Set<StepType>();
   const phases: string[] = [];
   for (const type of entry.stepTypes) {
     if (seen.has(type)) continue;
     seen.add(type);
-    phases.push(STEP_LABELS[locale][type]);
+    phases.push(labels[type] ?? STEP_LABELS[locale][type]);
   }
   return phases.join(" · ");
 }
