@@ -245,7 +245,11 @@ interface HorizonSubmitResponse {
 export async function submitClassicViaHorizon(signedXdr: string): Promise<{ txHash: string }> {
   const res = await fetch(`${HORIZON_TESTNET_URL}/transactions`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      // The fallback server labels a long refusal as gzip when it is not, which loses its code.
+      "Accept-Encoding": "identity",
+    },
     body: new URLSearchParams({ tx: signedXdr }),
     signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
   });
