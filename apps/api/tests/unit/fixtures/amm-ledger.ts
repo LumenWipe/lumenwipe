@@ -9,6 +9,8 @@ import { fakeRpcServer } from "../../support/rpc-server";
 import {
   contractDataEntry,
   contractInstanceEntry,
+  executableTagEntry,
+  externalRefInstanceEntry,
   i128Val,
   mockRpc,
   structVal,
@@ -24,7 +26,10 @@ export const ROUTER = randomContract();
 export const PAIR_CODE = "a".repeat(64);
 export const CONSTANT_CODE = "b".repeat(64);
 export const STABLE_CODE = "c".repeat(64);
+/** Named by the pools through an external reference, as on the network. */
 export const CONCENTRATED_CODE = "d".repeat(64);
+export const CODE_OWNER = randomContract();
+export const CODE_TAG = "amm.concentrated";
 export const UNKNOWN_CODE = "e".repeat(64);
 
 type Shares = Record<string, bigint>;
@@ -94,7 +99,11 @@ export const AMM_REGISTRY: ContractRegistryEntry[] = [
   registered("aquarius", "router", ROUTER, "2".repeat(64), "v1"),
   registered("aquarius", "pool", randomContract(), CONSTANT_CODE, "constant_product"),
   registered("aquarius", "pool", randomContract(), STABLE_CODE, "stable"),
-  registered("aquarius", "pool", randomContract(), CONCENTRATED_CODE, "concentrated"),
+  {
+    ...registered("aquarius", "pool", randomContract(), CONCENTRATED_CODE, "concentrated"),
+    executableOwner: CODE_OWNER,
+    executableTag: CODE_TAG,
+  },
 ];
 
 const sym = (name: string): xdr.ScVal => variantVal(name);
@@ -106,8 +115,20 @@ const balancesOf = (token: string, shares: Shares) =>
     contractDataEntry(token, variantVal("Balance", addressVal(account)), i128Val(amount))
   );
 
+function poolInstance({ address, code, shareToken }: Pool, tokens: [string, string]) {
+  const storage: Array<[xdr.ScVal, xdr.ScVal]> = [
+    [sym("TokenA"), addressVal(tokens[0])],
+    [sym("TokenB"), addressVal(tokens[1])],
+  ];
+  if (shareToken !== null) storage.push([sym("TokenShare"), addressVal(shareToken)]);
+  return code === CONCENTRATED_CODE
+    ? externalRefInstanceEntry(address, CODE_OWNER, CODE_TAG, storage)
+    : contractInstanceEntry(address, code, storage);
+}
+
 function entriesOf({ pairs, tokenSets }: AmmLedger) {
   return [
+    executableTagEntry(CODE_OWNER, CODE_TAG, CONCENTRATED_CODE),
     contractInstanceEntry(FACTORY, "1".repeat(64), [
       [sym("TotalPairs"), xdr.ScVal.scvU32(pairs.length)],
     ]),
@@ -146,13 +167,7 @@ function entriesOf({ pairs, tokenSets }: AmmLedger) {
         )
       ),
       ...pools.flatMap((pool) => [
-        contractInstanceEntry(pool.address, pool.code, [
-          [sym("TokenA"), addressVal(tokens[0])],
-          [sym("TokenB"), addressVal(tokens[1])],
-          ...(pool.shareToken === null
-            ? []
-            : [[sym("TokenShare"), addressVal(pool.shareToken)] as [xdr.ScVal, xdr.ScVal]]),
-        ]),
+        poolInstance(pool, tokens),
         ...(pool.shareToken === null ? [] : balancesOf(pool.shareToken, pool.shares)),
       ]),
     ]),
@@ -166,6 +181,8 @@ const base64 = (key: xdr.LedgerKey): string => key.toXdr("base64");
  * run of calls that overlap: the round trips a caller waits for one after another.
  */
 export function ammRpc(ledger: AmmLedger) {
+  /** Base64 keys the server leaves out of its answers, as if the ledger did not hold them. */
+  const withheld = new Set<string>();
   let calls: string[][] = [];
   let inFlight = 0;
   let waves = 0;
@@ -176,7 +193,8 @@ export function ammRpc(ledger: AmmLedger) {
       calls.push(keys.map(base64));
       try {
         await new Promise((resolve) => setImmediate(resolve));
-        return await mockRpc(entriesOf(ledger)).getLedgerEntries(...keys);
+        const known = keys.filter((key) => !withheld.has(base64(key)));
+        return await mockRpc(entriesOf(ledger)).getLedgerEntries(...known);
       } finally {
         inFlight -= 1;
       }
@@ -184,6 +202,7 @@ export function ammRpc(ledger: AmmLedger) {
   });
   return {
     rpc,
+    withheld,
     waves: () => waves,
     calls: () => calls.length,
     asked: () => new Set(calls.flat()),

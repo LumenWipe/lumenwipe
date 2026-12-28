@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
+import { Contract, Keypair, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
 import * as fc from "fast-check";
 import type { DefiPositionsResult } from "@lumenwipe/types";
 import {
@@ -10,10 +10,13 @@ import {
   POOL_CATALOGUE_TTL_MS,
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
+import { externalRefTagKey } from "@/lib/stellar/contract-instance";
 import { fakeRpcServer } from "../support/rpc-server";
 import {
   AMM_REGISTRY,
   ammRpc,
+  CODE_OWNER,
+  CODE_TAG,
   CONCENTRATED_CODE,
   FACTORY,
   newPair,
@@ -55,6 +58,11 @@ const pairIndexId = (i: number) =>
   contractDataKey(FACTORY, variantVal("PairAddressesNIndexed", xdr.ScVal.scvU32(i))).toXdr(
     "base64"
   );
+const tokenSetId = (i: number) =>
+  contractDataKey(
+    ROUTER,
+    variantVal("TokensSet", nativeToScVal(BigInt(i), { type: "u128" }))
+  ).toXdr("base64");
 const poolMapId = (tokens: string[]) =>
   contractDataKey(
     ROUTER,
@@ -127,20 +135,56 @@ describe("a sweep fetches ahead what the last one asked for", () => {
     expect(sizes.reduce((a, b) => a + b, 0)).toBe(server.asked().size);
   });
 
-  test("a read ahead that fails fails the sweep, and the next one starts clean", async () => {
+  test("an account whose bytes also occur elsewhere in a key does not spoil the next one's read", async () => {
+    const factoryKey = new Contract(FACTORY).getFootprint().toXdr();
+    for (const bytes of [Buffer.alloc(32), Buffer.from(factoryKey.subarray(4, 36))]) {
+      const odd = StrKey.encodeEd25519PublicKey(bytes);
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      await sweep(server.rpc, odd);
+      await sweep(server.rpc, odd, true);
+      for (const rememberedPools of [true, false]) {
+        server.reset();
+        const result = await sweep(server.rpc, BOB, rememberedPools);
+        expect(server.waves()).toBe(1);
+        expect(found(result)).toEqual(await fresh(ledger, BOB));
+      }
+    }
+  });
+
+  test("what the provider refuses while fetching ahead is asked for again", async () => {
     const ledger = smallLedger();
     const server = ammRpc(ledger);
-    let failing = false;
+    let refusals = 0;
     const rpc = fakeRpcServer({
       getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
-        if (failing) throw new Error("boom");
+        if (refusals-- > 0) throw new Error("boom");
         return server.rpc.getLedgerEntries(...keys);
       },
     });
+    await sweep(rpc, BOB);
+    refusals = 1;
+    expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
+  });
+
+  test("a provider that keeps refusing fails the sweep, and the next one starts clean", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    let refusing = false;
+    let refused = 0;
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (!refusing) return server.rpc.getLedgerEntries(...keys);
+        refused += 1;
+        throw new Error("boom");
+      },
+    });
     await sweep(rpc, ALICE);
-    failing = true;
+    refusing = true;
     await expect(sweep(rpc, ALICE)).rejects.toThrow("boom");
-    failing = false;
+    // What was fetched ahead, then the first thing the sweep asked for itself.
+    expect(refused).toBe(2);
+    refusing = false;
     expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
   });
 });
@@ -150,7 +194,6 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
     const ledger = smallLedger();
     const server = ammRpc(ledger);
     await sweep(server.rpc, ALICE);
-    await sweep(server.rpc, ALICE, true);
     server.reset();
     const result = await sweep(server.rpc, ALICE, true);
     expect(server.waves()).toBe(1);
@@ -206,8 +249,7 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
       await sweep(server.rpc, BOB, true);
       return server.asked().has(instanceId(set!.pools[1]!.address));
     };
-    // The first remembering sweep still fetches ahead everything the full one asked for.
-    await askedForPools();
+    expect(await askedForPools()).toBe(false);
     setSystemTime(start + POOL_CATALOGUE_TTL_MS - 1);
     expect(await askedForPools()).toBe(false);
     setSystemTime(start + POOL_CATALOGUE_TTL_MS);
@@ -244,19 +286,50 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
     );
   });
 
-  test("a list with a gap is not remembered: the gap is reported by every sweep until it closes", async () => {
+  test("a sweep that reads every pool never joins a remembering one that is still running", async () => {
     const ledger = smallLedger();
-    const twice = ledger.pairs[0]!;
-    ledger.pairs.push(twice);
     const server = ammRpc(ledger);
-    for (let i = 0; i < 3; i++) {
-      const result = await sweep(server.rpc, BOB, true);
-      expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["factory-index-gap"]);
+    await sweep(server.rpc, ALICE);
+    server.reset();
+    await Promise.all([sweep(server.rpc, ALICE, true), sweep(server.rpc, ALICE)]);
+    expect(server.asked().has(pairIndexId(0))).toBe(true);
+  });
+
+  test("a list the ledger answered with a gap is not remembered", async () => {
+    const ledger = smallLedger();
+    ledger.pairs[0]!.shares = { [BOB]: 3n };
+    ledger.tokenSets[0]!.pools[0]!.shares = { [BOB]: 5n };
+    const [first] = ledger.tokenSets;
+    const gaps: Array<[key: string, rawType: string]> = [
+      [pairIndexId(0), "factory-index-gap"],
+      [tokenSetId(0), "router-index-gap"],
+      [poolMapId(first!.tokens), "router-index-gap"],
+      [instanceId(first!.pools[0]!.address), "pool-unreadable"],
+      [externalRefTagKey(CODE_OWNER, CODE_TAG).toXdr("base64"), "pool-code-unknown"],
+    ];
+    for (const [key, rawType] of gaps) {
+      const server = ammRpc(ledger);
+      server.withheld.add(key);
+      const gapped = await sweep(server.rpc, BOB, true);
+      expect(gapped.unrecognizedPositions.map((u) => u.rawType)).toEqual([rawType]);
+      server.withheld.delete(key);
+      const whole = await sweep(server.rpc, BOB, true);
+      expect(found(whole)).toEqual(await fresh(ledger, BOB));
+      expect(whole.unrecognizedPositions).toEqual([]);
+      expect(whole.positions).toHaveLength(2);
     }
-    ledger.pairs[ledger.pairs.length - 1] = newPair({ [BOB]: 3n });
-    const result = await sweep(server.rpc, BOB, true);
-    expect(found(result)).toEqual(await fresh(ledger, BOB));
-    expect(result.positions).toHaveLength(1);
+  });
+
+  test("a list longer than its index is not trusted", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    await sweep(server.rpc, ALICE, true);
+    ledger.pairs = [newPair({ [ALICE]: 5n })];
+    ledger.tokenSets = [newTokenSet(newPool({ [ALICE]: 6n }))];
+    const result = await sweep(server.rpc, ALICE, true);
+    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    expect(result.unrecognizedPositions).toEqual([]);
+    expect(result.positions).toHaveLength(2);
   });
 });
 

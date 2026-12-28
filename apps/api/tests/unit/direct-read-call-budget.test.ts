@@ -213,7 +213,7 @@ test("the sweeps after it ask for everything at once: 11 calls, 6 with remembere
   };
   await callsOf(false);
   expect(await callsOf(false)).toBe(11);
-  await callsOf(true);
+  expect(await callsOf(true)).toBe(6);
   expect(await callsOf(true)).toBe(6);
 });
 
