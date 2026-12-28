@@ -239,10 +239,11 @@ jobs:
       (needs.cadence.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.cadence == 'manual')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Holds the App's key and accepts only `main`.
+    # Accepts only `main`. The App trusts this workflow only from this environment.
     environment: registry-repins
     permissions:
       contents: read
+      id-token: write # the App accepts the job's identity (workload federation), so no key is stored
     steps:
       # Unset in forks and before the App exists: the issue and the alert still go out.
       - name: Is the App configured
@@ -281,7 +282,6 @@ jobs:
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.REPIN_APP_CLIENT_ID }}
-          private-key: ${{ secrets.REPIN_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
 

@@ -241,8 +241,9 @@ upgrade transaction and who authorized it. Its checks compare the hashes with th
 
 - One job reads the ledger and writes the files with no secret (`bun run wasmlock:repin`, which also works by
   hand). A second job, in the `registry-repins` environment that only `main` can use, installs nothing and opens
-  the pull request with a GitHub App's token. Without the variable `REPIN_APP_CLIENT_ID` it skips. A manual
-  run also starts it, to prove the App's key still works. Neither job changes the issue or the channel message.
+  the pull request with a GitHub App's token. The App trusts that job's identity (workload identity federation),
+  so no key is stored. Without the variable `REPIN_APP_CLIENT_ID` the job skips. A manual run also starts it, to
+  prove the App still accepts it. Neither job changes the issue or the channel message.
 - The same set of hashes is proposed once. Closing the pull request without merging it rejects them. A later
   upgrade opens a new one and closes the old one, unless a person committed to it.
 - A contract that now reaches its code another way (a new owner or tag) is not proposed: the description lists it when

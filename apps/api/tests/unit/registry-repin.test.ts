@@ -373,7 +373,8 @@ describe("the monitor workflow", () => {
 
   test("the job with the token installs nothing, and the alert does not wait for it", () => {
     expect(propose.environment).toBe("registry-repins");
-    expect(propose.permissions).toEqual({ contents: "read" });
+    expect(propose.permissions).toEqual({ contents: "read", "id-token": "write" });
+    expect(JSON.stringify(propose)).not.toContain("secrets.");
     expect(propose.if).toContain("github.ref == 'refs/heads/main'");
     expect(propose.steps.some((s) => /\b(install|bun run)\b/.test(s.run ?? ""))).toBe(false);
     expect([jobs.report!.needs].flat().some((need) => need.startsWith("repin"))).toBe(false);
