@@ -2,7 +2,7 @@
 // for the full rationale (config/networks.ts reads process.env at import time).
 import "@/env";
 import { test, expect } from "bun:test";
-import { Horizon, Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { FxdaoCdpPosition } from "@lumenwipe/types";
 import { EXIT_POSITION_GONE, fxdaoExitAdapter, runExitAdapter } from "@/lib/defi-exits";
 import { detectDefiPositionsViaDirectRead } from "@/lib/defi-positions/testnet-direct-read";
@@ -17,6 +17,7 @@ import {
   feedFxdaoOraclePrice,
   openFxdaoVault,
 } from "./fixtures/fxdao-vault-setup";
+import { testnetHorizon } from "./fixtures/testnet-horizon";
 
 // This is the "own fixture" tier of the integration suite (issue #286): it funds a fresh testnet
 // account, opens a real vault on the project's own reference FxDAO deployment, then exits it
@@ -31,7 +32,6 @@ const RUN_INTEGRATION =
 const ADMIN_KEYS_WITHHELD = process.env.LUMENWIPE_ADMIN_KEYS_WITHHELD === "true";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 async function fund(publicKey: string): Promise<void> {
   const res = await fetch(`${FRIENDBOT}?addr=${publicKey}`);
@@ -52,7 +52,7 @@ test.skipIf(!RUN_INTEGRATION || ADMIN_KEYS_WITHHELD)(
     await feedFxdaoOraclePrice(oracleAdmin);
     await openFxdaoVault(account);
 
-    const horizon = new Horizon.Server(HORIZON_URL);
+    const horizon = await testnetHorizon();
     const rpc = getRpcServer("testnet");
     // Detection through the production direct read, against the registered deployment: the
     // vault is keyed by the denomination symbol the contract stores, which detection must find.
