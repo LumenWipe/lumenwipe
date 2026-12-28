@@ -148,8 +148,11 @@ class Check {
       this.problems.push(`${route}: missing _embedded.records (expected array)`);
       return undefined;
     }
-    if (!options.unpaged && typeOf(fieldAt(response.body, "_links.next.href")) !== "string") {
+    const next = fieldAt(response.body, "_links.next.href");
+    if (!options.unpaged && typeof next !== "string") {
       this.problems.push(`${route}: missing _links.next.href (expected string)`);
+    } else if (!options.unpaged && records.length > 0 && !/[?&]cursor=[^&]/.test(String(next))) {
+      this.problems.push(`${route}: _links.next.href has no cursor`);
     }
     if (records.length === 0) {
       if (options.discovery) this.problems.push(`${route}: no record to check against`);

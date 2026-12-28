@@ -200,36 +200,42 @@ test("the refusal of an oversized collection is written in the request's languag
   );
 });
 
-// A `next` pointing anywhere but the configured provider is a fault, not something to
-// silently rewrite: pages 2+ of a collection coming from somewhere else means forged or
-// omitted records, and claimable balances have no reconciliation to catch it.
-test("refuses a pagination link pointing at a different host", async () => {
-  const { fetch } = recordingFetch((url) =>
+// The link is provider input: following it could take pages 2+ from somewhere else, and claimable
+// balances have no reconciliation to catch forged or omitted records. Only its cursor is used.
+test.each([
+  "https://evil.example/claimable_balances?cursor=2&limit=1",
+  "https://horizon.example.attacker.com/offers?cursor=2",
+  "//evil.example/offers?cursor=2",
+  "http://internal.proxied.example/offers?cursor=2",
+])("asks the configured provider for the next page whatever the link says: %s", async (href) => {
+  const { fetch, calls } = recordingFetch((url) =>
     url.includes("cursor=2")
       ? jsonResponse({ _embedded: { records: [{ n: 3 }] } })
       : jsonResponse({
           _embedded: { records: [{ n: 1 }, { n: 2 }] },
-          _links: { next: { href: "https://evil.example/offers?cursor=2" } },
+          _links: { next: { href } },
         })
   );
-  await expect(
-    horizonPaginate<{ n: number }>("/offers", { baseUrl: BASE, fetch }, PAGE_LIMIT, 100)
-  ).rejects.toMatchObject({ kind: "bad_response" });
+  const all = await horizonPaginate<{ n: number }>(
+    "/offers?limit=2",
+    { baseUrl: BASE, fetch },
+    PAGE_LIMIT,
+    100
+  );
+  expect(all.map((r) => r.n)).toEqual([1, 2, 3]);
+  expect(calls).toEqual([`${BASE}/offers?limit=2`, `${BASE}/offers?limit=2&cursor=2`]);
 });
 
-// The case a string-prefix check waves through: "https://horizon.example.attacker.com"
-// startsWith "https://horizon.example". Origins are compared, not prefixes.
-test("refuses a pagination link on a host that merely prefixes the provider", async () => {
-  const { fetch, calls } = recordingFetch(() =>
-    jsonResponse({
-      _embedded: { records: [{ n: 1 }, { n: 2 }] },
-      _links: { next: { href: "https://horizon.example.attacker.com/offers?cursor=2" } },
-    })
-  );
-  await expect(
-    horizonPaginate<{ n: number }>("/offers", { baseUrl: BASE, fetch }, PAGE_LIMIT, 100)
-  ).rejects.toMatchObject({ kind: "bad_response" });
-  expect(calls.every((c) => c.startsWith(`${BASE}/`))).toBe(true);
+test("refuses a full page whose link has no cursor", async () => {
+  for (const href of [`${BASE}/offers`, `${BASE}/offers?cursor=`]) {
+    const { fetch, calls } = recordingFetch(() =>
+      jsonResponse({ _embedded: { records: [{ n: 1 }, { n: 2 }] }, _links: { next: { href } } })
+    );
+    await expect(
+      horizonPaginate("/offers", { baseUrl: BASE, fetch }, PAGE_LIMIT, 100)
+    ).rejects.toMatchObject({ kind: "bad_response" });
+    expect(calls).toHaveLength(1);
+  }
 });
 
 test("follows a relative pagination link on the configured provider", async () => {
@@ -357,19 +363,6 @@ test("follows pagination on a provider served under a path prefix", async () => 
   const all = await horizonPaginate<{ n: number }>("/offers", { baseUrl: base, fetch }, 2, 100);
   expect(all.map((r) => r.n)).toEqual([1, 2, 3]);
   expect(calls).toEqual([`${base}/offers`, `${base}/offers?cursor=2`]);
-});
-
-// "//evil.example/..." satisfies startsWith("/") but is an absolute URL on another host.
-test("refuses a protocol-relative pagination link", async () => {
-  const { fetch } = recordingFetch(() =>
-    jsonResponse({
-      _embedded: { records: [{ n: 1 }, { n: 2 }] },
-      _links: { next: { href: "//evil.example/offers?cursor=2" } },
-    })
-  );
-  await expect(
-    horizonPaginate<{ n: number }>("/offers", { baseUrl: BASE, fetch }, 2, 100)
-  ).rejects.toMatchObject({ kind: "bad_response" });
 });
 
 test("one deadline bounds a whole paginated read, not each page", async () => {

@@ -103,7 +103,7 @@ jobs:
           # Public testnet endpoints, and the relay key made for this run alone below.
           # SDF first: Gateway answers 429 after about 30 requests in a burst, and one analyze makes more.
           STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
-          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
+          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org,https://rpc.ankr.com/http/stellar_testnet_horizon
           # API_KEYS is a label=key map, so the key the API accepts is everything after the
           # first `=`. Both sides must therefore carry the same string, not the same shape.
           API_KEYS: ci=${{ github.run_id }}-e2e
@@ -206,7 +206,7 @@ jobs:
           LUMENWIPE_SEED: ${{ steps.seed.outputs.code }}
           # SDF first: Gateway answers 429 after about 30 requests in a burst, and one analyze makes more.
           STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
-          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
+          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org,https://rpc.ankr.com/http/stellar_testnet_horizon
           # Its own label, as the hosted playground has; the key is everything after the first `=`.
           API_KEYS: playground=${{ github.run_id }}-playground
           LUMENWIPE_API_URL: http://localhost:3001
