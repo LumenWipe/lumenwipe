@@ -88,7 +88,6 @@ jobs:
           STELLAR_RPC_TESTNET: https://soroban-testnet.stellar.org,https://soroban-rpc.testnet.stellar.gateway.fm
           PHOENIX_TESTNET_TOKEN_ADMIN_SECRET: ${{ secrets.PHOENIX_TESTNET_TOKEN_ADMIN_SECRET }}
           FXDAO_TESTNET_ORACLE_ADMIN_SECRET: ${{ secrets.FXDAO_TESTNET_ORACLE_ADMIN_SECRET }}
-          PATH_ROUTING_API_TESTNET: https://horizon-testnet.stellar.org
         run: |
           bun run --filter '@lumenwipe/api' test:integration ||
             bun run --filter '@lumenwipe/api' test:integration

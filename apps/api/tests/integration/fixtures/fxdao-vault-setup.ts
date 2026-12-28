@@ -13,7 +13,6 @@ import {
   Account,
   Address,
   Contract,
-  Horizon,
   Keypair,
   TransactionBuilder,
   nativeToScVal,
@@ -24,6 +23,7 @@ import {
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { submitAndWait } from "@/lib/stellar/submit";
+import { testnetHorizon } from "./testnet-horizon";
 import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
 
 export const FXDAO_VAULT = "CBETTPAGB46UYACPNU7MFH4D26TTNCDZXOKJ5N3C7PYKU22AIC4C573N";
@@ -40,7 +40,6 @@ export const FXDAO_DEBT_UNITS = 100_000_000n;
 
 const BASE_FEE = "1000000";
 const TX_TIMEOUT_SECONDS = 60;
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 const symbolVal = (name: string): xdr.ScVal => xdr.ScVal.scvSymbol(name);
 const addressVal = (address: string): xdr.ScVal => new Address(address).toScVal();
@@ -70,7 +69,7 @@ const optionalVaultKeyVal = (key: VaultKeyLike | null): xdr.ScVal =>
 // separate transactions, not batch them.
 async function buildSignSubmit(source: Keypair, op: xdr.Operation): Promise<void> {
   const rpc = getRpcServer("testnet");
-  const horizon = new Horizon.Server(HORIZON_URL);
+  const horizon = await testnetHorizon();
   const account = await horizon.loadAccount(source.publicKey());
   const tx = new TransactionBuilder(new Account(account.accountId(), account.sequenceNumber()), {
     fee: BASE_FEE,
