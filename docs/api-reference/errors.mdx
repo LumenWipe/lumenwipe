@@ -159,7 +159,7 @@ A position that cannot be closed safely is reported, never skipped. Show the `me
 
 ## Soroban token balances
 
-These refuse a conversion or transfer of a Soroban token that cannot be done safely. Show the `message`. Where a conversion is refused, offer a transfer to an account the user names. `soroban_token_unreadable` is a failed read and is safe to retry.
+These refuse a conversion or transfer of a Soroban token that cannot be done safely. Show the `message`. Where a conversion is refused, offer a transfer to an account the user names. `soroban_token_unreadable` is a failed read and is safe to retry. `close/plan` reports it as a blocker and `close/transactions` refuses with it while the balance of a token your answers name cannot be read. The refusal lists those answers in `details.decisionIds`, and `details.choice` is the one that goes on without the token: it leaves it at the address.
 
 | Code                                   | Status | Retry     | Meaning                                                           |
 | -------------------------------------- | ------ | --------- | ----------------------------------------------------------------- |

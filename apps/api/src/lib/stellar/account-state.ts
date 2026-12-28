@@ -438,16 +438,18 @@ async function finishTokenReads(
   address: string,
   network: Network,
   started: ReturnType<typeof beginTokenReads>,
-  positions: DefiPosition[]
+  positions: DefiPosition[],
+  asked: string[]
 ): Promise<SorobanTokensResult> {
   try {
     const { deps, reads } = await started;
     return await discoverSorobanTokens(address, network, { ...deps, positions }, reads);
   } catch (err) {
-    // The discovery module never throws by design; this is the belt to its braces.
+    // The discovery module never throws by design; this is the belt to its braces. What the caller
+    // asked about was not read, and must not pass for a token the account does not hold.
     return {
       tokens: [],
-      unreadable: [],
+      unreadable: asked,
       coverage: [],
       eventsScanned: null,
       warnings: [
@@ -585,7 +587,13 @@ export async function readAccountStateFrom(
         account: address,
         knownTokens: knownTokensFor(trustlines, network),
       }),
-      finishTokenReads(address, network, tokenReads, detectedPositions.positions),
+      finishTokenReads(
+        address,
+        network,
+        tokenReads,
+        detectedPositions.positions,
+        options.manualTokenCandidates ?? []
+      ),
     ]);
   const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
     poolId: b.liquidity_pool_id!,

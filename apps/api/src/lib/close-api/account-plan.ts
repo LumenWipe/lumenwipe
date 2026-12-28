@@ -49,6 +49,8 @@ import {
   isConversionImpactAcknowledged,
   tokenAssetsById,
   tokenContractsFromAnswers,
+  unreadTokens,
+  unreadTokensBlocker,
   deriveDestinationDecisionPoints,
   destinationDecisionId,
   isDestinationAcknowledged,
@@ -524,10 +526,12 @@ export async function buildAccountPlan(
     ];
   }
 
+  const unread = unreadTokens(decisions, accountState);
   buildResult.blockers = [
     ...buildResult.blockers,
     ...assessIssuanceBlockers(issuance, issuerSupplyAcknowledged),
     ...conversionImpactBlockers(accountState, tokenQuotes, planDispositions, decisions),
+    ...(unread.length > 0 ? [unreadTokensBlocker(unread)] : []),
   ];
 
   if (priceSourceUnavailable.size > 0) {
