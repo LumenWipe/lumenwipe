@@ -19,6 +19,7 @@
     "web-auth:testnet-ttl": "bun scripts/web-auth-testnet-ttl.ts",
     "registry:staleness": "bun scripts/registry-staleness.ts",
     "wasmlock:sync": "bun scripts/sync-wasmlock.ts",
+    "wasmlock:repin": "bun scripts/repin/prepare.ts",
     "backfill:expire-at": "bun scripts/backfill-expire-at.ts",
     "setup:mediator": "bun scripts/setup-mediator.ts",
     "test:mediator": "bun scripts/test-mediator-flow.ts",

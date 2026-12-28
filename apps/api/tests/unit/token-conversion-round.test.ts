@@ -53,6 +53,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { contractSimulation } from "./fixtures/fake-exit-adapter";
 import xbullFixture from "../fixtures/xbull-strict-send-sample.json";
 import { fakeFetch } from "../support/fetch";
+import { registryHash } from "../support/registry-hash";
 import { getFeeStatsAt } from "../support/rpc-fixtures";
 import { MAX_SOROBAN_INCLUSION_FEE_STROOPS } from "@/config/constants";
 
@@ -64,11 +65,7 @@ const XLM = xlmContractId("mainnet");
 const AGGREGATOR = "CARVQXFP4JF5ELLXUMQ6DALR346YVGBMQOHB4ENA7SSVXAYABXLBDDC4";
 const ROUTER = "CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH";
 // The registry's mainnet router hash: the round resolves the live hash against the registry.
-const ROUTER_HASH_LIVE = "4c3db3ebd2d6a2ab23de1f622eaabb39501539b4611b68622ec4e47f76c4ba07";
-// The registry's mainnet xBull router hash (apps/api/src/config/contract-registry.json, protocol
-// "xbull"): distinct from Soroswap's above, so a test can prove the round resolves each branch's
-// live code against the right protocol, not just "some known hash".
-const XBULL_ROUTER_HASH_LIVE = "e2acb145fa324907437321dd2d1ad0d51e5dd5f07bf31f25f89bf30896a95e31";
+const ROUTER_HASH_LIVE = registryHash("mainnet", ROUTER);
 const PAIR = Address.contract(Buffer.alloc(32, 9)).toString();
 const STRANGER_PAIR = Address.contract(Buffer.alloc(32, 10)).toString();
 const STRANGER = Address.contract(Buffer.alloc(32, 8)).toString();
@@ -76,6 +73,9 @@ const ALLOWED = { aggregator: [AGGREGATOR], adapters: [], routers: [ROUTER] };
 // The real mainnet xBull router the fixture's own contractArgsXDR was captured from
 // (`xbull-strict-send-sample.json`'s `decoded.contractAddress`).
 const XBULL_ROUTER = xbullFixture.decoded.contractAddress;
+// Its registry hash: distinct from Soroswap's above, so a test can prove the round resolves each
+// branch's live code against the right protocol, not just "some known hash".
+const XBULL_ROUTER_HASH_LIVE = registryHash("mainnet", XBULL_ROUTER);
 const NOW = 1_700_000_000;
 const SEQUENCE = "100";
 const BALANCE = 100_000_000n;

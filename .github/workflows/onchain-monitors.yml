@@ -191,6 +191,109 @@ jobs:
           lockfile: apps/api/src/config/wasmlock.testnet.json
           fail-on: drift,pending,incomplete
 
+  # A mismatch also gets a re-pin pull request, for a person to review and merge. Two jobs, so the
+  # one that installs dependencies and reads the ledger never holds the token that writes. The
+  # report does not wait for either: an alert must not depend on them.
+  repin-prepare:
+    name: prepare a re-pin
+    needs: registry
+    # The registry job failed when this has work, so `always()` is what lets it start.
+    if: ${{ always() && needs.registry.outputs.status == 'finding' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - run: bun install --frozen-lockfile --filter @lumenwipe/api
+
+      - name: Write the re-pin of each network
+        working-directory: apps/api
+        run: bun run wasmlock:repin --out "$RUNNER_TEMP/repins"
+
+      # Also when one network could not be prepared: the other one's proposal is complete.
+      - name: Hand the proposals over
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repins
+          path: ${{ runner.temp }}/repins
+          if-no-files-found: ignore
+          retention-days: 7
+
+  repin-propose:
+    name: open the re-pin pull request
+    needs: [cadence, registry, repin-prepare]
+    # A person's run on `main` starts it too, with nothing to open: minting the token then proves the
+    # App still works, instead of the next upgrade finding out.
+    if: >-
+      ${{ always() && github.ref == 'refs/heads/main' &&
+      (contains(fromJSON('["success", "failure"]'), needs.repin-prepare.result) ||
+      (needs.cadence.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.cadence == 'manual')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Holds the App's key and accepts only `main`.
+    environment: registry-repins
+    permissions:
+      contents: read
+    steps:
+      # Unset in forks and before the App exists: the issue and the alert still go out.
+      - name: Is the App configured
+        id: app
+        env:
+          CLIENT_ID: ${{ vars.REPIN_APP_CLIENT_ID }}
+        run: |
+          if [ -z "$CLIENT_ID" ]; then
+            echo "::notice::REPIN_APP_CLIENT_ID is not set; no re-pin pull request was opened."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.app.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.app.outputs.configured == 'true'
+        with:
+          bun-version: "1.5.0"
+
+      # A pattern, because no artifact (nothing to re-pin) is not an error.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.app.outputs.configured == 'true'
+        with:
+          pattern: repins
+          merge-multiple: true
+          path: ${{ runner.temp }}/repins
+
+      # A pull request opened with the workflow's own token does not start the checks; an App's does.
+      - name: Mint the App's token
+        id: token
+        if: steps.app.outputs.configured == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.REPIN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REPIN_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # No install before this step: the script imports only node builtins.
+      - name: Open or refresh the pull requests
+        if: steps.app.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
+        run: bun apps/api/scripts/repin/publish.ts "$RUNNER_TEMP/repins"
+
   service-accounts:
     name: service accounts
     needs: cadence
