@@ -31,8 +31,7 @@ function ExplorerLink({
   address: string;
   label: string;
 }) {
-  const locale = useLocale();
-  const T = REVIEW[locale].hero;
+  const T = REVIEW[useLocale()].hero;
   return (
     <Button asChild variant="ghost" size="sm">
       <a
@@ -77,6 +76,7 @@ export default function ReviewHero({
   const locale = useLocale();
   const T = REVIEW[locale].hero;
   const feesExceed = ANALYZE[locale].estimate.feesExceed;
+  const reserveLine = expected ? reserveNote(expected, locale) : null;
   return (
     <Card className="space-y-4 p-4" data-testid="review-hero">
       <CloseTargets
@@ -110,9 +110,9 @@ export default function ReviewHero({
             {receiveFigure(expected).feesExceed && (
               <span className="mt-1 block text-warning">{feesExceed}</span>
             )}
-            {reserveNote(expected, locale) && (
+            {reserveLine && (
               <span className="mt-1 block text-fg" data-testid="reserve-note">
-                {reserveNote(expected, locale)}
+                {reserveLine}
               </span>
             )}
           </p>

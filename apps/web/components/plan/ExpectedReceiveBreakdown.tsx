@@ -17,9 +17,16 @@ export function receiveFigure(expected: ExpectedReceive): { xlm: string; feesExc
 }
 
 export function reserveNote(expected: ExpectedReceive, locale: Locale): string | null {
+  // Only the account's own XLM can carry the reserve: a swap paying more in does not.
+  const exit = BigInt(expected.exitStroops);
+  const own =
+    BigInt(expected.balanceStroops) -
+    BigInt(expected.feeStroops) +
+    (exit < BigInt(0) ? exit : BigInt(0));
   const reserve = BigInt(expected.reserveStroops);
-  if (reserve <= BigInt(0) || reserve > BigInt(expected.totalStroops)) return null;
-  return ANALYZE[locale].estimate.includesReserve(formatStroops(expected.reserveStroops));
+  const shown = reserve < own ? reserve : own;
+  if (shown <= BigInt(0)) return null;
+  return ANALYZE[locale].estimate.includesReserve(formatStroops(shown.toString()));
 }
 
 export function estimateNote(expected: ExpectedReceive, locale: Locale): string {

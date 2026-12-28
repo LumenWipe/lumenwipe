@@ -28,6 +28,7 @@ export default function AccountSummaryCard({
 }: AccountSummaryCardProps) {
   const locale = useLocale();
   const T = ANALYZE[locale].summary;
+  const reserveLine = expected ? reserveNote(expected, locale) : null;
   return (
     <Card className="overflow-hidden">
       <CardHeader className="flex items-center justify-between">
@@ -60,9 +61,9 @@ export default function AccountSummaryCard({
               T.atLater
             )}
           </p>
-          {reserveNote(expected, locale) && (
+          {reserveLine && (
             <p className="mt-1 text-sm text-fg" data-testid="reserve-note">
-              {reserveNote(expected, locale)}
+              {reserveLine}
             </p>
           )}
           <p className="mt-1 text-xs text-fg-subtle">{estimateNote(expected, locale)}</p>

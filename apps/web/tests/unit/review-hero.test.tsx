@@ -257,6 +257,6 @@ test("under the figure, the review says how much of it Stellar was holding back"
   });
   await show();
   expect(screen.getByTestId("hero-receive").textContent).toContain(
-    "Includes 1.5 XLM that Stellar was holding back for this account."
+    "Includes 1.5 XLM that Stellar holds back in this account until it is closed."
   );
 });
