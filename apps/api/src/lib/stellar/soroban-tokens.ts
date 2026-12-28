@@ -22,9 +22,10 @@ import {
 import { NETWORK_PASSPHRASES, STELLARINDEX_API_URLS } from "@/config/networks";
 import { countedFetch } from "./upstream-metrics";
 import bundledLists from "@/config/soroban-token-lists.json";
+import { ahead } from "@/lib/utils/ahead";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { describeError } from "@/lib/utils/errors";
-import { getRpcServer, readLatestLedger } from "./rpc";
+import { getRpcServer, requestLedger, type LatestLedger } from "./rpc";
 
 /**
  * Soroban (SEP-41) token balances an account holds directly - the tokens the close must decide
@@ -56,8 +57,6 @@ export interface SorobanTokenRpc {
   getLedgerEntries: stellarRpc.Server["getLedgerEntries"];
   simulateTransaction: stellarRpc.Server["simulateTransaction"];
   getEvents: stellarRpc.Server["getEvents"];
-  getHealth: stellarRpc.Server["getHealth"];
-  getLatestLedger: stellarRpc.Server["getLatestLedger"];
 }
 
 /** How to reach StellarIndex: shared by token and allowance discovery. */
@@ -75,6 +74,8 @@ export function indexerHeaders(indexer: IndexerClient): Record<string, string> {
 
 export interface SorobanTokensDeps {
   rpc: SorobanTokenRpc;
+  /** Where the event scan's window ends. */
+  latestLedger: () => Promise<LatestLedger>;
   /** StellarIndex, or null to leave it out. */
   indexer: IndexerClient | null;
   /** Contracts the bundled lists know for this network. */
@@ -121,6 +122,7 @@ const RPC_CALL_TIMEOUT_MS = 12_000;
 const LEDGER_KEYS_PER_CALL = 100;
 
 const CONTRACT_ID = /^C[A-Z2-7]{55}$/;
+const isContract = (id: string): boolean => CONTRACT_ID.test(id) && StrKey.isValidContract(id);
 
 type Bundled = { mainnet: Array<{ contract: string }>; testnet: Array<{ contract: string }> };
 
@@ -136,6 +138,7 @@ export function defaultSorobanTokensDeps(
 ): SorobanTokensDeps {
   return {
     rpc: getRpcServer(network),
+    latestLedger: () => requestLedger(network),
     indexer: options.useIndexer === false ? null : defaultIndexerClient(network),
     listCandidates: bundledListCandidates(network),
     manualCandidates,
@@ -178,7 +181,7 @@ class Candidates {
     return false;
   }
   add(contract: string, source: SorobanTokenSource): void {
-    if (!CONTRACT_ID.test(contract) || !StrKey.isValidContract(contract)) return;
+    if (!isContract(contract)) return;
     if (this.excluded.has(contract)) return;
     let set = this.sources.get(contract);
     if (!set) {
@@ -319,7 +322,10 @@ interface ScanPlan {
 }
 
 /** What the event scan reads with: no positions, no lists. */
-export type TokenEventScanDeps = Pick<SorobanTokensDeps, "rpc" | "now" | "budgetMs" | "scanEvents">;
+type TokenEventScanDeps = Pick<
+  SorobanTokensDeps,
+  "rpc" | "latestLedger" | "now" | "budgetMs" | "scanEvents"
+>;
 
 async function eventCandidates(
   address: string,
@@ -329,7 +335,7 @@ async function eventCandidates(
 ): Promise<EventScan> {
   const latest = (
     await withTimeout(
-      readLatestLedger(deps.rpc),
+      deps.latestLedger(),
       Math.max(1, Math.min(deadline - deps.now(), RPC_CALL_TIMEOUT_MS)),
       "latest ledger"
     )
@@ -399,11 +405,10 @@ async function eventCandidates(
 
 // ─── ledger truth ────────────────────────────────────────────────────────────
 
+type Instances = ReadonlyMap<string, { isStellarAsset: boolean }>;
+
 /** Instances of the given contracts: which exist, and which are Stellar Asset Contracts. */
-async function readInstances(
-  contracts: string[],
-  rpc: SorobanTokenRpc
-): Promise<Map<string, { isStellarAsset: boolean }>> {
+async function readInstances(contracts: string[], rpc: SorobanTokenRpc): Promise<Instances> {
   const out = new Map<string, { isStellarAsset: boolean }>();
   for (let i = 0; i < contracts.length; i += LEDGER_KEYS_PER_CALL) {
     const slice = contracts.slice(i, i + LEDGER_KEYS_PER_CALL);
@@ -548,18 +553,16 @@ function shortContract(contract: string): string {
   return `${contract.slice(0, 4)}…${contract.slice(-4)}`;
 }
 
-export interface TokenEventScan {
+interface TokenEventScan {
   contracts: string[];
   scanned: EventScan["scanned"];
   coverage: SorobanTokenCoverage;
 }
 
 /**
- * The recent-events source on its own, the only one that can find a token no list and no detected
- * position names. It needs neither the positions nor the lists, so the account read starts it
- * alongside DeFi detection instead of after it. Its window closes `LEDGER_READS_RESERVE_MS` before
- * the budget counted from here, leaving room for the ledger reads. Never rejects: a scan that fails
- * is a `failed` coverage entry.
+ * The recent-events source, the only one that can find a token no list and no detected position
+ * names. Its window closes `LEDGER_READS_RESERVE_MS` before the budget counted from here, leaving
+ * room for the ledger reads. Never rejects: a scan that fails is a `failed` coverage entry.
  *
  * One window, not the six this used to walk. Six cost ~17s and, on an account where there is
  * nothing to find, that is paid by every analysis for no gain; one 4,000-ledger window costs
@@ -567,10 +570,7 @@ export interface TokenEventScan {
  * received a token and came here to close the account. A token received before that window is
  * what the manual "add a contract address" path is for - the API already accepts it.
  */
-export function startTokenEventScan(
-  address: string,
-  deps: TokenEventScanDeps
-): Promise<TokenEventScan> {
+function startTokenEventScan(address: string, deps: TokenEventScanDeps): Promise<TokenEventScan> {
   if (deps.scanEvents === false) {
     return Promise.resolve({
       contracts: [],
@@ -600,14 +600,13 @@ export function startTokenEventScan(
   );
 }
 
-export interface TokenIndexerScan {
+interface TokenIndexerScan {
   contracts: string[];
   coverage: SorobanTokenCoverage;
 }
 
-/** The StellarIndex source on its own, started alongside the event scan for the same reason. Never
- *  rejects: a scan that fails is a `failed` coverage entry. */
-export function startTokenIndexerScan(
+/** The StellarIndex source. Never rejects: a scan that fails is a `failed` coverage entry. */
+function startTokenIndexerScan(
   address: string,
   indexer: IndexerClient | null
 ): Promise<TokenIndexerScan> {
@@ -633,24 +632,87 @@ export function startTokenIndexerScan(
   );
 }
 
+/** What the account received, and what it holds of the contracts asked about. */
+interface Holdings {
+  events: Promise<TokenEventScan>;
+  indexer: Promise<TokenIndexerScan>;
+  probes: Promise<ReadonlyMap<string, Probe>>;
+}
+
+function readHoldings(
+  address: string,
+  network: Network,
+  deps: SorobanTokensDeps,
+  contracts: string[]
+): Holdings {
+  const deadline = deps.now() + deps.budgetMs;
+  const probes = mapConcurrent(
+    contracts,
+    BALANCE_CONCURRENCY,
+    async (contract): Promise<[string, Probe]> => [
+      contract,
+      await probe(contract, address, network, deps.rpc, deps.now, deadline),
+    ]
+  );
+  return {
+    events: startTokenEventScan(address, deps),
+    indexer: startTokenIndexerScan(address, deps.indexer),
+    probes: ahead(probes.then((all) => new Map(all))),
+  };
+}
+
+/** What discovery can read before any position is known. */
+export interface TokenReads {
+  /** The contracts the user and the bundled lists name. */
+  named: { contracts: ReadonlySet<string>; instances: Promise<Instances> };
+  /** Null when they have to wait for the positions. */
+  holdings: Holdings | null;
+}
+
+/**
+ * Starts the reads that need only the address, so an account read can run them beside the detection
+ * of its positions. A named contract's balance is asked for along with its instance: a list holds
+ * tokens only, and a wrong guess about one the user typed costs a call.
+ *
+ * A round that builds has to see the positions before it sees the holdings, for the reason
+ * `readAccountStateFrom` gives. Without `withHoldings` those are left to `discoverSorobanTokens`.
+ */
+export function startTokenReads(
+  address: string,
+  network: Network,
+  deps: SorobanTokensDeps,
+  withHoldings = true
+): TokenReads {
+  const contracts = [...new Set([...deps.manualCandidates, ...deps.listCandidates])]
+    .filter(isContract)
+    .slice(0, MAX_CANDIDATES);
+  return {
+    named: {
+      contracts: new Set(contracts),
+      instances: ahead(
+        withTimeout(readInstances(contracts, deps.rpc), deps.budgetMs, "instance read")
+      ),
+    },
+    holdings: withHoldings ? readHoldings(address, network, deps, contracts) : null,
+  };
+}
+
 /**
  * The account's Soroban token balances, best effort, with what was and was not consulted. Never
  * throws: a source that fails is reported in `coverage` and as a warning, and the ledger reads
  * that did succeed still count.
  *
- * `eventScan` and `indexerScan` are scans the caller started earlier; without them they start here. Either way the
- * ledger reads get the whole budget counted from this call.
+ * `reads` are the ones the caller started earlier; without them they start here. What the positions
+ * and the scans add to them has the whole budget, counted from this call.
  */
 export async function discoverSorobanTokens(
   address: string,
   network: Network,
   deps: SorobanTokensDeps,
-  eventScan?: Promise<TokenEventScan>,
-  indexerScan?: Promise<TokenIndexerScan>
+  reads: TokenReads = startTokenReads(address, network, deps)
 ): Promise<SorobanTokensResult> {
-  const started = deps.now();
-  const deadline = started + deps.budgetMs;
-  const scan = eventScan ?? startTokenEventScan(address, deps);
+  const deadline = deps.now() + deps.budgetMs;
+  const holdings = reads.holdings ?? readHoldings(address, network, deps, []);
   const coverage: SorobanTokenCoverage[] = [];
   const warnings: PlanBlocker[] = [];
 
@@ -681,10 +743,7 @@ export async function discoverSorobanTokens(
   coverage.push({ source: "positions", status: "ok" });
   coverage.push({ source: "list", status: deps.listCandidates.length > 0 ? "ok" : "skipped" });
 
-  const [events, indexer] = await Promise.all([
-    scan,
-    indexerScan ?? startTokenIndexerScan(address, deps.indexer),
-  ]);
+  const [events, indexer] = await Promise.all([holdings.events, holdings.indexer]);
   for (const c of events.contracts) candidates.add(c, "events");
   coverage.push(events.coverage);
   const eventsScanned = events.scanned;
@@ -708,16 +767,21 @@ export async function discoverSorobanTokens(
   const tokens: SorobanTokenBalance[] = [];
   const unreadable: string[] = [];
   if (kept.length > 0) {
-    let instances: Map<string, { isStellarAsset: boolean }>;
+    let instances: Instances;
     try {
-      instances = await withTimeout(
-        readInstances(
-          kept.map(([c]) => c),
-          deps.rpc
-        ),
-        Math.max(1_000, deadline - deps.now()),
-        "instance read"
-      );
+      const others = kept.map(([c]) => c).filter((c) => !reads.named.contracts.has(c));
+      const read = (contracts: string[]): Promise<Instances> =>
+        withTimeout(
+          readInstances(contracts, deps.rpc),
+          Math.max(1_000, deadline - deps.now()),
+          "instance read"
+        );
+      const [named, found] = await Promise.all([
+        // An early read that failed is asked again, as a balance is below: the provider may be back.
+        reads.named.instances.catch(() => read([...reads.named.contracts])),
+        read(others),
+      ]);
+      instances = new Map([...named, ...found]);
     } catch (err) {
       // Without the instances nothing below can be trusted; say so rather than guess.
       warnings.push(
@@ -759,8 +823,19 @@ export async function discoverSorobanTokens(
         )
       );
     }
-    const probes = await mapConcurrent(readable, BALANCE_CONCURRENCY, ([contract, sources]) =>
-      probe(contract, address, network, deps.rpc, deps.now, deadline, sources.includes("positions"))
+    // Awaited before any other is asked, so BALANCE_CONCURRENCY bounds both together.
+    const named = await holdings.probes;
+    const probes = await mapConcurrent(
+      readable,
+      BALANCE_CONCURRENCY,
+      async ([contract, sources]) => {
+        const describeEmpty = sources.includes("positions");
+        const known = named.get(contract);
+        const again =
+          known?.status === "unreadable" || (describeEmpty && known?.status === "empty");
+        if (known && !again) return known;
+        return probe(contract, address, network, deps.rpc, deps.now, deadline, describeEmpty);
+      }
     );
     readable.forEach(([contract, sources], i) => {
       const result = probes[i]!;

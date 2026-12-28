@@ -1,6 +1,7 @@
 import { afterEach, test, expect, mock, spyOn } from "bun:test";
-import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import {
+  DIRECT_READ_FALLBACK_TIMEOUT_MS,
   resolveDefiPositions,
   DEGRADED_SOURCE,
   DEGRADED_SOURCE_CONFIRMED,
@@ -13,6 +14,8 @@ import {
   detectDefiPositionsViaDirectRead,
 } from "@/lib/defi-positions/testnet-direct-read";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
+import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
+import { fakeClock } from "./fixtures/fake-providers";
 import {
   contractInstanceEntry,
   mockRpc,
@@ -20,6 +23,7 @@ import {
 } from "./fixtures/testnet-direct-read-helpers";
 import { fakeFetch } from "../support/fetch";
 import { fakeRpcServer } from "../support/rpc-server";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const ADDRESS = Keypair.random().publicKey();
 const OCTOPOS_BASE = "https://octopos.example";
@@ -68,6 +72,7 @@ test("mainnet returns the normalized OctoPos result untouched on success", async
 
   const result = await resolveDefiPositions(ADDRESS, "mainnet", {
     octopos: { baseUrl: OCTOPOS_BASE, fetch: octoposFetch },
+    directRead: { rpc: mockRpc([]), registryEntries: [] },
     complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
   });
 
@@ -101,6 +106,7 @@ test("mainnet completes an indexer's LP position from the pool's instance when t
   const vec = (s: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(s)]);
   const result = await resolveDefiPositions(ADDRESS, "mainnet", {
     octopos: { baseUrl: OCTOPOS_BASE, fetch: octoposFetch },
+    directRead: { rpc: mockRpc([]), registryEntries: [] },
     complete: {
       rpc: mockRpc([
         contractInstanceEntry(POOL, HASH, [
@@ -129,6 +135,107 @@ test("mainnet completes an indexer's LP position from the pool's instance when t
     shareToken: SHARE,
     poolType: "constant_product",
   });
+});
+
+// ─── mainnet: both paths start together ──────────────────────────────────────
+
+const PHOENIX_ENTRY: ContractRegistryEntry = {
+  network: "mainnet",
+  protocol: "phoenix",
+  kind: "pool",
+  address: PHOENIX_POOL,
+  wasmHash: PHOENIX_WASM_HASH,
+  version: "v1",
+  label: "test fixture",
+  verifiedLive: true,
+};
+const TRACKED = {
+  positions: [],
+  source: "empty",
+  timestamp: "2026-01-01T00:00:00.000Z",
+  queryKeys: {},
+};
+
+test("the direct read starts while OctoPos is still thinking, and answers when OctoPos cannot", async () => {
+  const ledger = mockRpc(
+    phoenixLpEntries(PHOENIX_POOL, PHOENIX_WASM_HASH, PHOENIX_SHARE, ADDRESS, 42_0000000n)
+  );
+  let ledgerAsked!: () => void;
+  const directReadStarted = new Promise<void>((resolve) => (ledgerAsked = resolve));
+  const watched = fakeRpcServer({
+    getLedgerEntries: (...keys) => {
+      ledgerAsked();
+      return ledger.getLedgerEntries(...keys);
+    },
+  });
+  // OctoPos answers only once the direct read has asked the ledger: in turn, this never ends.
+  const octoposFetch = fakeFetch(async () => {
+    await directReadStarted;
+    return jsonResponse({ ...TRACKED, source: "not-tracked", timestamp: null });
+  });
+
+  const result = await resolveDefiPositions(ADDRESS, "mainnet", {
+    octopos: { baseUrl: OCTOPOS_BASE, fetch: octoposFetch },
+    directRead: { rpc: watched, registryEntries: [PHOENIX_ENTRY] },
+  });
+
+  expect(result.source).toBe(DEGRADED_SOURCE_CONFIRMED);
+  expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
+});
+
+test("an account OctoPos tracks never waits for the direct read, nor hears of its failure", async () => {
+  const answers = [
+    () => new Promise<never>(() => undefined),
+    () => Promise.reject(new Error("ECONNRESET")),
+    () => {
+      throw new Error("no reader today");
+    },
+  ];
+  for (const getLedgerEntries of answers) {
+    const unhandled = await unhandledDuring(async () => {
+      const result = await resolveDefiPositions(ADDRESS, "mainnet", {
+        octopos: { baseUrl: OCTOPOS_BASE, fetch: fakeFetch(() => jsonResponse(TRACKED)) },
+        directRead: { rpc: fakeRpcServer({ getLedgerEntries }), registryEntries: [PHOENIX_ENTRY] },
+        complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
+      });
+      expect(result.source).toBe("empty");
+    });
+    expect(unhandled).toEqual([]);
+  }
+});
+
+test("the mainnet direct read remembers pools only for a caller that allows it", async () => {
+  const pool = newPool();
+  const poolKey = new Contract(pool.address).getFootprint().toXdr("base64");
+  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(pool)] });
+  const readsThePool = async (rememberedPools?: boolean): Promise<boolean> => {
+    server.reset();
+    await resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: { baseUrl: "" },
+      directRead: { rpc: server.rpc, registryEntries: AMM_REGISTRY, rememberedPools },
+    });
+    return server.asked().has(poolKey);
+  };
+  expect(await readsThePool()).toBe(true);
+  expect(await readsThePool(true)).toBe(false);
+  expect(await readsThePool()).toBe(true);
+});
+
+test("a direct read that never ends is given up on, and confirms nothing", async () => {
+  const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  try {
+    const result = await resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: { baseUrl: "" },
+      directRead: {
+        rpc: fakeRpcServer({ getLedgerEntries: () => new Promise<never>(() => undefined) }),
+        registryEntries: [PHOENIX_ENTRY],
+      },
+    });
+    expect(result.source).toBe(DEGRADED_SOURCE);
+    expect(clock.elapsed()).toBe(DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  } finally {
+    clock.restore();
+  }
 });
 
 // ─── mainnet: degraded mode ──────────────────────────────────────────────────
@@ -290,6 +397,7 @@ test("degradedFallbackCount does not increment on a normal OctoPos success", asy
 
   await resolveDefiPositions(ADDRESS, "mainnet", {
     octopos: { baseUrl: OCTOPOS_BASE, fetch: octoposFetch },
+    directRead: { rpc: mockRpc([]), registryEntries: [] },
     complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
   });
 

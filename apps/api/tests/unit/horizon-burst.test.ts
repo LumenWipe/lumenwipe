@@ -3,7 +3,6 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { AccountState, PlanResponse } from "@lumenwipe/types";
 import { HORIZON_FALLBACKS, PATH_ROUTING_API_URLS } from "@/config/networks";
 import * as readAccount from "@/lib/close-api/read-account";
-import * as mergePreflight from "@/lib/close-api/merge-preflight";
 import { PATH_FINDING_CONCURRENCY } from "@/lib/close-api/account-plan";
 import { PRICE_SOURCE_UNAVAILABLE } from "@/lib/close-api/decisions";
 import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
@@ -13,6 +12,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { stubMergePreflight } from "./fixtures/merge-preflight";
 
 // Replays the 2026-12-01 burst: one account with 150 trustlines re-planned 40 times while its
 // answers changed, against a path provider that starts answering 429 once a budget is spent.
@@ -73,7 +73,7 @@ const originalFallbacks = HORIZON_FALLBACKS.mainnet;
 beforeEach(() => {
   stubIssuance();
   stubLedgerConfirmation();
-  spyOn(mergePreflight, "assessMergePreflight").mockResolvedValue([]);
+  stubMergePreflight();
   PATH_ROUTING_API_URLS.mainnet = "https://horizon.example";
   HORIZON_FALLBACKS.mainnet = [];
   spyOn(readAccount, "readAccountState").mockImplementation(async (address) =>

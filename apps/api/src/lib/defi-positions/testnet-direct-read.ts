@@ -170,7 +170,8 @@ export interface DirectReadDeps {
   registryEntries?: ContractRegistryEntry[];
   /** Whether the lists of AMM pools may come from a sweep of the last `POOL_CATALOGUE_TTL_MS`.
    *  Balances, and every contract the account holds a position in, are read live either way.
-   *  Default false: a close round builds what gets signed, so it reads every pool. */
+   *  Default false: a close round builds what gets signed, so it reads every pool, in a sweep of
+   *  its own. */
   rememberedPools?: boolean;
 }
 
@@ -1245,7 +1246,7 @@ function probedEntries(entries: ContractRegistryEntry[]): ContractRegistryEntry[
 /** What the sweeps against one reader and registry share. Once a sweep ends, nothing here names the
  *  account it read, though the keys kept can include a pool that account held. */
 interface SweepMemory {
-  /** By network, address and whether the sweep may use remembered pools. */
+  /** The sweeps that may use remembered pools, by network and address. */
   inFlight: Map<string, Promise<DefiPositionsResult>>;
   /** What the last sweep of each network and kind asked for, so the next one asks at once. */
   swept: Map<string, SweptKeys>;
@@ -1269,7 +1270,9 @@ function memoryFor(rpc: LedgerReader, registry: object): SweepMemory {
 /**
  * Concurrent detections of one account on one network against the same reader and registry share
  * a single sweep, so an analysis and a plan read together cost one. Every caller gets its own copy
- * of the result, and a sweep that fails fails every caller sharing it.
+ * of the result, and a sweep that fails fails every caller sharing it. A detection that may not use
+ * remembered pools is for a round that builds: it shares nothing, because a sweep already on its way
+ * can hold answers older than the account read that round started from.
  */
 export function detectDefiPositionsViaDirectRead(
   address: string,
@@ -1278,12 +1281,12 @@ export function detectDefiPositionsViaDirectRead(
 ): Promise<DefiPositionsResult> {
   const rpc = deps.rpc ?? getRpcServer(network);
   const memory = memoryFor(rpc, deps.registryEntries ?? BUNDLED_REGISTRY);
-  const remembers = deps.rememberedPools === true;
-  const key = `${network}\n${address}\n${remembers}`;
+  const entries = deps.registryEntries ?? entriesForNetwork(network);
+  if (!deps.rememberedPools) return sweep(address, network, rpc, entries, memory, null);
+  const key = `${network}\n${address}`;
   let shared = memory.inFlight.get(key);
   if (!shared) {
-    const entries = deps.registryEntries ?? entriesForNetwork(network);
-    const last = remembers ? memory.catalogues.get(network) : undefined;
+    const last = memory.catalogues.get(network);
     const known = last && Date.now() - last.readAt < POOL_CATALOGUE_TTL_MS ? last : null;
     shared = sweep(address, network, rpc, entries, memory, known).finally(() =>
       memory.inFlight.delete(key)

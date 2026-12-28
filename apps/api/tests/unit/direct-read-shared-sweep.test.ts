@@ -76,11 +76,18 @@ function countingRpc(inner: ReturnType<typeof mockRpc>) {
 
 const ONE_SWEEP = 2;
 
+/** A detection for an analysis or a plan; the ones for a round that builds share nothing. */
 const detect = (
   account: string,
   rpc: ReturnType<typeof fakeRpcServer>,
-  network: "testnet" | "mainnet" = "testnet"
-) => detectDefiPositionsViaDirectRead(account, network, { rpc, registryEntries: REGISTRY });
+  network: "testnet" | "mainnet" = "testnet",
+  rememberedPools = true
+) =>
+  detectDefiPositionsViaDirectRead(account, network, {
+    rpc,
+    registryEntries: REGISTRY,
+    rememberedPools,
+  });
 
 beforeEach(() => {
   spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
@@ -122,6 +129,34 @@ test("concurrent sweeps for one account on different networks never share a resu
   expect(mainnet.network).toBe("mainnet");
 });
 
+test("a sweep for a round that builds joins none on its way, whose answers may already be old", async () => {
+  let inner = ledger(5n);
+  let hold: Promise<void> | null = null;
+  const rpc = fakeRpcServer({
+    getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+      const held = hold;
+      const answer = await inner.getLedgerEntries(...keys);
+      await held;
+      return answer;
+    },
+  });
+  // The next ones know from this one what to ask for, and ask for all of it at once.
+  await detect(HOLDER, rpc, "testnet", false);
+  for (const rememberedPools of [true, false]) {
+    inner = ledger(5n);
+    let release!: () => void;
+    hold = new Promise((resolve) => (release = resolve));
+    const running = detect(HOLDER, rpc, "testnet", rememberedPools);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    inner = ledger(9n);
+    hold = null;
+    const building = await detect(HOLDER, rpc, "testnet", false);
+    expect(building.positions[0]).toMatchObject({ bTokenAmount: "9" });
+    release();
+    expect((await running).positions[0]).toMatchObject({ bTokenAmount: "5" });
+  }
+});
+
 test("a sweep started after another settled reads the ledger again", async () => {
   let inner = ledger(5n);
   const { rpc, calls } = countingRpc(
@@ -157,7 +192,7 @@ test("a shared sweep cut off by the first caller's deadline degrades both, repor
         baseUrl: "https://octopos.example",
         fetch: fakeFetch(() => new Response(JSON.stringify(notTracked), { status: 200 })),
       },
-      directRead: { rpc, registryEntries: REGISTRY },
+      directRead: { rpc, registryEntries: REGISTRY, rememberedPools: true },
     });
   const both = Promise.all([resolve(), resolve()]);
   while (calls < 2) await new Promise((r) => setTimeout(r, 1));

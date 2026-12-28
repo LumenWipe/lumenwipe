@@ -102,7 +102,7 @@ test("a provider answering unhealthy, or failing its health read, is passed over
       });
     });
     const pin = await inRequestContext(() => pinRpcProvider("testnet"));
-    expect(pin).toMatchObject({ endpoint: { url: B }, ledger: 100 });
+    expect(pin).toMatchObject({ endpoint: { url: B }, latest: { sequence: 100 } });
     expect(hosts).toEqual([A, B]);
     expect(providerFailoverCount()).toBe(1);
   }

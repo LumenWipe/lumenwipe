@@ -18,6 +18,7 @@ import type { AccountReadOptions } from "@/lib/stellar/account-state";
 import type { SorobanTokenRpc, SorobanTokensDeps } from "@/lib/stellar/soroban-tokens";
 import { contractSimulation } from "./fake-exit-adapter";
 import { archivedAnswer, type EntryArchival } from "./entry-archival";
+import { readLatestLedger, type LatestLedgerRpc } from "@/lib/stellar/rpc";
 import { eventsPage, healthAnswer, latestLedger } from "../../support/rpc-fixtures";
 
 export interface FakeToken {
@@ -77,7 +78,7 @@ function instanceEntry(contract: string, isStellarAsset: boolean): rpc.Api.Ledge
 }
 
 /** The contract and function a simulated single-invocation transaction calls. */
-function calledFunction(tx: Transaction): { contract: string; fn: string } | null {
+export function calledFunction(tx: Transaction): { contract: string; fn: string } | null {
   const envelope = tx.toEnvelope();
   const op = envelope.type === "envelopeTypeTx" ? envelope.v1.tx.operations[0] : undefined;
   if (!op || op.body.type !== "invokeHostFunction") return null;
@@ -104,9 +105,10 @@ export interface FakeEventRequest {
   topics?: string[][];
 }
 
-export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc & {
-  eventRequests: FakeEventRequest[];
-} {
+export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
+  LatestLedgerRpc & {
+    eventRequests: FakeEventRequest[];
+  } {
   const tokens = new Map(world.tokens.map((t) => [t.contract, t]));
   const eventRequests: FakeEventRequest[] = [];
   const never = new Promise<never>(() => {});
@@ -268,6 +270,7 @@ export function fakeSorobanDeps(options: FakeDepsOptions): SorobanTokensDeps & {
   const indexerCalls: IndexerCall[] = [];
   return {
     rpc: rpcStub,
+    latestLedger: () => readLatestLedger(rpcStub),
     indexerCalls,
     indexer: options.world.indexer
       ? {

@@ -11,6 +11,7 @@ import {
   LedgerReadError,
   remainingTransactionBound,
   sequenceLimit,
+  startMergePreflight,
   type MergePreflightDeps,
 } from "@/lib/close-api/merge-preflight";
 import { mapDomainError, PLAN_ERRORS, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
@@ -25,6 +26,7 @@ import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeRpcServer } from "../support/rpc-server";
 import { latestLedger } from "../support/rpc-fixtures";
+import { unhandledDuring } from "../support/unhandled-rejections";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
 const SOURCE = Keypair.random().publicKey();
@@ -338,6 +340,35 @@ describe("destination", () => {
         status: 503,
       });
     }
+  });
+
+  test("the read starts before the closing account is known, and only when the merge lands there", async () => {
+    const mediator = Keypair.random().publicKey();
+    const fee = Keypair.random().publicKey();
+    const d = deps({ mediator: () => mediator, feeAccount: () => fee });
+    for (const unread of [null, SOURCE, mediator, fee, EXCHANGE]) {
+      startMergePreflight(SOURCE, unread, "testnet", d);
+    }
+    expect(d.reads).toEqual([]);
+    const judge = startMergePreflight(SOURCE, DEST, "testnet", d);
+    expect(d.reads).toEqual([DEST]);
+    expect(await judge(state({ sequence: seq(-1n) }))).toMatchObject([
+      { code: "source_sequence_too_far" },
+    ]);
+    expect(d.reads).toEqual([DEST]);
+  });
+
+  test("with both reads failing the ledger is the one reported, and neither goes unhandled", async () => {
+    const failing = deps({
+      accountExists: () => Promise.reject(new Error("horizon 500")),
+      latestLedger: () => Promise.reject(new Error("rpc down")),
+    });
+    const unhandled = await unhandledDuring(async () => {
+      await expect(
+        startMergePreflight(SOURCE, DEST, "testnet", failing)(state())
+      ).rejects.toBeInstanceOf(LedgerReadError);
+    });
+    expect(unhandled).toEqual([]);
   });
 
   test("every refusal message reads as plain language", async () => {

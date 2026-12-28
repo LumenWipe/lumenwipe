@@ -1,6 +1,8 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { Logger } from "@nestjs/common";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import type { AccountState } from "@lumenwipe/types";
+import { analyzeAccount } from "@/account/analyze-account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import * as accountStateModule from "@/lib/stellar/account-state";
 import { readKillSwitches } from "@/config/kill-switches";
@@ -44,16 +46,22 @@ test("a close round reads the account with the quick token scan inside its budge
     sorobanTokensBudgetMs: 8_000,
     scanTokenEvents: false,
     useTokenIndexer: false,
-    rememberedPools: false,
+    buildsNothing: false,
   });
   expect(CLOSE_ROUND_TOKENS_BUDGET_MS).toBe(8_000);
 });
 
-test("a plan, which builds nothing, reads the account with remembered pools", async () => {
+test("a plan reads the account as one that builds nothing", async () => {
   const read = spyOn(accountStateModule, "getAccountState").mockRejectedValue(new Error("enough"));
   const plan = buildAccountPlan(ADDRESS, null, [], "testnet", readKillSwitches("testnet"));
   await expect(plan).rejects.toThrow("enough");
-  expect(read.mock.calls[0]?.[2]?.rememberedPools).toBe(true);
+  expect(read.mock.calls[0]?.[2]?.buildsNothing).toBe(true);
+});
+
+test("an analysis reads the account as one that builds nothing, and looks for tokens nobody named", async () => {
+  const read = spyOn(accountStateModule, "getAccountState").mockResolvedValue(STATE);
+  await analyzeAccount(ADDRESS, "testnet", [], new Logger("test"));
+  expect(read.mock.calls[0]?.[2]).toMatchObject({ buildsNothing: true, scanTokenEvents: true });
 });
 
 test("without named contracts a round passes no manual candidates", async () => {

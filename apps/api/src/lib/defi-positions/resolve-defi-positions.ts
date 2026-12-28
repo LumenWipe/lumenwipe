@@ -5,9 +5,13 @@
  * actually served a given result.
  *
  * Testnet always takes the direct-read path - not a fallback there, the designed primary path,
- * since OctoPos is mainnet-only. Mainnet tries OctoPos first; an outage, an unconfigured
+ * since OctoPos is mainnet-only. Mainnet prefers OctoPos; an outage, an unconfigured
  * deployment, or a payload the adapter cannot recognize all degrade the same way: this function
  * never throws or rejects, so a DeFi-detection failure never blocks the rest of an analysis call.
+ *
+ * On mainnet the direct read starts beside OctoPos, not after it, so an account OctoPos does not
+ * track waits for the slower of the two instead of both in turn. When OctoPos does track the
+ * account, the direct read is dropped.
  *
  * The degraded path still attempts the direct-contract-read fallback (best-effort, not a static
  * placeholder) rather than a separate stub, so the exact code every testnet CI run already
@@ -26,6 +30,7 @@
 import { Logger } from "@nestjs/common";
 import type { DefiPositionsResult, Network } from "@lumenwipe/types";
 import { isRegistryFresh } from "@/lib/contract-registry";
+import { ahead } from "@/lib/utils/ahead";
 import { withTimeout } from "@/lib/utils/with-timeout";
 import { completePositionsFromLedger, type CompletePositionsDeps } from "./complete-positions";
 import { fetchOctoPosPortfolio, type OctoPosDeps } from "./octopos-http";
@@ -67,9 +72,9 @@ export const DEGRADED_SOURCE_CONFIRMED = "octopos-degraded-direct-read-confirmed
  *  requests) that 8s is not enough for the sweep to ever actually finish, which makes
  *  positions-gate.ts's confirmed leniency effectively unreachable - the exact case it was built
  *  for. Restored to the value this ran on before that cut. OctoPos's own ~5.3s worst case
- *  (octopos-http.ts) still keeps the combined DeFi-detection budget well short of this, and the
- *  web proxy's maxDuration and SDK client timeout are sized with this number in mind - lower it
- *  again only after measuring the real sweep duration, not by guessing.
+ *  (octopos-http.ts) runs beside it, and the web proxy's maxDuration and SDK client timeout are
+ *  sized with this number in mind - lower it again only after measuring the real sweep duration,
+ *  not by guessing.
  *
  *  The sweep those measurements describe was sequential (~14 s alone on mainnet); since it
  *  issues reads concurrently (testnet-direct-read.ts, LEDGER_READ_CONCURRENCY) it completes in a
@@ -111,10 +116,23 @@ function emptyDegradedResult(address: string, network: Network): DefiPositionsRe
   };
 }
 
+/** Async, so that even a synchronous failure is the promise's and detection still never rejects. */
+async function boundedDirectRead(
+  address: string,
+  network: Network,
+  deps: DirectReadDeps | undefined
+): Promise<DefiPositionsResult> {
+  return withTimeout(
+    detectDefiPositionsViaDirectRead(address, network, deps),
+    DIRECT_READ_FALLBACK_TIMEOUT_MS,
+    `direct read exceeded ${DIRECT_READ_FALLBACK_TIMEOUT_MS} ms`
+  );
+}
+
 async function degradedFallback(
   address: string,
   network: Network,
-  deps: ResolveDefiPositionsDeps,
+  directRead: Promise<DefiPositionsResult>,
   reason: string
 ): Promise<DefiPositionsResult> {
   degradedFallbackCallCount++;
@@ -122,11 +140,7 @@ async function degradedFallback(
     `OctoPos unavailable for ${network} (${reason}); falling back to a best-effort direct read`
   );
   try {
-    const direct = await withTimeout(
-      detectDefiPositionsViaDirectRead(address, network, deps.directRead),
-      DIRECT_READ_FALLBACK_TIMEOUT_MS,
-      `direct read exceeded ${DIRECT_READ_FALLBACK_TIMEOUT_MS} ms`
-    );
+    const direct = await directRead;
     // A registry past its validUntil can't back a genuine "we swept everything" claim - rotated
     // addresses or a protocol never added would sweep clean too. soroswapConversionContracts
     // already fails closed on this same flag for conversions; detection needs the same rule.
@@ -156,23 +170,25 @@ export async function resolveDefiPositions(
     return detectDefiPositionsViaDirectRead(address, network, deps.directRead);
   }
 
+  const directRead = ahead(boundedDirectRead(address, network, deps.directRead));
+  const degrade = (reason: string): Promise<DefiPositionsResult> =>
+    degradedFallback(address, network, directRead, reason);
+
   const fetched = await fetchOctoPosPortfolio(address, deps.octopos);
-  if (!fetched.ok) {
-    return degradedFallback(address, network, deps, `${fetched.reason}: ${fetched.detail}`);
-  }
+  if (!fetched.ok) return degrade(`${fetched.reason}: ${fetched.detail}`);
 
   let normalized: DefiPositionsResult;
   try {
     normalized = normalizeOctoPosPortfolio(fetched.raw, address, network);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return degradedFallback(address, network, deps, `unrecognizable response: ${message}`);
+    return degrade(`unrecognizable response: ${message}`);
   }
   // OctoPos's genuine "not-tracked" carries the same "no confirmed snapshot" status as an
   // outage (positions-gate.ts already gates both identically), so it gets the same shot at a
   // direct-read confirmation rather than a hard blocker with no on-chain check ever attempted.
   if (normalized.source === "not-tracked") {
-    return degradedFallback(address, network, deps, "not-tracked by OctoPos");
+    return degrade("not-tracked by OctoPos");
   }
   // `source` is normalizeOctoPosPortfolio's verbatim pass-through of the vendor's raw response
   // field - untrusted input. DEGRADED_SOURCE and DEGRADED_SOURCE_CONFIRMED are internal markers
@@ -180,9 +196,9 @@ export async function resolveDefiPositions(
   // compromised OctoPos claiming either one here would let a forged "already confirmed" result
   // (hiding a real position, or bypassing positions-gate.ts's trustline-based leniency) through
   // without any on-chain check ever happening. Treated as unrecognizable so a real direct read
-  // runs regardless.
+  // decides regardless.
   if (normalized.source === DEGRADED_SOURCE || normalized.source === DEGRADED_SOURCE_CONFIRMED) {
-    return degradedFallback(address, network, deps, "OctoPos claimed a reserved internal source");
+    return degrade("OctoPos claimed a reserved internal source");
   }
   // The indexer names an LP position by pool and shares only; the exit's verifier needs the
   // pool's tokens (and share token) too, read from the pool itself. Never throws.

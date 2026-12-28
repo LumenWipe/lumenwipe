@@ -7,6 +7,8 @@ import * as rpcModule from "@/lib/stellar/rpc";
 import * as accountStateModule from "@/lib/stellar/account-state";
 import * as issuancePreflight from "@/lib/close-api/issuance-preflight";
 import * as stateDrift from "@/lib/close-api/state-drift";
+import { pinHorizonSource, pinnedHorizonSource } from "@/lib/stellar/provider-failover";
+import { AccountNotFoundError } from "@/lib/utils/errors";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { buildCloseTransactions, CloseBuildError } from "@/lib/close-api/build-transactions";
 import {
@@ -28,8 +30,10 @@ import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { authorizationOf } from "./fixtures/trustline";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeFetch } from "../support/fetch";
+import { inRequestContext } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
 import { latestLedger } from "../support/rpc-fixtures";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const SOURCE = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -354,5 +358,113 @@ describe("plan and build refuse the same issuance state", () => {
     });
     await buildCloseTransactions(ALL_ON, state(), DEST, {}, "testnet").catch(() => null);
     expect(started.slice(0, 3).sort()).toEqual(["account", "ledger", "supply"]);
+  });
+});
+
+// ─── a plan reads supply beside the account ─────────────────────────────────────────────────
+
+/** Answers each provider's supply read from `supply`, and keeps the order they were asked in. */
+function supplyBy(supply: Record<string, typeof ISSUING | null>): string[] {
+  const asked: string[] = [];
+  spyOn(issuancePreflight, "assessIssuance").mockImplementation(async (_address, network) => {
+    const provider = pinnedHorizonSource(network)?.baseUrl ?? "the first";
+    asked.push(provider);
+    return supply[provider]!;
+  });
+  return asked;
+}
+
+const supplyBlockers = (plan: Awaited<ReturnType<typeof buildAccountPlan>>): string[] =>
+  plan.blockers.map((b) => b.code).filter((code) => code.startsWith("issuer_"));
+
+describe("the plan's supply read", () => {
+  test("starts before the account is read, and is not repeated on the same provider", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    const asked = supplyBy({ "the first": ISSUING });
+    spyOn(readAccount, "readAccountState").mockImplementation(async () => {
+      expect(asked).toEqual(["the first"]);
+      return state();
+    });
+    const plan = await inRequestContext(() =>
+      buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON)
+    );
+    expect(asked).toEqual(["the first"]);
+    expect(supplyBlockers(plan)).toEqual(["issuer_supply_not_acknowledged"]);
+  });
+
+  test("a snapshot from another provider takes that provider's answer, never the first one's", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    const asked = supplyBy({ "the first": null, "https://b": ISSUING });
+    spyOn(readAccount, "readAccountState").mockImplementation(async (_address, network) => {
+      pinHorizonSource(network, { baseUrl: "https://b" });
+      return state();
+    });
+    const plan = await inRequestContext(() =>
+      buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON)
+    );
+    expect(asked).toEqual(["the first", "https://b"]);
+    expect(supplyBlockers(plan)).toEqual(["issuer_supply_not_acknowledged"]);
+  });
+
+  test("is asked again once the account is in when the early one failed, and refuses when that fails too", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    let asked = 0;
+    const failing = (failures: number): void => {
+      asked = 0;
+      spyOn(issuancePreflight, "assessIssuance").mockImplementation(async () => {
+        if (++asked <= failures) throw new IssuerReadError();
+        return ISSUING;
+      });
+    };
+    spyOn(readAccount, "readAccountState").mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(asked).toBe(1);
+      return state();
+    });
+    const plan = () => buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON);
+    failing(1);
+    expect(supplyBlockers(await plan())).toEqual(["issuer_supply_not_acknowledged"]);
+    expect(asked).toBe(2);
+    failing(2);
+    await expect(plan()).rejects.toBeInstanceOf(IssuerReadError);
+    expect(asked).toBe(2);
+  });
+
+  test("an account that cannot be read is the plan's error, whatever failed beside it", async () => {
+    arrangePlan();
+    spyOn(accountStateModule, "readTrustlinesOnly").mockRejectedValue(new Error("horizon 500"));
+    spyOn(issuancePreflight, "assessIssuance").mockRejectedValue(new IssuerReadError());
+    spyOn(readAccount, "readAccountState").mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      throw new AccountNotFoundError(SOURCE);
+    });
+    const unhandled = await unhandledDuring(async () => {
+      await expect(buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON)).rejects.toBeInstanceOf(
+        AccountNotFoundError
+      );
+    });
+    expect(unhandled).toEqual([]);
+  });
+
+  test("a plan that fails before it waits for this read leaves nothing unhandled", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    spyOn(issuancePreflight, "assessIssuance").mockRejectedValue(new IssuerReadError());
+    const [trustline] = state().trustlines;
+    spyOn(readAccount, "readAccountState").mockResolvedValue({
+      ...state(),
+      trustlines: [{ ...trustline!, balance: "not a number" }],
+    });
+    const unhandled = await unhandledDuring(async () => {
+      const failure = await buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON).catch(
+        (e: unknown) => e
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(IssuerReadError);
+    });
+    expect(unhandled).toEqual([]);
   });
 });

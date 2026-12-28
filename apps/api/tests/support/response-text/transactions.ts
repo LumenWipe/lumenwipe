@@ -288,7 +288,7 @@ async function offline<T>(
     spyOn(rpcModule, "getRpcServer").mockImplementation(() => server),
     spyOn(rpcModule, "pinRpcProvider").mockImplementation(async () => ({
       endpoint: { url: "https://rpc.invalid", headers: {} },
-      ledger: null,
+      latest: null,
     })),
     spyOn(networks, "getMediatorPublicKey").mockReturnValue(options.mediator ?? RELAY),
     spyOn(pathFinding, "fetchConversionPath").mockResolvedValue(

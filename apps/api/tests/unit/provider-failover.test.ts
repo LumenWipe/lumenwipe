@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Address, Keypair } from "@stellar/stellar-sdk";
 import { inRequestContext } from "../support/request-context";
+import { unhandledDuring } from "../support/unhandled-rejections";
 import {
   HORIZON_FALLBACKS,
   PATH_ROUTING_API_HEADERS,
   PATH_ROUTING_API_URLS,
 } from "@/config/networks";
 import { assessIssuance, IssuerReadError } from "@/lib/close-api/issuance-preflight";
+import * as resolveModule from "@/lib/defi-positions/resolve-defi-positions";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
 import {
   readAccountStateFrom,
@@ -34,7 +36,8 @@ import {
   AccountStateChangedError,
   UnusableProviderResponseError,
 } from "@/lib/utils/errors";
-import { OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
+import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { fakeSorobanDeps, OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
 import { after, fakeClock, fakeProviders, hang, type FakeAnswer } from "./fixtures/fake-providers";
 
 const ADDRESS = Keypair.random().publicKey();
@@ -190,14 +193,44 @@ test("lag across every provider is unavailable, never state_changed", async () =
 
 test("a lagging provider whose reads also span ledgers is judged on lag first", async () => {
   const spanning = (path: string): FakeAnswer => {
-    const ledger = path.includes("/offers") ? 104 : 100;
+    const ledger = path.includes("/offers") ? REFERENCE : 100;
     return healthy(ledger)(path);
   };
   const fake = fakeProviders({ a: spanning, b: spanning });
   const failure = await read(chain(fake.fetch, "a", "b")).catch((e: unknown) => e);
   expect(failure).toBeInstanceOf(UpstreamError);
   expect(failure).not.toBeInstanceOf(AccountStateChangedError);
-  expect(fake.calls.filter((c) => c.path === `/accounts/${ADDRESS}`)).toHaveLength(2);
+  for (const host of ["a", "b"]) {
+    const bodies = fake.callsOn(host).filter((c) => c.path === `/accounts/${ADDRESS}`);
+    expect(bodies).toHaveLength(2);
+  }
+});
+
+test("a provider that kept up while the RPC was slow to name its ledger is not taken for a late one", async () => {
+  let ledger = 110;
+  const fake = fakeProviders({ a: (path) => healthy(ledger)(path), b: down });
+  const state = await read(chain(fake.fetch, "a", "b"), {
+    referenceLedger: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      return (ledger = 115);
+    },
+  });
+  expect(state.snapshotLedger).toBe(115);
+  expect(providerFailoverCount()).toBe(0);
+});
+
+test("a second read is held to the network's ledger as the first one is", async () => {
+  let bodies = 0;
+  const fake = fakeProviders({
+    a: (path) => {
+      if (path === `/accounts/${ADDRESS}`) bodies++;
+      if (bodies > 1) return healthy(100)(path);
+      return healthy(path.includes("/offers") ? 113 : 110)(path);
+    },
+    b: healthy(109),
+  });
+  expect((await read(chain(fake.fetch, "a", "b"))).snapshotLedger).toBe(109);
+  expect(bodies).toBe(2);
 });
 
 test("a snapshot response with no Latest-Ledger is unavailable, when failover is configured", async () => {
@@ -402,68 +435,177 @@ test("a lagging lone provider still ends in the existing state_changed", async (
   expect(providerFailoverCount()).toBe(0);
 });
 
-test("detection waits for the first good body and does not run again on a restart", async () => {
-  let started = 0;
+test("with nothing to build, every read that needs only the address is asked before the account body is answered", async () => {
+  const token = Address.contract(Buffer.alloc(32, 1)).toString();
+  const tokens = fakeSorobanDeps({ world: { tokens: [] }, listCandidates: [token] });
+  const pending = new Set([
+    "reference",
+    "positions",
+    "close time",
+    "offers",
+    "claimable balances",
+    "token events",
+    "token balance",
+  ]);
+  let nonePending!: () => void;
+  const allAsked = new Promise<void>((resolve) => (nonePending = resolve));
+  const asked = <T>(what: string, answer: () => T): T => {
+    pending.delete(what);
+    if (pending.size === 0) nonePending();
+    return answer();
+  };
+  const { latestLedger } = tokens;
+  tokens.latestLedger = () => asked("token events", latestLedger);
+  const simulate = tokens.rpc.simulateTransaction;
+  tokens.rpc.simulateTransaction = (...args) => asked("token balance", () => simulate(...args));
+  const detection = spyOn(resolveModule, "resolveDefiPositions").mockImplementation(async () =>
+    asked("positions", () => emptyDefiPositionsResult(ADDRESS))
+  );
   const fake = fakeProviders({
-    a: (path) => (path.includes("/offers") ? down() : healthy(110)(path)),
+    a: async (path) => {
+      const page = (): FakeAnswer => healthy(110)(path);
+      if (path.includes("/offers")) return asked("offers", page);
+      if (path.includes("/claimable_balances")) return asked("claimable balances", page);
+      // A read that waited for this answer would keep it from ever coming.
+      await allAsked;
+      return page();
+    },
+    b: down,
+  });
+  try {
+    const state = await read(chain(fake.fetch, "a", "b"), {
+      sorobanTokensDeps: () => tokens,
+      referenceLedger: async () => asked("reference", () => REFERENCE),
+      ledgerCloseTime: async () => asked("close time", () => 1),
+      buildsNothing: true,
+    });
+    expect(state.snapshotLedger).toBe(110);
+  } finally {
+    detection.mockRestore();
+  }
+});
+
+test("the account body is asked for first, and a round that builds asks for the positions once it is in", async () => {
+  let positionsAsked!: () => void;
+  const asked = new Promise<void>((resolve) => (positionsAsked = resolve));
+  const fake = fakeProviders({
+    a: async (path) => {
+      // Positions that waited for the account's lists would keep them from ever being answered.
+      if (path !== `/accounts/${ADDRESS}`) await asked;
+      return healthy(110)(path);
+    },
+  });
+  const state = await read(chain(fake.fetch, "a"), {
+    ledgerCloseTime: async () => {
+      positionsAsked();
+      return 1;
+    },
+  });
+  expect(state.snapshotLedger).toBe(110);
+  expect(fake.calls[0]!.path).toBe(`/accounts/${ADDRESS}`);
+});
+
+test("a snapshot that moves to the next provider repeats its own reads, and a round that builds its positions too", async () => {
+  for (const buildsNothing of [true, false]) {
+    const runs = { reference: 0, detection: 0, tokens: 0 };
+    const fake = fakeProviders({
+      a: (path) => (path.includes("/offers") ? down() : healthy(110)(path)),
+      b: healthy(110),
+    });
+    await read(chain(fake.fetch, "a", "b"), {
+      referenceLedger: async () => {
+        runs.reference++;
+        return REFERENCE;
+      },
+      ledgerCloseTime: async () => {
+        runs.detection++;
+        return 1;
+      },
+      sorobanTokensDeps: () => {
+        runs.tokens++;
+        return fakeSorobanDeps({ world: { tokens: [] } });
+      },
+      buildsNothing,
+    });
+    expect(fake.callsOn("b")).toHaveLength(3);
+    expect(runs).toEqual({ reference: 1, detection: buildsNothing ? 1 : 2, tokens: 1 });
+  }
+});
+
+test("an account that does not exist is that answer, whatever fails beside it", async () => {
+  const outage = async (): Promise<never> => {
+    throw new UpstreamError("unavailable", "rpc");
+  };
+  const fake = fakeProviders({
+    a: (path) => (path === `/accounts/${ADDRESS}` ? { status: 404 } : down()),
     b: healthy(110),
   });
-  await read(chain(fake.fetch, "a", "b"), {
-    ledgerCloseTime: async () => {
-      started++;
-      return 1;
-    },
+  const unhandled = await unhandledDuring(async () => {
+    for (const buildsNothing of [true, false]) {
+      await expect(
+        read(chain(fake.fetch, "a", "b"), {
+          referenceLedger: outage,
+          ledgerCloseTime: outage,
+          sorobanTokensDeps: () => {
+            throw new Error("no deps today");
+          },
+          buildsNothing,
+        })
+      ).rejects.toBeInstanceOf(AccountNotFoundError);
+    }
   });
-  expect(started).toBe(1);
-});
-
-test("detection does not start while no provider has produced a body", async () => {
-  let started = 0;
-  const fake = fakeProviders({ a: down, b: down });
-  await read(chain(fake.fetch, "a", "b"), {
-    ledgerCloseTime: async () => {
-      started++;
-      return 1;
-    },
-  }).catch(() => undefined);
-  expect(started).toBe(0);
-});
-
-test("a detection failure is the read's failure and restarts nothing", async () => {
-  const fake = fakeProviders({ a: healthy(110), b: healthy(110) });
-  const boom = new UpstreamError("unavailable", "defi");
-  const failure = await read(chain(fake.fetch, "a", "b"), {
-    ledgerCloseTime: async () => {
-      throw boom;
-    },
-  }).catch((e: unknown) => e);
-  expect(failure).toBe(boom);
+  expect(unhandled).toEqual([]);
   expect(fake.callsOn("b")).toHaveLength(0);
 });
 
+test("a reference ledger that cannot be read is the RPC's outage, and Horizon is not blamed", async () => {
+  const outage = new UpstreamError("unavailable", "rpc");
+  const fake = fakeProviders({ a: healthy(110), b: healthy(110) });
+  const failure = await read(chain(fake.fetch, "a", "b"), {
+    referenceLedger: async () => {
+      throw outage;
+    },
+  }).catch((e: unknown) => e);
+  expect(failure).toBe(outage);
+  expect(fake.callsOn("b")).toHaveLength(0);
+  expect(providerFailoverCount()).toBe(0);
+});
+
+test("a detection failure is the read's failure and restarts nothing", async () => {
+  const boom = new UpstreamError("unavailable", "defi");
+  for (const buildsNothing of [true, false]) {
+    const fake = fakeProviders({ a: healthy(110), b: healthy(110) });
+    const failure = await read(chain(fake.fetch, "a", "b"), {
+      ledgerCloseTime: async () => {
+        throw boom;
+      },
+      buildsNothing,
+    }).catch((e: unknown) => e);
+    expect(failure).toBe(boom);
+    expect(fake.callsOn("b")).toHaveLength(0);
+  }
+});
+
 test("a detection rejecting after the read already failed is never an unhandled rejection", async () => {
-  const unhandled: unknown[] = [];
-  const listener = (reason: unknown): void => {
-    unhandled.push(reason);
-  };
-  process.on("unhandledRejection", listener);
-  try {
-    const fake = fakeProviders({
-      a: (path) => (path.includes("/offers") ? down() : healthy(110)(path)),
-      b: down,
-    });
+  const fake = fakeProviders({
+    a: (path) => (path.includes("/offers") ? down() : healthy(110)(path)),
+    b: down,
+  });
+  const unhandled = await unhandledDuring(async () => {
+    let detectionFailed!: () => void;
+    const failedLate = new Promise<void>((resolve) => (detectionFailed = resolve));
     const failure = await read(chain(fake.fetch, "a", "b"), {
       ledgerCloseTime: async () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
+        detectionFailed();
         throw new Error("late detection failure");
       },
+      buildsNothing: true,
     }).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(UpstreamError);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(unhandled).toEqual([]);
-  } finally {
-    process.off("unhandledRejection", listener);
-  }
+    await failedLate;
+  });
+  expect(unhandled).toEqual([]);
 });
 
 test("each provider gets its own headers and no other's", async () => {

@@ -4,14 +4,16 @@
  * ever hides what another source found.
  */
 import { describe, expect, test } from "bun:test";
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, xdr, type Transaction } from "@stellar/stellar-sdk";
 import type {
   AquariusLpPosition,
   BlendSupplyPosition,
   FxdaoCdpPosition,
   PhoenixLpPosition,
+  SorobanTokenSource,
 } from "@lumenwipe/types";
 import {
+  BALANCE_CONCURRENCY,
   EVENTS_CHUNK_LEDGERS,
   EVENTS_PAGE_LIMIT,
   INDEXER_MAX_PAGES,
@@ -20,14 +22,17 @@ import {
   MAX_CANDIDATES_PER_SOURCE,
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
+  startTokenReads,
 } from "@/lib/stellar/soroban-tokens";
 import {
   ACCOUNT,
+  calledFunction,
   fakeSorobanDeps,
   indexerMovementsBody,
   type FakeToken,
 } from "./fixtures/fake-soroban-tokens";
 import { ARCHIVED } from "./fixtures/entry-archival";
+import { unhandledDuring } from "../support/unhandled-rejections";
 
 const token = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
 const NATIVE_A = token(1);
@@ -37,6 +42,16 @@ const GHOST = token(4);
 const BROKEN = token(5);
 const SHARE = token(6);
 const LATEST = 1_000_000;
+
+const POOL_POSITION: AquariusLpPosition = {
+  protocol: "aquarius",
+  positionType: "lp",
+  contractAddress: token(9),
+  shareAmount: "1",
+  usdValue: null,
+  tokens: [],
+  shareToken: SHARE,
+};
 
 const held = (contract: string, balance: bigint, over: Partial<FakeToken> = {}): FakeToken => ({
   contract,
@@ -479,18 +494,21 @@ describe("Soroban token discovery", () => {
   test("when the sources spend the whole budget, the unprobed tokens are unreadable for that reason, not missing", async () => {
     const clock = { now: 1_700_000_000_000 };
     const deps = fakeSorobanDeps({
-      world: { latestLedger: LATEST, tokens: [held(NATIVE_A, 1n)] },
-      listCandidates: [NATIVE_A],
+      world: { latestLedger: LATEST, tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)] },
+      listCandidates: [NATIVE_B],
+      positions: [{ ...POOL_POSITION, tokens: [NATIVE_A] }],
       budgetMs: 1_000,
       clock,
     });
-    const latest = deps.rpc.getHealth.bind(deps.rpc);
-    deps.rpc.getHealth = async () => {
+    const latest = deps.latestLedger;
+    deps.latestLedger = async () => {
+      const ledger = await latest();
       clock.now += 2_000; // the event scan alone overran the budget
-      return latest();
+      return ledger;
     };
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    expect(result.tokens).toEqual([]);
+    // The listed one did not wait for the scan, so it was read in time.
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_B]);
     expect(result.unreadable).toEqual([NATIVE_A]);
     expect(result.warnings.find((w) => w.code === "soroban_tokens_unreadable")?.message).toContain(
       `${NATIVE_A.slice(0, 4)}…${NATIVE_A.slice(-4)}`
@@ -547,6 +565,148 @@ describe("Soroban token discovery", () => {
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
     expect(result.tokens).toEqual([]);
   });
+});
+
+describe("tokens read before any position is known", () => {
+  /** The functions simulated so far, and how many `balance` calls were ever open at once. */
+  function watchBalances(deps: ReturnType<typeof fakeSorobanDeps>) {
+    const seen = { asked: [] as string[], open: 0, most: 0 };
+    const simulate = deps.rpc.simulateTransaction;
+    deps.rpc.simulateTransaction = async (...args) => {
+      const call = calledFunction(args[0] as Transaction)!;
+      seen.asked.push(`${call.fn} ${call.contract}`);
+      if (call.fn !== "balance") return simulate(...args);
+      seen.most = Math.max(seen.most, ++seen.open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      seen.open--;
+      return simulate(...args);
+    };
+    return seen;
+  }
+
+  test("the ones the lists and the user name are read at once, and discovery asks for them no more", async () => {
+    const deps = fakeSorobanDeps({
+      world: { tokens: [held(NATIVE_A, 5n), held(NATIVE_B, 0n)] },
+      listCandidates: [NATIVE_A, "not-a-contract"],
+      manualCandidates: [NATIVE_B, NATIVE_A],
+    });
+    const seen = watchBalances(deps);
+    let instanceReads = 0;
+    const entries = deps.rpc.getLedgerEntries;
+    deps.rpc.getLedgerEntries = (...keys) => {
+      instanceReads++;
+      return entries(...keys);
+    };
+    const reads = startTokenReads(ACCOUNT, "testnet", deps);
+    expect(seen.asked).toEqual([`balance ${NATIVE_B}`, `balance ${NATIVE_A}`]);
+    expect(instanceReads).toBe(1);
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
+    expect(result.tokens).toEqual([
+      { contract: NATIVE_A, balance: "5", symbol: "TKN", decimals: 7, sources: ["manual", "list"] },
+    ]);
+    expect(seen.asked.filter((c) => c.startsWith("balance"))).toHaveLength(2);
+    expect(instanceReads).toBe(1);
+  });
+
+  test("held back, nothing shows what the account holds until discovery asks, and only of real tokens", async () => {
+    const stellarAsset = held(SAC, 1n, { isStellarAsset: true });
+    const deps = fakeSorobanDeps({
+      world: {
+        tokens: [held(NATIVE_A, 5n), stellarAsset],
+        indexer: [{ status: 200, body: indexerMovementsBody([], null) }],
+      },
+      listCandidates: [NATIVE_A, SAC, GHOST],
+    });
+    const seen = watchBalances(deps);
+    const reads = startTokenReads(ACCOUNT, "testnet", deps, false);
+    await reads.named.instances;
+    expect([seen.asked, deps.rpc.eventRequests, deps.indexerCalls]).toEqual([[], [], []]);
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(seen.asked.filter((c) => c.startsWith("balance"))).toEqual([`balance ${NATIVE_A}`]);
+    expect([deps.rpc.eventRequests.length, deps.indexerCalls.length]).toEqual([1, 1]);
+  });
+
+  test("a listed token that an exit pays out is named even when the account holds none", async () => {
+    const deps = fakeSorobanDeps({
+      world: { tokens: [held(NATIVE_A, 0n, { symbol: "AAA" }), held(NATIVE_B, 3n)] },
+      listCandidates: [NATIVE_A, NATIVE_B],
+    });
+    const reads = startTokenReads(ACCOUNT, "testnet", deps);
+    const positions = [{ ...POOL_POSITION, tokens: [NATIVE_A, NATIVE_B] }];
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", { ...deps, positions }, reads);
+    const sources: SorobanTokenSource[] = ["positions", "list"];
+    expect(result.tokens).toEqual([
+      { contract: NATIVE_A, balance: "0", symbol: "AAA", decimals: 7, sources },
+      { contract: NATIVE_B, balance: "3", symbol: "TKN", decimals: 7, sources },
+    ]);
+  });
+
+  test("the concurrency ceiling holds over the listed tokens and the ones positions add", async () => {
+    const listed = Array.from({ length: BALANCE_CONCURRENCY + 3 }, (_, i) => token(100 + i));
+    const paidOut = Array.from({ length: BALANCE_CONCURRENCY + 3 }, (_, i) => token(150 + i));
+    const deps = fakeSorobanDeps({
+      world: { tokens: [...listed, ...paidOut].map((c) => held(c, 1n)) },
+      listCandidates: listed,
+      positions: [{ ...POOL_POSITION, tokens: paidOut }],
+    });
+    const seen = watchBalances(deps);
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
+    expect(result.tokens).toHaveLength(listed.length + paidOut.length);
+    expect(seen.most).toBe(BALANCE_CONCURRENCY);
+  });
+
+  test("what failed ahead is asked again once the positions are known", async () => {
+    const refuse = (): Promise<never> => Promise.reject(new Error("rpc down"));
+    for (const failing of ["instances", "balances"]) {
+      const deps = fakeSorobanDeps({
+        world: { tokens: [held(NATIVE_A, 5n)] },
+        listCandidates: [NATIVE_A],
+      });
+      const healthy = { ...deps.rpc };
+      if (failing === "instances") deps.rpc.getLedgerEntries = refuse;
+      else deps.rpc.simulateTransaction = refuse;
+      const reads = startTokenReads(ACCOUNT, "testnet", deps);
+      await reads.holdings!.probes;
+      Object.assign(deps.rpc, healthy);
+      const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
+      expect(result.tokens.map((t) => [t.contract, t.balance])).toEqual([[NATIVE_A, "5"]]);
+      expect([result.unreadable, result.warnings]).toEqual([[], []]);
+    }
+  });
+
+  test("instances that fail to load, ahead and again or after detection, leave every token unreadable", async () => {
+    for (const failing of [[1, 3], [2]]) {
+      const deps = fakeSorobanDeps({
+        world: { tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)] },
+        listCandidates: [NATIVE_A],
+      });
+      const entries = deps.rpc.getLedgerEntries;
+      let read = 0;
+      deps.rpc.getLedgerEntries = async (...keys) => {
+        if (failing.includes(++read)) throw new Error("rpc down");
+        return entries(...keys);
+      };
+      const reads = startTokenReads(ACCOUNT, "testnet", deps);
+      const positions = [{ ...POOL_POSITION, tokens: [NATIVE_B] }];
+      const result = await discoverSorobanTokens(ACCOUNT, "testnet", { ...deps, positions }, reads);
+      expect(result.tokens).toEqual([]);
+      expect([...result.unreadable].sort()).toEqual([NATIVE_A, NATIVE_B].sort());
+      expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_unreadable"]);
+    }
+  });
+});
+
+test("token reads started ahead for an account that then could not be read fail in silence", async () => {
+  const deps = fakeSorobanDeps({ world: { tokens: [] }, listCandidates: [NATIVE_A] });
+  const down = (): Promise<never> => Promise.reject(new Error("rpc down"));
+  deps.latestLedger = down;
+  deps.rpc.getLedgerEntries = down;
+  deps.rpc.simulateTransaction = down;
+  const unhandled = await unhandledDuring(async () => {
+    startTokenReads(ACCOUNT, "testnet", deps);
+  });
+  expect(unhandled).toEqual([]);
 });
 
 describe("the indexer source", () => {

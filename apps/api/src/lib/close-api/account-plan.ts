@@ -1,5 +1,5 @@
 import type { AccountState } from "@lumenwipe/types";
-import type { Network } from "@/config/networks";
+import { PATH_ROUTING_API_URLS, type Network } from "@/config/networks";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { readAccountState } from "@/lib/close-api/read-account";
 import { fetchConversionPath } from "@/lib/stellar/path-finding";
@@ -10,9 +10,9 @@ import {
   type SponsorshipAffordability,
 } from "@/lib/stellar/sponsorship-affordability";
 import { requiresMediatorForAddress } from "@/lib/exchange-registry";
-import { assessIssuance } from "@/lib/close-api/issuance-preflight";
+import { assessIssuance, type IssuanceSummary } from "@/lib/close-api/issuance-preflight";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
-import { assessMergePreflight } from "@/lib/close-api/merge-preflight";
+import { startMergePreflight } from "@/lib/close-api/merge-preflight";
 import {
   validateTransferDestinations,
   type AccountReader,
@@ -33,6 +33,7 @@ import { currentDeadline } from "@/common/request-context";
 import { withTimeout } from "@/lib/utils/with-timeout";
 import { resolveXBullPath } from "@/lib/close-api/token-conversion-round";
 import { getRpcServer } from "@/lib/stellar/rpc";
+import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
 import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import {
   assetDecisionId,
@@ -89,6 +90,7 @@ import type {
   PlanResponse,
   TokenUnquotedReason,
 } from "@lumenwipe/types";
+import { ahead } from "@/lib/utils/ahead";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { carryTexts, codedMessage } from "@/i18n/text";
 
@@ -162,6 +164,23 @@ async function exitPreflightFor(
  */
 const readDestinationTrustlines: AccountReader = (address, net) => readTrustlinesOnly(address, net);
 
+/**
+ * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
+ * comes from, which is not known yet: the returned function, called once the account has been read,
+ * asks again when that turned out to be another one, or when the early read failed.
+ */
+function startIssuanceRead(
+  source: string,
+  network: Network
+): () => Promise<IssuanceSummary | null> {
+  const provider = (): string =>
+    pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
+  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
+  const asked = provider();
+  const early = ahead(ask());
+  return () => ahead(provider() === asked ? early.catch(ask) : ask());
+}
+
 export function pricedAmountsPerAsset(
   accountState: AccountState,
   claimedPerAsset: Map<string, bigint>
@@ -211,14 +230,16 @@ export async function buildAccountPlan(
   switches: KillSwitches,
   deps: AccountPlanDeps = {}
 ): Promise<PlanResponse> {
+  const issuanceRead = startIssuanceRead(source, network);
+  const judgeMerge = startMergePreflight(source, destination, network);
   const accountState = await readAccountState(
     source,
     network,
     tokenContractsFromAnswers(decisions),
-    { rememberedPools: true }
+    { buildsNothing: true }
   );
+  const issuancePromise = issuanceRead();
   const mediatorRequired = destination ? requiresMediatorForAddress(destination, network) : false;
-  const issuancePromise = assessIssuance(source, network);
   const exitPreflightPromise = exitPreflightFor(
     accountState,
     network,
@@ -517,7 +538,7 @@ export async function buildAccountPlan(
   }
 
   const [mergeProblems, exitPayouts] = await Promise.all([
-    assessMergePreflight(accountState, destination, network),
+    judgeMerge(accountState),
     exitPayoutsPromise,
   ]);
   if (mergeProblems.length > 0) {

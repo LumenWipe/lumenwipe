@@ -268,7 +268,7 @@ beforeEach(() => {
   });
   spyOn(rpcModule, "pinRpcProvider").mockImplementation(async () => {
     rpcReads++;
-    return { endpoint: { url: "https://rpc.invalid", headers: {} }, ledger: null };
+    return { endpoint: { url: "https://rpc.invalid", headers: {} }, latest: null };
   });
   spyOn(networks, "getMediatorPublicKey").mockReturnValue(MEDIATOR);
 });

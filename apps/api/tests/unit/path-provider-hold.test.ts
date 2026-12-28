@@ -4,7 +4,6 @@ import type { AccountState } from "@lumenwipe/types";
 import { ALL_ON } from "@/config/kill-switches";
 import { HORIZON_FALLBACKS, PATH_ROUTING_API_URLS } from "@/config/networks";
 import * as readAccount from "@/lib/close-api/read-account";
-import * as mergePreflight from "@/lib/close-api/merge-preflight";
 import { buildAccountPlan, PATH_FINDING_CONCURRENCY } from "@/lib/close-api/account-plan";
 import { mapDomainError, PLAN_ERRORS } from "@/lib/close-api/domain-errors";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -12,6 +11,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { stubMergePreflight } from "./fixtures/merge-preflight";
 
 const SOURCE = Keypair.random().publicKey();
 const ASSETS = 150;
@@ -73,7 +73,7 @@ function provider(refuseAt: number, retryAfter = "30") {
 beforeEach(() => {
   stubIssuance();
   stubLedgerConfirmation();
-  spyOn(mergePreflight, "assessMergePreflight").mockResolvedValue([]);
+  stubMergePreflight();
   spyOn(readAccount, "readAccountState").mockResolvedValue(state());
   PATH_ROUTING_API_URLS.mainnet = "https://paths.example";
   HORIZON_FALLBACKS.mainnet = [];
