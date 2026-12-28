@@ -7,7 +7,6 @@ import {
   metricsOf,
   summarize,
   thirdPartyRequests,
-  touchesWeb,
 } from "@/scripts/lighthouse-report";
 
 const WEB_ROOT = join(import.meta.dir, "..", "..");
@@ -39,21 +38,6 @@ function lhr({
     },
   };
 }
-
-test("lighthouse-report › the gate runs on a change to what the web app is built from", () => {
-  expect(touchesWeb(["apps/web/app/(marketing)/layout.tsx"])).toBe(true);
-  expect(touchesWeb(["apps/api/src/config/exchange-registry.json"])).toBe(true);
-  expect(touchesWeb(["packages/sdk/src/index.ts"])).toBe(true);
-  expect(touchesWeb(["bun.lock"])).toBe(true);
-});
-
-test("lighthouse-report › the gate skips a change outside the web app and an empty diff", () => {
-  expect(touchesWeb(["docs/architecture.md", "apps/api/src/close/close.controller.ts"])).toBe(
-    false
-  );
-  expect(touchesWeb(["apps/playground/app/page.tsx", ".github/workflows/ci.yml"])).toBe(false);
-  expect(touchesWeb([])).toBe(false);
-});
 
 test("lighthouse-report › median takes the middle run, or the mean of the two middle ones", () => {
   expect(median([3000, 1000, 2000])).toBe(2000);

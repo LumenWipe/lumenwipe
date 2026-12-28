@@ -1,9 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { Locale } from "../../../lib/i18n/locale";
 import { noticeText } from "../../../lib/i18n/notice";
 import { PLAN_REFRESH_FAILED } from "../../../lib/utils/user-error";
 import { confirmDestinationControl } from "./destination";
 import { confirmMergesWhenAsked } from "./merge";
-import { copy, E2E_LOCALE } from "./copy";
+import { copy, copyIn, E2E_LOCALE } from "./copy";
 
 /**
  * Steps every spec needs to reach the analyze flow, in one place, so the next UI change is one
@@ -11,20 +12,29 @@ import { copy, E2E_LOCALE } from "./copy";
  * locator that no longer resolves.
  */
 
+/** Where the app keeps, for this tab, that the notice was accepted (RiskDisclaimerModal.tsx). */
+const RISK_ACCEPTED_KEY = "lumenwipe_risk_accepted";
+
 /**
- * Dismisses the beta-risk notice.
+ * Dismisses the beta-risk notice, worded in `locale`.
  *
  * Waits rather than probing. A bare `isVisible()` does not auto-wait, so it can run before the
  * notice hydrates and return false - leaving the overlay up, silently intercepting clicks on
  * the form beneath it, and failing somewhere unrelated. Waiting for it to detach afterwards
  * closes the same race on the way out.
  */
-export async function dismissRiskModal(page: Page): Promise<void> {
-  const notice = page.getByRole("heading", { name: copy("LumenWipe is in beta") });
+export async function dismissRiskModal(page: Page, locale: Locale = E2E_LOCALE): Promise<void> {
+  // Accepted earlier in this tab, so it never shows again: waiting for it would take the whole
+  // timeout below.
+  const accepted = await page.evaluate(
+    (key) => window.sessionStorage.getItem(key) !== null,
+    RISK_ACCEPTED_KEY
+  );
+  if (accepted) return;
 
-  // Absence is legitimate: the notice is decided from sessionStorage after hydration, so a
-  // second navigation inside the same test never shows it. Only this wait is allowed to fail
-  // quietly.
+  const notice = page.getByRole("heading", { name: copyIn(locale, "LumenWipe is in beta") });
+
+  // Only this wait is allowed to fail quietly, for a page that has no notice.
   await notice.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
   if (!(await notice.isVisible().catch(() => false))) return;
 
@@ -33,7 +43,7 @@ export async function dismissRiskModal(page: Page): Promise<void> {
   // the spec fail later on an unrelated locator. Anchoring on the heading rather than the
   // button means a renamed button fails as "cannot click accept", not as a mystery timeout
   // three steps downstream.
-  await page.getByRole("button", { name: copy("Got it") }).click();
+  await page.getByRole("button", { name: copyIn(locale, "Got it") }).click();
   await notice.waitFor({ state: "detached", timeout: 10_000 });
 }
 

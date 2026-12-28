@@ -37,11 +37,7 @@ test("the printed receipt has every hash, URL and the destination, and no chrome
   }
 
   // Black on white, and nothing wider than the page.
-  const ink = await page
-    .locator("[data-receipt] p")
-    .first()
-    .evaluate((el) => getComputedStyle(el).color);
-  expect(ink).toBe("rgb(0, 0, 0)");
+  await expect(page.locator("[data-receipt] p").first()).toHaveCSS("color", "rgb(0, 0, 0)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );

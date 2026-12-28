@@ -9,7 +9,7 @@ This page records the first Lighthouse measurement of four web routes. It is a r
 
 ## How it is measured
 
-On every pull request that changes what the web app is built from, the `web accessibility (axe)` CI job runs Lighthouse against the production build it has just tested (`next start`). Which changes count comes from `WATCHED.web` in `scripts/vercel-ignore.mjs`, the same list that decides whether Vercel builds a preview. The job writes the medians to its summary and uploads the full reports as the `lighthouse-report` artifact. See `apps/web/lighthouserc.json` and `apps/web/scripts/lighthouse-report.ts`.
+On every pull request that can change the web app, the `web lighthouse (report only)` CI job builds it for production, with the settings the accessibility specs use, and runs Lighthouse against it (`next start`). Which changes count comes from `scripts/ci-affected.mjs`: the list that decides whether Vercel builds a preview (`WATCHED.web` in `scripts/vercel-ignore.mjs`), and CI's own files. The job writes the medians to its summary and uploads the full reports as the `lighthouse-report` artifact. See `apps/web/lighthouserc.json` and `apps/web/scripts/lighthouse-report.ts`.
 
 | Setting    | Value                                                                                                       |
 | ---------- | ----------------------------------------------------------------------------------------------------------- |

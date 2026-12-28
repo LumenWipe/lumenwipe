@@ -1,17 +1,13 @@
 /**
- * The Lighthouse step of the a11y job (.github/workflows/ci.yml, apps/web/lighthouserc.json).
+ * The summary of the lighthouse job (.github/workflows/ci.yml, apps/web/lighthouserc.json).
  * Reports only: nothing here fails on a score.
  *
- *   git diff --name-only <base>...HEAD | bun scripts/lighthouse-report.ts gate
- *     prints true when the change touches what the web app is built from (the same list the
- *     Vercel ignore step watches, scripts/vercel-ignore.mjs), false otherwise.
- *   bun scripts/lighthouse-report.ts summary <lhci filesystem output dir> <commit>
+ *   bun scripts/lighthouse-report.ts <lhci filesystem output dir> <commit>
  *     prints a Markdown table of each route's median run, for the job summary.
  */
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { shouldBuild } from "../../../scripts/vercel-ignore.mjs";
 
 interface NetworkRequest {
   url: string;
@@ -50,10 +46,6 @@ export interface ManifestEntry {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const NETWORK_PROTOCOLS = new Set(["http:", "https:", "ws:", "wss:"]);
-
-export function touchesWeb(files: readonly string[]): boolean {
-  return files.length > 0 && shouldBuild("web", files);
-}
 
 export function median(values: readonly number[]): number {
   if (values.length === 0) throw new Error("median of no values");
@@ -180,14 +172,10 @@ function readRuns(dir: string): Array<{ url: string; lhr: LighthouseResult }> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, dir, commit] = process.argv.slice(2);
-  if (command === "gate") {
-    const files = readFileSync(0, "utf8").split("\n").filter(Boolean);
-    console.log(touchesWeb(files) ? "true" : "false");
-  } else if (command === "summary" && dir && commit) {
-    process.stdout.write(summarize(readRuns(dir), commit));
-  } else {
-    console.error("usage: lighthouse-report.ts gate | summary <dir> <commit>");
+  const [dir, commit] = process.argv.slice(2);
+  if (!dir || !commit) {
+    console.error("usage: lighthouse-report.ts <dir> <commit>");
     process.exit(2);
   }
+  process.stdout.write(summarize(readRuns(dir), commit));
 }

@@ -82,7 +82,17 @@ jobs:
         with:
           fetch-depth: 2
 
+      # The playground's checks only depend on the playground and on what it is built from, so a
+      # pull request that touches neither (scripts/ci-affected.mjs) skips the steps below and the
+      # required check still reports. Every other row always runs: the web's and the API's tests
+      # read files all over the repo.
+      - name: Check whether this pull request can affect the playground
+        id: affected
+        if: matrix.name == 'playground' && github.event_name == 'pull_request'
+        run: node scripts/ci-affected.mjs playground
+
       - name: Set up Bun
+        if: steps.affected.outputs.run != 'false'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
@@ -97,18 +107,19 @@ jobs:
 
       # Every other row builds and runs on the contributor Node pinned in .tool-versions.
       - name: Set up Node from .tool-versions
-        if: matrix.name != 'sdk'
+        if: matrix.name != 'sdk' && steps.affected.outputs.run != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .tool-versions
 
       - name: Install dependencies
+        if: steps.affected.outputs.run != 'false'
         run: bun install --frozen-lockfile
 
       # The fonts are self-hosted files (apps/*/app/fonts), so the build must not need a font host:
       # with both Google Fonts hosts unresolvable, a build that fetches a font fails here.
       - name: Block the Google Fonts hosts
-        if: matrix.name == 'web' || matrix.name == 'playground'
+        if: (matrix.name == 'web' || matrix.name == 'playground') && steps.affected.outputs.run != 'false'
         shell: bash
         run: |
           printf "%s fonts.googleapis.com fonts.gstatic.com\n" 0.0.0.0 :: | sudo tee -a /etc/hosts
@@ -121,6 +132,7 @@ jobs:
         run: bun packages/verify/scripts/sign-registry.ts --check --base HEAD^1
 
       - name: Run checks
+        if: steps.affected.outputs.run != 'false'
         run: |
           for c in ${{ matrix.checks }}; do
             echo "::group::${{ matrix.pkg }} - $c"
@@ -303,17 +315,80 @@ jobs:
   # it needs no API, no secret and no testnet, and runs against the production build. A serious
   # or critical violation fails it. See CONTRIBUTING.md, "Accessibility gate".
   #
-  # On a PR that changes what the web app is built from (the list scripts/vercel-ignore.mjs watches),
-  # the job then runs Lighthouse against the same build: four routes, three mobile runs each on a
-  # fixed simulated throttling profile (apps/web/lighthouserc.json), with every host but localhost
-  # unresolvable so no run depends on a third party. It reports only: the medians go to the job
-  # summary and the reports to an artifact, every Lighthouse step is continue-on-error, and nothing
-  # is asserted. About three minutes. Baseline: docs/web-performance-baseline.mdx.
+  # A pull request that changes nothing the web app is built from (scripts/ci-affected.mjs) cannot
+  # change the result, so the job reports without running the specs. A push to main always runs
+  # them. The same goes for the playground's gate below.
   a11y:
     name: web accessibility (axe)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Same image as the nightly e2e jobs, so a PR never waits on the Ubuntu package mirrors.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    permissions:
+      contents: read
+    steps:
+      # Depth 2 keeps the parent the check below compares a pull request's merge commit with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check whether this pull request can affect the web app
+        id: affected
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-affected.mjs web
+
+      # setup-bun extracts a zip and the image has no unzip; its Node installs Bun instead.
+      - name: Set up Bun
+        if: steps.affected.outputs.run != 'false'
+        run: npm install -g bun@1.5.0
+
+      - name: Install dependencies
+        if: steps.affected.outputs.run != 'false'
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browser
+        if: steps.affected.outputs.run != 'false'
+        run: bunx playwright install chromium
+        working-directory: apps/web
+
+      # The specs run against a production build made with the Google Fonts hosts unresolvable, and
+      # with a placeholder Umami id whose collector is unresolvable too, so the marketing pages carry
+      # the Umami tag and its policy and nothing reaches Umami. The container runs as root, so
+      # /etc/hosts is written directly.
+      - name: Block the Google Fonts hosts and Umami's collector
+        if: steps.affected.outputs.run != 'false'
+        run: |
+          printf "%s fonts.googleapis.com fonts.gstatic.com gateway.umami.is\n" 0.0.0.0 :: >> /etc/hosts
+
+      - name: Run the accessibility specs
+        if: steps.affected.outputs.run != 'false'
+        env:
+          NEXT_PUBLIC_UMAMI_WEBSITE_ID: 00000000-0000-4000-8000-000000000001
+        run: bun run --filter '@lumenwipe/web' test:a11y
+
+      - name: Upload the report
+        if: ${{ !cancelled() && steps.affected.outputs.run != 'false' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a11y-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Lighthouse on the web app's production build, for a pull request that can change it: four
+  # routes, three mobile runs each on a fixed simulated throttling profile
+  # (apps/web/lighthouserc.json), with every host but localhost unresolvable so no run depends on a
+  # third party. It reports only: the medians go to the job summary and the reports to an artifact,
+  # every Lighthouse step is continue-on-error, and nothing is asserted, so the aggregate gate does
+  # not wait for it. Baseline: docs/web-performance-baseline.mdx.
+  lighthouse:
+    name: web lighthouse (report only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     permissions:
@@ -324,62 +399,40 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
-      # setup-bun extracts a zip and the image has no unzip; its Node installs Bun instead.
+      - name: Check whether this pull request can affect the web app
+        id: affected
+        run: node scripts/ci-affected.mjs web
+
       - name: Set up Bun
+        if: steps.affected.outputs.run != 'false'
         run: npm install -g bun@1.5.0
 
       - name: Install dependencies
+        if: steps.affected.outputs.run != 'false'
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browser
+        if: steps.affected.outputs.run != 'false'
         run: bunx playwright install chromium
         working-directory: apps/web
 
-      # The specs run against a production build made with the Google Fonts hosts unresolvable, and
-      # with a placeholder Umami id whose collector is unresolvable too, so the marketing pages carry
-      # the Umami tag and its policy and nothing reaches Umami. The container runs as root, so
-      # /etc/hosts is written directly.
       - name: Block the Google Fonts hosts and Umami's collector
+        if: steps.affected.outputs.run != 'false'
         run: |
           printf "%s fonts.googleapis.com fonts.gstatic.com gateway.umami.is\n" 0.0.0.0 :: >> /etc/hosts
 
-      - name: Run the accessibility specs
+      # The same build the accessibility specs run against.
+      - name: Build the web app
+        if: steps.affected.outputs.run != 'false'
         env:
           NEXT_PUBLIC_UMAMI_WEBSITE_ID: 00000000-0000-4000-8000-000000000001
-        run: bun run --filter '@lumenwipe/web' test:a11y
-
-      - name: Upload the report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: a11y-report
-          path: |
-            apps/web/playwright-report/
-            apps/web/test-results/
-          retention-days: 14
-          if-no-files-found: warn
-
-      - name: Detect web changes
-        id: web
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        working-directory: apps/web
-        # The container runs as root on a workspace the runner user owns, so git refuses it unless
-        # told otherwise; bash's pipefail turns a refused diff into a failed step, not a silent false.
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          run=$(git -c safe.directory="$GITHUB_WORKSPACE" diff --name-only "origin/${BASE_REF}...HEAD" |
-            bun scripts/lighthouse-report.ts gate)
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "Web app changed: $run"
+        run: bun run --filter '@lumenwipe/web' build:a11y
 
       - name: Measure with Lighthouse
         id: lighthouse
-        if: steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         continue-on-error: true
         working-directory: apps/web
         run: |
@@ -394,10 +447,10 @@ jobs:
         working-directory: apps/web
         env:
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/lighthouse-report.ts summary lighthouse-report "$COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: bun scripts/lighthouse-report.ts lighthouse-report "$COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the Lighthouse reports
-        if: steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -413,7 +466,7 @@ jobs:
   # with the proxy's nonce policy, on the real builder rather than `next start`. No token and no
   # pulled settings: a placeholder project file is enough for a local build, and the public build
   # variables are placeholders. Runs on a PR that changes what the web app is built from (the same
-  # gate as Lighthouse) and on every push to main. Nothing is deployed.
+  # check as the accessibility specs) and on every push to main. Nothing is deployed.
   web-vercel-build:
     name: web vercel build (adapter)
     runs-on: ubuntu-latest
@@ -426,42 +479,38 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
+
+      - name: Check whether this pull request can affect the web app
+        id: affected
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-affected.mjs web
 
       - name: Set up Bun
+        if: steps.affected.outputs.run != 'false'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
 
       - name: Set up Node
+        if: steps.affected.outputs.run != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       - name: Install dependencies
+        if: steps.affected.outputs.run != 'false'
         run: bun install --frozen-lockfile
-
-      - name: Detect web changes
-        id: web
-        if: github.event_name == 'pull_request'
-        working-directory: apps/web
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          run=$(git diff --name-only "origin/${BASE_REF}...HEAD" | bun scripts/lighthouse-report.ts gate)
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "Web app changed: $run"
 
       # The Vercel builder runs next build too, so it proves the same offline build.
       - name: Block the Google Fonts hosts
-        if: github.event_name != 'pull_request' || steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         shell: bash
         run: |
           printf "%s fonts.googleapis.com fonts.gstatic.com\n" 0.0.0.0 :: | sudo tee -a /etc/hosts
 
       - name: Build with the Vercel builder
-        if: github.event_name != 'pull_request' || steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         env:
           NEXT_ENABLE_ADAPTER: "1"
           NEXT_TELEMETRY_DISABLED: "1"
@@ -475,12 +524,12 @@ jobs:
           bunx "vercel@${VERCEL_CLI_VERSION}" build --prod --yes
 
       - name: Check the marketing policies in the build output
-        if: github.event_name != 'pull_request' || steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         working-directory: apps/web
         run: node scripts/marketing-csp.mjs check-output ../../.vercel/output
 
       - name: Check that an unknown path segment is a routing miss in the build output
-        if: github.event_name != 'pull_request' || steps.web.outputs.run == 'true'
+        if: steps.affected.outputs.run != 'false'
         working-directory: apps/web
         run: node scripts/not-found-routing.mjs check-output ../../.vercel/output
 
@@ -497,25 +546,37 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check whether this pull request can affect the playground
+        id: affected
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-affected.mjs playground
 
       # setup-bun extracts a zip and the image has no unzip; its Node installs Bun instead.
       - name: Set up Bun
+        if: steps.affected.outputs.run != 'false'
         run: npm install -g bun@1.5.0
 
       - name: Install dependencies
+        if: steps.affected.outputs.run != 'false'
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browser
+        if: steps.affected.outputs.run != 'false'
         run: bunx playwright install chromium
         working-directory: apps/playground
 
       # The specs run against a production build made with the Google Fonts hosts unresolvable.
       # The container runs as root, so /etc/hosts is written directly.
       - name: Block the Google Fonts hosts
+        if: steps.affected.outputs.run != 'false'
         run: |
           printf "%s fonts.googleapis.com fonts.gstatic.com\n" 0.0.0.0 :: >> /etc/hosts
 
       - name: Run the accessibility specs
+        if: steps.affected.outputs.run != 'false'
         run: bun run --filter '@lumenwipe/playground' test:a11y
 
       - name: Upload the report
@@ -913,6 +974,9 @@ jobs:
 
       - name: Test the Vercel ignore script
         run: bun test scripts/vercel-ignore.test.ts
+
+      - name: Test which suites a pull request skips
+        run: bun test scripts/ci-affected.test.ts
 
       - name: Test the error reference check
         run: bun test scripts/check-error-reference.test.ts
