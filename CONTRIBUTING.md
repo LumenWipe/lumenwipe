@@ -251,7 +251,7 @@ The test suite has two tiers. Automated tests **never touch mainnet**.
 
 ### Unit tests (`tests/unit/`)
 
-Run with `bun run test` in a workspace, which gives each file its own process and runs one per core. A test must not write anywhere another file reads: use a temporary directory, or a helper such as `withPost` (`apps/web/tests/unit/fixtures/blog-post.ts`). Test pure logic with deterministic fixtures: transaction construction, fee estimation, reserve math, routing parameter derivation, state machine transitions, input validation, batching. The transaction builder (`apps/api/src/lib/stellar/tx-builder/`) is the highest-coverage module and new logic there must be unit-tested.
+Run with `bun run test` in a workspace, which gives each file its own process and runs one per core. The files share the processor, so a test has 20 seconds instead of Bun's five; give a slower one its own limit. A test must not write anywhere another file reads: use a temporary directory, or a helper such as `withPost` (`apps/web/tests/unit/fixtures/blog-post.ts`). Test pure logic with deterministic fixtures: transaction construction, fee estimation, reserve math, routing parameter derivation, state machine transitions, input validation, batching. The transaction builder (`apps/api/src/lib/stellar/tx-builder/`) is the highest-coverage module and new logic there must be unit-tested.
 
 ```bash
 bun run test                                      # every workspace
