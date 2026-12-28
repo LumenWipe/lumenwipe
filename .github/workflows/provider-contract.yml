@@ -127,8 +127,8 @@ jobs:
           LUMENWIPE_RUN_INTEGRATION: "1"
           SOROSWAP_API_KEY: ${{ secrets.SOROSWAP_API_KEY }}
         run: |
-          bun test --preload ./tests/setup-env.ts tests/integration/soroswap-conversion.integration.test.ts ||
-            bun test --preload ./tests/setup-env.ts tests/integration/soroswap-conversion.integration.test.ts
+          bun test tests/integration/soroswap-conversion.integration.test.ts ||
+            bun test tests/integration/soroswap-conversion.integration.test.ts
 
   report:
     name: open an issue and alert on failure

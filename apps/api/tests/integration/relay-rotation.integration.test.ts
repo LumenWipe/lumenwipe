@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   Account,
-  Horizon,
+  type Horizon,
   Keypair,
   Networks,
   Operation,
@@ -24,6 +24,7 @@ import {
   type HorizonTransactionPage,
   type ServiceAccount,
 } from "@/lib/monitors/service-accounts";
+import { testnetHorizon, testnetHorizonUrl } from "./fixtures/testnet-horizon";
 
 // The relay account rotation of docs/runbooks/rotate-relay-account.mdx, on testnet, against the
 // real API started as a child process: once with a relay account generated here, then again with
@@ -34,7 +35,6 @@ const RUN_INTEGRATION =
   !!process.env.LUMENWIPE_RUN_INTEGRATION && !!process.env.LUMENWIPE_INTEGRATION_FUNDED;
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const MAIN = new URL("../../src/main.ts", import.meta.url).pathname;
 // The child runs outside apps/api, so it names the tsconfig that turns on Nest's decorators.
 const TSCONFIG = new URL("../../tsconfig.json", import.meta.url).pathname;
@@ -80,7 +80,7 @@ async function startApi(relay: Keypair): Promise<RunningApi> {
       PORT: String(port),
       API_KEYS: `rotation-test=${apiKey}`,
       STELLAR_RPC_TESTNET: TESTNET_RPC,
-      PATH_ROUTING_API_TESTNET: HORIZON_URL,
+      PATH_ROUTING_API_TESTNET: await testnetHorizonUrl(),
       MEDIATOR_PUBLIC_TESTNET: relay.publicKey(),
       MEDIATOR_SECRET_TESTNET: relay.secret(),
     },
@@ -174,7 +174,8 @@ function resultCodes(err: unknown): unknown {
 test.skipIf(!RUN_INTEGRATION)(
   "a close lands through the new relay account after a rotation, and one built for the old account fails safely",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
+    const horizonUrl = await testnetHorizonUrl();
     const operator = Keypair.random();
     const exchange = Keypair.random();
     const late = Keypair.random();
@@ -266,7 +267,7 @@ test.skipIf(!RUN_INTEGRATION)(
     };
     const history = await transactionsInWindow(
       async (path) =>
-        (await (await fetch(`${HORIZON_URL}${path}`)).json()) as HorizonTransactionPage,
+        (await (await fetch(`${horizonUrl}${path}`)).json()) as HorizonTransactionPage,
       retired.address,
       started
     );
@@ -278,7 +279,7 @@ test.skipIf(!RUN_INTEGRATION)(
     expect(history.transactions.some((tx) => tx.hash === drained.hash)).toBe(true);
     const effects = await effectsInWindow(
       async (path) =>
-        (await (await fetch(`${HORIZON_URL}${path}`)).json()) as HorizonAccountEffectPage,
+        (await (await fetch(`${horizonUrl}${path}`)).json()) as HorizonAccountEffectPage,
       retired.address,
       started
     );
@@ -287,7 +288,7 @@ test.skipIf(!RUN_INTEGRATION)(
       removalOperations(retired, effects.records).map(
         async (id) =>
           (await (
-            await fetch(`${HORIZON_URL}/operations/${id}?join=transactions`)
+            await fetch(`${horizonUrl}/operations/${id}?join=transactions`)
           ).json()) as HorizonOperation
       )
     );

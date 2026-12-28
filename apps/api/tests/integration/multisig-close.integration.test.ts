@@ -3,7 +3,7 @@
 import "@/env";
 import { test, expect } from "bun:test";
 import {
-  Horizon,
+  type Horizon,
   Keypair,
   Networks,
   Operation,
@@ -14,9 +14,9 @@ import { getAccountState } from "@/lib/stellar/account-state";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import type { AccountState } from "@lumenwipe/types";
 import { ALL_ON } from "@/config/kill-switches";
+import { testnetHorizon } from "./fixtures/testnet-horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 // Funds real testnet accounts through friendbot and waits on their transactions, so it takes
 // ~30s and depends on a faucet: too slow and too external to gate every pull request on. It runs
 // under a second flag, for the nightly job and for running it by hand, while the read-only
@@ -111,7 +111,7 @@ async function readAccountStateUntilSigners(
 test.skipIf(!RUN_INTEGRATION)(
   "a real 2-of-3 multisig account is closed end to end: two keys sign the normalization alone, then the master key alone merges",
   async () => {
-    const server = new Horizon.Server(HORIZON_URL);
+    const server = await testnetHorizon();
     const master = Keypair.random(); // the account being closed - also signer #1
     const coSignerB = Keypair.random(); // signer #2
     const coSignerC = Keypair.random(); // signer #3, deliberately never used

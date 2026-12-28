@@ -9,7 +9,6 @@ import {
   Account,
   Address,
   Contract,
-  Horizon,
   Keypair,
   TransactionBuilder,
   nativeToScVal,
@@ -20,6 +19,7 @@ import {
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { submitAndWait } from "@/lib/stellar/submit";
+import { testnetHorizon } from "./testnet-horizon";
 
 export const PHOENIX_POOL = "CA4V7YVUC3EE2EFVTEYJ47ZD34K4DCAKEYV6AHRR73KTKO5GDGNZLLMT";
 export const PHOENIX_STAKE = "CBYFZPJ2DP5IK74JOXUPUM2RAM7N42OVOLK7K5UOIK7QQQKQTN2PZJWU";
@@ -31,13 +31,12 @@ export const PHOENIX_TOKEN_B = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU
 
 const BASE_FEE = "1000000";
 const TX_TIMEOUT_SECONDS = 60;
-const HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 const i128Val = (v: bigint): xdr.ScVal => nativeToScVal(v, { type: "i128" });
 
 async function buildSignSubmit(source: Keypair, op: xdr.Operation): Promise<void> {
   const rpc = getRpcServer("testnet");
-  const horizon = new Horizon.Server(HORIZON_URL);
+  const horizon = await testnetHorizon();
   const account = await horizon.loadAccount(source.publicKey());
   const tx = new TransactionBuilder(new Account(account.accountId(), account.sequenceNumber()), {
     fee: BASE_FEE,
