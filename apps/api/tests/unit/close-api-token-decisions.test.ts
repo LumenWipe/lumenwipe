@@ -17,6 +17,8 @@ import {
   tokenContractsFromAnswers,
   tokenDecisionId,
   tokenConversionFloors,
+  unreadTokens,
+  unreadTokensBlocker,
   MissingConversionFloorError,
   UnrecognizedConversionProviderError,
   CONVERSION_IMPACT_ACK_CHOICE,
@@ -37,6 +39,7 @@ import * as rpcModule from "@/lib/stellar/rpc";
 import * as accountStateModule from "@/lib/stellar/account-state";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
+import { localize } from "@/i18n/localize";
 import { servedRegistry } from "@/lib/exchange-registry";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -44,6 +47,7 @@ import { latestLedger } from "../support/rpc-fixtures";
 
 const TOKEN_A = Address.contract(Buffer.alloc(32, 1)).toString();
 const TOKEN_B = Address.contract(Buffer.alloc(32, 2)).toString();
+const TOKEN_C = Address.contract(Buffer.alloc(32, 3)).toString();
 const ISSUER = Keypair.random().publicKey();
 const USDC = `USDC:${ISSUER}`;
 const QUOTE: TokenQuoteSummary = {
@@ -155,10 +159,53 @@ test("the token contracts an answer set names come back deduplicated and well-fo
   ).toEqual([TOKEN_A, TOKEN_B]);
 });
 
-test("tokenAssetsById lists only balances the decision machinery can act on", () => {
-  expect(
-    tokenAssetsById(withTokens([held(TOKEN_A, "3"), held(TOKEN_B, "0"), held(TOKEN_B, "x")]))
-  ).toEqual([{ id: tokenDecisionId(TOKEN_A), asset: TOKEN_A }]);
+test("tokenAssetsById lists the tokens the plan asks about: held, or paid out by a position's exit", () => {
+  const account = withTokens([
+    held(TOKEN_A, "3"),
+    held(TOKEN_B, "0"),
+    held(TOKEN_B, "x", { sources: ["positions"] }),
+    held(TOKEN_C, "0", { sources: ["list", "positions"] }),
+  ]);
+  expect(tokenAssetsById(account)).toEqual([
+    { id: tokenDecisionId(TOKEN_A), asset: TOKEN_A },
+    { id: tokenDecisionId(TOKEN_C), asset: TOKEN_C },
+  ]);
+  expect(deriveTokenDecisionPoints(account, {}).map((p) => p.id)).toEqual(
+    tokenAssetsById(account).map((a) => a.id)
+  );
+});
+
+test("one blocker names every token the answers name and the read left unsettled", () => {
+  const unread = (...contracts: string[]): Pick<AccountState, "sorobanTokens"> => ({
+    sorobanTokens: { ...withTokens([]).sorobanTokens!, unreadable: contracts },
+  });
+  const named = [TOKEN_A, TOKEN_B].map((c) => ({
+    id: tokenDecisionId(c),
+    choice: TOKEN_DISCOVERED_CHOICE,
+  }));
+  const short = (c: string): string => `${c.slice(0, 4)}…${c.slice(-4)}`;
+  const textsOf = (...contracts: string[]): string[] => {
+    const blocker = unreadTokensBlocker(unreadTokens(named, unread(...contracts)));
+    return [blocker.message, localize(blocker, "es").message];
+  };
+
+  expect(textsOf(TOKEN_A, TOKEN_C)).toEqual([
+    `The balance of the token ${short(TOKEN_A)} could not be read, and a close built without it ` +
+      "would leave the token at this address. Try again in a moment; if this keeps happening, " +
+      "first move it through its own interface.",
+    `No se pudo leer el saldo del token ${short(TOKEN_A)}, y un cierre armado sin él lo dejaría ` +
+      "en esta dirección. Vuelve a intentarlo en un momento; si sigue pasando, mueve antes el " +
+      "token desde su propia interfaz.",
+  ]);
+  expect(textsOf(TOKEN_A, TOKEN_B)).toEqual([
+    `The balances of the tokens ${short(TOKEN_A)}, ${short(TOKEN_B)} could not be read, and a ` +
+      "close built without them would leave the tokens at this address. Try again in a moment; " +
+      "if this keeps happening, first move them through their own interfaces.",
+    `No se pudo leer el saldo de los tokens ${short(TOKEN_A)}, ${short(TOKEN_B)}, y un cierre ` +
+      "armado sin ellos los dejaría en esta dirección. Vuelve a intentarlo en un momento; si " +
+      "sigue pasando, mueve antes los tokens desde sus propias interfaces.",
+  ]);
+  expect(unreadTokens(named, unread(TOKEN_C))).toEqual([]);
 });
 
 test("a position's payout token the account does not hold yet is asked about ahead of the exit, flagged as arriving", () => {
@@ -176,14 +223,6 @@ test("a position's payout token the account does not hold yet is asked about ahe
 
 test("a balance that is not a decimal string is ignored rather than thrown on", () => {
   expect(deriveTokenDecisionPoints(withTokens([held(TOKEN_A, "1e5")]), {})).toEqual([]);
-});
-
-test("tokenContractsFromAnswers stops at the discovery cap", () => {
-  const many = Array.from({ length: 60 }, (_, i) => ({
-    id: tokenDecisionId(Address.contract(Buffer.alloc(32, 100 + i)).toString()),
-    choice: LEAVE_CHOICE,
-  }));
-  expect(tokenContractsFromAnswers(many)).toHaveLength(50);
 });
 
 test("a token without a usable quote is offered no conversion, and a null quote reads like none", () => {

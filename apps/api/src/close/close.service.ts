@@ -12,6 +12,9 @@ import {
   classicConversionFloors,
   tokenAssetsById,
   tokenContractsFromAnswers,
+  tokenDecisionId,
+  unreadTokens,
+  unreadTokensBlocker,
   destinationDecisionId,
   isDestinationAcknowledged,
   isDefiPositionsAcknowledged,
@@ -21,6 +24,7 @@ import {
   resolveDispositions,
   resolveTransferDestinations,
   DESTINATION_ACK_CHOICE,
+  LEAVE_CHOICE,
 } from "@/lib/close-api/decisions";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
@@ -301,6 +305,14 @@ export class CloseService {
 
       if (missing.length > 0) {
         fail("needs_decisions", text("tx.needsDecisions"), 422, { missing });
+      }
+
+      const unread = unreadTokens(decisions, accountState);
+      if (unread.length > 0) {
+        fail("soroban_token_unreadable", messageOf(unreadTokensBlocker(unread)), 422, {
+          decisionIds: unread.map(tokenDecisionId),
+          choice: LEAVE_CHOICE,
+        });
       }
 
       const mergeProblems = await this.builder.assessMergePreflight(

@@ -458,15 +458,18 @@ test("the account read carries the Soroban token balances discovery confirmed, a
   expect(state.sorobanTokens?.warnings.map((w) => w.code)).toEqual(["soroban_tokens_partial"]);
 });
 
-test("a discovery that throws leaves the read intact with a warning instead of failing the analysis", async () => {
+test("a discovery that throws leaves the read intact, with a warning and every token asked about unread", async () => {
   const { deps } = stubProvider(accountBody());
+  const asked = ["CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV"];
   const state = await readAccountStateFrom(ADDRESS, "testnet", deps, NO_DEFI, {
     ...OFFLINE_SOROBAN_TOKENS,
+    manualTokenCandidates: asked,
     sorobanTokensDeps: () => {
       throw new Error("no deps today");
     },
   });
   expect(state.sorobanTokens?.tokens).toEqual([]);
+  expect(state.sorobanTokens?.unreadable).toEqual(asked);
   expect(state.sorobanTokens?.warnings[0]?.code).toBe("soroban_tokens_partial");
 });
 

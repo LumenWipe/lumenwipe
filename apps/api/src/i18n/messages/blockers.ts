@@ -425,6 +425,18 @@ export const BLOCKER_MESSAGES = {
       `Convertir ${asset} necesita tu confirmación: ${reason}. Confírmalo en la tarjeta del ` +
       "token, o elige otra opción."
   ),
+  "blocker.tokensUnread": message(
+    ({ count: n, contracts }: { count: number; contracts: string }) =>
+      `The ${plural(n, "balance of the token", "balances of the tokens")} ${contracts} could not ` +
+      `be read, and a close built without ${plural(n, "it", "them")} would leave ` +
+      `${plural(n, "the token", "the tokens")} at this address. Try again in a moment; if this ` +
+      `keeps happening, first move ${plural(n, "it through its own interface", "them through their own interfaces")}.`,
+    ({ count: n, contracts }) =>
+      `No se pudo leer el saldo ${plural(n, "del token", "de los tokens")} ${contracts}, y un ` +
+      `cierre armado sin ${plural(n, "él lo dejaría", "ellos los dejaría")} en esta dirección. ` +
+      "Vuelve a intentarlo en un momento; si sigue pasando, mueve antes " +
+      `${plural(n, "el token desde su propia interfaz", "los tokens desde sus propias interfaces")}.`
+  ),
   "blocker.priceSourceUnavailable": message(
     () =>
       "The price source is unavailable right now, so some assets cannot be priced. Try again in a moment.",

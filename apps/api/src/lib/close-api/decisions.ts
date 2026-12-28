@@ -6,6 +6,7 @@ import type {
   DecisionAnswer,
   DecisionPoint,
   PlanBlocker,
+  SorobanTokenBalance,
   TokenQuoteFlag,
   TokenUnquotedReason,
   TransferDestinations,
@@ -237,8 +238,9 @@ export function isTokenContract(assetOrContract: string): boolean {
 
 // Stable id for a Soroban token decision: "token:C...". Distinct prefix from classic assets so
 // the two can never collide or be confused in an answer.
+export const TOKEN_DECISION_PREFIX = "token:";
 export function tokenDecisionId(contract: string): string {
-  return `token:${contract}`;
+  return `${TOKEN_DECISION_PREFIX}${contract}`;
 }
 
 /** The decision id for either kind of balance, keyed the way dispositions are keyed. */
@@ -259,16 +261,12 @@ export const LEAVE_CHOICE = "acknowledge_residue";
 export function tokenContractsFromAnswers(answers: DecisionAnswer[]): string[] {
   const out = new Set<string>();
   for (const answer of answers) {
-    if (out.size >= MAX_TOKEN_ANSWERS) break;
-    if (!answer.id.startsWith("token:")) continue;
-    const contract = answer.id.slice("token:".length);
+    if (!answer.id.startsWith(TOKEN_DECISION_PREFIX)) continue;
+    const contract = answer.id.slice(TOKEN_DECISION_PREFIX.length);
     if (isTokenContract(contract)) out.add(contract);
   }
   return [...out];
 }
-
-/** Discovery reads at most this many candidates per analysis; answers beyond it name nothing. */
-export const MAX_TOKEN_ANSWERS = 50;
 
 /** The choice of an answer that only names a token the analysis discovered, so the read looks for
  *  it. It decides nothing, so it never counts as answering the token's disposition. */
@@ -409,13 +407,55 @@ export class InvalidConversionFloorError extends Error {
   }
 }
 
-/** Every held Soroban token with a balance, keyed for the decision machinery like an asset. */
+/** Every Soroban token the close has to decide about, keyed for the decision machinery like an
+ *  asset. */
 export function tokenAssetsById(
   account: Pick<AccountState, "sorobanTokens">
 ): { id: string; asset: string }[] {
-  return (account.sorobanTokens?.tokens ?? [])
-    .filter((t) => /^\d+$/.test(t.balance) && BigInt(t.balance) > 0n)
-    .map((t) => ({ id: tokenDecisionId(t.contract), asset: t.contract }));
+  return tokensToDecide(account).map((t) => ({
+    id: tokenDecisionId(t.contract),
+    asset: t.contract,
+  }));
+}
+
+/** The tokens held, and the ones not held yet that a position's exit will pay out: deciding about
+ *  those now keeps the close from stalling on an answer nobody was shown mid-way. */
+function tokensToDecide(account: Pick<AccountState, "sorobanTokens">): SorobanTokenBalance[] {
+  return (account.sorobanTokens?.tokens ?? []).filter(
+    (t) => /^\d+$/.test(t.balance) && (BigInt(t.balance) > 0n || t.sources.includes("positions"))
+  );
+}
+
+/**
+ * The tokens the answers name whose balance this read could not settle. Such a token is in no list
+ * the answers are resolved against, so its answer would be dropped and the merge, which no token
+ * balance stops, would leave it behind. One the user chose to leave holds nothing up, and neither
+ * does one whose balance was read as zero: it has already moved.
+ */
+export function unreadTokens(
+  answers: DecisionAnswer[],
+  account: Pick<AccountState, "sorobanTokens">
+): string[] {
+  const named = tokenContractsFromAnswers(answers);
+  const dispositions = resolveDispositions(
+    answers,
+    named.map((c) => ({ id: tokenDecisionId(c), asset: c }))
+  );
+  const read = account.sorobanTokens;
+  return named.filter(
+    (c) => dispositions[c] !== "leave" && (read === undefined || read.unreadable.includes(c))
+  );
+}
+
+/** What the plan and the build both say about those tokens. */
+export function unreadTokensBlocker(contracts: string[]): PlanBlocker {
+  return codedMessage(
+    "soroban_token_unreadable",
+    text("blocker.tokensUnread", {
+      count: contracts.length,
+      contracts: contracts.map(shortContract).join(", "),
+    })
+  );
 }
 
 /**
@@ -468,57 +508,49 @@ export function deriveTokenDecisionPoints(
    *  missing here was never quoted (it arrives from an exit, so its amount is not known yet). */
   reasons: Readonly<Record<string, TokenUnquotedReason>> = {}
 ): DecisionPoint[] {
-  const tokens = account.sorobanTokens?.tokens ?? [];
-  return (
-    tokens
-      .filter((t) => /^\d+$/.test(t.balance))
-      // A token with no balance yet is asked about only when a position's exit will pay it out:
-      // deciding now keeps the close from stalling on an answer nobody was shown mid-way.
-      .filter((t) => BigInt(t.balance) > 0n || t.sources.includes("positions"))
-      .map((t) => {
-        const readable = t.symbol !== null && t.decimals !== null;
-        const quote = readable ? (quotes[t.contract] ?? null) : null;
-        const convertible = quote !== null;
-        // A flagged quote is still offered, never recommended: the user may accept it, but only
-        // by confirming it (conversion_impact:<contract>), never by default.
-        const flagged = quote !== null && quote.flags.length > 0;
-        const reason: TokenUnquotedReason | undefined = convertible
-          ? undefined
-          : !readable
-            ? "metadata_unreadable"
-            : reasons[t.contract];
-        const options = [
-          ...(convertible
-            ? [
-                flagged
-                  ? optionNote("convert_to_xlm" as const, flaggedConvertNote(quote.flags))
-                  : { id: "convert_to_xlm" as const, recommended: true },
-              ]
-            : []),
-          optionNote(TRANSFER_CHOICE, text("note.tokenTransfer")),
-          optionNote(LEAVE_CHOICE, text("note.tokenLeave")),
-        ];
-        return {
-          id: tokenDecisionId(t.contract),
-          type: "asset_disposition" as const,
-          subject: {
-            kind: "soroban_token",
-            contract: t.contract,
-            symbol: t.symbol,
-            decimals: t.decimals,
-            balance: t.balance,
-            convertible,
-            /** True when the balance is what a position's exit will pay out, not what is held now. */
-            arrivesFromExit: BigInt(t.balance) === 0n,
-            ...(quote ? { quote } : {}),
-            ...(reason ? { reason } : {}),
-          },
-          options,
-          default: convertible && !flagged ? "convert_to_xlm" : TRANSFER_CHOICE,
-          required: true,
-        };
-      })
-  );
+  return tokensToDecide(account).map((t) => {
+    const readable = t.symbol !== null && t.decimals !== null;
+    const quote = readable ? (quotes[t.contract] ?? null) : null;
+    const convertible = quote !== null;
+    // A flagged quote is still offered, never recommended: the user may accept it, but only
+    // by confirming it (conversion_impact:<contract>), never by default.
+    const flagged = quote !== null && quote.flags.length > 0;
+    const reason: TokenUnquotedReason | undefined = convertible
+      ? undefined
+      : !readable
+        ? "metadata_unreadable"
+        : reasons[t.contract];
+    const options = [
+      ...(convertible
+        ? [
+            flagged
+              ? optionNote("convert_to_xlm" as const, flaggedConvertNote(quote.flags))
+              : { id: "convert_to_xlm" as const, recommended: true },
+          ]
+        : []),
+      optionNote(TRANSFER_CHOICE, text("note.tokenTransfer")),
+      optionNote(LEAVE_CHOICE, text("note.tokenLeave")),
+    ];
+    return {
+      id: tokenDecisionId(t.contract),
+      type: "asset_disposition" as const,
+      subject: {
+        kind: "soroban_token",
+        contract: t.contract,
+        symbol: t.symbol,
+        decimals: t.decimals,
+        balance: t.balance,
+        convertible,
+        /** True when the balance is what a position's exit will pay out, not what is held now. */
+        arrivesFromExit: BigInt(t.balance) === 0n,
+        ...(quote ? { quote } : {}),
+        ...(reason ? { reason } : {}),
+      },
+      options,
+      default: convertible && !flagged ? "convert_to_xlm" : TRANSFER_CHOICE,
+      required: true,
+    };
+  });
 }
 
 /** Stable id for the confirmation a flagged token conversion needs, scoped to the token. */

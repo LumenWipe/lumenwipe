@@ -1,5 +1,7 @@
 import type { DecisionAnswer } from "@lumenwipe/types";
 import { fail } from "@/common/fail";
+import { MAX_CANDIDATES } from "@/lib/stellar/soroban-tokens";
+import { isTokenContract, TOKEN_DECISION_PREFIX } from "./decisions";
 
 export const MAX_DECISIONS = 1000;
 const MAX_ID_LENGTH = 200;
@@ -39,6 +41,7 @@ export function parseDecisions(value: unknown): DecisionAnswer[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid("decisions must be an array of answers.");
   const answers = value as unknown[];
+  const tokens = new Set<string>();
   if (answers.length > MAX_DECISIONS) {
     invalid(`At most ${MAX_DECISIONS} decision answers are allowed per request.`);
   }
@@ -48,6 +51,12 @@ export function parseDecisions(value: unknown): DecisionAnswer[] {
     const { id, choice, params } = answer;
     if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_LENGTH) {
       invalid(`${at}.id must be a non-empty string of at most ${MAX_ID_LENGTH} characters.`);
+    }
+    if (typeof id === "string" && id.startsWith(TOKEN_DECISION_PREFIX)) {
+      if (!isTokenContract(id.slice(TOKEN_DECISION_PREFIX.length))) {
+        invalid(`${at}.id does not name a Soroban token contract.`);
+      }
+      tokens.add(id);
     }
     if (typeof choice !== "string" || choice.length === 0 || choice.length > MAX_CHOICE_LENGTH) {
       invalid(
@@ -62,5 +71,9 @@ export function parseDecisions(value: unknown): DecisionAnswer[] {
       }
     }
   });
+  // An answer for a token no read looks up would be dropped, and its balance left behind.
+  if (tokens.size > MAX_CANDIDATES) {
+    invalid(`At most ${MAX_CANDIDATES} Soroban tokens can be named per request.`);
+  }
   return value as DecisionAnswer[];
 }

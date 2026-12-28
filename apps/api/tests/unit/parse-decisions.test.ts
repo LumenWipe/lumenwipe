@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { HttpException } from "@nestjs/common";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Address, Keypair } from "@stellar/stellar-sdk";
+import { tokenDecisionId } from "@/lib/close-api/decisions";
 import { MAX_DECISIONS, parseDecisions } from "@/lib/close-api/parse-decisions";
 import { computePlanHash } from "@/lib/close-api/plan-response";
+import { MAX_CANDIDATES } from "@/lib/stellar/soroban-tokens";
 
 const rejection = (value: unknown): { status: number; code: string } => {
   try {
@@ -19,6 +21,15 @@ const rejection = (value: unknown): { status: number; code: string } => {
 
 const BAD_REQUEST = { status: 400, code: "invalid_decisions" };
 const valid = { id: "asset:USDC-G", choice: "convert_to_xlm" };
+
+/** Answers naming that many tokens, each of them twice, as a client that names and decides does. */
+const forTokens = (count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    tokenDecisionId(Address.contract(Buffer.alloc(32, i + 1)).toString())
+  ).flatMap((id) => [
+    { id, choice: "discovered" },
+    { id, choice: "acknowledge_residue" },
+  ]);
 
 describe("parseDecisions accepts", () => {
   test("an absent value as no answers", () => {
@@ -61,6 +72,10 @@ describe("parseDecisions accepts", () => {
     );
   });
 
+  test("as many tokens as one account read looks up", () => {
+    expect(parseDecisions(forTokens(MAX_CANDIDATES))).toHaveLength(MAX_CANDIDATES * 2);
+  });
+
   test("yields the same plan hash as the raw input", () => {
     const raw = [
       { id: "b", choice: "x", params: { maxSlippageBps: 50, minAmountOut: "1", extra: 1 } },
@@ -101,10 +116,23 @@ describe("parseDecisions rejects with 400 invalid_decisions", () => {
     ["an oversize id", [{ id: "a".repeat(201), choice: "x" }]],
     ["an oversize choice", [{ id: "a", choice: "c".repeat(65) }]],
     ["an oversize array", Array.from({ length: MAX_DECISIONS + 1 }, () => valid)],
+    ["a token id with no contract", [{ id: "token:", choice: "acknowledge_residue" }]],
+    [
+      "a token id that names an account",
+      [{ id: tokenDecisionId(Keypair.random().publicKey()), choice: "acknowledge_residue" }],
+    ],
+    [
+      "a token id with a mistyped contract",
+      [{ id: `${forTokens(1)[0]!.id.slice(0, -1)}7`, choice: "acknowledge_residue" }],
+    ],
   ];
   for (const [name, value] of cases) {
     test(name, () => {
       expect(rejection(value)).toEqual(BAD_REQUEST);
     });
   }
+
+  test("more tokens than one account read looks up", () => {
+    expect(rejection(forTokens(MAX_CANDIDATES + 1))).toEqual(BAD_REQUEST);
+  });
 });
