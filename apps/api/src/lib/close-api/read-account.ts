@@ -1,6 +1,6 @@
 import type { Network } from "@/config/networks";
 import type { AccountState } from "@lumenwipe/types";
-import { getAccountState } from "@/lib/stellar/account-state";
+import { getAccountState, type AccountReadOptions } from "@/lib/stellar/account-state";
 
 // Reads account state for the close API from the single Horizon-compatible provider.
 //
@@ -19,15 +19,19 @@ import { getAccountState } from "@/lib/stellar/account-state";
 // round.
 export const CLOSE_ROUND_TOKENS_BUDGET_MS = 8_000;
 
+/** `rememberedPools` is for a plan, which builds nothing. A round that builds leaves it out, so what
+ *  gets signed rests on every pool as the ledger has it at that moment. */
 export async function readAccountState(
   address: string,
   network: Network,
-  manualTokenCandidates: string[] = []
+  manualTokenCandidates: string[] = [],
+  { rememberedPools = false }: Pick<AccountReadOptions, "rememberedPools"> = {}
 ): Promise<AccountState> {
   return getAccountState(address, network, {
     manualTokenCandidates,
     sorobanTokensBudgetMs: CLOSE_ROUND_TOKENS_BUDGET_MS,
     scanTokenEvents: false,
     useTokenIndexer: false,
+    rememberedPools,
   });
 }
