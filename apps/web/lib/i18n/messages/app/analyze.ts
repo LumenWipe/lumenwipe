@@ -100,6 +100,8 @@ const en = {
     feesExceed:
       "The estimated network fees are more than this account's balance would cover, so nothing may arrive.",
     base: "An estimate, after network fees.",
+    includesReserve: (xlm: string): string =>
+      `Includes ${xlm} XLM that Stellar holds back in this account until it is closed.`,
     swaps: "It counts the least each chosen swap may deliver.",
     pools: "It counts the least XLM each pool withdrawal may return.",
     unquoted: (count: number): string =>
@@ -125,7 +127,7 @@ const en = {
       pools: "Pool withdrawals, at least",
       exits: "DeFi exits, at least",
       claims: "XLM claimed",
-      reserves: "of which locked in reserves",
+      reserves: "of which Stellar holds back until the close",
       total: "You will receive about",
     },
   },
@@ -271,6 +273,8 @@ const es: AnalyzeCopy = {
     feesExceed:
       "Las comisiones de red estimadas superan lo que cubriría el saldo de esta cuenta, así que puede que no llegue nada.",
     base: "Una estimación, después de las comisiones de red.",
+    includesReserve: (xlm) =>
+      `Incluye ${xlm} XLM que Stellar retiene en esta cuenta hasta que la cierras.`,
     swaps: "Cuenta lo mínimo que puede entregar cada cambio elegido.",
     pools: "Cuenta lo mínimo en XLM que puede devolver cada retiro de un pool.",
     unquoted: (count) =>
@@ -295,7 +299,7 @@ const es: AnalyzeCopy = {
       pools: "Retiros de pools, al menos",
       exits: "Salidas de DeFi, al menos",
       claims: "XLM reclamado",
-      reserves: "de lo cual está bloqueado en reservas",
+      reserves: "de lo cual Stellar retiene hasta el cierre",
       total: "Recibirás alrededor de",
     },
   },

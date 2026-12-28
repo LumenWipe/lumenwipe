@@ -235,3 +235,28 @@ test("direction overrides and zero-width characters in a text memo are shown, no
     [...line.querySelectorAll('[data-testid="memo-escape"]')].map((e) => e.textContent)
   ).toEqual(["\\u{202E}", "\\u{200B}"]);
 });
+
+test("under the figure, the review says how much of it Stellar was holding back", async () => {
+  useDemolishStore.getState().setAddresses(SOURCE, DEST);
+  useDemolishStore.setState({
+    expectedReceive: {
+      totalStroops: "99999999",
+      balanceStroops: "100000000",
+      reserveStroops: "15000000",
+      feeStroops: "1",
+      swapStroops: "0",
+      claimStroops: "0",
+      exitStroops: "0",
+      poolStroops: "0",
+      estimated: false,
+      unquotedSwaps: 0,
+      flaggedSwaps: 0,
+      leavesOutDefiExits: false,
+      uncomputedExits: [],
+    },
+  });
+  await show();
+  expect(screen.getByTestId("hero-receive").textContent).toContain(
+    "Includes 1.5 XLM that Stellar holds back in this account until it is closed."
+  );
+});

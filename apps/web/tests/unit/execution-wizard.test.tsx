@@ -998,7 +998,7 @@ test("execution-wizard › one summary names the account, the review's figure an
   const destination = useDemolishStore.getState().destinationAddress!;
   expect(summary.textContent).toContain(`Closing${source.slice(0, 4)}`);
   expect(screen.getByTestId("summary-receive").textContent).toBe(
-    "You will receive about 9999.9999 XLM"
+    "You will receive about 9999.9999 XLMIncludes 1 XLM that Stellar holds back in this account until it is closed."
   );
   expect(summary.textContent).toContain(`at${destination}`);
   expect(summary.textContent).toContain("This action is permanent. Verify the address carefully.");

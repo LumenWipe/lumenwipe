@@ -330,6 +330,7 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-analyze.reasons.left": ONE_OR_MORE,
   "app-analyze.chips.needs": [[2]],
   "app-analyze.estimate.unquoted": ONE_OR_MORE,
+  "app-analyze.estimate.includesReserve": [["1"]],
   "app-analyze.estimate.flagged": ONE_OR_MORE,
   "app-analyze.estimate.uncomputedExits": [["the Blend position in CABC…WXYZ"]],
   "app-analyze.estimate.exitName": [["Blend", "CABC…WXYZ"]],

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import AccountSummaryCard from "@/components/plan/AccountSummaryCard";
+import { reserveNote } from "@/components/plan/ExpectedReceiveBreakdown";
 import { expectedReceive, type ExpectedReceive } from "@/lib/plan/expected-receive";
 import type { AccountState } from "@/types/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
@@ -76,8 +77,60 @@ test("the summary leads with what the close is expected to deliver, as an estima
   expect(lead.textContent).toContain("An estimate, after network fees.");
   expect(lead.textContent).not.toMatch(/guarantee|exactly/i);
   expect(screen.getByText("- 0.00001 XLM")).toBeTruthy();
-  expect(screen.getByText("of which locked in reserves")).toBeTruthy();
+  expect(screen.getByText("of which Stellar holds back until the close")).toBeTruthy();
   expect(screen.getByText("1 XLM")).toBeTruthy();
+});
+
+test("under the figure, it says how much of it Stellar was holding back", () => {
+  const account = baseAccount();
+  renderCard(account);
+  expect(screen.getByTestId("reserve-note").textContent).toBe(
+    "Includes 1 XLM that Stellar holds back in this account until it is closed."
+  );
+});
+
+test("no reserve line when nothing was held back, or nothing of the account's own arrives", () => {
+  const account = baseAccount();
+  renderCard(account, expectedFor(account, { reserveStroops: "0" }));
+  expect(screen.queryByTestId("reserve-note")).toBeNull();
+  cleanup();
+  renderCard(account, expectedFor(account, { balanceStroops: "100", feeStroops: "100" }));
+  expect(screen.queryByTestId("reserve-note")).toBeNull();
+});
+
+test("an account at its minimum names the reserve that is left after fees, whatever a swap adds", () => {
+  const account = baseAccount();
+  renderCard(
+    account,
+    expectedFor(account, {
+      balanceStroops: "15000000",
+      reserveStroops: "15000000",
+      feeStroops: "5000",
+      swapStroops: "100000000",
+      totalStroops: "114995000",
+    })
+  );
+  expect(screen.getByTestId("reserve-note").textContent).toBe(
+    "Includes 1.4995 XLM that Stellar holds back in this account until it is closed."
+  );
+});
+
+test("the reserve line reads in Spanish for any amount", () => {
+  const account = baseAccount();
+  expect(reserveNote(expectedFor(account), "es")).toBe(
+    "Incluye 1 XLM que Stellar retiene en esta cuenta hasta que la cierras."
+  );
+});
+
+test("the reserve line sits under the balance it is part of", () => {
+  const account = baseAccount();
+  renderCard(account);
+  const terms = screen.getAllByRole("term").map((t) => t.textContent);
+  expect(terms.slice(0, 3)).toEqual([
+    "XLM balance",
+    "of which Stellar holds back until the close",
+    "Network fees",
+  ]);
 });
 
 test("with a swap or a claim the note says the figure counts swap minimums", () => {

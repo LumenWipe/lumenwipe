@@ -4,7 +4,11 @@ import type { AccountState } from "@/types/account";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
 import { formatStroops } from "@/lib/api/plan-adapters";
 import AccountContents from "@/components/plan/AccountContents";
-import { ExpectedReceiveBreakdown, estimateNote } from "@/components/plan/ExpectedReceiveBreakdown";
+import {
+  ExpectedReceiveBreakdown,
+  estimateNote,
+  reserveNote,
+} from "@/components/plan/ExpectedReceiveBreakdown";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FullAddress } from "@/components/ui/full-address";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -24,6 +28,7 @@ export default function AccountSummaryCard({
 }: AccountSummaryCardProps) {
   const locale = useLocale();
   const T = ANALYZE[locale].summary;
+  const reserveLine = expected ? reserveNote(expected, locale) : null;
   return (
     <Card className="overflow-hidden">
       <CardHeader className="flex items-center justify-between">
@@ -56,6 +61,11 @@ export default function AccountSummaryCard({
               T.atLater
             )}
           </p>
+          {reserveLine && (
+            <p className="mt-1 text-sm text-fg" data-testid="reserve-note">
+              {reserveLine}
+            </p>
+          )}
           <p className="mt-1 text-xs text-fg-subtle">{estimateNote(expected, locale)}</p>
           <div className="mt-3">
             <ExpectedReceiveBreakdown expected={expected} />
