@@ -17,7 +17,7 @@ LumenWipe prevents this by exiting positions first.
 | Classic DEX | Open offers                            | Cancelled                                                |
 | Classic AMM | Liquidity pool shares                  | Every share withdrawn, then the share trustline removed  |
 | Blend       | Supply, borrow, and backstop positions | Repaid and withdrawn, backstop through queued withdrawal |
-| Aquarius    | AMM liquidity and AQUA rewards         | Withdrawn and claimed                                    |
+| Aquarius    | AMM liquidity and AQUA rewards         | Withdrawn and claimed; concentrated pools, see below     |
 | Soroswap    | AMM liquidity                          | Liquidity removed through the router                     |
 | Phoenix     | AMM liquidity, with optional staking   | Unbonded first when staked, then withdrawn               |
 | FxDAO       | Collateralized debt vaults             | Testnet only, see below                                  |
@@ -34,6 +34,7 @@ A position that cannot be closed safely is reported as a blocker with an explana
 
 - **A debt your spendable balance cannot cover** blocks with the exact shortfall. Add XLM or repay part of the debt elsewhere, then analyze again.
 - **An unknown contract version** is flagged for manual review. LumenWipe will not build an exit against an interface it has not verified.
+- **A position in an Aquarius concentrated pool** is listed, but LumenWipe has no exit for it. Withdraw it in Aquarius, claim its AQUA rewards there too, and analyze again, or choose to leave it behind. Withdrawing does not pay those rewards, and once the position is gone LumenWipe does not see them.
 - **FxDAO on mainnet** has stopped operating, so its exit is blocked with an explanation instead of attempting a transaction that cannot succeed.
 - **Incomplete position data** flags the affected position. LumenWipe builds no exit from partial data.
 

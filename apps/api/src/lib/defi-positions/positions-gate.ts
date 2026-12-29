@@ -30,9 +30,9 @@ export const DEFI_POSITIONS_UNCONFIRMED_NO_TRUSTLINES_CODE =
 /** Non-trapping, like the code above, but for the opposite finding: the sweep completed and
  *  named a real, fully-recognized position (matched against a known contract's own code hash,
  *  read directly off the ledger). That is a stronger confirmation than an empty result, not a
- *  weaker one - the account's plan already includes an exit step for exactly what was found, so
- *  refusing to proceed here would only ever punish the position the tool can already close, not
- *  protect against one it can't. On an account that also holds trustlines it is given only with
+ *  weaker one - the account's plan already has an exit step for exactly what was found, or a
+ *  blocker of its own when there is no exit, so refusing to proceed here would protect against
+ *  nothing more. On an account that also holds trustlines it is given only with
  *  the trustline acknowledgement: once the exit confirms, the same account reads as a
  *  confirmed-empty sweep with trustlines, which hard-blocks without it. */
 export const DEFI_POSITIONS_UNCONFIRMED_BUT_DETECTED_CODE =

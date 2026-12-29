@@ -14,6 +14,9 @@ import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data"
  * account's share of each reserve - the same arithmetic the exit adapter uses for its floors -
  * shown as the `detail` clause; the LP token amount itself is `amount`. Accrued rewards are not
  * shown here: reading them needs a simulated call, which is the exit adapter's job.
+ *
+ * A concentrated position is shown by its pool alone, named by `Token0` and `Token1`. Its liquidity
+ * is not a number of shares, and what it is worth depends on the price inside each range.
  */
 
 export interface AquariusPoolView {
@@ -26,6 +29,8 @@ export interface AquariusPoolView {
 
 export interface AquariusEnrichDeps {
   readPool(network: Network, pool: string, account: string): Promise<AquariusPoolView | null>;
+  /** The two tokens of a concentrated pool; null when its instance does not name both. */
+  readConcentratedTokens(network: Network, pool: string): Promise<[string, string] | null>;
   tokenMetadata(network: Network, assetId: string): Promise<KnownToken>;
 }
 
@@ -51,14 +56,13 @@ function listOf<T>(val: xdr.ScVal | undefined, item: (v: xdr.ScVal) => T | null)
   return out;
 }
 
-/** Reads a pool's instance and the account's share balance: two RPC calls (the share token is
- *  only known after the first). */
-export async function readAquariusPool(
-  rpc: Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">,
-  pool: string,
-  account: string,
-  poolType: string | null
-): Promise<AquariusPoolView | null> {
+type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
+
+/** A pool's instance storage, by each key's native JSON form; null when the ledger has no pool there. */
+async function poolStorage(
+  rpc: LedgerReader,
+  pool: string
+): Promise<Map<string, xdr.ScVal> | null> {
   const poolKey = new Contract(pool).getFootprint();
   const first = await rpc.getLedgerEntries(poolKey);
   const poolVal = first.entries?.find(
@@ -75,6 +79,29 @@ export async function readAquariusPool(
     }
     if (typeof name === "string") storage.set(name, entry.val);
   }
+  return storage;
+}
+
+export async function readConcentratedTokens(
+  rpc: LedgerReader,
+  pool: string
+): Promise<[string, string] | null> {
+  const storage = await poolStorage(rpc, pool);
+  const a = asAddress(storage?.get('["Token0"]'));
+  const b = asAddress(storage?.get('["Token1"]'));
+  return a && b ? [a, b] : null;
+}
+
+/** Reads a pool's instance and the account's share balance: two RPC calls (the share token is
+ *  only known after the first). */
+export async function readAquariusPool(
+  rpc: LedgerReader,
+  pool: string,
+  account: string,
+  poolType: string | null
+): Promise<AquariusPoolView | null> {
+  const storage = await poolStorage(rpc, pool);
+  if (!storage) return null;
   const tokens = storage.has('["Tokens"]')
     ? listOf(storage.get('["Tokens"]'), asAddress)
     : (() => {
@@ -123,6 +150,9 @@ export const defaultAquariusEnrichDeps: AquariusEnrichDeps = {
   readPool(network, pool, account) {
     return readAquariusPool(getRpcServer(network), pool, account, null);
   },
+  readConcentratedTokens(network, pool) {
+    return readConcentratedTokens(getRpcServer(network), pool);
+  },
   async tokenMetadata(network, assetId) {
     const metadata = await readWithBlendSdk(network, (sdk) => TokenMetadata.load(sdk, assetId));
     return { symbol: metadata.symbol, decimals: metadata.decimals };
@@ -134,6 +164,16 @@ const POOL_TYPE_LABEL: Record<string, string> = {
   stable: "stableswap pool",
   concentrated: "concentrated pool",
 };
+
+/** The pool by its tokens' symbols and its type; null unless every symbol is known. */
+function poolName(
+  tokens: Array<KnownToken | null>,
+  type: string | null | undefined
+): string | null {
+  const symbols = tokens.flatMap((token) => token?.symbol ?? []);
+  if (tokens.length === 0 || symbols.length < tokens.length) return null;
+  return `${symbols.join("/")} ${POOL_TYPE_LABEL[type ?? ""] ?? "pool"}`;
+}
 
 export function aquariusPositionEnricher(
   deps: AquariusEnrichDeps = defaultAquariusEnrichDeps
@@ -155,6 +195,21 @@ export function aquariusPositionEnricher(
     await Promise.all(
       positions.map(async (position) => {
         if (position.protocol !== "aquarius" || position.positionType !== "lp") return;
+        if (position.poolType === "concentrated") {
+          const tokens = await deps
+            .readConcentratedTokens(ctx.network, position.contractAddress)
+            .catch(() => null);
+          displays.set(positionKey(position), {
+            pool: poolName(await Promise.all((tokens ?? []).map(tokenFor)), position.poolType),
+            asset: null,
+            amount: null,
+            collateralAmount: null,
+            yieldPct: null,
+            yieldKind: null,
+            detail: null,
+          });
+          return;
+        }
         let pool: AquariusPoolView | null;
         try {
           pool = await deps.readPool(ctx.network, position.contractAddress, ctx.account);
@@ -175,12 +230,8 @@ export function aquariusPositionEnricher(
             ? `${formatUnits(amount, token.decimals)} ${token.symbol}`
             : `${amount} base units of ${address.slice(0, 4)}…${address.slice(-4)}`;
         };
-        const kind = POOL_TYPE_LABEL[position.poolType ?? pool.poolType ?? ""] ?? "pool";
-        const named = tokens.every((t) => t !== null)
-          ? `${tokens.map((t) => t!.symbol).join("/")} ${kind}`
-          : null;
         displays.set(positionKey(position), {
-          pool: named,
+          pool: poolName(tokens, position.poolType ?? pool.poolType),
           asset: "shares",
           amount: formatUnits(pool.shares, 7),
           collateralAmount: null,

@@ -13,6 +13,7 @@ import {
   externalRefInstanceEntry,
   i128Val,
   mockRpc,
+  poolUserVal,
   structVal,
 } from "./testnet-direct-read-helpers";
 
@@ -45,6 +46,7 @@ export interface Pool {
   code: string;
   /** Null for a concentrated pool, which has none. */
   shareToken: string | null;
+  /** In a concentrated pool, the liquidity of each account's one range. */
   shares: Shares;
 }
 
@@ -115,15 +117,29 @@ const balancesOf = (token: string, shares: Shares) =>
     contractDataEntry(token, variantVal("Balance", addressVal(account)), i128Val(amount))
   );
 
+/** An account that withdrew everything from a concentrated pool keeps an empty entry there. */
+const rangesOf = (pool: string, liquidity: Shares) =>
+  Object.entries(liquidity).map(([account, amount]) =>
+    contractDataEntry(
+      pool,
+      variantVal("User", addressVal(account)),
+      poolUserVal(amount, amount === 0n ? [] : [[-600, 600]])
+    )
+  );
+
 function poolInstance({ address, code, shareToken }: Pool, tokens: [string, string]) {
+  if (code === CONCENTRATED_CODE) {
+    return externalRefInstanceEntry(address, CODE_OWNER, CODE_TAG, [
+      [sym("Token0"), addressVal(tokens[0])],
+      [sym("Token1"), addressVal(tokens[1])],
+    ]);
+  }
   const storage: Array<[xdr.ScVal, xdr.ScVal]> = [
     [sym("TokenA"), addressVal(tokens[0])],
     [sym("TokenB"), addressVal(tokens[1])],
   ];
   if (shareToken !== null) storage.push([sym("TokenShare"), addressVal(shareToken)]);
-  return code === CONCENTRATED_CODE
-    ? externalRefInstanceEntry(address, CODE_OWNER, CODE_TAG, storage)
-    : contractInstanceEntry(address, code, storage);
+  return contractInstanceEntry(address, code, storage);
 }
 
 function entriesOf({ pairs, tokenSets }: AmmLedger) {
@@ -168,7 +184,9 @@ function entriesOf({ pairs, tokenSets }: AmmLedger) {
       ),
       ...pools.flatMap((pool) => [
         poolInstance(pool, tokens),
-        ...(pool.shareToken === null ? [] : balancesOf(pool.shareToken, pool.shares)),
+        ...(pool.shareToken === null
+          ? rangesOf(pool.address, pool.shares)
+          : balancesOf(pool.shareToken, pool.shares)),
       ]),
     ]),
   ];

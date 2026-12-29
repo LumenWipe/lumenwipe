@@ -31,6 +31,7 @@ const USER = Keypair.random().publicKey();
 const SOROSWAP_PAIRS = 221;
 const AQUARIUS_SETS = 343;
 const AQUARIUS_DOUBLE_SETS = 49;
+const FXDAO_CURRENCIES = ["EUR", "GBP", "USD"];
 
 const randomContract = (): string =>
   StrKey.encodeContract(StrKey.decodeEd25519PublicKey(Keypair.random().publicKey()));
@@ -62,6 +63,14 @@ function mainnetShapedLedger() {
       return contractInstanceEntry(e.address, e.wasmHash!, [
         [sym("TokensSetCounter"), u128(AQUARIUS_SETS)],
       ]);
+    }
+    if (e.protocol === "fxdao") {
+      const names = FXDAO_CURRENCIES.map((name) => xdr.ScVal.scvSymbol(name));
+      return contractInstanceEntry(
+        e.address,
+        e.wasmHash!,
+        names.map((name) => [variantVal("Currency", name), name])
+      );
     }
     return contractInstanceEntry(e.address, e.wasmHash!);
   });
@@ -189,7 +198,7 @@ test("a first mainnet-shaped sweep merges its reads into 12 calls, none above th
   ).length;
   const keys =
     probed +
-    (3 * blendPools + phoenix) +
+    (3 * blendPools + phoenix + FXDAO_CURRENCIES.length) +
     (2 * phoenix + SOROSWAP_PAIRS + AQUARIUS_SETS) +
     (SOROSWAP_PAIRS + AQUARIUS_SETS) +
     pools +

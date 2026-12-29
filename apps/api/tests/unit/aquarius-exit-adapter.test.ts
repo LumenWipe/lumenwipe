@@ -349,6 +349,7 @@ describe("aquarius exit adapter", () => {
       isRegistryFresh: () => true,
     });
     expect(concentrated.blockers.map((b) => b.code)).toEqual(["aquarius_pool_type_unsupported"]);
+    expect(concentrated.leaveEligible).toBe(true);
 
     const asRouter = registry([entry({ kind: "router" })]);
     const notPool = await runExitAdapter(adapter, position, ctx, {

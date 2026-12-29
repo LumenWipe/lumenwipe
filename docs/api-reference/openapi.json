@@ -11715,7 +11715,8 @@
             ]
           },
           "shareAmount": {
-            "type": "string"
+            "type": "string",
+            "description": "The account's LP shares, in base units. In a concentrated pool, which has no shares, the liquidity of the account's ranges."
           },
           "claimableAquaAmount": {
             "type": "string",

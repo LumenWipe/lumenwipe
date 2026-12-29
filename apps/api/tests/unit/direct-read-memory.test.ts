@@ -54,6 +54,8 @@ const fresh = async (ledger: AmmLedger, account: string) =>
 const instanceId = (contract: string) => new Contract(contract).getFootprint().toXdr("base64");
 const balanceId = (token: string, account: string) =>
   contractDataKey(token, variantVal("Balance", addressVal(account))).toXdr("base64");
+const poolUserId = (pool: string, account: string) =>
+  contractDataKey(pool, variantVal("User", addressVal(account))).toXdr("base64");
 const pairIndexId = (i: number) =>
   contractDataKey(FACTORY, variantVal("PairAddressesNIndexed", xdr.ScVal.scvU32(i))).toXdr(
     "base64"
@@ -207,6 +209,11 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
       expect(asked.has(balanceId(pair.address, ALICE))).toBe(true);
     });
     for (const pool of others) expect(asked.has(instanceId(pool.address))).toBe(false);
+    for (const pool of pools) {
+      const { address, shareToken } = pool;
+      const entry = shareToken ? balanceId(shareToken, ALICE) : poolUserId(address, ALICE);
+      expect(asked.has(entry)).toBe(true);
+    }
     // What the account holds is judged on the contract as it is now.
     expect(asked.has(instanceId(held!.address))).toBe(true);
     expect(asked.has(instanceId(ledger.pairs[1]!.address))).toBe(true);
@@ -259,14 +266,36 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
     expect(await askedForPools()).toBe(false);
   });
 
-  test("a held pool upgraded to code the registry does not know is flagged at once", async () => {
+  test("a position opened in a remembered concentrated pool is found, and gone once withdrawn", async () => {
     const ledger = smallLedger();
     const server = ammRpc(ledger);
     await sweep(server.rpc, ALICE, true);
-    ledger.tokenSets[0]!.pools[0]!.code = UNKNOWN_CODE;
-    const result = await sweep(server.rpc, ALICE, true);
-    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
-    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    const pool = ledger.tokenSets[1]!.pools[0]!;
+    for (const [liquidity, positions] of [
+      [9n, [{ contractAddress: pool.address, shareAmount: "9", poolType: "concentrated" }]],
+      [0n, []],
+    ] as const) {
+      pool.shares = { [ALICE]: liquidity };
+      const result = await sweep(server.rpc, ALICE, true);
+      expect(result.positions.filter((p) => p.contractAddress === pool.address)).toMatchObject([
+        ...positions,
+      ]);
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
+  });
+
+  test("a held pool upgraded to code the registry does not know is flagged at once", async () => {
+    for (const set of [0, 1]) {
+      const ledger = smallLedger();
+      const pool = ledger.tokenSets[set]!.pools[0]!;
+      pool.shares = { [ALICE]: 11n };
+      const server = ammRpc(ledger);
+      await sweep(server.rpc, ALICE, true);
+      pool.code = UNKNOWN_CODE;
+      const result = await sweep(server.rpc, ALICE, true);
+      expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
   });
 
   test("a held pool that no longer names the remembered share token is swept again in full", async () => {
@@ -337,10 +366,11 @@ test("after any mix of new pools, moved balances and upgrades, a remembering swe
   const amount = fc.bigInt({ min: 0n, max: 1_000n });
   const index = fc.nat({ max: 50 });
   const code = fc.constantFrom(STABLE_CODE, UNKNOWN_CODE);
+  const newCode = fc.constantFrom(STABLE_CODE, CONCENTRATED_CODE);
   const change = fc.oneof(
     fc.record({ kind: fc.constant("pair" as const), amount }),
     fc.record({ kind: fc.constant("tokenSet" as const), amount }),
-    fc.record({ kind: fc.constant("pool" as const), index, amount }),
+    fc.record({ kind: fc.constant("pool" as const), index, amount, code: newCode }),
     fc.record({ kind: fc.constant("pairBalance" as const), index, amount }),
     fc.record({ kind: fc.constant("poolBalance" as const), index, amount }),
     fc.record({ kind: fc.constant("pairCode" as const), index }),
@@ -359,7 +389,7 @@ test("after any mix of new pools, moved balances and upgrades, a remembering swe
         else if (step.kind === "tokenSet")
           ledger.tokenSets.push(newTokenSet(newPool({ [ALICE]: step.amount })));
         else if (step.kind === "pool")
-          at(ledger.tokenSets, step.index).pools.push(newPool({ [ALICE]: step.amount }));
+          at(ledger.tokenSets, step.index).pools.push(newPool({ [ALICE]: step.amount }, step.code));
         else if (step.kind === "pairBalance")
           at(ledger.pairs, step.index).shares = { [ALICE]: step.amount };
         else if (step.kind === "poolBalance")

@@ -54,7 +54,8 @@ const PROTOCOLS: Record<string, ProtocolFacts> = {
     name: "Aquarius",
     position: "AMM liquidity and AQUA rewards",
     exit: "Withdrawn and claimed",
-    limits: "A pool whose code version is not in the registry is flagged for manual review",
+    limits:
+      "Concentrated pools are listed but have no exit; unknown pool code is flagged for review",
   },
   soroswap: {
     name: "Soroswap",

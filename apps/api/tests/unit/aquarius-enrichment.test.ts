@@ -10,11 +10,13 @@ import {
 import {
   aquariusPositionEnricher,
   readAquariusPool,
+  readConcentratedTokens,
   type AquariusEnrichDeps,
   type AquariusPoolView,
 } from "@/lib/defi-positions/enrich/aquarius";
 import { positionKey, type EnrichContext } from "@/lib/defi-positions/enrich";
 import { ARCHIVED, withArchivedEntries } from "./fixtures/entry-archival";
+import { contractInstanceEntry, mockRpc } from "./fixtures/testnet-direct-read-helpers";
 
 const ACCOUNT = "GBUYBKHUCCAKG4LM76DONHABFRZSZEHK7ARNEEXBZ3CMVIYKZXPLPVRG";
 const POOL = "CDLYWB5CCSNOEXPGHSKYO4FW3R4XFQVI2HR2QC735YDVCSEQJABQDFXI";
@@ -48,6 +50,7 @@ function deps(
 ): AquariusEnrichDeps {
   return {
     readPool: async () => pool,
+    readConcentratedTokens: async () => [XLM_SAC, OTHER],
     tokenMetadata: async (_n, id) => {
       if (id === OTHER) return { symbol: "USDC", decimals: 6 };
       throw new Error("unknown token");
@@ -185,5 +188,61 @@ describe("aquarius enricher", () => {
       })
     )([position], ctx);
     expect(throwing.size).toBe(0);
+  });
+});
+
+describe("a concentrated position", () => {
+  const concentrated: AquariusLpPosition = {
+    protocol: "aquarius",
+    positionType: "lp",
+    contractAddress: POOL,
+    shareAmount: "1469601558",
+    usdValue: null,
+    poolType: "concentrated",
+  };
+  const unnamed = {
+    pool: null,
+    asset: null,
+    amount: null,
+    collateralAmount: null,
+    yieldPct: null,
+    yieldKind: null,
+    detail: null,
+  };
+  const fails = async (): Promise<never> => {
+    throw new Error("rpc down");
+  };
+  const shown = async (over: Partial<AquariusEnrichDeps> = {}) => {
+    const enrich = aquariusPositionEnricher(deps(null, { readPool: fails, ...over }));
+    return (await enrich([concentrated], ctx)).get(positionKey(concentrated));
+  };
+
+  test("is shown by its pool's name, and its liquidity is not shown as an amount", async () => {
+    expect(await shown()).toEqual({ ...unnamed, pool: "XLM/USDC concentrated pool" });
+  });
+
+  test("keeps a display without an amount when its pool cannot be named", async () => {
+    for (const over of [
+      { readConcentratedTokens: async () => null },
+      { readConcentratedTokens: fails },
+      { tokenMetadata: fails },
+    ]) {
+      expect(await shown(over)).toEqual(unnamed);
+    }
+  });
+
+  test("names its pool by the two tokens the pool's instance keeps, or not at all", async () => {
+    const token = (key: string, address: string): [xdr.ScVal, xdr.ScVal] => [
+      xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(key)]),
+      new Address(address).toScVal(),
+    ];
+    const first = token("Token0", XLM_SAC);
+    const second = token("Token1", OTHER);
+    const read = (...storage: Array<[xdr.ScVal, xdr.ScVal]>) =>
+      readConcentratedTokens(mockRpc([contractInstanceEntry(POOL, "d".repeat(64), storage)]), POOL);
+    expect(await read(second, first)).toEqual([XLM_SAC, OTHER]);
+    expect(await read(first)).toBeNull();
+    expect(await read(second)).toBeNull();
+    expect(await readConcentratedTokens(mockRpc([]), POOL)).toBeNull();
   });
 });

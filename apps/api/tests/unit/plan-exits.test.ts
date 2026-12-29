@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { BlendSupplyPosition, DefiPosition, PhoenixLpPosition } from "@lumenwipe/types";
+import type {
+  AquariusLpPosition,
+  BlendSupplyPosition,
+  DefiPosition,
+  PhoenixLpPosition,
+} from "@lumenwipe/types";
 import {
   DEFI_POSITION_LEFT_BEHIND_CODE,
   groupExitTargets,
@@ -32,6 +37,17 @@ function phoenixLp(contract: string): PhoenixLpPosition {
     contractAddress: contract,
     shareAmount: "1",
     usdValue: null,
+  };
+}
+
+function aquariusLp(contract: string, over: Partial<AquariusLpPosition> = {}): AquariusLpPosition {
+  return {
+    protocol: "aquarius",
+    positionType: "lp",
+    contractAddress: contract,
+    shareAmount: "1",
+    usdValue: null,
+    ...over,
   };
 }
 
@@ -86,6 +102,24 @@ describe("planExitSteps", () => {
     expect(steps).toEqual([]);
     expect(blockers.map((b) => b.code)).toEqual(["defi_exit_unsupported"]);
     expect(blockers[0]!.message).toContain("xBull");
+  });
+
+  test("a concentrated Aquarius pool blocks before anything is read, and can be left behind", () => {
+    const positions = [
+      aquariusLp(POOL_A, { poolType: "stable" }),
+      aquariusLp(POOL_B, { poolType: "concentrated" }),
+    ];
+    const held = planExitSteps(positions, 0);
+    expect(held.steps.map((s) => s.affectedContract)).toEqual([POOL_A]);
+    expect(held.blockers.map((b) => b.code)).toEqual(["defi_exit_unsupported"]);
+    expect(held.blockers[0]!.message).toContain(
+      "Close it and claim any rewards through Aquarius before continuing."
+    );
+    expect(held.leavable.map((t) => t.contract)).toEqual([POOL_B]);
+
+    const left = planExitSteps(positions, 0, { blocked: new Map(), leftBehind: new Set([POOL_B]) });
+    expect(left.steps.map((s) => s.affectedContract)).toEqual([POOL_A]);
+    expect(left.blockers.map((b) => b.code)).toEqual([DEFI_POSITION_LEFT_BEHIND_CODE]);
   });
 
   test("a backstop deposit is the Blend adapter's too: alone or beside a supply, one exit step", () => {

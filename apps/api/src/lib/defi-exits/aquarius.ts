@@ -47,7 +47,7 @@ import { REWARD_RATE_SCALE, rewardIsWorthClaiming } from "./reward-dust";
  * a read-only call, never signed.
  *
  * Constant-product and stableswap pools are share-based and exit here. Concentrated-liquidity
- * pools keep positions as tick ranges without shares and are refused by name.
+ * pools keep positions as tick ranges without shares and have no exit.
  */
 
 export interface AquariusPoolState {
@@ -324,8 +324,14 @@ export function aquariusExitAdapter(): ExitAdapter<AquariusLpPosition, AquariusL
   return {
     protocol: "aquarius",
 
+    // A concentrated pool has no shares to withdraw. Saying so here, from the position alone,
+    // holds the plan and the build before any round, without a read that can fail.
     supports(position: DefiPosition): position is AquariusLpPosition {
-      return position.protocol === "aquarius" && position.positionType === "lp";
+      return (
+        position.protocol === "aquarius" &&
+        position.positionType === "lp" &&
+        position.poolType !== "concentrated"
+      );
     },
 
     async readLive(position, code, ctx, rpc): Promise<AquariusLive> {

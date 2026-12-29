@@ -308,22 +308,20 @@ export const BLOCKER_MESSAGES = {
   "blocker.defiDetectedWithTrustlines": message(
     ({ count: n }: { count: number }) =>
       `A direct on-chain check found ${n} DeFi position${plural(n, "", "s")} (shown below), ` +
-      `and this close includes ${plural(n, "its", "their")} exit, but this account also holds ` +
-      "trustlines that check cannot rule out. Confirm that they are for other assets, not open " +
-      "DeFi positions, before proceeding.",
+      "but this account also holds trustlines that check cannot rule out. Confirm that they are " +
+      "for other assets, not open DeFi positions, before proceeding.",
     ({ count: n }) =>
       `Una revisión directa on-chain encontró ${count(n, "posición de DeFi", "posiciones de DeFi")} ` +
-      `(${plural(n, "se muestra", "se muestran")} abajo), y este cierre incluye su salida, pero ` +
-      "esta cuenta también tiene trustlines que esa revisión no puede descartar. Confirma que " +
-      "son de otros activos, no posiciones de DeFi abiertas, antes de seguir."
+      `(${plural(n, "se muestra", "se muestran")} abajo), pero esta cuenta también tiene ` +
+      "trustlines que esa revisión no puede descartar. Confirma que son de otros activos, no " +
+      "posiciones de DeFi abiertas, antes de seguir."
   ),
   "blocker.defiDetected": message(
     ({ count: n }: { count: number }) =>
-      `A direct on-chain check found ${n} DeFi position${plural(n, "", "s")} (shown below), ` +
-      `and this close includes ${plural(n, "its", "their")} exit.`,
+      `A direct on-chain check found ${n} DeFi position${plural(n, "", "s")} (shown below).`,
     ({ count: n }) =>
       `Una revisión directa on-chain encontró ${count(n, "posición de DeFi", "posiciones de DeFi")} ` +
-      `(${plural(n, "se muestra", "se muestran")} abajo), y este cierre incluye su salida.`
+      `(${plural(n, "se muestra", "se muestran")} abajo).`
   ),
   "blocker.defiStale": message(
     ({ age, threshold }: { age: number; threshold: number }) =>

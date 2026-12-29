@@ -500,12 +500,12 @@ export const EXIT_MESSAGES = {
   "exit.aquarius.poolTypeUnsupported": message(
     ({ pool, version }: { pool: string; version: string }) =>
       `The Aquarius pool ${pool} is a ${version} pool. LumenWipe exits share-based pools ` +
-      "(constant-product and stableswap) only; withdraw this position through Aquarius before " +
-      "continuing.",
+      "(constant-product and stableswap) only; withdraw this position and claim its AQUA " +
+      "rewards through Aquarius before continuing.",
     ({ pool, version }) =>
       `El pool ${pool} de Aquarius es un pool ${version}. LumenWipe solo sale de pools basados ` +
-      "en participaciones (constant-product y stableswap); retira esta posición a través de " +
-      "Aquarius antes de seguir."
+      "en participaciones (constant-product y stableswap); retira esta posición y reclama sus " +
+      "recompensas de AQUA a través de Aquarius antes de seguir."
   ),
   "exit.aquarius.sharesUnreadable": sharesUnreadable("pool", "Aquarius"),
   "exit.aquarius.rewardsUnreadable": message(
@@ -796,12 +796,13 @@ export const EXIT_MESSAGES = {
   "exit.plan.unsupported": message(
     ({ count: n, label, contract }: { count: number; label: string; contract: string }) =>
       `This account holds ${n} ${label} position${plural(n, "", "s")} ` +
-      `in ${contract} that LumenWipe cannot exit yet. Close ` +
-      `${plural(n, "it", "them")} through ${label} before continuing.`,
+      `in ${contract} that LumenWipe cannot exit yet. Close ${plural(n, "it", "them")} and ` +
+      `claim any rewards through ${label} before continuing.`,
     ({ count: n, label, contract }) =>
       `Esta cuenta tiene ${n} ${plural(n, "posición", "posiciones")} de ${label} en ${contract} ` +
       `de ${plural(n, "la", "las")} que LumenWipe todavía no puede salir. ` +
-      `${plural(n, "Ciérrala", "Ciérralas")} a través de ${label} antes de seguir.`
+      `${plural(n, "Ciérrala", "Ciérralas")} y reclama cualquier recompensa a través de ` +
+      `${label} antes de seguir.`
   ),
   "exit.plan.leftBehind": message(
     (target: Leavable) =>
@@ -837,11 +838,11 @@ export const EXIT_MESSAGES = {
 
   "exit.round.unsupported": message(
     ({ protocol }: Protocol) =>
-      `This account holds a ${protocol} position LumenWipe cannot exit yet. Close it ` +
-      `through ${protocol} before continuing.`,
+      `This account holds a ${protocol} position LumenWipe cannot exit yet. Close it and claim ` +
+      `any rewards through ${protocol} before continuing.`,
     ({ protocol }) =>
       `Esta cuenta tiene una posición de ${protocol} de la que LumenWipe todavía no puede salir. ` +
-      `Ciérrala a través de ${protocol} antes de seguir.`
+      `Ciérrala y reclama cualquier recompensa a través de ${protocol} antes de seguir.`
   ),
   "exit.round.fallback": message(
     () => "This DeFi position could not be exited safely.",

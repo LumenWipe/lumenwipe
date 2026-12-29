@@ -21,9 +21,9 @@
  *    backs, the way OctoPos reports it on mainnet.
  *  - Soroswap: pairs are enumerated from the factory and their SEP-41 share balances read; see
  *    readSoroswapFactoryPairs.
- *  - Aquarius: pools are enumerated from the router and each pool's separate share token read;
- *    see readAquariusRouterPools. Concentrated-liquidity pools (tick-range positions, no share
- *    token) are not read here.
+ *  - Aquarius: pools are enumerated from the router and the account's entry in each one read: its
+ *    balance of the pool's separate share token or, in a concentrated-liquidity pool, its own
+ *    ranges; see readAquariusRouterPools.
  *  - Phoenix: a registered pool's `CONFIG` names its `share_token`, a separate SEP-41 contract,
  *    and its `stake_contract`. The account's LP shares are that token's `Balance(Address)`, and
  *    its stakes the stake contract's `BondingInfo`, read together; see readPhoenixPosition.
@@ -34,6 +34,9 @@
  * mechanically derived from each protocol's declared field shape, not assumed. Value decoding
  * uses `scValToNative`, which handles the Map/Vec distinction generically, so the key is the only
  * part this module has to construct by hand.
+ *
+ * What the ledger holds for the account and this read cannot make sense of is reported in
+ * `unrecognizedPositions`. Only an entry that is missing or empty means no position.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -254,9 +257,12 @@ function mergedReads(rpc: LedgerReader): LedgerBatchReader {
   };
 }
 
-function contractDataScVal(val: xdr.LedgerEntryData | undefined): unknown {
-  if (!val) return undefined;
-  return scValToNative(contractDataEntry(val).val);
+const entryVal = (entry: xdr.LedgerEntryData | undefined): xdr.ScVal | undefined =>
+  entry ? contractDataEntry(entry).val : undefined;
+
+function contractDataScVal(entry: xdr.LedgerEntryData | undefined): unknown {
+  const val = entryVal(entry);
+  return val && scValToNative(val);
 }
 
 /** A Rust `Map<K,V>` may decode to a JS `Map` or a plain object depending on key type -
@@ -345,38 +351,66 @@ function verifyEntry(
 
 // ─── Blend pool: supply/borrow ────────────────────────────────────────────────
 
+/** One side of an account's entry in a Blend pool, as amounts by reserve index; null when it is not
+ *  that. */
+function reserveAmounts(side: unknown): Array<[string, bigint]> | null {
+  if (!isRecord(side)) return null;
+  const amounts: Array<[string, bigint]> = [];
+  for (const [index, amount] of mapEntries(side)) {
+    const value = asBigInt(amount);
+    if (value === null) return null;
+    amounts.push([index, value]);
+  }
+  return amounts;
+}
+
 async function readBlendPoolPositions(
   read: LedgerBatchReader,
   entry: ContractRegistryEntry,
-  address: string
+  address: string,
+  unrecognized: UnrecognizedDefiPosition[]
 ): Promise<DefiPosition[]> {
+  const flag = (rawType: string, reason: string): void => {
+    unrecognized.push({ protocol: "blend", rawType, reason });
+  };
   const resListKey = contractDataKey(entry.address, symbolVal("ResList"));
   const positionsKey = contractDataKey(entry.address, variantVal("Positions", addressVal(address)));
   const results = await read([resListKey, positionsKey]);
 
-  const resListNative = contractDataScVal(results.get(resListKey.toXdr("base64")));
-  const reserveList = Array.isArray(resListNative) ? (resListNative as string[]) : [];
-
-  const positionsNative = contractDataScVal(results.get(positionsKey.toXdr("base64")));
-  if (!isRecord(positionsNative)) return [];
-
-  const assetFor = (index: string): string | null => reserveList[Number(index)] ?? null;
-  const supplyTotals = new Map<string, bigint>();
-  for (const [index, amount] of mapEntries(positionsNative.supply)) {
-    const value = asBigInt(amount);
-    if (value === null) continue;
-    supplyTotals.set(index, (supplyTotals.get(index) ?? 0n) + value);
+  const held = results.get(positionsKey.toXdr("base64"));
+  if (!held) return [];
+  const sides = contractDataScVal(held);
+  const supply = isRecord(sides) ? reserveAmounts(sides.supply) : null;
+  const collateral = isRecord(sides) ? reserveAmounts(sides.collateral) : null;
+  const liabilities = isRecord(sides) ? reserveAmounts(sides.liabilities) : null;
+  if (!supply || !collateral || !liabilities) {
+    flag(
+      "positions-unreadable",
+      `pool ${entry.address} holds an entry for this account that could not be decoded`
+    );
+    return [];
   }
-  for (const [index, amount] of mapEntries(positionsNative.collateral)) {
-    const value = asBigInt(amount);
-    if (value === null) continue;
-    supplyTotals.set(index, (supplyTotals.get(index) ?? 0n) + value);
+
+  const reserveList = contractDataScVal(results.get(resListKey.toXdr("base64")));
+  const assetFor = (index: string, amount: bigint): string | null => {
+    const asset: unknown = Array.isArray(reserveList) ? reserveList[Number(index)] : undefined;
+    if (typeof asset === "string") return asset;
+    flag(
+      "reserve-unknown",
+      `pool ${entry.address} holds ${amount} for this account in reserve ${index}, whose asset could not be read`
+    );
+    return null;
+  };
+
+  const supplyTotals = new Map<string, bigint>();
+  for (const [index, amount] of [...supply, ...collateral]) {
+    supplyTotals.set(index, (supplyTotals.get(index) ?? 0n) + amount);
   }
 
   const positions: DefiPosition[] = [];
   for (const [index, total] of supplyTotals) {
-    const assetAddress = assetFor(index);
-    if (!assetAddress || total === 0n) continue;
+    const assetAddress = total === 0n ? null : assetFor(index, total);
+    if (!assetAddress) continue;
     const position: BlendSupplyPosition = {
       protocol: "blend",
       positionType: "supply",
@@ -389,11 +423,9 @@ async function readBlendPoolPositions(
     positions.push(position);
   }
 
-  for (const [index, amount] of mapEntries(positionsNative.liabilities)) {
-    const debt = asBigInt(amount);
-    if (debt === null) continue;
-    const assetAddress = assetFor(index);
-    if (!assetAddress || debt === 0n) continue;
+  for (const [index, debt] of liabilities) {
+    const assetAddress = debt === 0n ? null : assetFor(index, debt);
+    if (!assetAddress) continue;
     const position: BlendBorrowPosition = {
       protocol: "blend",
       positionType: "borrow",
@@ -482,9 +514,6 @@ async function readBlendBackstopPositions(
   return positions;
 }
 
-const entryVal = (entry: xdr.LedgerEntryData | undefined): xdr.ScVal | undefined =>
-  entry ? contractDataEntry(entry).val : undefined;
-
 // ─── the lists of pools ──────────────────────────────────────────────────────
 
 /** How long a full sweep's lists of pools may stand in for reading every pool again. */
@@ -494,9 +523,10 @@ export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
  * The pools a full sweep found, kept only for a factory or router that was read without a gap.
  * The indexes behind them only grow (the factory's `PairAddressesNIndexed`, the router's
  * `TokensSet`), so entries past a remembered list are the new ones, and which pools a token set
- * has is read every time. What can go stale is a pool's own instance. One the account holds the
- * remembered share token of is read again; any other is taken as it was until this expires. Only
- * an upgrade can change the share token, which a pool writes once, at creation.
+ * has is read every time. What can go stale is a pool's own instance. One the account holds
+ * something in, by the remembered share token or in the pool's own storage, is read again; any other
+ * is taken as it was until this expires. Only an upgrade can change which of the two it is, or the
+ * share token, which a pool writes once, at creation.
  */
 interface PoolCatalogue {
   readAt: number;
@@ -632,9 +662,18 @@ async function readSoroswapFactoryPairs(
   const balances = await read(balanceKeys);
   const held: Array<{ pair: string; shares: bigint }> = [];
   for (let i = 0; i < pairList.length; i++) {
-    const shares = asBigInt(contractDataScVal(balances.get(balanceKeys[i]!.toXdr("base64"))));
-    if (shares === null || shares === 0n) continue;
-    held.push({ pair: pairList[i]!, shares });
+    const balance = balances.get(balanceKeys[i]!.toXdr("base64"));
+    if (!balance) continue;
+    const pair = pairList[i]!;
+    const shares = asBigInt(contractDataScVal(balance));
+    if (shares === null) {
+      flag(
+        "pair-balance-unreadable",
+        `Soroswap pair ${pair} holds an entry for this account that could not be decoded`
+      );
+    } else if (shares !== 0n) {
+      held.push({ pair, shares });
+    }
   }
   if (held.length === 0) return [];
 
@@ -920,16 +959,38 @@ async function enumerateRouterPools(
   return { tokenSets, pools: views, complete: !indexGap && missing === 0 && !codeUnresolved };
 }
 
+interface AquariusHolding {
+  amount: bigint;
+  /** Whether the account has something there. */
+  open: boolean;
+}
+
+function sharesHeld(balance: unknown): AquariusHolding | null {
+  const amount = asBigInt(balance);
+  return amount === null ? null : { amount, open: amount !== 0n };
+}
+
+/** What a concentrated pool keeps for an account: its tick ranges and their liquidity. The entry
+ *  stays, empty, once everything is withdrawn. */
+function rangesHeld(user: unknown): AquariusHolding | null {
+  if (!isRecord(user) || !Array.isArray(user.positions)) return null;
+  const amount = asBigInt(user.raw_liquidity);
+  return amount === null ? null : { amount, open: amount !== 0n || user.positions.length > 0 };
+}
+
 /**
- * Aquarius pools are deployed by the router and come in three codes (constant-product, stableswap,
- * concentrated); each pool's LP shares live in a separate share-token contract. The registry lists
- * the router and one representative pool per code, and the pools are enumerated here from the
- * router's storage (`TokensSetCounter`, `TokensSet(i)`, `TokensSetPools(hash)`; aquarius
- * liquidity_pool_router). Every share-based pool's share token is read for the account's SEP-41
- * `Balance(account)` in one chunked sweep, so a stranger gifting shares in many pools adds no
- * reads. A held pool is matched against the registry's pool codes; a code the registry has not
- * verified is flagged, never decoded. Concentrated pools keep positions as tick ranges without
- * shares and are skipped by this read (OctoPos reports them on mainnet).
+ * Aquarius pools are deployed by the router and come in three codes. The LP shares of a
+ * constant-product or stableswap pool live in a separate share-token contract; a concentrated pool
+ * has no shares and keeps each account's ranges itself. The registry lists the router and one
+ * representative pool per code, and the pools are enumerated here from the router's storage
+ * (`TokensSetCounter`, `TokensSet(i)`, `TokensSetPools(hash)`; aquarius liquidity_pool_router).
+ * The account's entry in each one, the share token's SEP-41 `Balance(account)` or the concentrated
+ * pool's `User(account)`, is read in one chunked sweep, so a stranger gifting shares in many pools
+ * adds no reads. A held pool is matched against the registry's pool codes; a code the registry has
+ * not verified is flagged, never decoded.
+ *
+ * A concentrated position is reported with the liquidity of its ranges as `shareAmount` and without
+ * `tokens`, the assets an exit pays into the account: LumenWipe has no exit for these pools.
  */
 async function readAquariusRouterPools(
   read: LedgerBatchReader,
@@ -960,39 +1021,52 @@ async function readAquariusRouterPools(
   if (list === null) return [];
   if (list.complete) lists.learned.routers.set(router.address, list);
 
-  const readable: Array<
-    AquariusPoolView & { shareToken: string; type: AquariusPoolType | undefined }
-  > = [];
+  const readable: Array<{
+    view: AquariusPoolView;
+    type: AquariusPoolType | undefined;
+    /** The entry that says what the account has in the pool. */
+    key: xdr.LedgerKey;
+  }> = [];
   for (const view of list.pools.values()) {
     const code = view.code;
     const type = code
       ? knownCodes.find(({ entry }) => codeMatchesEntry(entry, code))?.type
       : undefined;
-    if (type === "concentrated") continue;
-    if (!view.shareToken) {
-      // A share-based pool always names its share token. Without one, and without a verified
-      // code, this may be a pool code the registry does not know yet - and the account may hold
-      // a position there that cannot be read.
-      if (!type) {
-        flag(
-          "pool-code-unknown",
-          `Aquarius pool ${view.pool} runs code the registry has not verified and names no share token, so this account's position in it, if any, cannot be read`
-        );
-      }
-      continue;
+    if (type === "concentrated") {
+      const key = contractDataKey(view.pool, variantVal("User", addressVal(address)));
+      readable.push({ view, type, key });
+    } else if (view.shareToken) {
+      const key = contractDataKey(view.shareToken, variantVal("Balance", addressVal(address)));
+      readable.push({ view, type, key });
+    } else {
+      // A share-based pool always names its share token. Without one the account may hold a
+      // position there that cannot be read: in a pool code the registry does not know yet, or in
+      // one it does whose instance is not what that code writes.
+      flag(
+        type ? "pool-share-token-unknown" : "pool-code-unknown",
+        type
+          ? `Aquarius pool ${view.pool} names no share token, so this account's position in it, if any, cannot be read`
+          : `Aquarius pool ${view.pool} runs code the registry has not verified and names no share token, so this account's position in it, if any, cannot be read`
+      );
     }
-    readable.push({ ...view, shareToken: view.shareToken, type });
   }
 
-  const balanceKeys = readable.map((v) =>
-    contractDataKey(v.shareToken, variantVal("Balance", addressVal(address)))
-  );
-  const balances = await read(balanceKeys);
-  const held: Array<{ view: (typeof readable)[number]; shares: bigint }> = [];
-  readable.forEach((view, i) => {
-    const shares = asBigInt(contractDataScVal(balances.get(balanceKeys[i]!.toXdr("base64"))));
-    if (shares !== null && shares !== 0n) held.push({ view, shares });
-  });
+  const entriesHeld = await read(readable.map(({ key }) => key));
+  const held: Array<(typeof readable)[number] & { amount: bigint }> = [];
+  for (const pool of readable) {
+    const entry = entriesHeld.get(pool.key.toXdr("base64"));
+    if (!entry) continue;
+    const native = contractDataScVal(entry);
+    const holding = pool.type === "concentrated" ? rangesHeld(native) : sharesHeld(native);
+    if (!holding) {
+      flag(
+        "pool-balance-unreadable",
+        `Aquarius pool ${pool.view.pool} holds an entry for this account that could not be decoded`
+      );
+    } else if (holding.open) {
+      held.push({ ...pool, amount: holding.amount });
+    }
+  }
   // Answered from the list's own read when this sweep made it, so only a remembered pool can differ.
   const live = await readPoolViews(
     read,
@@ -1006,11 +1080,11 @@ async function readAquariusRouterPools(
   }
 
   const positions: DefiPosition[] = [];
-  for (const { view, shares } of held) {
-    if (!view.type) {
+  for (const { view, type, amount } of held) {
+    if (!type) {
       flag(
         "pool-code-unknown",
-        `Aquarius pool ${view.pool} holds ${shares} shares for this account but runs code the registry has not verified as an Aquarius pool`
+        `Aquarius pool ${view.pool} holds ${amount} shares for this account but runs code the registry has not verified as an Aquarius pool`
       );
       continue;
     }
@@ -1019,10 +1093,10 @@ async function readAquariusRouterPools(
       positionType: "lp",
       contractAddress: view.pool,
       wasmHash: view.code?.wasmHash,
-      shareAmount: shares.toString(),
+      shareAmount: amount.toString(),
       usdValue: null,
-      shareToken: view.shareToken,
-      poolType: view.type,
+      ...(view.shareToken ? { shareToken: view.shareToken } : {}),
+      poolType: type,
       // Omitted rather than empty when the instance did not list every token: an exit would read
       // an empty list as "no minimums to set".
       ...(view.tokens ? { tokens: view.tokens } : {}),
@@ -1048,10 +1122,19 @@ async function readPhoenixPosition(
   verifiedStakes: ReadonlySet<string>,
   unrecognized: UnrecognizedDefiPosition[]
 ): Promise<DefiPosition[]> {
+  const flag = (rawType: string, reason: string): void => {
+    unrecognized.push({ protocol: "phoenix", rawType, reason });
+  };
   const configKey = phoenixConfigKey(entry.address);
   const config = (await read([configKey])).get(configKey.toXdr("base64"));
   const shareToken = config ? phoenixShareToken(config) : null;
-  if (!config || !shareToken) return [];
+  if (!config || !shareToken) {
+    flag(
+      "pool-config-unreadable",
+      `pool ${entry.address} does not say which share token it uses, so this account's shares and stakes in it, if any, cannot be read`
+    );
+    return [];
+  }
   const stakeContract = phoenixStakeContract(config);
 
   const balanceKey = contractDataKey(shareToken, variantVal("Balance", addressVal(address)));
@@ -1059,9 +1142,14 @@ async function readPhoenixPosition(
   const results = await read(bondingKey ? [balanceKey, bondingKey] : [balanceKey]);
 
   const positions: DefiPosition[] = [];
-  const native = contractDataScVal(results.get(balanceKey.toXdr("base64")));
-  const shareAmount = typeof native === "bigint" ? native : null;
-  if (shareAmount !== null && shareAmount > 0n) {
+  const balance = results.get(balanceKey.toXdr("base64"));
+  const shareAmount = balance ? asBigInt(contractDataScVal(balance)) : 0n;
+  if (shareAmount === null) {
+    flag(
+      "share-balance-unreadable",
+      `share token ${shareToken} of pool ${entry.address} holds an entry for this account that could not be decoded`
+    );
+  } else if (shareAmount > 0n) {
     const lp: PhoenixLpPosition = {
       protocol: "phoenix",
       positionType: "lp",
@@ -1075,21 +1163,19 @@ async function readPhoenixPosition(
   }
 
   if (!stakeContract || !bondingKey) {
-    unrecognized.push({
-      protocol: "phoenix",
-      rawType: "stake-contract-unknown",
-      reason: `pool ${entry.address} names share token ${shareToken} but no stake contract, so its stakes cannot be read`,
-    });
+    flag(
+      "stake-contract-unknown",
+      `pool ${entry.address} names share token ${shareToken} but no stake contract, so its stakes cannot be read`
+    );
     return positions;
   }
   const bonding = results.get(bondingKey.toXdr("base64"));
   if (!bonding) return positions;
   if (!verifiedStakes.has(stakeContract)) {
-    unrecognized.push({
-      protocol: "phoenix",
-      rawType: "stake-contract-unregistered",
-      reason: `pool ${entry.address} names stake contract ${stakeContract}, which holds an entry for this account but is not a verified registry stake contract on ${entry.network}`,
-    });
+    flag(
+      "stake-contract-unregistered",
+      `pool ${entry.address} names stake contract ${stakeContract}, which holds an entry for this account but is not a verified registry stake contract on ${entry.network}`
+    );
     return positions;
   }
   let stakes: ReturnType<typeof stakesFrom>;
@@ -1099,11 +1185,10 @@ async function readPhoenixPosition(
     stakes = null;
   }
   if (stakes === null) {
-    unrecognized.push({
-      protocol: "phoenix",
-      rawType: "bonding-info-unreadable",
-      reason: `stake contract ${stakeContract} holds an entry for this account that could not be decoded`,
-    });
+    flag(
+      "bonding-info-unreadable",
+      `stake contract ${stakeContract} holds an entry for this account that could not be decoded`
+    );
     return positions;
   }
   for (const stake of stakes) {
@@ -1133,9 +1218,18 @@ async function readFxdaoVaults(
   read: LedgerBatchReader,
   entry: ContractRegistryEntry,
   instance: xdr.LedgerEntryData,
-  address: string
+  address: string,
+  unrecognized: UnrecognizedDefiPosition[]
 ): Promise<DefiPosition[]> {
   const denominations = fxdaoDenominations(instance);
+  if (denominations.length === 0) {
+    unrecognized.push({
+      protocol: "fxdao",
+      rawType: "vault-denominations-unknown",
+      reason: `FxDAO contract ${entry.address} names no currency, so this account's vaults, if any, cannot be read`,
+    });
+    return [];
+  }
   const keys = denominations.map((denom) =>
     contractDataKey(
       entry.address,
@@ -1146,11 +1240,19 @@ async function readFxdaoVaults(
 
   const positions: DefiPosition[] = [];
   denominations.forEach((denomination, i) => {
-    const native = contractDataScVal(results.get(keys[i]!.toXdr("base64")));
-    if (!isRecord(native)) return;
-    const collateral = native.total_collateral;
-    const debt = native.total_debt;
-    if (typeof collateral !== "bigint" || typeof debt !== "bigint") return;
+    const vault = results.get(keys[i]!.toXdr("base64"));
+    if (!vault) return;
+    const native = contractDataScVal(vault);
+    const collateral = isRecord(native) ? asBigInt(native.total_collateral) : null;
+    const debt = isRecord(native) ? asBigInt(native.total_debt) : null;
+    if (collateral === null || debt === null) {
+      unrecognized.push({
+        protocol: "fxdao",
+        rawType: "vault-unreadable",
+        reason: `${entry.address} holds a ${denomination} vault for this account that could not be decoded`,
+      });
+      return;
+    }
     const debtToken = fxdaoCurrencyContract(instance, denomination);
     const position: FxdaoCdpPosition = {
       protocol: "fxdao",
@@ -1208,9 +1310,9 @@ async function readEntry(
       ...(await readAquariusRouterPools(read, entry, entries, address, unrecognized, lists))
     );
   } else if (entry.protocol === "blend" && entry.kind === "pool") {
-    positions.push(...(await readBlendPoolPositions(read, entry, address)));
+    positions.push(...(await readBlendPoolPositions(read, entry, address, unrecognized)));
   } else if (entry.protocol === "fxdao" && entry.kind === "vault") {
-    positions.push(...(await readFxdaoVaults(read, entry, instance, address)));
+    positions.push(...(await readFxdaoVaults(read, entry, instance, address, unrecognized)));
   } else if (entry.protocol === "phoenix" && entry.kind === "pool") {
     positions.push(
       ...(await readPhoenixPosition(read, entry, address, verifiedStakes, unrecognized))

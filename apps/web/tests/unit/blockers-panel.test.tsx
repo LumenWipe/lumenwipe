@@ -58,8 +58,7 @@ function expectVerifiedOnly(message: string) {
 }
 
 test("a confirmed sweep with positions reads as verified on-chain, with the scope caveat under Learn more", () => {
-  const message =
-    "A direct on-chain check found 1 DeFi position (shown below), and this close includes its exit.";
+  const message = "A direct on-chain check found 1 DeFi position (shown below).";
   render(
     <BlockersPanel
       blockers={[{ code: "defi_positions_unconfirmed_but_detected", message, helpUrl: HELP_URL }]}
