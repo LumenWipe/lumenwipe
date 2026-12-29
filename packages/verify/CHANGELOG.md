@@ -7,6 +7,11 @@ release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- `AccountState` gains an optional `claimableBalancesUnknown`: `claimableBalances` is empty because
+  no provider could list them, not because there are none. `verify()` does not read it.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added
