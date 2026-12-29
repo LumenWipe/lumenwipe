@@ -1,0 +1,96 @@
+---
+title: "Cómo cerrar una cuenta de Stellar y recuperar tu XLM"
+description: "Qué significa cerrar una cuenta de Stellar, cuánto XLM bloqueado recuperas, qué hay que quitar antes y en qué orden, y cómo enviar el XLM a una billetera o a un exchange."
+publishedAt: "2026-12-29"
+category: "Guides"
+tags: ["cerrar-cuenta", "account-merge", "reservas", "xlm", "exchanges", "stellar"]
+cta: "Ingresa la cuenta para ver qué la mantiene abierta y cuánto XLM te enviaría un cierre. Para mirar no hace falta firmar."
+---
+
+Para cerrar una cuenta de Stellar, quitas todo lo que tiene asociado y luego haces un merge (fusión que cierra la cuenta y envía su saldo) hacia otra cuenta. El merge envía todo su XLM a la otra cuenta, incluida la parte que nunca pudiste gastar, y borra la cuenta de la red.
+
+Borrar la app de tu billetera no hace nada de esto. La app olvida la cuenta, pero la cuenta sigue en Stellar con su XLM bloqueado. Si eso fue lo que te pasó, recupera primero la cuenta con su frase de recuperación o su clave secreta, y luego vuelve a esta guía.
+
+## Cuánto XLM recuperas
+
+Stellar obliga a cada cuenta a mantener un saldo mínimo. Una cuenta bloquea dos base reserves (la unidad de reserva que fija la red) solo por existir, y una más por cada trustline (línea de confianza con un emisor de activos), offer abierta (orden en el libro de órdenes), data entry (dato guardado en la cuenta) y signer extra (firmante adicional). Hoy una base reserve es de <BaseReserve /> (verificada contra la red el <BaseReserveCheckedOn />).
+
+Piensa en una cuenta con cinco trustlines y dos offers abiertas. Bloquea nueve base reserves: dos por la cuenta, cinco por las trustlines y dos por las offers. Ese XLM no se gastó. Cada reserva se libera cuando se elimina su entrada, y las dos últimas salen con el merge.
+
+También recibes lo que la cuenta tenga además de eso: su XLM disponible y el XLM que te den por los tokens que vendas en el camino. Lo que pagas es la comisión de red de cada transacción, que en un día normal es una fracción mínima de una reserva.
+
+## Antes de empezar
+
+- **Asegúrate de que ya no la quieres.** Un merge no se puede deshacer. La dirección se puede volver a abrir más adelante, pero como una cuenta nueva y vacía.
+- **Ten con qué firmar.** Necesitas la billetera que controla la cuenta, o su clave secreta. Nadie puede cerrar una cuenta sin eso.
+- **Decide a dónde va el XLM.** Puede ser otra cuenta de Stellar que controles o tu dirección de depósito en un exchange. Si es un exchange, copia también el memo.
+- **Revisa qué sigue apuntando a la cuenta.** Si alguien te paga ahí, o una app la usa para que inicies sesión, cambia eso primero.
+
+## Qué hay que quitar, en orden
+
+El orden importa, porque unas entradas sostienen a otras.
+
+1. **Dinero en DeFi.** Retira lo que tengas en protocolos de préstamos y pools de liquidez. La red no detiene el merge por una posición en un contrato, así que si te saltas este paso la cuenta desaparece y la posición se queda atrás, sin una cuenta que pueda retirarla.
+2. **Claimable balances que quieras.** Son pagos que esperan a que los aceptes. Tampoco detienen el merge, pero una cuenta cerrada no puede reclamarlos. [Cómo funcionan los claimable balances](/es/blog/why-cant-i-merge-my-stellar-account-claimable-balances).
+3. **Offers abiertas.** Una offer reserva parte del saldo que vende, así que cancela tus offers antes de tocar tus tokens. [Cómo cancelar offers abiertas](/es/blog/how-do-i-cancel-open-offers-on-stellar).
+4. **Tokens y sus trustlines.** Vende cada token por XLM, envíalo a otra cuenta o devuélvelo a su emisor. Cuando su saldo sea exactamente cero, elimina la trustline. [Cómo eliminar una trustline](/es/blog/how-do-i-remove-a-trustline-on-stellar).
+5. **Data entries.** Notas pequeñas que algunas apps guardan en la cuenta. Es fácil pasarlas por alto porque muchas billeteras no las muestran. [Qué son las data entries](/es/blog/what-are-stellar-data-entries).
+6. **Reservas que pagas por otros.** Si tu cuenta patrocina entradas que son de otra persona, esos patrocinios tienen que terminar antes.
+7. **El merge.** Va al final, cuando ya no queda nada más.
+
+Los signers extra no están en la lista porque el merge los borra junto con la cuenta. Lo que sí deciden es quién tiene que firmarlo: en una cuenta compartida, puede que una sola clave no alcance. [Cómo afectan los signers extra a un merge](/es/blog/cant-merge-a-stellar-account-because-of-extra-signers).
+
+## Enviar el XLM a un exchange
+
+No hagas el merge directo hacia un exchange. Muchos exchanges no pueden acreditar un merge, porque no es un pago normal y de su lado no funciona como uno. Kraken, por ejemplo, [dice que no los admite](https://support.kraken.com/articles/360023090812-stellar-lumens-xlm-account-merge-transfers-are-not-supported).
+
+A mano, lo habitual es hacer el merge hacia otra cuenta de Stellar que controles y pagarle al exchange desde ahí, con tu memo. El problema es que esa segunda cuenta tiene que conservar su propio saldo mínimo.
+
+LumenWipe lo hace sin que necesites una segunda cuenta. El merge va a una relay account (cuenta intermedia que reenvía el saldo) que, en la misma transacción, paga el saldo completo a tu dirección de depósito con tu memo.
+
+## Cerrarla con LumenWipe
+
+1. Abre [LumenWipe](/mainnet) e ingresa la dirección de la cuenta. Lee la cuenta en la red y te muestra qué la mantiene abierta. Para mirar no firmas nada.
+2. Elige qué hacer con cada token y cada claimable balance. Cuando un token se puede vender, ves más o menos cuánto XLM recibirías.
+3. Ingresa el destino, y el memo si es un exchange.
+4. Revisa el plan. Cada paso aparece en el orden en que se va a ejecutar, antes de que firmes.
+5. Firma con tu billetera. Tu navegador verifica antes cada transacción, y tu clave secreta nunca llega a nuestros servidores.
+
+Si cierras la pestaña a la mitad, lo que ya se confirmó queda hecho. Abre LumenWipe de nuevo en el mismo navegador y te ofrece continuar con lo que falta.
+
+También puedes practicar primero en testnet, donde nada tiene valor real. La página [cómo funciona](/es/how-it-works) explica cada etapa.
+
+## Cerrarla a mano
+
+Puedes hacer todo esto con una billetera o una herramienta que arme transacciones, en el mismo orden. Cada entrada tiene su propia operación: `ManageSellOffer` o `ManageBuyOffer` con un monto de cero cancela una offer, `ChangeTrust` con un límite de cero elimina una trustline, y `ManageData` sin valor borra una data entry. `AccountMerge` termina el trabajo.
+
+Si la red rechaza el merge, el código de resultado te dice por qué:
+
+| Código de resultado             | Qué significa                                                   |
+| ------------------------------- | --------------------------------------------------------------- |
+| `ACCOUNT_MERGE_HAS_SUB_ENTRIES` | Todavía queda una trustline, una offer abierta o una data entry |
+| `ACCOUNT_MERGE_NO_ACCOUNT`      | La cuenta de destino no existe                                  |
+| `ACCOUNT_MERGE_IS_SPONSOR`      | La cuenta todavía paga reservas de otra persona                 |
+| `ACCOUNT_MERGE_IMMUTABLE_SET`   | La cuenta se configuró como inmutable y no admite un merge      |
+
+La lista completa, con los detalles de la operación, está en nuestra [referencia del account merge](/blog/account-merge-on-stellar) (en inglés).
+
+## Preguntas comunes
+
+### ¿Puedo cerrar una cuenta si perdí la clave?
+
+No, salvo que la cuenta tenga otro signer con peso suficiente para firmar por ella. Sin una clave o la frase de recuperación, nadie puede cerrarla, y nadie puede recuperar su XLM por ti. Ten cuidado con quien te diga que sí puede.
+
+### ¿Y si la cuenta no tiene XLM suficiente para la comisión?
+
+Pasa cuando casi todo lo que tiene la cuenta está bloqueado como reserva. En ese caso LumenWipe puede pagar la comisión de red, para que el cierre se pueda completar.
+
+### ¿Cerrar la cuenta borra su historial?
+
+No. La cuenta desaparece del estado actual de la red, pero sus transacciones pasadas siguen siendo públicas.
+
+Hay más respuestas en las [preguntas frecuentes](/es/faq).
+
+## Cierra la tuya
+
+[Ingresa la dirección de la cuenta](/mainnet) para ver qué tiene y qué haría falta para cerrarla. No se firma nada hasta que hayas revisado el plan. Si quieres conocer LumenWipe primero, empieza por el [inicio](/es).

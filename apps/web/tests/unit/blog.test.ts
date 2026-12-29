@@ -241,7 +241,11 @@ test("getAllPostMetas › a locale reads only its own folder, and English leaves
   expect(english).not.toContain("es");
   const files = fs.readdirSync(CONTENT_DIR).filter((f) => f.endsWith(".mdx"));
   expect(english.length).toBe(files.length);
-  expect(getAllPostMetas("es").map((p) => p.slug)).toEqual([...spanish].sort());
+  expect(
+    getAllPostMetas("es")
+      .map((p) => p.slug)
+      .sort()
+  ).toEqual([...spanish].sort());
   expect(getPost(TRANSLATED, "es").title).not.toBe(getPost(TRANSLATED).title);
 });
 
