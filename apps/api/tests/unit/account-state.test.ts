@@ -5,7 +5,6 @@ import {
   readNativeBalance,
   type AccountReadOptions,
 } from "@/lib/stellar/account-state";
-import { EVENTS_CHUNK_LEDGERS } from "@/lib/stellar/soroban-tokens";
 import { findStateDrift } from "@/lib/close-api/state-drift";
 import {
   assessSignerNormalizationSafety,
@@ -399,9 +398,8 @@ test("a detected Phoenix position's share token is never offered as its own toke
         world: {
           tokens: [{ contract: PHOENIX_SHARE, balance: 42_0000000n, symbol: "PHO", decimals: 7 }],
           latestLedger: 1_000_000,
-          events: {
-            [`${1_000_001 - EVENTS_CHUNK_LEDGERS}-1000000`]: { contracts: [PHOENIX_SHARE] },
-          },
+          account: ADDRESS,
+          events: [{ contract: PHOENIX_SHARE }],
         },
         listCandidates: [PHOENIX_SHARE],
         manualCandidates: [PHOENIX_SHARE],
@@ -480,7 +478,7 @@ test("the account read carries the Soroban token balances discovery confirmed, a
         world: {
           tokens: [{ contract: TOKEN, balance: 100_000_000n, symbol: "deJTRSY", decimals: 7 }],
           latestLedger: 1_000_000,
-          events: { [`${1_000_001 - EVENTS_CHUNK_LEDGERS}-1000000`]: { error: "down" } },
+          eventsRefused: { error: "down" },
         },
         listCandidates: [TOKEN],
       }),

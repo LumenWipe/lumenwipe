@@ -3,8 +3,8 @@
  * assets and share tokens never appear, what could not be read is said, and no source failure
  * ever hides what another source found.
  */
-import { describe, expect, test } from "bun:test";
-import { Address, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { describe, expect, spyOn, test } from "bun:test";
+import { Address, Asset, Keypair, Networks, xdr, type Transaction } from "@stellar/stellar-sdk";
 import type {
   AquariusLpPosition,
   BlendSupplyPosition,
@@ -14,12 +14,13 @@ import type {
 } from "@lumenwipe/types";
 import {
   BALANCE_CONCURRENCY,
-  EVENTS_CHUNK_LEDGERS,
+  EVENTS_LEDGERS,
+  EVENTS_MAX_PAGES,
   EVENTS_PAGE_LIMIT,
   INDEXER_MAX_PAGES,
   INDEXER_PAGE_LIMIT,
+  INDEXER_TIMEOUT_MS,
   MAX_CANDIDATES,
-  MAX_CANDIDATES_PER_SOURCE,
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
   startTokenReads,
@@ -29,9 +30,12 @@ import {
   calledFunction,
   fakeSorobanDeps,
   indexerMovementsBody,
+  type FakeCredit,
+  type FakeSorobanWorld,
   type FakeToken,
 } from "./fixtures/fake-soroban-tokens";
 import { ARCHIVED } from "./fixtures/entry-archival";
+import { latestLedger } from "../support/rpc-fixtures";
 import { unhandledDuring } from "../support/unhandled-rejections";
 
 const token = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
@@ -94,11 +98,7 @@ describe("Soroban token discovery", () => {
           { contract: GHOST, exists: false, balance: 1n },
           held(token(7), 0n),
         ],
-        events: {
-          [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: {
-            contracts: [NATIVE_A, SAC, SHARE, token(7)],
-          },
-        },
+        events: [NATIVE_A, SAC, SHARE, token(7)].map((contract) => ({ contract })),
       },
       listCandidates: [GHOST, NATIVE_B],
       positions: [position],
@@ -129,7 +129,7 @@ describe("Soroban token discovery", () => {
       ["events:ok", "indexer:skipped", "list:ok", "manual:skipped", "positions:ok"].sort()
     );
     expect(result.eventsScanned).toEqual({
-      fromLedger: LATEST - EVENTS_CHUNK_LEDGERS + 1,
+      fromLedger: LATEST - EVENTS_LEDGERS + 1,
       toLedger: LATEST,
     });
   });
@@ -152,8 +152,8 @@ describe("Soroban token discovery", () => {
   });
 
   // The tokens of the real exits in apps/web/tests/unit/fixtures/real-exit-envelopes.ts, with the
-  // credit older than the event window: the position itself is what names the token.
-  describe("with nothing in the event window", () => {
+  // credit older than what the event scan covers: the position itself is what names the token.
+  describe("with nothing in the recent events", () => {
     const PHOENIX_POOL = "CA4V7YVUC3EE2EFVTEYJ47ZD34K4DCAKEYV6AHRR73KTKO5GDGNZLLMT";
     const PHOENIX_SHARE = "CDZPFQQU6EZVRKC7CJD6I6KIBKTBI76TLC75HA72PWLTCJ446ZNLNRGR";
     const FXDAO_VAULT = "CBETTPAGB46UYACPNU7MFH4D26TTNCDZXOKJ5N3C7PYKU22AIC4C573N";
@@ -181,7 +181,7 @@ describe("Soroban token discovery", () => {
         world: {
           latestLedger: LATEST,
           tokens: [held(PHOENIX_SHARE, 388315n), held(FXDAO_USD, 100000000n)],
-          events: { [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { contracts: [] } },
+          events: [],
         },
         positions,
         ...extra,
@@ -199,9 +199,7 @@ describe("Soroban token discovery", () => {
         world: {
           latestLedger: LATEST,
           tokens: [held(PHOENIX_SHARE, 388315n)],
-          events: {
-            [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { contracts: [PHOENIX_SHARE] },
-          },
+          events: [{ contract: PHOENIX_SHARE }],
         },
         listCandidates: [PHOENIX_SHARE],
         manualCandidates: [PHOENIX_SHARE],
@@ -212,62 +210,6 @@ describe("Soroban token discovery", () => {
         expect(result.tokens).toEqual([]);
         expect(result.unreadable).toEqual([]);
       }
-    });
-  });
-
-  test("the event scan asks for every credit shape - SEP-41 and Stellar-asset transfers, and mints - over one recent window", async () => {
-    const deps = fakeSorobanDeps({
-      world: { latestLedger: LATEST, tokens: [] },
-    });
-    await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    const first = deps.rpc.eventRequests[0]!;
-    expect(first.endLedger).toBe(LATEST);
-    expect(first.startLedger).toBe(LATEST - EVENTS_CHUNK_LEDGERS + 1);
-    const who = new Address(ACCOUNT).toScVal().toXDR("base64");
-    const transfer = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
-    const mint = xdr.ScVal.scvSymbol("mint").toXDR("base64");
-    expect(first.topics).toEqual([
-      [transfer, "*", who],
-      [transfer, "*", who, "*"],
-      [mint, who],
-      [mint, who, "*"],
-      [mint, "*", who],
-    ]);
-    // One window, not six: walking the rest cost ~17s against mainnet and is paid by every
-    // account that has nothing to find. Anything older is what the manual path is for.
-    expect(deps.rpc.eventRequests).toHaveLength(1);
-  });
-
-  test("a busy window is read page by page, and the pages stop at the chunk's edge: a cursor page carries no end ledger", async () => {
-    const newest = `${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`;
-    const deps = fakeSorobanDeps({
-      world: {
-        latestLedger: LATEST,
-        tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n), held(GHOST, 3n)],
-        events: {
-          [newest]: {
-            // One full page of the same token, then a second page holding another token and,
-            // past the edge, a third the scan must not take from here.
-            contracts: [...Array<string>(EVENTS_PAGE_LIMIT).fill(NATIVE_A), NATIVE_B],
-            spill: [GHOST],
-          },
-        },
-      },
-    });
-    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    const forNewest = deps.rpc.eventRequests.filter(
-      (r) =>
-        r.startLedger === LATEST - EVENTS_CHUNK_LEDGERS + 1 ||
-        r.cursor?.startsWith(`${LATEST - EVENTS_CHUNK_LEDGERS + 1}/`)
-    );
-    expect(forNewest).toHaveLength(2);
-    expect(forNewest[1]!.cursor).toBe(`${LATEST - EVENTS_CHUNK_LEDGERS + 1}/${LATEST}/1000`);
-    expect(result.tokens.map((t) => t.contract).sort()).toEqual([NATIVE_A, NATIVE_B].sort());
-    // The window produced candidates, so the sweep stops there instead of walking five more:
-    // this is a best-effort look for what the indexed sources missed, not a history audit.
-    expect(result.eventsScanned).toEqual({
-      fromLedger: LATEST - EVENTS_CHUNK_LEDGERS + 1,
-      toLedger: LATEST,
     });
   });
 
@@ -287,51 +229,6 @@ describe("Soroban token discovery", () => {
     expect(result.eventsScanned).toBeNull();
     expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
     expect(result.warnings).toEqual([]);
-  });
-
-  test("a window the RPC refuses is a failed source with a readable reason, and costs nothing else", async () => {
-    const deps = fakeSorobanDeps({
-      world: {
-        latestLedger: LATEST,
-        tokens: [held(NATIVE_A, 1n)],
-        events: {
-          [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: {
-            error: "[-32001] request exceeded processing limit threshold",
-          },
-        },
-      },
-      listCandidates: [NATIVE_A],
-    });
-    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    // What the other sources knew is still read and reported: only the search for MORE was lost.
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
-    expect(result.eventsScanned).toBeNull();
-    const events = result.coverage.find((c) => c.source === "events")!;
-    expect(events.status).toBe("failed");
-    expect(events.detail).toBe("[-32001] request exceeded processing limit threshold");
-    // The RPC client rejects with a plain object; a detail that reads "[object Object]" is the
-    // bug this asserts against, and it is shown to users inside an incomplete-scan warning.
-    expect(events.detail).not.toContain("[object");
-  });
-
-  test("a failed event scan is a plain warning naming the source, never a hidden balance", async () => {
-    const deps = fakeSorobanDeps({
-      world: {
-        latestLedger: LATEST,
-        tokens: [held(NATIVE_A, 3n)],
-        events: { [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { error: "socket hang up" } },
-      },
-      listCandidates: [NATIVE_A],
-    });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
-    expect(result.coverage.find((c) => c.source === "events")).toEqual({
-      source: "events",
-      status: "failed",
-      detail: "socket hang up",
-    });
-    expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_partial"]);
-    expect(result.warnings[0]!.message).toContain("(events)");
   });
 
   test("a token that will not report a balance, or never answers, is unreadable and named in a warning", async () => {
@@ -467,28 +364,12 @@ describe("Soroban token discovery", () => {
       world: {
         latestLedger: LATEST,
         tokens: [held(pair, 1n), held(NATIVE_A, 1n)],
-        events: {
-          [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { contracts: [pair, NATIVE_A] },
-        },
+        events: [{ contract: pair }, { contract: NATIVE_A }],
       },
       positions: [position],
     });
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
     expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
-  });
-
-  test("one source cannot flood the candidates: the event scan contributes at most its per-source share", async () => {
-    const many = Array.from({ length: MAX_CANDIDATES_PER_SOURCE + 10 }, (_, i) => token(100 + i));
-    const deps = fakeSorobanDeps({
-      world: {
-        latestLedger: LATEST,
-        tokens: many.map((c) => held(c, 1n)),
-        events: { [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { contracts: many } },
-      },
-    });
-    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    expect(result.tokens).toHaveLength(MAX_CANDIDATES_PER_SOURCE);
-    expect(result.warnings.find((w) => w.code === "soroban_tokens_capped")).toBeUndefined();
   });
 
   test("when the sources spend the whole budget, the unprobed tokens are unreadable for that reason, not missing", async () => {
@@ -513,26 +394,6 @@ describe("Soroban token discovery", () => {
     expect(result.warnings.find((w) => w.code === "soroban_tokens_unreadable")?.message).toContain(
       `${NATIVE_A.slice(0, 4)}…${NATIVE_A.slice(-4)}`
     );
-  });
-
-  test("the event scan yields to the time budget instead of eating the analysis", async () => {
-    const clock = { now: 1_700_000_000_000 };
-    const deps = fakeSorobanDeps({
-      world: { latestLedger: LATEST, tokens: [held(NATIVE_A, 5n)] },
-      listCandidates: [NATIVE_A],
-      // LEDGER_READS_RESERVE_MS (6s) is held back for the balance reads, so a 5s budget leaves
-      // the scan nothing at all - reading what the account holds outranks looking for more.
-      budgetMs: 5_000,
-      clock,
-    });
-    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    expect(deps.rpc.eventRequests).toEqual([]);
-    // The balance the other sources already knew about still comes back: a scan that ran out of
-    // time degrades the search, it does not fail the analysis.
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
-    const events = result.coverage.find((c) => c.source === "events")!;
-    expect(events.status).toBe("failed");
-    expect(events.detail).toBe("time budget");
   });
 
   test("a position's payout token the account does not hold yet is listed with a zero balance and its metadata", async () => {
@@ -564,6 +425,295 @@ describe("Soroban token discovery", () => {
     });
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
     expect(result.tokens).toEqual([]);
+  });
+});
+
+describe("the event scan", () => {
+  const SCANNED = { fromLedger: LATEST - EVENTS_LEDGERS + 1, toLedger: LATEST };
+  const discover = async (world: Partial<FakeSorobanWorld>, listCandidates: string[] = []) => {
+    const deps = fakeSorobanDeps({
+      world: { latestLedger: LATEST, tokens: [], ...world },
+      listCandidates,
+    });
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    const coverage = result.coverage.find((c) => c.source === "events")!;
+    return { deps, result, coverage, found: result.tokens.map((t) => t.contract).sort() };
+  };
+  const classicAssets = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const asset = new Asset(`A${i}`, Keypair.random().publicKey());
+      return { contract: asset.contractId(Networks.PUBLIC), asset: `A${i}:${asset.getIssuer()}` };
+    });
+
+  test("asks for the three shapes of a credit at once, each up to the newest ledger", async () => {
+    const { deps } = await discover({});
+    const who = new Address(ACCOUNT).toScVal().toXDR("base64");
+    const transfer = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
+    const mint = xdr.ScVal.scvSymbol("mint").toXDR("base64");
+    const ask = { startLedger: SCANNED.fromLedger, endLedger: undefined, cursor: undefined };
+    expect(deps.rpc.eventRequests).toEqual([
+      { ...ask, topics: [[transfer, "*", who, "**"]] },
+      { ...ask, topics: [[mint, who, "**"]] },
+      { ...ask, topics: [[mint, "*", who, "**"]] },
+    ]);
+  });
+
+  test("no search of the events or of the indexer waits for another one", async () => {
+    const deps = fakeSorobanDeps({
+      world: { latestLedger: LATEST, tokens: [held(NATIVE_A, 1n)], indexer: {} },
+    });
+    const { getEvents } = deps.rpc;
+    const ask = deps.indexer!.fetch;
+    let asked = 0;
+    let letGo = (): void => {};
+    const allAsked = new Promise<void>((resolve) => (letGo = resolve));
+    const oneOfFive = async (): Promise<void> => {
+      if (++asked === 5) letGo();
+      await allAsked;
+    };
+    deps.rpc.getEvents = (request) => oneOfFive().then(() => getEvents(request));
+    deps.indexer!.fetch = ((url: string, init: RequestInit) =>
+      oneOfFive().then(() => ask(url, init))) as typeof fetch;
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    expect(asked).toBe(5);
+    expect(result.coverage.filter((c) => c.status === "failed")).toEqual([]);
+  });
+
+  test("finds a credit of any shape, from the first ledger of the scan to the newest one", async () => {
+    const [older, first, newest, admin] = [token(10), token(11), token(12), token(13)];
+    const { found, result, coverage } = await discover({
+      tokens: [older, first, newest, admin].map((c) => held(c, 1n)),
+      events: [
+        { contract: older, ledger: SCANNED.fromLedger - 1 },
+        { contract: first, ledger: SCANNED.fromLedger, shape: "mint" },
+        { contract: newest, ledger: LATEST },
+        { contract: admin, ledger: LATEST - 7, shape: "adminMint" },
+      ],
+    });
+    expect(found).toEqual([first, newest, admin].sort());
+    expect(result.eventsScanned).toEqual(SCANNED);
+    expect(coverage).toEqual({ source: "events", status: "ok" });
+  });
+
+  test("reads a busy shape page by page, whatever the RPC's cursor looks like", async () => {
+    for (const mark of ["", "opaque "]) {
+      const full = Array<FakeCredit>(EVENTS_PAGE_LIMIT).fill({
+        contract: NATIVE_A,
+        ledger: LATEST,
+      });
+      const deps = fakeSorobanDeps({
+        world: {
+          latestLedger: LATEST,
+          tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)],
+          events: [...full, { contract: NATIVE_B }],
+        },
+      });
+      const { getEvents } = deps.rpc;
+      deps.rpc.getEvents = async (request) => {
+        const { filters, limit } = request;
+        const cursor = request.cursor?.slice(mark.length);
+        const answer = await getEvents(cursor ? { cursor, filters, limit } : request);
+        return { ...answer, cursor: mark + answer.cursor };
+      };
+      const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+      expect(result.tokens.map((t) => t.contract).sort()).toEqual([NATIVE_A, NATIVE_B].sort());
+      expect(deps.rpc.eventRequests.map((r) => r.cursor).filter(Boolean)).toHaveLength(1);
+      expect(result.eventsScanned).toEqual(SCANNED);
+    }
+  });
+
+  test("a page the RPC cut short is not taken for the last one", async () => {
+    const tokens = [token(10), token(11), token(12)];
+    const { found, result, deps } = await discover({
+      tokens: tokens.map((c) => held(c, 1n)),
+      events: tokens.map((contract, i) => ({ contract, ledger: LATEST - 10 + i })),
+      eventsPerAnswer: 2,
+    });
+    expect(found).toEqual([...tokens].sort());
+    expect(deps.rpc.eventRequests).toHaveLength(4);
+    expect(result.eventsScanned).toEqual(SCANNED);
+  });
+
+  test("ledgers that closed since the scan was planned are read too, and it says so", async () => {
+    const deps = fakeSorobanDeps({
+      world: {
+        latestLedger: LATEST + 2,
+        tokens: [held(NATIVE_A, 1n)],
+        events: [{ contract: NATIVE_A }],
+      },
+    });
+    deps.latestLedger = async () => latestLedger(LATEST);
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(result.eventsScanned).toEqual({ ...SCANNED, toLedger: LATEST + 2 });
+  });
+
+  test("past its page limit it says how far it got, and keeps what it found", async () => {
+    const pages = Array.from({ length: EVENTS_MAX_PAGES * EVENTS_PAGE_LIMIT }, (_, i) => ({
+      contract: NATIVE_A,
+      ledger: LATEST - 100 + Math.floor(i / EVENTS_PAGE_LIMIT),
+    }));
+    const { found, coverage, result, deps } = await discover({
+      tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)],
+      events: [...pages, { contract: NATIVE_B }],
+    });
+    expect(found).toEqual([NATIVE_A]);
+    expect(deps.rpc.eventRequests).toHaveLength(EVENTS_MAX_PAGES + 2);
+    expect(coverage).toEqual({
+      source: "events",
+      status: "ok",
+      detail: `${EVENTS_MAX_PAGES} pages read; newer events were not`,
+    });
+    expect(result.eventsScanned).toEqual({
+      ...SCANNED,
+      toLedger: LATEST - 100 + EVENTS_MAX_PAGES - 2,
+    });
+    const refused = await discover({
+      events: pages,
+      eventsRefused: { error: "busy", shape: "mint" },
+    });
+    expect(refused.coverage).toEqual({ source: "events", status: "failed", detail: "busy" });
+  });
+
+  test("a classic asset's own contract is recognized from its event, and not looked up", async () => {
+    const native = { contract: Asset.native().contractId(Networks.PUBLIC), asset: "native" };
+    const assets = [native, ...classicAssets(2)];
+    const deps = fakeSorobanDeps({
+      world: {
+        latestLedger: LATEST,
+        tokens: assets.map(({ contract }) => held(contract, 9n, { isStellarAsset: true })),
+        events: assets.map((asset, i) => ({ ...asset, shape: i === 1 ? "mint" : "transfer" })),
+      },
+    });
+    let lookups = 0;
+    const entries = deps.rpc.getLedgerEntries;
+    deps.rpc.getLedgerEntries = (...keys) => {
+      lookups += keys.length;
+      return entries(...keys);
+    };
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    expect([result.tokens, result.unreadable, result.warnings]).toEqual([[], [], []]);
+    expect(lookups).toBe(0);
+  });
+
+  test("a contract that only claims to be a classic asset's is still a token", async () => {
+    const [asset] = classicAssets(1);
+    const claims = [asset!.asset, "native", "XLM", "not an asset", `A0:${NATIVE_A}`, ""];
+    const liars = claims.map((_, i) => token(20 + i));
+    const { found } = await discover({
+      tokens: liars.map((c) => held(c, 1n)),
+      events: liars.map((contract, i) => ({ contract, asset: claims[i] })),
+    });
+    expect(found).toEqual([...liars].sort());
+  });
+
+  test("the classic assets an account receives never hide a token", async () => {
+    const { found } = await discover({
+      tokens: [held(NATIVE_A, 1n)],
+      events: [{ contract: NATIVE_A, ledger: LATEST - 50 }, ...classicAssets(MAX_CANDIDATES + 10)],
+    });
+    expect(found).toEqual([NATIVE_A]);
+  });
+
+  test("of more tokens than are read, the last ones to arrive are kept and the rest are counted", async () => {
+    const many = Array.from({ length: MAX_CANDIDATES + 10 }, (_, i) => token(100 + i));
+    const { found, result } = await discover({
+      tokens: many.map((c) => held(c, 1n)),
+      events: many.map((contract, i) => ({
+        contract,
+        ledger: LATEST - 100 + i,
+        shape: i % 2 === 0 ? ("transfer" as const) : ("mint" as const),
+      })),
+    });
+    expect(found).toEqual(many.slice(10).sort());
+    expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_capped"]);
+    expect(result.warnings[0]!.message).toContain("10 possible token contract(s)");
+  });
+
+  test("a token that arrived again counts by its last time", async () => {
+    const many = Array.from({ length: MAX_CANDIDATES }, (_, i) => token(100 + i));
+    const { found } = await discover({
+      tokens: [NATIVE_A, NATIVE_B, ...many].map((c) => held(c, 1n)),
+      events: [
+        { contract: NATIVE_A, ledger: LATEST - 900 },
+        { contract: NATIVE_A, ledger: LATEST, shape: "mint" },
+        { contract: NATIVE_B, ledger: LATEST - 900, shape: "mint" },
+        { contract: NATIVE_B, ledger: LATEST },
+        ...many.map((contract, i) => ({ contract, ledger: LATEST - 100 + i })),
+      ],
+    });
+    expect(found).toEqual([NATIVE_A, NATIVE_B, ...many.slice(2)].sort());
+  });
+
+  test("a shape the RPC refuses is a failed source with a readable reason, and costs nothing else", async () => {
+    const error = "[-32001] request exceeded processing limit threshold";
+    for (const shape of ["transfer", "mint", "adminMint"] as const) {
+      const { found, result, coverage } = await discover(
+        {
+          tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)],
+          events: [{ contract: NATIVE_B, shape: shape === "transfer" ? "mint" : "transfer" }],
+          eventsRefused: { error, shape },
+        },
+        [NATIVE_A]
+      );
+      // What the other sources knew and what the rest of the scan found still count.
+      expect(found).toEqual([NATIVE_A, NATIVE_B].sort());
+      expect(result.eventsScanned).toBeNull();
+      expect(coverage).toEqual({ source: "events", status: "failed", detail: error });
+    }
+  });
+
+  test("a page that fails after the first keeps what the earlier ones found", async () => {
+    const deps = fakeSorobanDeps({
+      world: {
+        latestLedger: LATEST,
+        tokens: [held(NATIVE_A, 1n)],
+        events: Array.from({ length: EVENTS_PAGE_LIMIT }, () => ({ contract: NATIVE_A })),
+      },
+    });
+    const { getEvents } = deps.rpc;
+    deps.rpc.getEvents = (request) =>
+      "cursor" in request && request.cursor
+        ? Promise.reject(new Error("socket hang up"))
+        : getEvents(request);
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(result.coverage).toContainEqual({
+      source: "events",
+      status: "failed",
+      detail: "socket hang up",
+    });
+  });
+
+  test("a failed scan is a plain warning naming the source, never a hidden balance", async () => {
+    const { found, result, coverage } = await discover(
+      { tokens: [held(NATIVE_A, 3n)], eventsRefused: { error: "socket hang up" } },
+      [NATIVE_A]
+    );
+    expect(found).toEqual([NATIVE_A]);
+    expect(coverage).toEqual({ source: "events", status: "failed", detail: "socket hang up" });
+    expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_partial"]);
+    expect(result.warnings[0]!.message).toContain("(events)");
+  });
+
+  test("the event scan yields to the time budget instead of eating the analysis", async () => {
+    const clock = { now: 1_700_000_000_000 };
+    const deps = fakeSorobanDeps({
+      world: { latestLedger: LATEST, tokens: [held(NATIVE_A, 5n)] },
+      listCandidates: [NATIVE_A],
+      // LEDGER_READS_RESERVE_MS (6s) is held back for the balance reads, so a 5s budget leaves
+      // the scan nothing at all - reading what the account holds outranks looking for more.
+      budgetMs: 5_000,
+      clock,
+    });
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
+    expect(deps.rpc.eventRequests).toEqual([]);
+    // The balance the other sources already knew about still comes back: a scan that ran out of
+    // time degrades the search, it does not fail the analysis.
+    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    const events = result.coverage.find((c) => c.source === "events")!;
+    expect(events.status).toBe("failed");
+    expect(events.detail).toBe("time budget");
   });
 });
 
@@ -613,7 +763,7 @@ describe("tokens read before any position is known", () => {
     const deps = fakeSorobanDeps({
       world: {
         tokens: [held(NATIVE_A, 5n), stellarAsset],
-        indexer: [{ status: 200, body: indexerMovementsBody([], null) }],
+        indexer: {},
       },
       listCandidates: [NATIVE_A, SAC, GHOST],
     });
@@ -624,7 +774,7 @@ describe("tokens read before any position is known", () => {
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
     expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
     expect(seen.asked.filter((c) => c.startsWith("balance"))).toEqual([`balance ${NATIVE_A}`]);
-    expect([deps.rpc.eventRequests.length, deps.indexerCalls.length]).toEqual([1, 1]);
+    expect([deps.rpc.eventRequests.length, deps.indexerCalls.length]).toEqual([3, 2]);
   });
 
   test("a listed token that an exit pays out is named even when the account holds none", async () => {
@@ -710,145 +860,234 @@ test("token reads started ahead for an account that then could not be read fail 
 });
 
 describe("the indexer source", () => {
-  const fullPage = (cursor: string) =>
-    indexerMovementsBody(Array<string>(INDEXER_PAGE_LIMIT).fill("native"), cursor);
+  const page = (assets: string[], cursor: string | null = null) => ({
+    status: 200,
+    body: indexerMovementsBody(assets, cursor),
+  });
+  /** A full page, so there may be more after it. */
+  const fullPage = (cursor: string, ...tokens: string[]) =>
+    page([...tokens, ...Array<string>(INDEXER_PAGE_LIMIT - tokens.length).fill("native")], cursor);
+  const discover = async (options: Parameters<typeof fakeSorobanDeps>[0]) => {
+    const deps = fakeSorobanDeps(options);
+    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    const coverage = result.coverage.find((c) => c.source === "indexer")!;
+    return { deps, result, coverage, found: result.tokens.map((t) => t.contract).sort() };
+  };
 
   test("a token only the indexer knows is listed once the ledger confirms it, and nothing it names skips that read", async () => {
-    const deps = fakeSorobanDeps({
+    const { deps, result, coverage } = await discover({
       world: {
-        tokens: [held(NATIVE_A, 5n), held(NATIVE_B, 9n), held(token(7), 0n)],
-        indexer: [
-          {
-            status: 200,
-            body: indexerMovementsBody(
-              [
-                NATIVE_B,
-                NATIVE_A,
-                token(7),
-                GHOST,
-                "native",
-                "USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
-              ],
-              null
-            ),
-          },
-        ],
+        tokens: [held(NATIVE_A, 5n), held(NATIVE_B, 9n), held(token(7), 0n), held(token(8), 4n)],
+        indexer: {
+          transfer: [
+            page([
+              NATIVE_B,
+              NATIVE_A,
+              token(7),
+              GHOST,
+              "native",
+              "USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+            ]),
+          ],
+          mint: [page([token(8)])],
+        },
       },
       listCandidates: [NATIVE_A],
     });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
     expect(Object.fromEntries(result.tokens.map((t) => [t.contract, t.sources]))).toEqual({
       [NATIVE_A]: ["list", "indexer"],
       [NATIVE_B]: ["indexer"],
+      [token(8)]: ["indexer"],
     });
-    expect(result.coverage).toContainEqual({ source: "indexer", status: "ok" });
+    expect(coverage).toEqual({ source: "indexer", status: "ok" });
     expect(result.warnings).toEqual([]);
-    expect(deps.indexerCalls).toHaveLength(1);
-    const url = new URL(deps.indexerCalls[0]!.url);
-    expect(url.origin + url.pathname).toBe(`https://indexer.test/v1/accounts/${ACCOUNT}/movements`);
-    expect(url.searchParams.get("direction")).toBe("received");
-    expect(url.searchParams.get("limit")).toBe(String(INDEXER_PAGE_LIMIT));
-    expect(deps.indexerCalls[0]!.authorization).toBe("Bearer sip_test");
+    expect(deps.indexerCalls.map((c) => c.kind)).toEqual(["transfer", "mint"]);
+    for (const call of deps.indexerCalls) {
+      const url = new URL(call.url);
+      const path = `https://indexer.test/v1/accounts/${ACCOUNT}/movements`;
+      expect(url.origin + url.pathname).toBe(path);
+      expect(url.searchParams.get("direction")).toBe("received");
+      expect(url.searchParams.get("limit")).toBe(String(INDEXER_PAGE_LIMIT));
+      expect(call.authorization).toBe("Bearer sip_test");
+    }
   });
 
   test("a client without a key sends no authorization header", async () => {
-    const deps = fakeSorobanDeps({
-      world: { tokens: [], indexer: [{ status: 200, body: indexerMovementsBody([], null) }] },
-      indexerApiKey: null,
-    });
-    await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    expect(deps.indexerCalls).toHaveLength(1);
-    expect(deps.indexerCalls[0]!.authorization).toBeNull();
+    const { deps } = await discover({ world: { tokens: [], indexer: {} }, indexerApiKey: null });
+    expect(deps.indexerCalls.map((c) => c.authorization)).toEqual([null, null]);
   });
 
-  test("it reads at most its page budget, following the cursor, and says older movements were left unread", async () => {
-    const pages = Array.from({ length: INDEXER_MAX_PAGES + 2 }, (_, i) => ({
-      status: 200,
-      body:
-        i === 1
-          ? indexerMovementsBody(
-              [NATIVE_B, ...Array<string>(INDEXER_PAGE_LIMIT - 1).fill("native")],
-              `c${i}`
-            )
-          : fullPage(`c${i}`),
-    }));
-    const deps = fakeSorobanDeps({ world: { tokens: [held(NATIVE_B, 1n)], indexer: pages } });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-    expect(deps.indexerCalls).toHaveLength(INDEXER_MAX_PAGES);
-    expect(new URL(deps.indexerCalls[0]!.url).searchParams.get("cursor")).toBeNull();
-    expect(new URL(deps.indexerCalls[1]!.url).searchParams.get("cursor")).toBe("c0");
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_B]);
-    expect(result.coverage).toContainEqual({
+  test("it reads at most its page budget of each kind, following the cursor, and says older movements were left unread", async () => {
+    const pages = Array.from({ length: INDEXER_MAX_PAGES + 2 }, (_, i) =>
+      i === 1 ? fullPage(`c${i}`, NATIVE_B) : fullPage(`c${i}`)
+    );
+    const { deps, result, coverage, found } = await discover({
+      world: { tokens: [held(NATIVE_B, 1n)], indexer: { transfer: pages } },
+    });
+    const transfers = deps.indexerCalls.filter((c) => c.kind === "transfer");
+    expect(transfers.map((c) => new URL(c.url).searchParams.get("cursor"))).toEqual([
+      null,
+      ...Array.from({ length: INDEXER_MAX_PAGES - 1 }, (_, i) => `c${i}`),
+    ]);
+    expect(deps.indexerCalls).toHaveLength(INDEXER_MAX_PAGES + 1);
+    expect(found).toEqual([NATIVE_B]);
+    expect(coverage).toEqual({
       source: "indexer",
       status: "ok",
-      detail: `${INDEXER_MAX_PAGES} pages read; older movements were not`,
+      detail: `transfer: ${INDEXER_MAX_PAGES} pages read; older movements were not`,
     });
     expect(result.warnings).toEqual([]);
   });
 
-  test("a page that fails after the first keeps what the earlier pages proposed", async () => {
-    const deps = fakeSorobanDeps({
+  test("a short page with a cursor is not the last one", async () => {
+    const { found, coverage } = await discover({
       world: {
-        tokens: [held(NATIVE_B, 1n)],
-        indexer: [
-          {
-            status: 200,
-            body: indexerMovementsBody(
-              [NATIVE_B, ...Array<string>(INDEXER_PAGE_LIMIT - 1).fill("native")],
-              "c0"
-            ),
-          },
-          { status: 502, body: {} },
-        ],
+        tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)],
+        indexer: { transfer: [page([NATIVE_A], "c0"), page([NATIVE_B])] },
       },
     });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_B]);
-    expect(result.coverage).toContainEqual({
-      source: "indexer",
-      status: "ok",
-      detail: "stopped after 1 page(s): indexer responded 502",
-    });
+    expect(found).toEqual([NATIVE_A, NATIVE_B].sort());
+    expect(coverage).toEqual({ source: "indexer", status: "ok" });
   });
 
-  test("an indexer that fails, errors, or answers garbage changes only its own coverage entry", async () => {
+  test("it reads no further once a kind has named as many as are read, and says what each kind left", async () => {
+    const flood = Array.from({ length: MAX_CANDIDATES }, (_, i) => token(100 + i));
+    const { deps, coverage } = await discover({
+      world: {
+        tokens: [],
+        indexer: {
+          transfer: [fullPage("c0", ...flood), page([])],
+          mint: Array.from({ length: INDEXER_MAX_PAGES }, (_, i) => fullPage(`c${i}`)),
+        },
+      },
+    });
+    expect(deps.indexerCalls.filter((c) => c.kind === "transfer")).toHaveLength(1);
+    expect(coverage.detail).toBe(
+      `transfer: candidate cap; mint: ${INDEXER_MAX_PAGES} pages read; older movements were not`
+    );
+  });
+
+  test("a page that fails after the first keeps what the earlier pages proposed", async () => {
+    for (const [answer, why] of [
+      [{ status: 502, body: {} }, "indexer responded 502"],
+      [{ status: 200, body: { data: {} } }, "indexer answered without movements"],
+    ] as const) {
+      const { found, coverage } = await discover({
+        world: {
+          tokens: [held(NATIVE_B, 1n)],
+          indexer: { mint: [fullPage("c0", NATIVE_B), answer] },
+        },
+      });
+      expect(found).toEqual([NATIVE_B]);
+      expect(coverage).toEqual({
+        source: "indexer",
+        status: "ok",
+        detail: `mint: stopped after 1 page(s): ${why}`,
+      });
+    }
+  });
+
+  test("a page that never comes ends with the source's time, and keeps what the others proposed", async () => {
+    const deps = fakeSorobanDeps({
+      world: {
+        tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 2n)],
+        indexer: { transfer: [fullPage("c0", NATIVE_A)], mint: [page([NATIVE_B])] },
+      },
+    });
+    const answer = deps.indexer!.fetch;
+    deps.indexer!.fetch = ((url: string, init: RequestInit) =>
+      new URL(url).searchParams.has("cursor")
+        ? new Promise((_, reject) =>
+            init.signal!.addEventListener("abort", () => reject(new Error("aborted")))
+          )
+        : answer(url, init)) as typeof fetch;
+    const { setTimeout } = globalThis;
+    const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms: number
+    ) => setTimeout(run, ms === INDEXER_TIMEOUT_MS ? 20 : ms)) as typeof setTimeout);
+    try {
+      const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+      expect(result.tokens.map((t) => t.contract).sort()).toEqual([NATIVE_A, NATIVE_B].sort());
+      expect(result.coverage).toContainEqual({
+        source: "indexer",
+        status: "ok",
+        detail: "transfer: stopped after 1 page(s): time budget",
+      });
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
+  test("one kind that fails leaves the other's tokens; both, only the coverage entry", async () => {
     for (const answer of [
       { throws: "socket hang up" },
       { status: 503, body: {} },
       { status: 200, body: { data: { movements: "nope" } } },
     ]) {
-      const deps = fakeSorobanDeps({
-        world: { tokens: [held(NATIVE_A, 3n)], indexer: [answer] },
+      const world = { tokens: [held(NATIVE_A, 3n), held(NATIVE_B, 1n)] };
+      const one = await discover({
+        world: { ...world, indexer: { transfer: [answer], mint: [page([NATIVE_B])] } },
         listCandidates: [NATIVE_A],
       });
-      const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-      expect(result.tokens.map((t) => [t.contract, t.sources])).toEqual([[NATIVE_A, ["list"]]]);
-      expect(result.coverage.find((c) => c.source === "indexer")?.status).toBe("failed");
-      expect(result.warnings).toEqual([]);
+      expect(one.found).toEqual([NATIVE_A, NATIVE_B].sort());
+      expect(one.coverage.status).toBe("ok");
+      expect(one.coverage.detail).toStartWith("transfer: ");
+      const both = await discover({
+        world: { ...world, indexer: { transfer: [answer], mint: [answer] } },
+        listCandidates: [NATIVE_A],
+      });
+      expect(both.found).toEqual([NATIVE_A]);
+      expect(both.coverage.status).toBe("failed");
+      expect([one.result.warnings, both.result.warnings]).toEqual([[], []]);
     }
   });
 
-  test("its candidates rank last, so a flood from it cannot push out the other sources' under the cap", async () => {
-    const flood = Array.from({ length: MAX_CANDIDATES_PER_SOURCE }, (_, i) => token(100 + i));
-    const deps = fakeSorobanDeps({
+  test("the classic assets it lists never hide a token", async () => {
+    const assets = Array.from({ length: MAX_CANDIDATES + 10 }, (_, i) => `A${i}:${ACCOUNT}`);
+    const { found, coverage } = await discover({
       world: {
-        tokens: [held(NATIVE_A, 2n)],
-        indexer: [{ status: 200, body: indexerMovementsBody(flood, null) }],
+        tokens: [held(NATIVE_A, 1n)],
+        indexer: { transfer: [page(assets, "c0"), page([NATIVE_A])] },
       },
+    });
+    expect(found).toEqual([NATIVE_A]);
+    expect(coverage).toEqual({ source: "indexer", status: "ok" });
+  });
+
+  test("its candidates rank last, so a flood from it cannot push out the other sources' under the cap", async () => {
+    const flood = Array.from({ length: MAX_CANDIDATES }, (_, i) => token(100 + i));
+    const { found, result, coverage } = await discover({
+      world: { tokens: [held(NATIVE_A, 2n)], indexer: { transfer: [page(flood)] } },
       listCandidates: [NATIVE_A],
     });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-    expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(found).toEqual([NATIVE_A]);
+    expect(coverage).toEqual({ source: "indexer", status: "ok" });
     expect(result.warnings.map((w) => w.code)).toContain("soroban_tokens_capped");
   });
 
-  test("an account the indexer has never seen proposes nothing and is not a failure", async () => {
-    const deps = fakeSorobanDeps({
-      world: { tokens: [], indexer: [{ status: 404, body: { title: "Not found" } }] },
+  test("of more tokens than are read, the last ones received of either kind are kept and the rest are counted", async () => {
+    const many = Array.from({ length: MAX_CANDIDATES + 20 }, (_, i) => token(100 + i));
+    const half = many.length / 2;
+    const { found, result } = await discover({
+      world: {
+        tokens: many.map((c) => held(c, 1n)),
+        indexer: { transfer: [page(many.slice(0, half))], mint: [page(many.slice(half))] },
+      },
     });
-    const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
-    expect(result.coverage).toContainEqual({ source: "indexer", status: "ok" });
-    expect(result.tokens).toEqual([]);
+    const kept = MAX_CANDIDATES / 2;
+    expect(found).toEqual([...many.slice(0, kept), ...many.slice(half, half + kept)].sort());
+    expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_capped"]);
+    expect(result.warnings[0]!.message).toContain("20 possible token contract(s)");
+  });
+
+  test("an account the indexer has never seen proposes nothing and is not a failure", async () => {
+    const never = [{ status: 404, body: { title: "Not found" } }];
+    const { found, coverage } = await discover({
+      world: { tokens: [], indexer: { transfer: never, mint: never } },
+    });
+    expect(coverage).toEqual({ source: "indexer", status: "ok" });
+    expect(found).toEqual([]);
   });
 
   test("the default deps use the indexer only with a key, per network, and never when a caller turns it off", () => {

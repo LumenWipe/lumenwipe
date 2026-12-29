@@ -1,7 +1,7 @@
 /**
  * A stand-in for what Soroban token discovery talks to: an RPC that serves contract instances,
- * answers `getEvents` per requested window, and simulates a token's `balance` / `symbol` /
- * `decimals`. Real XDR throughout, so the decode path is the one under test; the shapes mirror
+ * answers `getEvents` with the credits its ledgers hold, and simulates a token's `balance` /
+ * `symbol` / `decimals`. Real XDR throughout, so the decode path is the one under test; the shapes mirror
  * live responses captured from the public RPC.
  */
 import {
@@ -15,11 +15,16 @@ import {
 } from "@stellar/stellar-sdk";
 import type { DefiPosition } from "@lumenwipe/types";
 import type { AccountReadOptions } from "@/lib/stellar/account-state";
-import type { SorobanTokenRpc, SorobanTokensDeps } from "@/lib/stellar/soroban-tokens";
+import {
+  INDEXER_KINDS,
+  type SorobanTokenRpc,
+  type SorobanTokensDeps,
+} from "@/lib/stellar/soroban-tokens";
 import { contractSimulation } from "./fake-exit-adapter";
 import { archivedAnswer, type EntryArchival } from "./entry-archival";
 import { readLatestLedger, type LatestLedgerRpc } from "@/lib/stellar/rpc";
 import { eventsPage, healthAnswer, latestLedger } from "../../support/rpc-fixtures";
+import { requestedPatterns, topicsMatch } from "../../support/event-topics";
 
 export interface FakeToken {
   contract: string;
@@ -34,13 +39,18 @@ export interface FakeToken {
   hangs?: boolean;
 }
 
-export interface FakeEventWindow {
-  /** Contracts that emitted a credit to the account inside this ledger window, one event each. */
-  contracts: string[];
-  /** Contracts whose events sit just past the window's end ledger: what a cursor page, which
-   *  carries no end ledger, runs into on the real RPC. */
-  spill?: string[];
+/** An event that credits the account. */
+export interface FakeCredit {
+  contract: string;
+  /** The newest ledger unless given. */
+  ledger?: number;
+  /** `transfer` unless given; `adminMint` is the older `mint` that names the admin first. */
+  shape?: CreditShape;
+  /** What a Stellar asset's own contract adds as a last topic: `CODE:ISSUER` or `native`. */
+  asset?: string;
 }
+
+export type CreditShape = "transfer" | "mint" | "adminMint";
 
 export interface FakeSorobanWorld {
   tokens: FakeToken[];
@@ -48,13 +58,32 @@ export interface FakeSorobanWorld {
    *  restore, as the RPC does since Protocol 23. */
   archival?: EntryArchival;
   latestLedger?: number;
-  /** Per requested window `${startLedger}-${endLedger}`; a window listed with `error` rejects. */
-  events?: Record<string, FakeEventWindow | { error: string }>;
-  /** What the indexer answers, one entry per page in order; no entry means the source is off. */
-  indexer?: Array<{ status: number; body: unknown } | { throws: string }>;
+  /** Whom the events credit; ACCOUNT unless given. */
+  account?: string;
+  events?: FakeCredit[];
+  /** The most events of an answer, for an RPC that cuts its pages short of the limit asked for. */
+  eventsPerAnswer?: number;
+  /** The requests for events that are refused: those of one shape, or all of them. */
+  eventsRefused?: { error: string; shape?: CreditShape };
+  /** What the indexer answers for each kind of movement, one entry per page in order. A kind left
+   *  out has none; without the field the source is off. */
+  indexer?: Partial<Record<(typeof INDEXER_KINDS)[number], IndexerAnswer[]>>;
 }
 
+export type IndexerAnswer = { status: number; body: unknown } | { throws: string };
+
 export const ACCOUNT = "GBUYBKHUCCAKG4LM76DONHABFRZSZEHK7ARNEEXBZ3CMVIYKZXPLPVRG";
+
+function creditTopics(
+  account: string,
+  { shape = "transfer", asset }: Omit<FakeCredit, "contract">
+) {
+  const who = new Address(account).toScVal();
+  const other = new Address(Address.contract(new Uint8Array(32).fill(8)).toString()).toScVal();
+  const name = xdr.ScVal.scvSymbol(shape === "transfer" ? "transfer" : "mint");
+  const topics = shape === "mint" ? [name, who] : [name, other, who];
+  return asset === undefined ? topics : [...topics, xdr.ScVal.scvString(asset)];
+}
 
 function instanceEntry(contract: string, isStellarAsset: boolean): rpc.Api.LedgerEntryResult {
   const key = new Contract(contract).getFootprint();
@@ -98,6 +127,11 @@ function simulationWith(
   return contractSimulation(archival === "live" ? "ok" : "autoRestore", [], "1000", retval);
 }
 
+/** An event's place on the chain, which is its id and the cursor that goes on after it. */
+const eventId = (ledger: number, index: number): string =>
+  `${String(ledger).padStart(19, "0")}-${String(index).padStart(10, "0")}`;
+const END_OF_LEDGER = 4_294_967_295;
+
 export interface FakeEventRequest {
   startLedger?: number;
   endLedger?: number;
@@ -131,9 +165,9 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
       }
       return archivedAnswer({ latestLedger: 1, entries }, world.archival ?? "live");
     },
-    // Pages like the real RPC: `limit` events per page, a cursor that is never empty, and a
-    // cursor request that knows no end ledger - so a window's `spill` shows up on the page after
-    // its own events, exactly where a scan that forgot the chunk edge would pick it up.
+    // Like the real RPC: oldest first, an end ledger that is not part of the range, and a cursor
+    // that takes the place of the ledgers. A page that may leave events unread ends at the id of its
+    // last one, and the page that read them all ends at the end of the newest ledger.
     async getEvents(request) {
       const r = request as {
         startLedger?: number;
@@ -142,46 +176,42 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
         limit?: number;
         filters?: rpc.Api.EventFilter[];
       };
-      eventRequests.push({
-        startLedger: r.startLedger,
-        endLedger: r.endLedger,
-        cursor: r.cursor,
-        topics: r.filters?.[0]?.topics,
-      });
-      let start = r.startLedger ?? 0;
-      let end = r.endLedger ?? 0;
-      let offset = 0;
-      if (r.cursor !== undefined) {
-        const [s, e, o] = r.cursor.split("/").map(Number);
-        start = s ?? 0;
-        end = e ?? 0;
-        offset = o ?? 0;
+      const topics = requestedPatterns(r.filters);
+      const { startLedger, endLedger, cursor } = r;
+      eventRequests.push({ startLedger, endLedger, cursor, topics });
+      const account = world.account ?? ACCOUNT;
+      const refused = world.eventsRefused;
+      if (refused && (!refused.shape || topicsMatch(topics, creditTopics(account, refused)))) {
+        throw new Error(refused.error);
       }
-      const window = world.events?.[`${start}-${end}`];
-      if (window && "error" in window) throw new Error(window.error);
-      const inWindow = (window?.contracts ?? []).map((contract) => ({ contract, ledger: end }));
-      const spilled = (window?.spill ?? []).map((contract) => ({ contract, ledger: end + 1 }));
-      const all = [...inWindow, ...spilled];
-      const limit = r.limit ?? 1_000;
-      const page = all.slice(offset, offset + limit);
-      const events = page.map(({ contract, ledger }, i): rpc.Api.EventResponse => ({
+      if (cursor !== undefined && (startLedger !== undefined || endLedger !== undefined)) {
+        throw new Error("[-32602] ledger ranges and cursor cannot both be set");
+      }
+      const newest = world.latestLedger ?? 1_000_000;
+      const start = cursor ?? eventId(startLedger ?? 0, 0);
+      const most = Math.min(r.limit ?? 100, world.eventsPerAnswer ?? Infinity);
+      const page = (world.events ?? [])
+        .map((credit) => ({ ...credit, ledger: credit.ledger ?? newest }))
+        .sort((a, b) => a.ledger - b.ledger)
+        .map((credit, i) => ({ ...credit, id: eventId(credit.ledger, i + 1) }))
+        .filter(({ id, ledger }) => id > start && ledger < (endLedger ?? newest + 1))
+        .filter((credit) => topicsMatch(topics, creditTopics(account, credit)))
+        .slice(0, most);
+      const events = page.map((credit): rpc.Api.EventResponse => ({
         type: "contract",
-        ledger,
+        ledger: credit.ledger,
         ledgerClosedAt: "2026-01-01T00:00:00Z",
-        contractId: new Contract(contract),
-        id: `${start}-${offset + i}`,
+        contractId: new Contract(credit.contract),
+        id: credit.id,
         inSuccessfulContractCall: true,
         txHash: "00".repeat(32),
-        topic: [],
+        topic: creditTopics(account, credit),
         value: xdr.ScVal.scvVoid(),
         operationIndex: 0,
         transactionIndex: 0,
       }));
-      return eventsPage(
-        events,
-        `${start}/${end}/${offset + page.length}`,
-        world.latestLedger ?? 1_000_000
-      );
+      const end = page.length < most ? eventId(newest, END_OF_LEDGER) : page.at(-1)!.id;
+      return eventsPage(events, end, newest);
     },
     async simulateTransaction(tx) {
       const call = calledFunction(tx as Transaction);
@@ -211,17 +241,23 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
 
 export interface IndexerCall {
   url: string;
+  kind: string;
   authorization: string | null;
 }
 
-export function fakeIndexerFetch(
-  pages: NonNullable<FakeSorobanWorld["indexer"]>,
-  calls: IndexerCall[] = []
+function fakeIndexerFetch(
+  answers: NonNullable<FakeSorobanWorld["indexer"]>,
+  calls: IndexerCall[]
 ): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    calls.push({ url, authorization: new Headers(init?.headers).get("authorization") });
-    const answer = pages[calls.length - 1] ?? { status: 500, body: {} };
+    const kind = new URL(url).searchParams.get("kind") as (typeof INDEXER_KINDS)[number];
+    calls.push({ url, kind, authorization: new Headers(init?.headers).get("authorization") });
+    const pages = answers[kind] ?? [{ status: 200, body: indexerMovementsBody([], null) }];
+    const answer = pages[calls.filter((call) => call.kind === kind).length - 1] ?? {
+      status: 500,
+      body: {},
+    };
     if ("throws" in answer) throw new Error(answer.throws);
     return new Response(JSON.stringify(answer.body), {
       status: answer.status,

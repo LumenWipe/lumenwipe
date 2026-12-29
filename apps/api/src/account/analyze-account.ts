@@ -30,10 +30,9 @@ export async function analyzeAccount(
     // behind in silence. The scan is the only source that can find such a token, so paying for
     // it here is the difference between a correct close and a quiet loss.
     //
-    // Its cost is bounded by the two-pass shape in soroban-tokens.ts: a ~0.6s shallow window
-    // on every analysis, and the deeper sweep only for an account no other source could say
-    // anything about. The close round still does not scan (read-account.ts) - by then the
-    // tokens are known and it is re-confirming balances, not looking for more.
+    // Its cost is bounded by the ledgers it covers and the pages it reads (soroban-tokens.ts).
+    // The close round still does not scan (read-account.ts) - by then the tokens are known and it
+    // is re-confirming balances, not looking for more.
     return await getAccountState(address, network, {
       manualTokenCandidates,
       scanTokenEvents: true,

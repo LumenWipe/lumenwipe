@@ -46,9 +46,8 @@ import { getRpcServer, readLatestLedger } from "./rpc";
  *
  * Without it, or when it fails, discovery falls back to:
  *
- *  - recent `approve` events naming this account as `from`, scanned in bounded windows exactly
- *    like soroban-tokens.ts's credit-event scan, each directly naming its own token (the emitting
- *    contract) and spender (the event's own topic);
+ *  - recent `approve` events naming this account as `from`, scanned in bounded windows, each
+ *    directly naming its own token (the emitting contract) and spender (the event's own topic);
  *  - the known DeFi contract registry's spenders (#152's shared registry, not a second one),
  *    crossed with a small curated list of well-known Soroban tokens - this is what still finds an
  *    approval old enough that its `approve` event has aged out of the event scan's retention
@@ -219,9 +218,8 @@ function decodeExpirationLedger(val: xdr.ScVal): number | null {
  *  count: a SEP-41 token emits `[approve, from, spender]`, while a Stellar Asset Contract appends
  *  the asset it wraps as a fourth topic - its SEP-11 name, `"CODE:ISSUER"` or `"native"`. Filtering on
  *  the three-segment shape alone silently misses every approval granted on a classic asset's SAC -
- *  which is most of them - so both are registered, the same way `creditTopicFilters` in
- *  soroban-tokens.ts already registers both shapes of `transfer`. Five patterns is the RPC's limit
- *  per filter. The spender stays at topic index 2 in either shape, so decoding is unaffected. */
+ *  which is most of them - so both are registered. Five patterns is the RPC's limit per filter. The
+ *  spender stays at topic index 2 in either shape, so decoding is unaffected. */
 function approveTopicFilter(address: string): string[][] {
   const who = new Address(address).toScVal().toXDR("base64");
   const approve = xdr.ScVal.scvSymbol("approve").toXDR("base64");

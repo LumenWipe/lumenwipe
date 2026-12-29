@@ -8,7 +8,7 @@ import {
   scValToNative,
 } from "@stellar/stellar-sdk";
 import {
-  EVENTS_CHUNK_LEDGERS,
+  EVENTS_LEDGERS,
   discoverSorobanTokens,
   defaultSorobanTokensDeps,
 } from "@/lib/stellar/soroban-tokens";
@@ -64,9 +64,8 @@ test.skipIf(!RUN_INTEGRATION)(
     // deJTRSY is an 18-decimal token; what matters is that the contract answered.
     expect(found!.decimals).toBe(18);
     expect(found!.symbol).toBe("deJTRSY");
-    // The bundled list proposed it and the ledger confirmed it; the event scan covered a real
-    // window (the public mainnet RPC's processing cap may stop it early, which is reported, not
-    // hidden). No source outside the lists, the positions, the events and the user is consulted
+    // The bundled list proposed it and the ledger confirmed it; the event scan covered all of its
+    // ledgers. No source outside the lists, the positions, the events and the user is consulted
     // unless the StellarIndex key is set.
     expect(found!.sources).toContain("list");
     expect(result.coverage.map((c): string => c.source).sort()).toEqual(
@@ -81,14 +80,14 @@ test.skipIf(!RUN_INTEGRATION)(
     }
     expect(result.eventsScanned).not.toBeNull();
     expect(
-      result.eventsScanned!.toLedger - result.eventsScanned!.fromLedger
-    ).toBeGreaterThanOrEqual(EVENTS_CHUNK_LEDGERS - 1);
+      result.eventsScanned!.toLedger - result.eventsScanned!.fromLedger + 1
+    ).toBeGreaterThanOrEqual(EVENTS_LEDGERS);
   },
   LIVE_RPC_OPTIONS
 );
 
 test.skipIf(!RUN_INTEGRATION)(
-  "testnet: the event scan's window is one the public RPC actually serves, and an account with no tokens reads clean",
+  "testnet: the public RPC serves the ledgers the event scan asks for, and an account with no tokens reads clean",
   async () => {
     const { Keypair } = await import("@stellar/stellar-sdk");
     const result = await discoverSorobanTokens(
@@ -98,14 +97,11 @@ test.skipIf(!RUN_INTEGRATION)(
     );
     expect(result.coverage.find((c) => c.source === "events")).toMatchObject({ status: "ok" });
     expect(result.coverage.find((c) => c.source === "events")?.detail).toBeUndefined();
-    // One window, not six. Six cost ~17s against the public RPC and every account with nothing
-    // to find paid it; one covers the last ~5.5 hours, which is the case that happens - someone
-    // received a token and came here to close the account. Anything older is what the manual
-    // "add a contract address" path is for. Changed in #260; this assertion is the live proof
-    // that the window we ask for is one the RPC serves without hitting its processing cap.
-    expect(result.eventsScanned!.toLedger - result.eventsScanned!.fromLedger + 1).toBe(
-      EVENTS_CHUNK_LEDGERS
-    );
+    // About the last 5.5 hours, up to whatever the newest ledger was when the RPC answered. It is the
+    // live proof that this range stays under the RPC's processing cap.
+    expect(
+      result.eventsScanned!.toLedger - result.eventsScanned!.fromLedger + 1
+    ).toBeGreaterThanOrEqual(EVENTS_LEDGERS);
     expect(result.warnings.filter((w) => w.code === "soroban_tokens_unreadable")).toEqual([]);
 
     const empty = await discoverSorobanTokens(

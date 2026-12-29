@@ -31,7 +31,6 @@ import * as pathFindingModule from "@/lib/stellar/path-finding";
 import * as rpcModule from "@/lib/stellar/rpc";
 import {
   discoverSorobanTokens,
-  EVENTS_CHUNK_LEDGERS,
   MAX_CANDIDATES as MAX_TOKEN_CANDIDATES,
 } from "@/lib/stellar/soroban-tokens";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -438,9 +437,7 @@ const TOKEN_SCENARIOS: Record<string, () => unknown> = {
       world: {
         latestLedger: LATEST,
         tokens: [heldToken(contract(66), 3n)],
-        events: {
-          [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: { error: "socket hang up" },
-        },
+        eventsRefused: { error: "socket hang up" },
       },
       listCandidates: [contract(66)],
     }),
