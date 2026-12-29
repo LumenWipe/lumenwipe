@@ -285,13 +285,17 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
   });
 
   test("a held pool upgraded to code the registry does not know is flagged at once", async () => {
-    const ledger = smallLedger();
-    const server = ammRpc(ledger);
-    await sweep(server.rpc, ALICE, true);
-    ledger.tokenSets[0]!.pools[0]!.code = UNKNOWN_CODE;
-    const result = await sweep(server.rpc, ALICE, true);
-    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
-    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    for (const set of [0, 1]) {
+      const ledger = smallLedger();
+      const pool = ledger.tokenSets[set]!.pools[0]!;
+      pool.shares = { [ALICE]: 11n };
+      const server = ammRpc(ledger);
+      await sweep(server.rpc, ALICE, true);
+      pool.code = UNKNOWN_CODE;
+      const result = await sweep(server.rpc, ALICE, true);
+      expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
   });
 
   test("a held pool that no longer names the remembered share token is swept again in full", async () => {

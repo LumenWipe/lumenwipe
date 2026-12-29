@@ -432,7 +432,7 @@
     "blockers": [
       {
         "code": "aquarius_pool_type_unsupported",
-        "message": "The Aquarius pool CAPB…4QTN is a concentrated pool. LumenWipe exits share-based pools (constant-product and stableswap) only; withdraw this position through Aquarius before continuing."
+        "message": "The Aquarius pool CAPB…4QTN is a concentrated pool. LumenWipe exits share-based pools (constant-product and stableswap) only; withdraw this position and claim its AQUA rewards through Aquarius before continuing."
       }
     ]
   },
@@ -962,11 +962,11 @@
     "blockers": [
       {
         "code": "defi_exit_unsupported",
-        "message": "This account holds 1 xBull position in CA2T…LGZI that LumenWipe cannot exit yet. Close it through xBull before continuing. The account cannot be merged while the xBull position in CA2T…LGZI (value unknown) stays open, unless you choose to leave it behind."
+        "message": "This account holds 1 xBull position in CA2T…LGZI that LumenWipe cannot exit yet. Close it and claim any rewards through xBull before continuing. The account cannot be merged while the xBull position in CA2T…LGZI (value unknown) stays open, unless you choose to leave it behind."
       },
       {
         "code": "defi_exit_unsupported",
-        "message": "This account holds 2 xBull positions in CA3D…MWRP that LumenWipe cannot exit yet. Close them through xBull before continuing. The account cannot be merged while the 2 xBull positions in CA3D…MWRP (value unknown) stays open, unless you choose to leave it behind."
+        "message": "This account holds 2 xBull positions in CA3D…MWRP that LumenWipe cannot exit yet. Close them and claim any rewards through xBull before continuing. The account cannot be merged while the 2 xBull positions in CA3D…MWRP (value unknown) stays open, unless you choose to leave it behind."
       }
     ],
     "leavable": [
@@ -976,7 +976,7 @@
         "contract": "CA2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TLGZI",
         "positionCount": 1,
         "usdValue": null,
-        "reason": "This account holds 1 xBull position in CA2T…LGZI that LumenWipe cannot exit yet. Close it through xBull before continuing."
+        "reason": "This account holds 1 xBull position in CA2T…LGZI that LumenWipe cannot exit yet. Close it and claim any rewards through xBull before continuing."
       },
       {
         "protocol": "xbull",
@@ -984,7 +984,7 @@
         "contract": "CA3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMWRP",
         "positionCount": 2,
         "usdValue": null,
-        "reason": "This account holds 2 xBull positions in CA3D…MWRP that LumenWipe cannot exit yet. Close them through xBull before continuing."
+        "reason": "This account holds 2 xBull positions in CA3D…MWRP that LumenWipe cannot exit yet. Close them and claim any rewards through xBull before continuing."
       }
     ]
   },
@@ -1052,7 +1052,7 @@
   },
   "exits.round.unsupported": {
     "code": "defi_exit_unsupported",
-    "message": "This account holds a xbull position LumenWipe cannot exit yet. Close it through xbull before continuing. Analyze the account again to choose whether to leave it behind."
+    "message": "This account holds a xbull position LumenWipe cannot exit yet. Close it and claim any rewards through xbull before continuing. Analyze the account again to choose whether to leave it behind."
   },
   "exits.round.fallback": {
     "code": "defi_exit_blocked",
@@ -1066,7 +1066,7 @@
     },
     "CA5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI5DUXRQ": {
       "code": "defi_exit_unsupported",
-      "message": "This account holds a xbull position LumenWipe cannot exit yet. Close it through xbull before continuing.",
+      "message": "This account holds a xbull position LumenWipe cannot exit yet. Close it and claim any rewards through xbull before continuing.",
       "leaveEligible": true
     }
   },

@@ -523,9 +523,10 @@ export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
  * The pools a full sweep found, kept only for a factory or router that was read without a gap.
  * The indexes behind them only grow (the factory's `PairAddressesNIndexed`, the router's
  * `TokensSet`), so entries past a remembered list are the new ones, and which pools a token set
- * has is read every time. What can go stale is a pool's own instance. One the account holds the
- * remembered share token of is read again; any other is taken as it was until this expires. Only
- * an upgrade can change the share token, which a pool writes once, at creation.
+ * has is read every time. What can go stale is a pool's own instance. One the account holds
+ * something in, by the remembered share token or in the pool's own storage, is read again; any other
+ * is taken as it was until this expires. Only an upgrade can change which of the two it is, or the
+ * share token, which a pool writes once, at creation.
  */
 interface PoolCatalogue {
   readAt: number;
@@ -1221,6 +1222,14 @@ async function readFxdaoVaults(
   unrecognized: UnrecognizedDefiPosition[]
 ): Promise<DefiPosition[]> {
   const denominations = fxdaoDenominations(instance);
+  if (denominations.length === 0) {
+    unrecognized.push({
+      protocol: "fxdao",
+      rawType: "vault-denominations-unknown",
+      reason: `FxDAO contract ${entry.address} names no currency, so this account's vaults, if any, cannot be read`,
+    });
+    return [];
+  }
   const keys = denominations.map((denom) =>
     contractDataKey(
       entry.address,

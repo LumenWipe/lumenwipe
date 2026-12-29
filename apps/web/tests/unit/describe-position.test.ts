@@ -69,6 +69,20 @@ test("LP, stake, and vault positions each read as what they are", () => {
   expect(describeDefiPosition(cdp, {}, "en")).toBe("FxDAO vault · USD · collateral 100, debt 40");
 });
 
+test("a position in a concentrated pool names the pool and never its liquidity", () => {
+  const ranges: DefiPosition = {
+    protocol: "aquarius",
+    positionType: "lp",
+    contractAddress: POOL,
+    shareAmount: "1469601558",
+    poolType: "concentrated",
+    usdValue: null,
+  };
+  const pool = `${POOL.slice(0, 8)}…${POOL.slice(-8)}`;
+  expect(describeDefiPosition(ranges, {}, "en")).toBe(`Aquarius · ${pool} · LP position`);
+  expect(describeDefiPosition(ranges, {}, "es")).toBe(`Aquarius · ${pool} · Posición de LP`);
+});
+
 test("positionContracts lists each pool once, in first-seen order", () => {
   const other = {
     ...supply,

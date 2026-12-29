@@ -100,6 +100,11 @@ export function positionLine(
     case "borrow":
       return { protocol, form: "borrow", symbol: symbolFor(position.assetAddress, enrichment) };
     case "lp":
+      // A concentrated pool has no shares: the pool alone, and no number that looks like some.
+      if (position.protocol === "aquarius" && position.poolType === "concentrated") {
+        const pool = shortAddr(position.contractAddress);
+        return { protocol, form: "display", pool, kind: "lp", held: null, apy: null, detail: null };
+      }
       return { protocol, form: "lp", shares: position.shareAmount };
     case "stake":
       return { protocol, form: "stake", amount: position.stakedAmount };

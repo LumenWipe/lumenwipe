@@ -62,12 +62,11 @@ const account: AccountState = {
 const ASK: PlanBlocker = {
   code: "defi_positions_unavailable",
   message:
-    "A direct on-chain check found 1 DeFi position (shown below), and this close includes its exit, but this account also holds trustlines that check cannot rule out. Confirm that they are for other assets, not open DeFi positions, before proceeding.",
+    "A direct on-chain check found 1 DeFi position (shown below), but this account also holds trustlines that check cannot rule out. Confirm that they are for other assets, not open DeFi positions, before proceeding.",
 };
 const DETECTED: PlanBlocker = {
   code: "defi_positions_unconfirmed_but_detected",
-  message:
-    "A direct on-chain check found 1 DeFi position (shown below), and this close includes its exit.",
+  message: "A direct on-chain check found 1 DeFi position (shown below).",
 };
 
 function view(blockers: PlanBlocker[]) {

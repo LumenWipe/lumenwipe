@@ -476,20 +476,24 @@ test("FxDAO: every denomination the instance registers is probed, and only the h
   }
 });
 
-test("FxDAO: a denomination stored as a string, not a symbol, is not probed", async () => {
-  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
-    rpc: mockRpc([
-      contractInstanceEntry(
-        FXDAO_VAULTS,
-        FXDAO_WASM_HASH,
-        fxdaoDenominationStorage(xdr.ScVal.scvString("usd"))
-      ),
-      fxdaoVault(FXDAO_VAULTS, "usd", 10n, 4n),
-    ]),
-    registryEntries: fxdaoEntries(),
-  });
-  expect(result.positions).toEqual([]);
-  expect(result.unrecognizedPositions).toEqual([]);
+test("FxDAO: a contract that names no currency as a symbol is flagged, never read as no vault", async () => {
+  for (const storage of [[], fxdaoDenominationStorage(xdr.ScVal.scvString("usd"))]) {
+    const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        contractInstanceEntry(FXDAO_VAULTS, FXDAO_WASM_HASH, storage),
+        fxdaoVault(FXDAO_VAULTS, "usd", 10n, 4n),
+      ]),
+      registryEntries: fxdaoEntries(),
+    });
+    expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions).toEqual([
+      {
+        protocol: "fxdao",
+        rawType: "vault-denominations-unknown",
+        reason: expect.stringContaining(FXDAO_VAULTS),
+      },
+    ]);
+  }
 });
 
 test("FxDAO: a vault that does not decode is flagged, never read as no position", async () => {

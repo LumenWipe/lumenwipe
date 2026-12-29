@@ -125,7 +125,10 @@ export function structVal(fields: Record<string, xdr.ScVal>): xdr.ScVal {
 }
 
 /** What a concentrated Aquarius pool keeps for an account under `User(account)`. */
-export function poolUserVal(liquidity: bigint, ranges: Array<[lower: number, upper: number]>) {
+export function poolUserVal(
+  liquidity: bigint,
+  ranges: Array<[lower: number, upper: number]>
+): xdr.ScVal {
   const tick = (n: number): xdr.ScVal => nativeToScVal(n, { type: "i32" });
   return structVal({
     positions: xdr.ScVal.scvVec(

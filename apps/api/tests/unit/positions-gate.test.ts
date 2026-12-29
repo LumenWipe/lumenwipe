@@ -182,9 +182,9 @@ test("a detected position next to trustlines asks the acknowledgement before the
   expect(blockers).toHaveLength(1);
   expect(blockers[0].code).toBe("defi_positions_unavailable");
   expect(blockers[0].message).toBe(
-    "A direct on-chain check found 1 DeFi position (shown below), and this close includes its " +
-      "exit, but this account also holds trustlines that check cannot rule out. Confirm that " +
-      "they are for other assets, not open DeFi positions, before proceeding."
+    "A direct on-chain check found 1 DeFi position (shown below), but this account also holds " +
+      "trustlines that check cannot rule out. Confirm that they are for other assets, not open " +
+      "DeFi positions, before proceeding."
   );
 });
 
@@ -303,9 +303,7 @@ test("a confirmed sweep that found positions says what it found, not that it cou
     positions: [BLEND_POSITION, BLEND_POSITION],
   });
   const [blocker] = assessDefiPositionsGate(result, new Date(), 0);
-  expect(blocker!.message).toBe(
-    "A direct on-chain check found 2 DeFi positions (shown below), and this close includes their exit."
-  );
+  expect(blocker!.message).toBe("A direct on-chain check found 2 DeFi positions (shown below).");
 });
 
 test("a confirmed empty sweep on a zero-trustline account is worded as a finding", () => {

@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Account, Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import type { AccountState, PlanBlocker, SponsoredEntry, Trustline } from "@lumenwipe/types";
+import type {
+  AccountState,
+  AquariusLpPosition,
+  PlanBlocker,
+  SponsoredEntry,
+  Trustline,
+} from "@lumenwipe/types";
 import { mirrorSnapshot } from "./fixtures/ledger-trustlines";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
@@ -186,6 +192,53 @@ describe("close/transactions refuses a plan blocker the merge cannot get past", 
         [balance.id]: "add_trustline_then_claim",
       })
     ).rejects.toMatchObject({ code: "sponsorship_unaffordable" });
+  });
+});
+
+describe("close/transactions and a position with no exit", () => {
+  const pool = (contractAddress: string, poolType: "stable" | "concentrated") =>
+    ({
+      protocol: "aquarius",
+      positionType: "lp",
+      contractAddress,
+      shareAmount: "7",
+      usdValue: null,
+      poolType,
+    }) satisfies AquariusLpPosition;
+  // Sorted first, so its exit would be the round built ahead of the refusal.
+  const SHARES = pool("CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4", "stable");
+  const RANGES = pool("CAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRDB3V", "concentrated");
+  const cosigner = { key: OWNER, weight: 1, type: "ed25519_public_key" as const };
+  const holding = (positions: AquariusLpPosition[], over: Partial<AccountState> = {}) =>
+    state({ defiPositions: { ...emptyDefiPositionsResult(SOURCE), positions }, ...over });
+
+  function build(account: AccountState, leaveBehind = new Set<string>()) {
+    stubRpc();
+    const runExitAdapter = mock(() => Promise.reject(new Error("an exit was asked for")));
+    const deps = { runExitAdapter, leaveBehind };
+    const result = buildCloseTransactions(ALL_ON, account, DEST, {}, "testnet", null, {}, {}, deps);
+    return { result, runExitAdapter };
+  }
+
+  test("nothing is built ahead of it: no signer round, and no exit of another position", async () => {
+    const multisig = holding([RANGES], {
+      numSubEntries: 1,
+      signers: [{ key: SOURCE, weight: 1, type: "ed25519_public_key" }, cosigner],
+      thresholds: { low: 2, med: 2, high: 2 },
+    });
+    for (const account of [multisig, holding([SHARES, RANGES])]) {
+      const { result, runExitAdapter } = build(account);
+      await expect(result).rejects.toMatchObject({ code: "defi_exit_unsupported", status: 422 });
+      expect(runExitAdapter).not.toHaveBeenCalled();
+    }
+  });
+
+  test("once the user leaves it behind, the close goes on to the merge", async () => {
+    const { result } = build(holding([RANGES]), new Set([RANGES.contractAddress]));
+    const types = (await result).transactions.flatMap((t) =>
+      TransactionBuilder.fromXDR(t.xdr, Networks.TESTNET).operations.map((op) => op.type)
+    );
+    expect(types).toEqual(["accountMerge"]);
   });
 });
 

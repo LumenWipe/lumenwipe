@@ -151,7 +151,7 @@ const en = {
     titleSweep: "Confirm what this account's trustlines are for.",
     titleUnconfirmed: "DeFi position data for this account could not be confirmed.",
     found:
-      "A direct on-chain check found the DeFi positions shown below, and this close includes their exit, but it cannot rule out a position in a protocol LumenWipe does not recognize. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
+      "A direct on-chain check found the DeFi positions shown below, but it cannot rule out a position in a protocol LumenWipe does not recognize. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
     none: "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes today, but it cannot rule out one it does not recognize. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
     incomplete:
       "The on-chain check of this account's DeFi positions could not be completed, so it may hold open positions that were not detected. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
@@ -329,7 +329,7 @@ const es: AnalyzeCopy = {
     titleUnconfirmed:
       "No se pudieron confirmar los datos de las posiciones de DeFi de esta cuenta.",
     found:
-      "Una comprobación directa on-chain encontró las posiciones de DeFi que se muestran abajo, y este cierre incluye su salida, pero no puede descartar una posición en un protocolo que LumenWipe no reconoce. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
+      "Una comprobación directa on-chain encontró las posiciones de DeFi que se muestran abajo, pero no puede descartar una posición en un protocolo que LumenWipe no reconoce. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
     none: "Una comprobación directa on-chain no encontró posiciones de DeFi abiertas en los protocolos que LumenWipe reconoce hoy, pero no puede descartar una en un protocolo que no reconoce. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
     incomplete:
       "No se pudo completar la comprobación on-chain de las posiciones de DeFi de esta cuenta, así que puede tener posiciones abiertas que no se detectaron. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
