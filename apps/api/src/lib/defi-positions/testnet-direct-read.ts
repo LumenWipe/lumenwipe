@@ -103,7 +103,7 @@ type LedgerReader = LedgerEntriesReader;
 export const LEDGER_READ_CONCURRENCY = 6;
 
 /** A counting semaphore that hands out slots in request order. */
-class ReadSlots {
+class Slots {
   private active = 0;
   private readonly waiting: Array<() => void> = [];
   constructor(private readonly limit: number) {}
@@ -130,7 +130,7 @@ class ReadSlots {
 
 /** One slot pool per underlying reader (the memoized rpc.Server in production), so every
  *  detection in the process draws from the same budget. Weak so test doubles are collectable. */
-const slotsByReader = new WeakMap<LedgerReader, ReadSlots>();
+const slotsByReader = new WeakMap<LedgerReader, Slots>();
 /** Readers this module already wrapped, so a limited reader handed back in is not limited twice
  *  (a second layer would only add a needless queue, never more parallelism). */
 const limitedReaders = new WeakSet<LedgerReader>();
@@ -144,7 +144,7 @@ function limitReads(rpc: LedgerReader, limit: number): LedgerReader {
   if (limitedReaders.has(rpc)) return rpc;
   let slots = slotsByReader.get(rpc);
   if (!slots) {
-    slots = new ReadSlots(limit);
+    slots = new Slots(limit);
     slotsByReader.set(rpc, slots);
   }
   const pool = slots;
@@ -545,13 +545,14 @@ async function readBlendBackstopPositions(
 export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
 
 /**
- * The pools a full sweep found, kept only for a factory or router that was read without a gap.
- * The indexes behind them only grow (the factory's `PairAddressesNIndexed`, the router's
- * `TokensSet`), so entries past a remembered list are the new ones, and which pools a token set
- * has is read every time. What can go stale is a pool's own instance. One the account holds
- * something in, by the remembered share token or in the pool's own storage, is read again; any other
- * is taken as it was until this expires. Only an upgrade can change which of the two it is, or the
- * share token, which a pool writes once, at creation.
+ * The pools a full sweep found, kept only when it read every factory and router without a gap: a
+ * sweep that finds a list missing here reads all of it, and would do so out of its turn. The indexes
+ * behind the lists only grow (the factory's `PairAddressesNIndexed`, the router's `TokensSet`), so
+ * entries past a remembered list are the new ones, and which pools a token set has is read every
+ * time. What can go stale is a pool's own instance. One the account holds something in, by the
+ * remembered share token or in the pool's own storage, is read again; any other is taken as it was
+ * until this expires. Only an upgrade can change which of the two it is, or the share token, which a
+ * pool writes once, at creation.
  */
 interface PoolCatalogue {
   readAt: number;
@@ -1384,7 +1385,13 @@ interface SweepMemory {
   /** What the last sweep of each network and kind asked for, so the next one asks at once. */
   swept: Map<string, SweptKeys>;
   catalogues: Map<Network, PoolCatalogue>;
+  /** Held by a sweep while it reads every pool. */
+  fullSweeps: Slots;
 }
+
+/** How many sweeps of one network read every pool at once. Each keeps the instances of all of them in
+ *  memory until it ends, and more would hardly end sooner: they share LEDGER_READ_CONCURRENCY calls. */
+const FULL_SWEEPS_AT_ONCE = 2;
 
 const memories = new WeakMap<LedgerReader, WeakMap<object, SweepMemory>>();
 const BUNDLED_REGISTRY = {};
@@ -1394,7 +1401,12 @@ function memoryFor(rpc: LedgerReader, registry: object): SweepMemory {
   if (!byRegistry) memories.set(rpc, (byRegistry = new WeakMap()));
   let memory = byRegistry.get(registry);
   if (!memory) {
-    memory = { inFlight: new Map(), swept: new Map(), catalogues: new Map() };
+    memory = {
+      inFlight: new Map(),
+      swept: new Map(),
+      catalogues: new Map(),
+      fullSweeps: new Slots(FULL_SWEEPS_AT_ONCE),
+    };
     byRegistry.set(registry, memory);
   }
   return memory;
@@ -1415,13 +1427,13 @@ export function detectDefiPositionsViaDirectRead(
   const rpc = deps.rpc ?? getRpcServer(network);
   const memory = memoryFor(rpc, deps.registryEntries ?? BUNDLED_REGISTRY);
   const entries = deps.registryEntries ?? entriesForNetwork(network);
-  if (!deps.rememberedPools) return sweep(address, network, rpc, entries, memory, null);
+  const target: SweepTarget = { address, network, rpc, entries, memory };
+  if (!deps.rememberedPools) return sweepInTurn(target, false);
   const key = `${network}\n${address}`;
   let shared = memory.inFlight.get(key);
   if (!shared) {
-    const last = memory.catalogues.get(network);
-    const known = last && Date.now() - last.readAt < POOL_CATALOGUE_TTL_MS ? last : null;
-    shared = sweep(address, network, rpc, entries, memory, known).finally(() =>
+    const known = recentCatalogue(target);
+    shared = (known ? sweep(target, known) : sweepInTurn(target, true)).finally(() =>
       memory.inFlight.delete(key)
     );
     memory.inFlight.set(key, shared);
@@ -1429,14 +1441,50 @@ export function detectDefiPositionsViaDirectRead(
   return shared.then((result) => structuredClone(result));
 }
 
+interface SweepTarget {
+  address: string;
+  network: Network;
+  rpc: LedgerReader;
+  entries: ContractRegistryEntry[];
+  memory: SweepMemory;
+}
+
+function recentCatalogue({ network, memory }: SweepTarget): PoolCatalogue | null {
+  const last = memory.catalogues.get(network);
+  return last && Date.now() - last.readAt < POOL_CATALOGUE_TTL_MS ? last : null;
+}
+
+const namesEveryList = ({ pairs, routers }: PoolCatalogue, probed: ContractRegistryEntry[]) =>
+  probed
+    .filter(({ kind }) => kind === "factory" || kind === "router")
+    .every(({ address }) => pairs.has(address) || routers.has(address));
+
+/**
+ * Reads every pool once there is a slot. One that may use remembered pools first looks whether
+ * another sweep has read them meanwhile, and then leaves the slot before it uses them: it may have
+ * to start over, which takes a slot again.
+ */
+async function sweepInTurn(
+  target: SweepTarget,
+  rememberedPools: boolean
+): Promise<DefiPositionsResult> {
+  const { fullSweeps } = target.memory;
+  await fullSweeps.acquire();
+  let known: PoolCatalogue | null;
+  try {
+    known = rememberedPools ? recentCatalogue(target) : null;
+    if (!known) return await sweep(target, null);
+  } finally {
+    fullSweeps.release();
+  }
+  return sweep(target, known);
+}
+
 async function sweep(
-  address: string,
-  network: Network,
-  rpc: LedgerReader,
-  entries: ContractRegistryEntry[],
-  memory: SweepMemory,
+  target: SweepTarget,
   known: PoolCatalogue | null
 ): Promise<DefiPositionsResult> {
+  const { address, network, rpc, entries, memory } = target;
   const limited = (): LedgerReader => limitReads(rpc, LEDGER_READ_CONCURRENCY);
   const reads = new SweepReads(mergedReads(limited()));
   const { read } = reads;
@@ -1489,11 +1537,11 @@ async function sweep(
   );
   if (lists.outdated) {
     memory.catalogues.delete(network);
-    return sweep(address, network, rpc, entries, memory, null);
+    return sweepInTurn(target, false);
   }
   memory.swept.set(kind, withoutAccount(address, reads.asked));
   if (!known) {
-    memory.catalogues.set(network, lists.learned);
+    if (namesEveryList(lists.learned, probed)) memory.catalogues.set(network, lists.learned);
     memory.swept.set(rememberedPools, withoutAccount(address, reads.askedEveryTime));
   }
   const positions = outcomes.flatMap((o) => o.positions);

@@ -11,6 +11,7 @@ import {
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
 import { externalRefTagKey } from "@/lib/stellar/contract-instance";
+import { currentRequestId, runInOwnContext } from "@/common/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
 import {
   AMM_REGISTRY,
@@ -359,6 +360,228 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
     expect(found(result)).toEqual(await fresh(ledger, ALICE));
     expect(result.unrecognizedPositions).toEqual([]);
     expect(result.positions).toHaveLength(2);
+  });
+});
+
+describe("sweeps that read every pool take turns", () => {
+  const newAccounts = (count: number) =>
+    Array.from({ length: count }, () => Keypair.random().publicKey());
+  const asks = (keys: xdr.LedgerKey[], id: string) =>
+    keys.some((key) => key.toXdr("base64") === id);
+
+  /** Answers as `server` does, but holds back what names one of `accounts` until it is released. */
+  const holding = (server: ReturnType<typeof ammRpc>, accounts: string[]) => {
+    const names = accounts.map((account) => StrKey.decodeEd25519PublicKey(account));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        const answer = await server.rpc.getLedgerEntries(...keys);
+        const raw = keys.map((key) => Buffer.from(key.toXdr()));
+        if (names.some((name) => raw.some((key) => key.includes(name)))) await released;
+        return answer;
+      },
+    });
+    return { rpc, release };
+  };
+
+  /** The pool moves to a new share token, so a list read before no longer says what is held. */
+  const moveShares = (ledger: AmmLedger, accounts: string[]) => {
+    const pool = ledger.tokenSets[0]!.pools[0]!;
+    const shares = Object.fromEntries(accounts.map((account) => [account, 11n]));
+    ledger.pairs.push({ address: pool.shareToken!, code: UNKNOWN_CODE, shares });
+    pool.shareToken = randomContract();
+    pool.shares = Object.fromEntries(accounts.map((account) => [account, 99n]));
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test("two at once, however many arrive", async () => {
+    const server = ammRpc(smallLedger());
+    let running = 0;
+    let most = 0;
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        // One turn of the event loop, so a sweep that just ended has been counted out.
+        await new Promise((resolve) => setImmediate(resolve));
+        if (asks(keys, instanceId(FACTORY))) most = Math.max(most, ++running);
+        return server.rpc.getLedgerEntries(...keys);
+      },
+    });
+    for (let round = 0; round < 2; round++) {
+      await Promise.all(newAccounts(6).map((a) => sweep(rpc, a).then(() => (running -= 1))));
+    }
+    expect(running).toBe(0);
+    expect(most).toBe(2);
+  });
+
+  test("of the first ones that may remember, two read the lists and the others use them", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    let listed = 0;
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (asks(keys, pairIndexId(0))) listed += 1;
+        return server.rpc.getLedgerEntries(...keys);
+      },
+    });
+    const accounts = [...newAccounts(5), ALICE, BOB];
+    const results = await Promise.all(accounts.map((account) => sweep(rpc, account, true)));
+    expect(listed).toBe(2);
+    for (const [i, account] of accounts.entries()) {
+      expect(found(results[i]!)).toEqual(await fresh(ledger, account));
+    }
+  });
+
+  test("a list with a gap is not kept, so the next ones wait for their turn too", async () => {
+    const ledger = smallLedger();
+    const [first, second] = ledger.tokenSets[0]!.pools.map((pool) => instanceId(pool.address));
+    for (const gap of [pairIndexId(0), first!, instanceId(FACTORY), instanceId(ROUTER)]) {
+      const server = ammRpc(ledger);
+      const lists = [pairIndexId(1), second!];
+      let times = lists.map(() => 0);
+      const rpc = fakeRpcServer({
+        getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+          times = times.map((count, i) => count + (asks(keys, lists[i]!) ? 1 : 0));
+          return server.rpc.getLedgerEntries(...keys);
+        },
+      });
+      server.withheld.add(gap);
+      expect((await sweep(rpc, ALICE)).unrecognizedPositions).toHaveLength(1);
+      server.withheld.clear();
+      times = lists.map(() => 0);
+      const results = await Promise.all(newAccounts(6).map((account) => sweep(rpc, account, true)));
+      expect(times).toEqual([2, 2]);
+      for (const result of results) expect(result.unrecognizedPositions).toEqual([]);
+    }
+  });
+
+  test("a sweep with a gap leaves the recent list of an earlier one in use", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    await sweep(server.rpc, ALICE);
+    server.withheld.add(tokenSetId(0));
+    await sweep(server.rpc, ALICE);
+    server.withheld.clear();
+    server.reset();
+    expect(found(await sweep(server.rpc, ALICE, true))).toEqual(await fresh(ledger, ALICE));
+    expect(server.asked().has(pairIndexId(0))).toBe(false);
+  });
+
+  test("a list that expired while one waited is not used", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    let refusing = false;
+    let refuse!: () => void;
+    const held = new Promise<void>((resolve) => (refuse = resolve));
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (!refusing) return server.rpc.getLedgerEntries(...keys);
+        await held;
+        throw new Error("boom");
+      },
+    });
+    const start = Date.now();
+    setSystemTime(start);
+    await sweep(rpc, ALICE);
+    setSystemTime(start + POOL_CATALOGUE_TTL_MS);
+    refusing = true;
+    const builds = Promise.allSettled(newAccounts(2).map((account) => sweep(rpc, account)));
+    const analysis = sweep(rpc, ALICE, true);
+    refusing = false;
+    moveShares(ledger, [ALICE]);
+    refuse();
+    await builds;
+    server.reset();
+    expect(found(await analysis)).toEqual(await fresh(ledger, ALICE));
+  });
+
+  test("each one reads under its own request, however long it waited", async () => {
+    const server = ammRpc(smallLedger());
+    const accounts = newAccounts(5);
+    const names = accounts.map((account) => StrKey.decodeEd25519PublicKey(account));
+    const readers = new Map<number, Set<string | undefined>>();
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        const raw = keys.map((key) => Buffer.from(key.toXdr()));
+        const account = names.findIndex((name) => raw.some((key) => key.includes(name)));
+        if (account >= 0) {
+          readers.set(account, (readers.get(account) ?? new Set()).add(currentRequestId()));
+        }
+        return server.rpc.getLedgerEntries(...keys);
+      },
+    });
+    const requests: Array<string | undefined> = [];
+    await Promise.all(
+      accounts.map((account, i) =>
+        runInOwnContext(60_000, () => {
+          requests[i] = currentRequestId();
+          return sweep(rpc, account);
+        })
+      )
+    );
+    expect(new Set(requests).size).toBe(accounts.length);
+    requests.forEach((request, i) => expect([...readers.get(i)!]).toEqual([request]));
+  });
+
+  test("one that fails gives its turn back", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    let refusing = true;
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (refusing) throw new Error("boom");
+        return server.rpc.getLedgerEntries(...keys);
+      },
+    });
+    for (const rememberedPools of [false, true]) {
+      refusing = true;
+      const refused = newAccounts(3).map((account) => sweep(rpc, account, rememberedPools));
+      const outcomes = await Promise.allSettled(refused);
+      expect(outcomes.map(({ status }) => status)).toEqual(Array(3).fill("rejected"));
+      refusing = false;
+      expect(found(await sweep(rpc, ALICE, rememberedPools))).toEqual(await fresh(ledger, ALICE));
+    }
+  });
+
+  test("one that starts over because its list was outdated waits for its turn too", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    const builders = newAccounts(2);
+    const { rpc, release } = holding(server, builders);
+    await sweep(rpc, ALICE);
+    const builds = builders.map((account) => sweep(rpc, account));
+    await settle();
+    moveShares(ledger, [ALICE]);
+    server.reset();
+    const analysis = sweep(rpc, ALICE, true);
+    await settle();
+    expect(server.asked().has(balanceId(ledger.pairs[1]!.address, ALICE))).toBe(true);
+    expect(server.asked().has(pairIndexId(0))).toBe(false);
+    release();
+    await Promise.all(builds);
+    expect(found(await analysis)).toEqual(await fresh(ledger, ALICE));
+  });
+
+  test("the ones that waited and then start over do not wait for each other", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    const builders = newAccounts(2);
+    const { rpc, release } = holding(server, builders);
+    const start = Date.now();
+    setSystemTime(start);
+    await sweep(rpc, ALICE);
+    setSystemTime(start + POOL_CATALOGUE_TTL_MS);
+    const builds = builders.map((account) => sweep(rpc, account));
+    const analyses = [ALICE, BOB].map((account) => sweep(rpc, account, true));
+    await settle();
+    // The builds have read the pools as they were, and that is the list the analyses will use.
+    moveShares(ledger, [ALICE, BOB]);
+    release();
+    await Promise.all(builds);
+    const results = await Promise.all(analyses);
+    expect(found(results[0]!)).toEqual(await fresh(ledger, ALICE));
+    expect(found(results[1]!)).toEqual(await fresh(ledger, BOB));
   });
 });
 

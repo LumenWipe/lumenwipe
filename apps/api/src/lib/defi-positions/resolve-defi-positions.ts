@@ -88,8 +88,9 @@ export const DEGRADED_SOURCE_CONFIRMED = "octopos-degraded-direct-read-confirmed
  *
  *  The sweep those measurements describe was sequential (~14 s alone on mainnet); since it
  *  issues reads concurrently (testnet-direct-read.ts, LEDGER_READ_CONCURRENCY) it completes in a
- *  few seconds, so this is now headroom against a slow RPC rather than the sweep's normal cost.
- *  Re-measure in production before lowering it. */
+ *  few seconds, so this is now headroom against a slow RPC, and for the sweeps ahead of it when
+ *  many arrive at once, rather than the sweep's normal cost. Re-measure in production before
+ *  lowering it. */
 export const DIRECT_READ_FALLBACK_TIMEOUT_MS = 20_000;
 
 const logger = new Logger("resolve-defi-positions");
