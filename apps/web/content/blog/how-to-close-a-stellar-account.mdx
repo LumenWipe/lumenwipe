@@ -1,0 +1,96 @@
+---
+title: "How to Close a Stellar Account and Get Your XLM Back"
+description: "What closing a Stellar account means, how much locked XLM you recover, what has to be cleared first and in which order, and how to send the XLM to a wallet or an exchange."
+publishedAt: "2026-12-29"
+category: "Guides"
+tags: ["close-account", "account-merge", "reserves", "xlm", "exchanges", "stellar"]
+cta: "Enter the account to see what keeps it open and how much XLM a close would send you. Looking needs no signature."
+---
+
+To close a Stellar account, you clear everything attached to it and then merge it into another account. The merge sends all of its XLM to the other account, including the part you were never able to spend, and deletes the account from the network.
+
+Deleting a wallet app does none of this. The app forgets the account, but the account stays on Stellar with its XLM still locked. If that is what happened to you, recover the account with its recovery phrase or secret key first, and then come back to this guide.
+
+## How much XLM you get back
+
+Stellar makes every account keep a minimum balance. An account locks two base reserves just by existing, and one more for each trustline, open offer, data entry and extra signer. Today a base reserve is <BaseReserve /> (checked against the network on <BaseReserveCheckedOn />).
+
+Take an account with five trustlines and two open offers. It locks nine base reserves: two for the account, five for the trustlines and two for the offers. None of that XLM was spent. Each reserve is released as its entry is removed, and the last two leave with the merge.
+
+You also get whatever the account holds on top of that: its spendable XLM, and the XLM you receive for any tokens you sell along the way. What you pay is the network fee of each transaction, which is a tiny fraction of one reserve on a normal day.
+
+## Before you start
+
+- **Be sure you want it gone.** A merge can't be undone. The address can be opened again later, but as a new, empty account.
+- **Have a way to sign.** You need the wallet that controls the account, or its secret key. Nobody can close an account without it.
+- **Choose where the XLM goes.** It can be another Stellar account you control or your deposit address at an exchange. For an exchange, copy the memo too.
+- **Look for anything still pointing at the account.** If someone pays you there, or an app uses it to log you in, change that first.
+
+## What has to be cleared, in order
+
+The order matters, because some entries hold others in place.
+
+1. **Money in DeFi.** Withdraw what you have in lending protocols and liquidity pools. The network doesn't stop the merge because of a position in a contract, so if you skip this step the account goes and the position stays behind, with no account to withdraw it.
+2. **Claimable balances you want.** These are payments waiting for you to accept them. They don't stop the merge either, but a closed account can't claim them. [How claimable balances work](/blog/why-cant-i-merge-my-stellar-account-claimable-balances).
+3. **Open offers.** An offer reserves part of the balance it sells, so cancel your offers before you touch your tokens. [How to cancel open offers](/blog/how-do-i-cancel-open-offers-on-stellar).
+4. **Tokens and their trustlines.** Sell each token for XLM, send it to another account or return it to its issuer. When its balance is exactly zero, remove the trustline. [How to remove a trustline](/blog/how-do-i-remove-a-trustline-on-stellar).
+5. **Data entries.** Small notes that some apps save on the account. They are easy to miss because many wallets don't show them. [What data entries are](/blog/what-are-stellar-data-entries).
+6. **Reserves you pay for others.** If your account sponsors entries that belong to someone else, those sponsorships have to end first.
+7. **The merge.** It goes last, once nothing else is left.
+
+Extra signers are not on the list because the merge deletes them with the account. They do decide who has to sign it: on a shared account, one key may not be enough. [How extra signers affect a merge](/blog/cant-merge-a-stellar-account-because-of-extra-signers).
+
+## Sending the XLM to an exchange
+
+Don't merge straight into an exchange. Many exchanges can't credit an account merge, because it isn't a normal payment and it doesn't work like one on their side. Kraken, for example, [says it doesn't support them](https://support.kraken.com/articles/360023090812-stellar-lumens-xlm-account-merge-transfers-are-not-supported).
+
+By hand, the usual way around it is to merge into another Stellar account you control and pay the exchange from there, with your memo. The catch is that the second account has to keep its own minimum balance.
+
+LumenWipe does it without a second account of yours. The merge goes to a relay account that, in the same transaction, pays the full balance to your deposit address with your memo.
+
+## Closing it with LumenWipe
+
+1. Open [LumenWipe](/mainnet) and enter the account's address. It reads the account from the network and shows what keeps it open. You don't sign anything to look.
+2. Choose what to do with each token and each claimable balance. When a token can be sold, you see about how much XLM you would get.
+3. Enter the destination, and the memo if it is an exchange.
+4. Review the plan. Every step is listed in the order it will run, before you sign.
+5. Sign with your wallet. Your browser checks each transaction first, and your secret key never reaches our servers.
+
+If you close the tab halfway, what was already confirmed stays done. Open LumenWipe again in the same browser and it offers to continue with what is left.
+
+You can also practice on testnet first, where nothing has real value. The [how it works](/how-it-works) page explains each stage.
+
+## Closing it by hand
+
+You can do all of this with a wallet or a tool that builds transactions, following the same order. Each entry has its own operation: `ManageSellOffer` or `ManageBuyOffer` with an amount of zero cancels an offer, `ChangeTrust` with a limit of zero removes a trustline, and `ManageData` with no value deletes a data entry. `AccountMerge` finishes the job.
+
+If the network rejects the merge, the result code tells you why:
+
+| Result code                     | What it means                                             |
+| ------------------------------- | --------------------------------------------------------- |
+| `ACCOUNT_MERGE_HAS_SUB_ENTRIES` | A trustline, an open offer or a data entry is still there |
+| `ACCOUNT_MERGE_NO_ACCOUNT`      | The destination account doesn't exist                     |
+| `ACCOUNT_MERGE_IS_SPONSOR`      | The account still pays reserves for someone else          |
+| `ACCOUNT_MERGE_IMMUTABLE_SET`   | The account was set as immutable and can't be merged      |
+
+The full list, with the details of the operation, is in our [account merge reference](/blog/account-merge-on-stellar).
+
+## Common questions
+
+### Can I close an account I lost the key to?
+
+No, unless the account has another signer with enough weight to sign for it. Without a key or the recovery phrase, nobody can close it, and nobody can recover its XLM for you. Be careful with anyone who says they can.
+
+### What if the account doesn't have enough XLM for the fee?
+
+It happens when almost everything the account holds is locked as reserve. LumenWipe can pay the network fee in that case, so the close can still go through.
+
+### Does closing the account erase its history?
+
+No. The account disappears from the current state of the network, but its past transactions stay public.
+
+More answers are in the [FAQ](/faq).
+
+## Close yours
+
+[Enter the account's address](/mainnet) to see what it holds and what closing it would take. Nothing is signed until you have reviewed the plan.
