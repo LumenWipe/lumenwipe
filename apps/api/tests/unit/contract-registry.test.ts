@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  codeMatchesEntry,
   createContractRegistryLookup,
   entriesForNetwork,
   entriesForProtocol,
@@ -402,6 +403,25 @@ test("each shipped mainnet Aquarius pool code is pinned to its upgraded code alo
       status: "unknown",
       wasmHash: code.retired,
     });
+  }
+});
+
+// The upgrade the router and its pools announced for 2027-01-01. A re-pin to it deletes this test.
+test("the code the mainnet Aquarius router and pools have announced is known next to the current one", () => {
+  const entries = entriesForProtocol("mainnet", "aquarius");
+  const announced = entries.filter((e) => e.announcedWasmHash !== undefined);
+  expect(announced).toHaveLength(entries.length);
+  for (const { kind, version, wasmHash, announcedWasmHash } of announced) {
+    for (const hash of [wasmHash!, announcedWasmHash!]) {
+      expect(resolveCode("mainnet", wasm(hash))).toEqual({
+        status: "known",
+        protocol: "aquarius",
+        kind,
+        version,
+        wasmHash: hash,
+      });
+      expect(resolveCode("testnet", wasm(hash)).status).toBe("unknown");
+    }
   }
 });
 
@@ -811,6 +831,76 @@ describe("createContractRegistryLookup", () => {
 });
 
 // ─── CAP-85 external references ──────────────────────────────────────────────────────────────
+
+describe("an entry with an announced upgrade", () => {
+  const ANNOUNCED: Raw = { announcedWasmHash: HASH_B, announcedVerifiedBy: "what was run" };
+
+  test("matches the current code and the announced one, and no other", () => {
+    const lookup = createContractRegistryLookup(
+      validateContractRegistry(wellFormed([entry(ANNOUNCED)]))
+    );
+    expect(lookup.resolveCode("testnet", wasm(HASH_A))).toMatchObject({ wasmHash: HASH_A });
+    expect(lookup.resolveCode("testnet", wasm(HASH_B))).toMatchObject({
+      status: "known",
+      wasmHash: HASH_B,
+    });
+    expect(lookup.resolveCode("testnet", wasm("c".repeat(64))).status).toBe("unknown");
+    expect(lookup.resolveCode("mainnet", wasm(HASH_B)).status).toBe("unknown");
+  });
+
+  test("never matches the announced code reached through another contract", () => {
+    const [only] = validateContractRegistry(wellFormed([entry(ANNOUNCED)])).entries;
+    const reference: CodeIdentity = {
+      kind: "external-ref",
+      wasmHash: HASH_B,
+      owner: ADDRESS_2,
+      tag: "amm.constant",
+    };
+    expect(codeMatchesEntry(only!, reference)).toBe(false);
+  });
+
+  test("an entry without one never matches a read without a hash", () => {
+    const [only] = validateContractRegistry(wellFormed([entry()])).entries;
+    expect(codeMatchesEntry(only!, wasm(undefined as unknown as string))).toBe(false);
+  });
+
+  test.each<[string, Raw, string]>([
+    ["a malformed hash", { announcedWasmHash: "xyz" }, "announcedWasmHash must be 64 lowercase"],
+    ["the current hash", { announcedWasmHash: HASH_A }, "announcedWasmHash must differ"],
+    [
+      "no evidence",
+      { announcedVerifiedBy: undefined },
+      "announcedVerifiedBy must be a non-empty string",
+    ],
+    [
+      "evidence without a hash",
+      { announcedWasmHash: undefined },
+      "announcedWasmHash must be a non-empty string",
+    ],
+    [
+      "an entry not verified live",
+      { verifiedLive: false },
+      "announcedWasmHash needs an entry verified live",
+    ],
+    [
+      "code another contract decides",
+      { executableOwner: ADDRESS_2, executableTag: "amm.constant" },
+      "announcedWasmHash is not allowed with executableOwner",
+    ],
+  ])("rejects %s", (_label, overrides, message) => {
+    expectRejected(wellFormed([entry({ ...ANNOUNCED, ...overrides })]), message);
+  });
+
+  test("rejects an announced hash another version already runs", () => {
+    expectRejected(
+      wellFormed([
+        entry(ANNOUNCED),
+        entry({ address: ADDRESS_2, wasmHash: HASH_B, version: "v1", label: "other version" }),
+      ]),
+      "maps to conflicting protocol versions"
+    );
+  });
+});
 
 describe("an entry pinned to an external reference", () => {
   const OWNER = StrKey.encodeContract(Buffer.alloc(32, 0x22));

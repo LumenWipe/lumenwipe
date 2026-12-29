@@ -98,7 +98,9 @@ test.skipIf(!RUN_INTEGRATION)(
       (e) => e.kind === "pool"
     );
     const byType = (version: string): string[] =>
-      aquariusPools.filter((e) => e.version === version).map((e) => e.wasmHash ?? "missing");
+      aquariusPools
+        .filter((e) => e.version === version)
+        .flatMap((e) => [e.wasmHash ?? "missing", e.announcedWasmHash ?? "missing"]);
     expect(byType("constant_product")).toContain(hex(router.get('["ConstantPoolHash"]')));
     expect(byType("stable")).toContain(hex(router.get('["StableSwapPoolHash"]')));
     expect(byType("concentrated")).toContain(hex(router.get('["ConcentratedPoolHash"]')));

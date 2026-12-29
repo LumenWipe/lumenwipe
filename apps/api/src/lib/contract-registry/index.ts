@@ -85,6 +85,12 @@ export interface ContractRegistryEntry {
    *  code's identity; absent means the instance must carry its Wasm hash itself. */
   executableOwner?: string;
   executableTag?: string;
+  /** The code of an upgrade the contract has announced on the ledger and not applied yet, accepted
+   *  next to `wasmHash` so nothing halts the moment it is applied. Set only after the same review a
+   *  re-pin gets, and only for Wasm the instance carries itself. A re-pin to it removes it. */
+  announcedWasmHash?: string;
+  /** How the announced code was reviewed. Always set with `announcedWasmHash`. */
+  announcedVerifiedBy?: string;
   /** The protocol's own version name for this code, e.g. "v2". */
   version: string;
   label: string;
@@ -195,6 +201,8 @@ function validateEntry(raw: unknown, path: string): ContractRegistryEntry {
     "ownDeployment",
     "executableOwner",
     "executableTag",
+    "announcedWasmHash",
+    "announcedVerifiedBy",
   ]);
   if (!isOneOf(raw.network, ALL_NETWORKS)) {
     fail(`${path}.network`, `must be one of: ${ALL_NETWORKS.join(", ")}`);
@@ -267,6 +275,24 @@ function validateEntry(raw: unknown, path: string): ContractRegistryEntry {
     }
     entry.executableOwner = owner;
     entry.executableTag = requireString(raw.executableTag, `${path}.executableTag`);
+  }
+  if (raw.announcedWasmHash !== undefined || raw.announcedVerifiedBy !== undefined) {
+    const announced = requireString(raw.announcedWasmHash, `${path}.announcedWasmHash`);
+    if (!WASM_HASH_SHAPE.test(announced)) {
+      fail(`${path}.announcedWasmHash`, "must be 64 lowercase hex characters");
+    }
+    if (wasmHash === null || !raw.verifiedLive) {
+      fail(`${path}.announcedWasmHash`, "needs an entry verified live with its own wasmHash");
+    }
+    if (announced === wasmHash) fail(`${path}.announcedWasmHash`, "must differ from wasmHash");
+    if (entry.executableOwner !== undefined) {
+      fail(`${path}.announcedWasmHash`, "is not allowed with executableOwner");
+    }
+    entry.announcedWasmHash = announced;
+    entry.announcedVerifiedBy = requireString(
+      raw.announcedVerifiedBy,
+      `${path}.announcedVerifiedBy`
+    );
   }
   return entry;
 }
@@ -344,28 +370,32 @@ export function validateContractRegistry(raw: unknown): ContractRegistry {
     // One hash is one protocol version. Many instances may share it (every pool a factory
     // deploys does), so duplicates are fine - contradictions are not. A genuine collision (a fork
     // shipping byte-identical code) is ambiguous by nature and needs a human decision, not a merge.
-    if (entry.wasmHash === null) continue;
-    const prior = versionByHash.get(entry.wasmHash);
-    if (
-      prior &&
-      (prior.protocol !== entry.protocol ||
-        prior.version !== entry.version ||
-        prior.kind !== entry.kind)
-    ) {
-      fail("entries", `wasmHash ${entry.wasmHash} maps to conflicting protocol versions`);
-    }
-    versionByHash.set(entry.wasmHash, entry);
+    for (const hash of [entry.wasmHash, entry.announcedWasmHash]) {
+      if (hash === null || hash === undefined) continue;
+      const prior = versionByHash.get(hash);
+      if (
+        prior &&
+        (prior.protocol !== entry.protocol ||
+          prior.version !== entry.version ||
+          prior.kind !== entry.kind)
+      ) {
+        fail("entries", `wasmHash ${hash} maps to conflicting protocol versions`);
+      }
+      versionByHash.set(hash, entry);
 
-    // Resolution matches on the hash and the reference together, so on one network a hash is
-    // either always carried by the instance or always named by one owner's tag - never both.
-    const hashKey = `${entry.network}:${entry.wasmHash}`;
-    const reference =
-      entry.executableOwner === undefined ? "" : `${entry.executableOwner}/${entry.executableTag}`;
-    const priorReference = referenceByHash.get(hashKey);
-    if (priorReference !== undefined && priorReference !== reference) {
-      fail("entries", `wasmHash ${entry.wasmHash} maps to conflicting executable references`);
+      // Resolution matches on the hash and the reference together, so on one network a hash is
+      // either always carried by the instance or always named by one owner's tag - never both.
+      const hashKey = `${entry.network}:${hash}`;
+      const reference =
+        entry.executableOwner === undefined
+          ? ""
+          : `${entry.executableOwner}/${entry.executableTag}`;
+      const priorReference = referenceByHash.get(hashKey);
+      if (priorReference !== undefined && priorReference !== reference) {
+        fail("entries", `wasmHash ${hash} maps to conflicting executable references`);
+      }
+      referenceByHash.set(hashKey, reference);
     }
-    referenceByHash.set(hashKey, reference);
   }
 
   return deepFreeze({
@@ -416,9 +446,13 @@ export function staleEntryWarnings(
  * Whether live code is the code an entry pins: the same hash, reached the same way. Wasm carried
  * by the instance matches only an entry that pins no owner; an external reference matches only an
  * entry pinning that exact owner and tag, so a reference never falls back to a hash-only match.
+ * An entry with a reviewed `announcedWasmHash` matches that code too.
  */
 export function codeMatchesEntry(entry: ContractRegistryEntry, code: CodeIdentity): boolean {
-  if (entry.wasmHash === null || entry.wasmHash !== code.wasmHash) return false;
+  if (entry.wasmHash === null) return false;
+  const announced =
+    entry.announcedWasmHash !== undefined && code.wasmHash === entry.announcedWasmHash;
+  if (code.wasmHash !== entry.wasmHash && !announced) return false;
   return code.kind === "wasm"
     ? entry.executableOwner === undefined
     : entry.executableOwner === code.owner && entry.executableTag === code.tag;
@@ -492,7 +526,7 @@ export function createContractRegistryLookup(registry: ContractRegistry): Contra
         protocol: match.protocol,
         kind: match.kind,
         version: match.version,
-        wasmHash: match.wasmHash,
+        wasmHash: normalized,
       };
     },
   };
