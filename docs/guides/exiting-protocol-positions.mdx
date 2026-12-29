@@ -37,7 +37,7 @@ A position that cannot be closed safely is reported as a blocker with an explana
 - **FxDAO on mainnet** has stopped operating, so its exit is blocked with an explanation instead of attempting a transaction that cannot succeed.
 - **Incomplete position data** flags the affected position. LumenWipe builds no exit from partial data.
 
-If the position data provider is unavailable, the classic flow still works, and you see a warning to check your positions manually.
+If the position data provider is unavailable, LumenWipe reads your positions straight from the ledger, the classic flow still works, and you see a warning to check your positions manually. If that read fails too, nothing is built until it works, even if you have already confirmed that you checked.
 
 <Note>
   A position in a frozen or winding-down protocol stays exitable. Withdrawing and repaying is

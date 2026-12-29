@@ -29,9 +29,9 @@ function normalizeBase(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
 }
 
-// One retry, not two: a fully-stalled OctoPos already costs 2 * OCTOPOS_TIMEOUT_MS in
-// AbortController timeouts alone before the degraded-mode fallback even starts, and that
-// combined budget has to stay well under the web proxy's own request deadline.
+// One retry, not two: an OctoPos that stalls already costs up to 4 * OCTOPOS_TIMEOUT_MS (headers
+// and body, twice) in AbortController timeouts alone, and that combined budget has to stay well
+// under the web proxy's own request deadline.
 const MAX_RETRIES = 1;
 const BACKOFF_MS = 300;
 
@@ -61,7 +61,7 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
     return {
       ok: false,
       reason: "unconfigured",
-      detail: "OctoPos is not configured; DeFi position detection is disabled.",
+      detail: "OctoPos is not configured",
     };
   }
 
@@ -72,10 +72,16 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     let res: Response;
+    let body = "";
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), OCTOPOS_TIMEOUT_MS);
+    const cut = (): void => controller.abort();
+    let timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
     try {
       res = await doFetch(url, { headers, cache: "no-store", signal: controller.signal });
+      // The body gets as long again: one that stalls after its headers would hold the read for good.
+      clearTimeout(timer);
+      timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
+      if (res.ok) body = await res.text();
     } catch (err) {
       if (attempt === MAX_RETRIES) {
         return {
@@ -92,7 +98,7 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
 
     if (res.ok) {
       try {
-        return { ok: true, raw: await res.json() };
+        return { ok: true, raw: JSON.parse(body) as unknown };
       } catch (err) {
         return {
           ok: false,

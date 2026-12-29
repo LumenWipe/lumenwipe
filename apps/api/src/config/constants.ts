@@ -38,9 +38,10 @@ export const RPC_PROVIDER_COOLDOWN_MS =
 // How long a refused RPC read waits before it is asked again when the refusal names no wait.
 export const RPC_REFUSED_RETRY_MS = 1_000;
 // OctoPos is an optional enhancement - fail fast into degraded mode rather than stall the
-// analyze call waiting on a third-party DeFi position provider. Combined with the 1-retry
-// budget in octopos-http.ts, worst case is 2 * 2500ms + one 300ms backoff ~= 5.3s, leaving
-// headroom under the web proxy's maxDuration for the direct-read fallback that can follow.
+// analyze call waiting on a third-party DeFi position provider. An answer's headers and its body
+// get this long each, so with the 1-retry budget in octopos-http.ts the worst case is
+// 4 * 2500ms + one 300ms backoff ~= 10.3s, beside the direct read and well under the web proxy's
+// maxDuration.
 export const OCTOPOS_TIMEOUT_MS = 2500; // 2.5 seconds
 // OctoPos's own Position Tracker refreshes every 60s (per its architecture docs) - double that,
 // tight enough to catch a genuinely stalled feed, generous enough not to block a plan on ordinary

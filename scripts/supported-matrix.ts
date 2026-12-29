@@ -477,7 +477,7 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
       "VALUE"
     ),
     OCTOPOS_API_URL_MAINNET: optional(
-      "OctoPos DeFi position detection; unset means a classic-only close",
+      "OctoPos DeFi position detection; unset means positions are read from the ledger alone",
       false
     ),
     OCTOPOS_API_KEY: optional("Raises OctoPos to its authenticated rate tier", true),

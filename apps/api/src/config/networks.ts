@@ -69,7 +69,7 @@ export const PATH_ROUTING_API_URLS: Record<Network, string> = {
 /**
  * OctoPos, the DeFi position provider (architecture.md §7.1). Empty by default - unlike
  * RPC_URLS this is a specific commercial third party whose absence is a fully supported
- * product state (degraded mode: classic-only close, DeFi detection unavailable), not a missing
+ * product state (degraded mode: positions are read from the ledger alone), not a missing
  * essential dependency, so it is never given a compiled-in public default.
  *
  * Deliberately not network-keyed like PATH_ROUTING_API_URLS or MEDIATOR_PUBLIC_KEYS: those have

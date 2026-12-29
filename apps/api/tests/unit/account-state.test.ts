@@ -1,6 +1,10 @@
 import { test, expect, describe } from "bun:test";
 import { Contract, Keypair, StrKey } from "@stellar/stellar-sdk";
-import { readAccountStateFrom, readNativeBalance } from "@/lib/stellar/account-state";
+import {
+  readAccountStateFrom,
+  readNativeBalance,
+  type AccountReadOptions,
+} from "@/lib/stellar/account-state";
 import { EVENTS_CHUNK_LEDGERS } from "@/lib/stellar/soroban-tokens";
 import { findStateDrift } from "@/lib/close-api/state-drift";
 import {
@@ -9,15 +13,17 @@ import {
 } from "@/lib/stellar/tx-builder";
 import { signerNormalizationOps } from "@/lib/stellar/tx-builder/signers";
 import type { LiveLedger } from "@/lib/stellar/live-ledger";
-import type { AccountSigner } from "@lumenwipe/types";
+import type { AccountSigner, AccountState } from "@lumenwipe/types";
 import { OFFLINE_SOROBAN_TOKENS, fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { tokenAssetsById } from "@/lib/close-api/decisions";
 import { AccountNotFoundError, UnusableProviderResponseError } from "@/lib/utils/errors";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
 import { fakeFetch } from "../support/fetch";
+import { fakeRpcServer } from "../support/rpc-server";
 
 // Every fixture below reports `num_sponsoring: 0`, which `enumerateSponsoredEntries` treats as
 // a complete answer and returns without any I/O of its own. That keeps these tests measuring
@@ -435,6 +441,33 @@ test("a degraded DeFi read surfaces as a warning, not a silent empty result", as
       expect.objectContaining({ code: "defi_positions_unconfirmed_no_trustlines" }),
     ])
   );
+});
+
+test("only a read that builds nothing carries a position check that did not finish", async () => {
+  const outage = new UpstreamError("unavailable", "rpc");
+  const notTracked = fakeFetch(async () => {
+    const answer = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
+    return new Response(JSON.stringify(answer));
+  });
+  const read = (options: AccountReadOptions): Promise<AccountState> =>
+    readAccountStateFrom(
+      ADDRESS,
+      "mainnet",
+      stubProvider(accountBody()).deps,
+      {
+        octopos: { baseUrl: "https://octopos.example", fetch: notTracked },
+        directRead: {
+          rpc: fakeRpcServer({ getLedgerEntries: () => Promise.reject(outage) }),
+          registryEntries: [phoenixRegistryEntry()],
+        },
+      },
+      { ...OFFLINE_SOROBAN_TOKENS, ...options }
+    );
+
+  const shown = await read({ buildsNothing: true });
+  expect(shown.defiPositions.positions).toEqual([]);
+  expect(shown.defiPositionsWarnings.map((w) => w.code)).toEqual(["defi_positions_unavailable"]);
+  await expect(read({})).rejects.toBe(outage);
 });
 
 test("the account read carries the Soroban token balances discovery confirmed, and its warnings", async () => {
