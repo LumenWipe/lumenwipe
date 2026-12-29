@@ -1,4 +1,5 @@
 import { afterEach, test, expect, mock, spyOn } from "bun:test";
+import { Logger } from "@nestjs/common";
 import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import {
   DIRECT_READ_FALLBACK_TIMEOUT_MS,
@@ -9,11 +10,13 @@ import {
   resetDegradedFallbackCount,
 } from "@/lib/defi-positions/resolve-defi-positions";
 import * as contractRegistry from "@/lib/contract-registry";
+import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import {
   addressVal,
   detectDefiPositionsViaDirectRead,
 } from "@/lib/defi-positions/testnet-direct-read";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
 import { fakeClock } from "./fixtures/fake-providers";
 import {
@@ -477,4 +480,178 @@ test("never throws even when both OctoPos and the direct-read RPC dependency fai
   expect(result.source).toBe(DEGRADED_SOURCE);
   expect(result.timestamp).toBeNull();
   expect(result.positions).toEqual([]);
+});
+
+// ─── when the ledger decides, and what a round that builds asks of it ────────
+
+/** Every way OctoPos leaves the answer to the ledger; null when it is not configured. */
+const NO_ANSWER: Record<string, (() => Response) | null> = {
+  "not configured": null,
+  "not tracked": () => jsonResponse({ ...TRACKED, source: "not-tracked", timestamp: null }),
+  "no snapshot time": () => jsonResponse({ ...TRACKED, timestamp: null }),
+  "a snapshot time that is not text": () => jsonResponse({ ...TRACKED, timestamp: 1_767_225_600 }),
+  down: () => new Response("", { status: 503 }),
+  unreadable: () => jsonResponse({ hello: "world" }),
+  "a source only this API assigns": () =>
+    jsonResponse({ ...TRACKED, source: DEGRADED_SOURCE_CONFIRMED }),
+};
+
+const holding = (shares: bigint) =>
+  mockRpc(phoenixLpEntries(PHOENIX_POOL, PHOENIX_WASM_HASH, PHOENIX_SHARE, ADDRESS, shares));
+const HELD = holding(42_0000000n);
+const failingWith = (error: Error) =>
+  fakeRpcServer({ getLedgerEntries: () => Promise.reject(error) });
+
+/** Detection with OctoPos answering `octopos`, its waits between attempts on a virtual clock. */
+async function detect(
+  octopos: (() => Response) | null,
+  rpc: ReturnType<typeof fakeRpcServer>,
+  mustFinish: boolean
+) {
+  const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  try {
+    return await resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: octopos ? { baseUrl: OCTOPOS_BASE, fetch: fakeFetch(octopos) } : { baseUrl: "" },
+      directRead: { rpc, registryEntries: [PHOENIX_ENTRY] },
+      complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
+      mustFinish,
+    });
+  } finally {
+    clock.restore();
+  }
+}
+
+test("the ledger decides whenever OctoPos confirms nothing, whatever it answers", async () => {
+  for (const octopos of Object.values(NO_ANSWER)) {
+    for (const mustFinish of [true, false]) {
+      const result = await detect(octopos, HELD, mustFinish);
+      expect(result.source).toBe(DEGRADED_SOURCE_CONFIRMED);
+      expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
+    }
+  }
+});
+
+test("a position OctoPos names without a snapshot time is kept, for the gate to hold the close", async () => {
+  const read = { protocol: "phoenix", type: "LP", poolAddress: PHOENIX_POOL, shareAmount: "7" };
+  const unreadable = { protocol: "phoenix", type: "LP" };
+  const kept = async (position: object) => {
+    const answer = () => jsonResponse({ ...TRACKED, positions: [position], timestamp: null });
+    const result = await detect(answer, mockRpc([]), true);
+    expect(result.source).toBe("empty");
+    return assessDefiPositionsGate(result, new Date(), 0, true).map((b) => b.code);
+  };
+  expect(await kept(read)).toEqual(["defi_positions_unavailable"]);
+  expect(await kept(unreadable)).toContain("defi_position_unrecognized");
+});
+
+test("a protocol the ledger read does not cover, named without a snapshot time, is left to the user", async () => {
+  const listing = (protocol: string) => () =>
+    jsonResponse({ ...TRACKED, positions: [{ protocol, type: "SUPPLY" }], timestamp: null });
+  const asked = async (protocol: string, acknowledged: boolean) => {
+    const result = await detect(listing(protocol), holding(0n), true);
+    return assessDefiPositionsGate(result, new Date(), 0, acknowledged).map((b) => b.code);
+  };
+  expect(await asked("untangled-vault", false)).toEqual(["defi_positions_unavailable"]);
+  expect(await asked("untangled-vault", true)).toEqual([
+    "defi_positions_unconfirmed_user_verified",
+  ]);
+  // The account's own balances are not a position.
+  expect(await asked("stellar-wallet", false)).toEqual([
+    "defi_positions_unconfirmed_no_trustlines",
+  ]);
+  // The user's word does not stand in for the ledger read.
+  await expect(
+    detect(listing("untangled-vault"), failingWith(new Error("refused")), true)
+  ).rejects.toBeInstanceOf(UpstreamError);
+});
+
+test("a fault of ours that ends a direct read is logged with its stack, an outage is not", async () => {
+  const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  const error = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+  const fault = new TypeError("cannot read properties of undefined");
+  const failed = (lines: { mock: { calls: unknown[][] } }) =>
+    lines.mock.calls.filter(([line]) => String(line).includes("failed"));
+  const readBoth = async (rpc: ReturnType<typeof fakeRpcServer>) => {
+    await detect(null, rpc, false);
+    await expect(
+      resolveDefiPositions(ADDRESS, "testnet", {
+        octopos: { baseUrl: "" },
+        directRead: { rpc, registryEntries: [{ ...PHOENIX_ENTRY, network: "testnet" }] },
+      })
+    ).rejects.toBeInstanceOf(UpstreamError);
+  };
+
+  await readBoth(failingWith(new UpstreamError("unavailable", "rpc")));
+  expect(failed(warn)).toHaveLength(2);
+  expect(error).not.toHaveBeenCalled();
+
+  await readBoth(failingWith(fault));
+  expect(failed(warn)).toHaveLength(2);
+  expect(error.mock.calls).toEqual([
+    [`direct-read fallback for mainnet also failed (${fault.message})`, fault.stack],
+    [`direct read for testnet failed (${fault.message})`, fault.stack],
+  ]);
+});
+
+test("a round that builds gets the failure of a direct read, as an outage to retry", async () => {
+  const busy = new UpstreamError("rate_limited", "rpc");
+  const unavailable = { name: "UpstreamError", kind: "unavailable" };
+  for (const octopos of Object.values(NO_ANSWER)) {
+    await expect(detect(octopos, failingWith(busy), true)).rejects.toBe(busy);
+    await expect(detect(octopos, failingWith(new Error("refused")), true)).rejects.toMatchObject(
+      unavailable
+    );
+    expect((await detect(octopos, failingWith(busy), false)).source).toBe(DEGRADED_SOURCE);
+  }
+});
+
+test("on testnet, whatever broke the direct read is an outage to retry", async () => {
+  const busy = new UpstreamError("rate_limited", "rpc");
+  const read = (error: Error) =>
+    resolveDefiPositions(ADDRESS, "testnet", {
+      octopos: { baseUrl: "" },
+      directRead: {
+        rpc: failingWith(error),
+        registryEntries: [{ ...PHOENIX_ENTRY, network: "testnet" }],
+      },
+    });
+  await expect(read(busy)).rejects.toBe(busy);
+  await expect(read(new Error("refused"))).rejects.toMatchObject({
+    name: "UpstreamError",
+    kind: "unavailable",
+  });
+});
+
+test("a round that builds gives up on a direct read that never ends", async () => {
+  const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  try {
+    const read = resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos: { baseUrl: "" },
+      directRead: {
+        rpc: fakeRpcServer({ getLedgerEntries: () => new Promise(() => undefined) }),
+        registryEntries: [PHOENIX_ENTRY],
+      },
+      mustFinish: true,
+    });
+    await expect(read).rejects.toBeInstanceOf(UpstreamError);
+    expect(clock.elapsed()).toBe(DIRECT_READ_FALLBACK_TIMEOUT_MS);
+  } finally {
+    clock.restore();
+  }
+});
+
+test("a round that builds takes a check that finished, even against a registry past its date", async () => {
+  spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(false);
+  const result = await detect(null, HELD, true);
+  expect(result.source).toBe(DEGRADED_SOURCE);
+  expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
+});
+
+test("a round that builds goes on without a direct read when OctoPos tracks the account", async () => {
+  const result = await detect(
+    () => jsonResponse(TRACKED),
+    failingWith(new Error("ECONNRESET")),
+    true
+  );
+  expect(result.source).toBe("empty");
 });

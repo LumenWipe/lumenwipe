@@ -6,8 +6,9 @@
  *
  * Testnet always takes the direct-read path - not a fallback there, the designed primary path,
  * since OctoPos is mainnet-only. Mainnet prefers OctoPos; an outage, an unconfigured
- * deployment, or a payload the adapter cannot recognize all degrade the same way: this function
- * never throws or rejects, so a DeFi-detection failure never blocks the rest of an analysis call.
+ * deployment, or a payload the adapter cannot recognize all degrade the same way: for a mainnet
+ * analysis or plan this function never throws or rejects, so a DeFi-detection failure never blocks
+ * the rest of it.
  *
  * On mainnet the direct read starts beside OctoPos, not after it, so an account OctoPos does not
  * track waits for the slower of the two instead of both in turn. When OctoPos does track the
@@ -25,16 +26,22 @@
  * not an OctoPos one). That failure is caught here as well: an account already in degraded mode
  * because OctoPos is down must not lose the entire analysis call to a second, unrelated failure.
  * It reports an empty degraded result instead - honest about detecting nothing, not a crash.
+ *
+ * Nothing may be built on that result. The user's acknowledgement is about what a finished check
+ * cannot rule out, and it would let a round through whose positions nobody read. So a round that
+ * builds (`mustFinish`) gets the failure itself, as it always has on testnet.
  */
 
 import { Logger } from "@nestjs/common";
 import type { DefiPositionsResult, Network } from "@lumenwipe/types";
 import { isRegistryFresh } from "@/lib/contract-registry";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ahead } from "@/lib/utils/ahead";
+import { describeError } from "@/lib/utils/errors";
 import { withTimeout } from "@/lib/utils/with-timeout";
 import { completePositionsFromLedger, type CompletePositionsDeps } from "./complete-positions";
 import { fetchOctoPosPortfolio, type OctoPosDeps } from "./octopos-http";
-import { normalizeOctoPosPortfolio } from "./octopos-adapter";
+import { namesUnmappedProtocol, normalizeOctoPosPortfolio } from "./octopos-adapter";
 import { detectDefiPositionsViaDirectRead, type DirectReadDeps } from "./testnet-direct-read";
 
 export interface ResolveDefiPositionsDeps {
@@ -42,6 +49,9 @@ export interface ResolveDefiPositionsDeps {
   directRead?: DirectReadDeps;
   /** The ledger reads that complete an indexer's LP positions; defaults to the network's RPC. */
   complete?: CompletePositionsDeps;
+  /** Whether a direct read that failed, or ran out of time, rejects instead of reporting an empty
+   *  unconfirmed result. For a round that builds. Default false. */
+  mustFinish?: boolean;
 }
 
 /** Distinguishes a degraded-mode result from a real OctoPos source ("snapshot" | "empty" |
@@ -71,7 +81,7 @@ export const DEGRADED_SOURCE_CONFIRMED = "octopos-degraded-direct-read-confirmed
  *  consistently landing on DEGRADED_SOURCE rather than DEGRADED_SOURCE_CONFIRMED across repeated
  *  requests) that 8s is not enough for the sweep to ever actually finish, which makes
  *  positions-gate.ts's confirmed leniency effectively unreachable - the exact case it was built
- *  for. Restored to the value this ran on before that cut. OctoPos's own ~5.3s worst case
+ *  for. Restored to the value this ran on before that cut. OctoPos's own ~10.3s worst case
  *  (octopos-http.ts) runs beside it, and the web proxy's maxDuration and SDK client timeout are
  *  sized with this number in mind - lower it again only after measuring the real sweep duration,
  *  not by guessing.
@@ -116,7 +126,7 @@ function emptyDegradedResult(address: string, network: Network): DefiPositionsRe
   };
 }
 
-/** Async, so that even a synchronous failure is the promise's and detection still never rejects. */
+/** Async, so that even a synchronous failure is the promise's, for `degradedFallback` to judge. */
 async function boundedDirectRead(
   address: string,
   network: Network,
@@ -129,11 +139,26 @@ async function boundedDirectRead(
   );
 }
 
+/** What failed, as an outage the client may retry. The caller no longer sees anything else that
+ *  broke the read, so that is logged with its stack. */
+function asOutage(err: unknown, what: string): UpstreamError {
+  const line = `${what} (${describeError(err)})`;
+  if (err instanceof UpstreamError) {
+    logger.warn(line);
+    return err;
+  }
+  logger.error(line, err instanceof Error ? err.stack : undefined);
+  return new UpstreamError("unavailable", "rpc");
+}
+
+/** `conclusive` is false when something the ledger read does not cover is known to be there. */
 async function degradedFallback(
   address: string,
   network: Network,
   directRead: Promise<DefiPositionsResult>,
-  reason: string
+  reason: string,
+  mustFinish: boolean,
+  conclusive: boolean
 ): Promise<DefiPositionsResult> {
   degradedFallbackCallCount++;
   logger.warn(
@@ -146,17 +171,15 @@ async function degradedFallback(
     // already fails closed on this same flag for conversions; detection needs the same rule.
     // Whether the sweep found nothing or found real positions doesn't change whether it can be
     // trusted - only whether the registry it swept against was itself still current.
-    const confirmed = isRegistryFresh();
+    const confirmed = conclusive && isRegistryFresh();
     return {
       ...direct,
       source: confirmed ? DEGRADED_SOURCE_CONFIRMED : DEGRADED_SOURCE,
       timestamp: null,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.warn(
-      `direct-read fallback for ${network} also failed (${message}); reporting unavailable`
-    );
+    const outage = asOutage(err, `direct-read fallback for ${network} also failed`);
+    if (mustFinish) throw outage;
     return emptyDegradedResult(address, network);
   }
 }
@@ -167,12 +190,16 @@ export async function resolveDefiPositions(
   deps: ResolveDefiPositionsDeps
 ): Promise<DefiPositionsResult> {
   if (network === "testnet") {
-    return detectDefiPositionsViaDirectRead(address, network, deps.directRead);
+    // With no indexer to ask, the direct read is the answer, and its failure is the caller's.
+    const swept = detectDefiPositionsViaDirectRead(address, network, deps.directRead);
+    return swept.catch((err: unknown) => {
+      throw asOutage(err, "direct read for testnet failed");
+    });
   }
 
   const directRead = ahead(boundedDirectRead(address, network, deps.directRead));
-  const degrade = (reason: string): Promise<DefiPositionsResult> =>
-    degradedFallback(address, network, directRead, reason);
+  const degrade = (reason: string, conclusive = true): Promise<DefiPositionsResult> =>
+    degradedFallback(address, network, directRead, reason, deps.mustFinish ?? false, conclusive);
 
   const fetched = await fetchOctoPosPortfolio(address, deps.octopos);
   if (!fetched.ok) return degrade(`${fetched.reason}: ${fetched.detail}`);
@@ -189,6 +216,14 @@ export async function resolveDefiPositions(
   // direct-read confirmation rather than a hard blocker with no on-chain check ever attempted.
   if (normalized.source === "not-tracked") {
     return degrade("not-tracked by OctoPos");
+  }
+  // Any other answer without a snapshot time confirms as little. One that names a position is left
+  // to the gate, which holds the close; one that names nothing leaves the ledger to decide, unless
+  // it lists a protocol the ledger read does not cover: then the user is asked as well.
+  const namesNothing =
+    normalized.positions.length === 0 && normalized.unrecognizedPositions.length === 0;
+  if (normalized.timestamp === null && namesNothing) {
+    return degrade("OctoPos answered without a snapshot time", !namesUnmappedProtocol(fetched.raw));
   }
   // `source` is normalizeOctoPosPortfolio's verbatim pass-through of the vendor's raw response
   // field - untrusted input. DEGRADED_SOURCE and DEGRADED_SOURCE_CONFIRMED are internal markers

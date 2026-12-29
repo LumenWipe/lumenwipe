@@ -1,5 +1,7 @@
 import { test, expect } from "bun:test";
+import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
 import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
+import { after, fakeClock } from "./fixtures/fake-providers";
 import { fakeFetch } from "../support/fetch";
 
 const BASE = "https://octopos.example";
@@ -111,4 +113,46 @@ test("a 404 becomes an unavailable result rather than a rejection", async () => 
   const { fetch } = recordingFetch(() => new Response("", { status: 404 }));
   const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
   expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
+});
+
+/** A body that arrives after `ms`, or never, and is cut with the request, as a real one is. */
+const bodyAfter = (ms: number | null, signal: AbortSignal) =>
+  new ReadableStream({
+    async start(stream) {
+      signal.addEventListener("abort", () => stream.error(signal.reason));
+      if (ms === null) return;
+      await after(ms, null);
+      stream.enqueue(new TextEncoder().encode('{"positions":[]}'));
+      stream.close();
+    },
+  });
+
+test("a slow answer is taken while its headers and its body are each in time", async () => {
+  const clock = fakeClock(60_000);
+  const almost = OCTOPOS_TIMEOUT_MS - 100;
+  try {
+    const { fetch, calls } = recordingFetch((_url, init) =>
+      after(almost, new Response(bodyAfter(2 * almost, init!.signal!), { status: 200 }))
+    );
+    const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
+    expect(result).toEqual({ ok: true, raw: { positions: [] } });
+    expect(calls).toHaveLength(1);
+  } finally {
+    clock.restore();
+  }
+});
+
+test("an answer that stalls after its headers is cut like one that never came", async () => {
+  const clock = fakeClock(60_000);
+  try {
+    const { fetch, calls } = recordingFetch(
+      (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
+    );
+    const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
+    expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
+    expect(calls).toHaveLength(2);
+    expect(clock.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
+  } finally {
+    clock.restore();
+  }
 });

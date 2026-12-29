@@ -39,6 +39,15 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+/** Whether an answer lists something in a protocol this mapper leaves out, which nothing the API
+ *  reads can then rule out. The account's own balances (`stellar-wallet`) are not one. */
+export function namesUnmappedProtocol(raw: unknown): boolean {
+  if (!isRecord(raw) || !Array.isArray(raw.positions)) return false;
+  return raw.positions.some(
+    (p) => isRecord(p) && p.protocol !== "stellar-wallet" && !isSupportedProtocol(p.protocol)
+  );
+}
+
 interface RawPosition {
   protocol: unknown;
   type: unknown;

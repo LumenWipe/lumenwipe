@@ -10,6 +10,17 @@ The web app has no version number, so entries are dated by the day they were mer
 
 As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are available on testnet. Mainnet availability follows the deployment status in the [monitoring plan](/monitoring-plan). FxDAO exits are testnet only. See [Supported](/reference/supported) for the full matrix.
 
+## 2026-12
+
+### 2026-12-29
+
+- **API:** `close/transactions` builds nothing while the account's DeFi positions cannot be read. It answers `503 service_unavailable`, safe to retry, even when the `defi_positions:<address>` acknowledgement was sent. Before, a round could be built on mainnet as if the account held no positions. On testnet, every failure of that read is now this 503, for analyses and plans too, where some were a `500`.
+
+### 2026-12-28
+
+- **API:** A Soroban token the answers name and whose balance cannot be read now holds the close: `close/plan` reports a `soroban_token_unreadable` blocker and `close/transactions` refuses with the same code, with `details.decisionIds` and `details.choice`. Before, the answer was dropped and the token stayed at the address. A token only a position's exit pays in is now asked for before that exit is built, a `token:` id must name a contract, and one request can name at most 50 tokens.
+- **API:** An account analysis and a close plan ask their data sources at the same time instead of one after the other, and read DeFi positions in one round of ledger calls. On the mainnet account used to measure them, the analysis went from 3.9 to 1.5 seconds and the plan from 4.2 to 0.9 seconds.
+
 ## 2026-11
 
 ### 2026-11-27

@@ -31,11 +31,15 @@ import {
 } from "@/lib/utils/errors";
 import { InvalidSignatureError } from "@/lib/stellar/signature";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { DIRECT_READ_FALLBACK_TIMEOUT_MS } from "@/lib/defi-positions/resolve-defi-positions";
 import { CloseBuildError, buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import {
+  DEFI_POSITIONS_ACK_CHOICE,
   DESTINATION_ACK_CHOICE,
   claimableBalanceDecisionId,
   decisionIdFor,
+  defiPositionsDecisionId,
   destinationDecisionId,
   ISSUER_SUPPLY_ACK_CHOICE,
   issuerSupplyDecisionId,
@@ -51,10 +55,13 @@ import { submitAndWait } from "@/lib/stellar/submit";
 import { computePlanHash } from "@/lib/close-api/plan-response";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { fakeClock } from "./fixtures/fake-providers";
 import { OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
+import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { authorizationOf } from "./fixtures/trustline";
 import { readKillSwitches, type KillSwitches } from "@/config/kill-switches";
 import { fakeFetch } from "../support/fetch";
+import { fakeRpcServer } from "../support/rpc-server";
 import { C_ADDRESS, W_ADDRESS, tampered } from "./fixtures/contract-addresses";
 import { UNSUPPORTED_ADDRESS_MESSAGES } from "@/lib/utils/validation";
 
@@ -1402,6 +1409,115 @@ describe("transactions verifies the supplied plan hash", () => {
       status: 503,
     });
     expect(builds()).toBe(0);
+  });
+});
+
+describe("transactions rests on a position check that finished", () => {
+  const POOL = "CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD";
+  const SHARE = "CDZPFQQU6EZVRKC7CJD6I6KIBKTBI76TLC75HA72PWLTCJ446ZNLNRGR";
+  const CODE = "3".repeat(64);
+  const CHECKED_BY_HAND: DecisionAnswer = {
+    id: defiPositionsDecisionId(SOURCE),
+    choice: DEFI_POSITIONS_ACK_CHOICE,
+  };
+  /** How the ledger read of the positions ends. */
+  const CHECKS = {
+    finishes: mockRpc(phoenixLpEntries(POOL, CODE, SHARE, SOURCE, 0n)),
+    fails: fakeRpcServer({
+      getLedgerEntries: () => Promise.reject(new UpstreamError("unavailable", "rpc")),
+    }),
+    "never ends": fakeRpcServer({ getLedgerEntries: () => new Promise(() => undefined) }),
+  };
+
+  const notTracked = fakeFetch(async () => {
+    const answer = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
+    return new Response(JSON.stringify(answer));
+  });
+
+  /** One round for an account with a trustline that the indexer does not track: whether it was
+   *  built, and why not. */
+  async function round(
+    network: "testnet" | "mainnet",
+    check: keyof typeof CHECKS,
+    decisions: DecisionAnswer[]
+  ) {
+    const horizon = fakeFetch(async (url: string) => {
+      const list = url.includes("/offers") || url.includes("/claimable_balances");
+      const empty = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER };
+      const account = {
+        sequence: "77",
+        subentry_count: 1,
+        thresholds: { low_threshold: 0, med_threshold: 1, high_threshold: 1 },
+        signers: [{ key: SOURCE, weight: 1, type: "ed25519_public_key" }],
+        balances: [
+          { asset_type: "native", balance: "5.0000000" },
+          { ...empty, balance: "0.0000000", limit: "100", is_authorized: true },
+        ],
+        data: {},
+        flags: { auth_immutable: false },
+        num_sponsoring: 0,
+      };
+      return new Response(JSON.stringify(list ? { _embedded: { records: [] } } : account));
+    });
+    const entry = {
+      network,
+      protocol: "phoenix",
+      kind: "pool",
+      address: POOL,
+      wasmHash: CODE,
+      version: "v1",
+      label: "test fixture",
+      verifiedLive: true,
+    } as const;
+    let builds = 0;
+    const { controller } = await makeController({
+      readAccountState: () =>
+        readAccountStateFrom(
+          SOURCE,
+          network,
+          { baseUrl: "https://horizon.test", fetch: horizon },
+          {
+            octopos: { baseUrl: "https://octopos.test", fetch: notTracked },
+            directRead: { rpc: CHECKS[check], registryEntries: [entry] },
+          },
+          OFFLINE_SOROBAN_TOKENS
+        ),
+      buildCloseTransactions: async () => {
+        builds++;
+        return BUILT;
+      },
+    });
+    const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+    try {
+      const refusal = await controller
+        .transactions(network, { source: SOURCE, destination: DEST, decisions })
+        .then(
+          () => null,
+          (e: unknown) => mapDomainError(TRANSACTION_ERRORS, e)
+        );
+      return { builds, refusal: refusal && { code: refusal.code, status: refusal.status } };
+    } finally {
+      clock.restore();
+    }
+  }
+
+  const REFUSED = { builds: 0, refusal: { code: "service_unavailable" as const, status: 503 } };
+
+  test("nothing is built while the check fails, whatever the user confirmed by hand", async () => {
+    for (const decisions of [[ACK], [ACK, CHECKED_BY_HAND]]) {
+      expect(await round("mainnet", "fails", decisions)).toEqual(REFUSED);
+      expect(await round("mainnet", "never ends", decisions)).toEqual(REFUSED);
+      expect(await round("testnet", "fails", decisions)).toEqual(REFUSED);
+    }
+  });
+
+  test("a check that finished is what the user's confirmation is about", async () => {
+    for (const network of ["mainnet", "testnet"] as const) {
+      expect(await round(network, "finishes", [ACK, CHECKED_BY_HAND])).toEqual({
+        builds: 1,
+        refusal: null,
+      });
+    }
   });
 });
 
