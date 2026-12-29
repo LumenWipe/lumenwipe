@@ -616,6 +616,28 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         </Callout>
       )}
       <BusyRetryNotice seconds={busySeconds} onStop={stopWaiting} />
+      {account.claimableBalancesUnknown && (
+        <Callout
+          tone="warning"
+          announce="status"
+          icon={<AlertTriangle className="h-4 w-4" />}
+          title={T.readOnlyTitle}
+          className="mb-4"
+          data-testid="read-only-account"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={replanning}
+              onClick={() => void reload()}
+            >
+              {T.retry}
+            </Button>
+          }
+        >
+          {T.readOnly}
+        </Callout>
+      )}
       {/* Kept through a retry, which clears the error: the plan is stale until one succeeds. */}
       {staleFrom !== null ? (
         <Callout

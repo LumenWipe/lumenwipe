@@ -477,6 +477,12 @@ export class AccountStateDto implements AccountState {
   @ApiProperty({ type: [ClaimableBalanceDto] })
   claimableBalances!: ClaimableBalance[];
 
+  @ApiPropertyOptional({
+    description:
+      "True when no provider that lists claimable balances answered, so `claimableBalances` is empty because it could not be read, not because there are none. The account cannot be closed until one answers. Absent otherwise.",
+  })
+  claimableBalancesUnknown?: boolean;
+
   @ApiProperty({
     description:
       "True when the enumerated subentry count is lower than numSubEntries from the ledger.",

@@ -17,7 +17,8 @@ export const POOL_SHARE_SPONSORS_LABEL = text("live.poolShareSponsors");
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function sponsorOf(extXdr: unknown): string | null {
+/** Who pays an entry's reserve, from its extension: null for its owner. Throws when unknown. */
+export function sponsorOf(extXdr: unknown): string | null {
   if (typeof extXdr !== "string") throw new LiveReadError(POOL_SHARE_SPONSORS_LABEL);
   let ext: xdr.LedgerEntryExt;
   try {

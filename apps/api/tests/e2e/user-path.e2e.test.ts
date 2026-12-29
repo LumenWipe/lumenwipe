@@ -84,6 +84,7 @@ test("both steps passing answers 200 through the code the keyed routes run", asy
         scanTokenEvents: true,
         recentCloseActivity: true,
         buildsNothing: true,
+        accountIndex: null,
       },
     ],
   ]);

@@ -22,6 +22,7 @@ export interface AccountState {
     // Warning: (ae-forgotten-export) The symbol "ClaimableBalance" needs to be exported by the entry point index.d.ts
     claimableBalances: ClaimableBalance[];
     claimableBalancesMore?: boolean;
+    claimableBalancesUnknown?: boolean;
     // Warning: (ae-forgotten-export) The symbol "DataEntry" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)

@@ -21,6 +21,7 @@ export interface AccountState {
     authImmutable: boolean;
     claimableBalances: ClaimableBalance[];
     claimableBalancesMore?: boolean;
+    claimableBalancesUnknown?: boolean;
     // (undocumented)
     dataEntries: DataEntry[];
     defiPositions: DefiPositionsResult;

@@ -12470,6 +12470,10 @@
               "$ref": "#/components/schemas/ClaimableBalanceDto"
             }
           },
+          "claimableBalancesUnknown": {
+            "type": "boolean",
+            "description": "True when no provider that lists claimable balances answered, so `claimableBalances` is empty because it could not be read, not because there are none. The account cannot be closed until one answers. Absent otherwise."
+          },
           "subEntryMismatch": {
             "type": "boolean",
             "description": "True when the enumerated subentry count is lower than numSubEntries from the ledger."
