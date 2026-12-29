@@ -21,6 +21,7 @@ import {
   externalRefInstanceEntry,
   i128Val,
   mockRpc,
+  poolUserVal,
   structVal,
   u32MapVal,
 } from "./fixtures/testnet-direct-read-helpers";
@@ -311,6 +312,70 @@ test("a zero-balance reserve index produces no position, not a zero-amount entry
   expect(result.unrecognizedPositions).toEqual([]);
 });
 
+test("Blend: an entry that does not decode is flagged, never read as no position", async () => {
+  const none = u32MapVal([]);
+  const noAmount = xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvU32(0), val: symbolVal("x") }),
+  ]);
+  for (const entry of [
+    i128Val(7n),
+    structVal({ supply: none, collateral: none }),
+    structVal({ supply: noAmount, collateral: none, liabilities: none }),
+    structVal({ supply: none, collateral: noAmount, liabilities: none }),
+    structVal({ supply: none, collateral: none, liabilities: noAmount }),
+  ]) {
+    const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH),
+        contractDataEntry(BLEND_POOL, symbolVal("ResList"), addressListVal([ASSET_A])),
+        contractDataEntry(BLEND_POOL, variantVal("Positions", addressVal(USER)), entry),
+      ]),
+      registryEntries: [registryEntry()],
+    });
+    expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["positions-unreadable"]);
+  }
+});
+
+test("Blend: an amount in a reserve whose asset is not known is flagged, an empty one is not", async () => {
+  const held = structVal({
+    supply: u32MapVal([[0, 5n]]),
+    collateral: u32MapVal([[1, 7n]]),
+    liabilities: u32MapVal([
+      [2, 9n],
+      [3, 0n],
+    ]),
+  });
+  const read = (reserveList: xdr.ScVal | null) =>
+    detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH),
+        contractDataEntry(BLEND_POOL, variantVal("Positions", addressVal(USER)), held),
+        ...(reserveList ? [contractDataEntry(BLEND_POOL, symbolVal("ResList"), reserveList)] : []),
+      ]),
+      registryEntries: [registryEntry()],
+    });
+  const flagged = (result: Awaited<ReturnType<typeof read>>) =>
+    result.unrecognizedPositions.map((u) => [u.rawType, u.reason.match(/reserve \d/)?.[0]]);
+
+  const short = await read(addressListVal([ASSET_A]));
+  expect(short.positions.map((p) => "assetAddress" in p && p.assetAddress)).toEqual([ASSET_A]);
+  expect(flagged(short)).toEqual([
+    ["reserve-unknown", "reserve 1"],
+    ["reserve-unknown", "reserve 2"],
+  ]);
+
+  for (const unreadable of [null, i128Val(1n)]) {
+    const result = await read(unreadable);
+    expect(result.positions).toEqual([]);
+    expect(flagged(result)).toEqual([
+      ["reserve-unknown", "reserve 0"],
+      ["reserve-unknown", "reserve 1"],
+      ["reserve-unknown", "reserve 2"],
+    ]);
+  }
+});
+
 /** The registered testnet vault and the instance storage it really carries: one denomination,
  *  the lowercase symbol `usd`, as read from the live instance on 2026-11-08. */
 const FXDAO_TESTNET_VAULT = "CBETTPAGB46UYACPNU7MFH4D26TTNCDZXOKJ5N3C7PYKU22AIC4C573N";
@@ -427,6 +492,28 @@ test("FxDAO: a denomination stored as a string, not a symbol, is not probed", as
   expect(result.unrecognizedPositions).toEqual([]);
 });
 
+test("FxDAO: a vault that does not decode is flagged, never read as no position", async () => {
+  for (const vault of [
+    i128Val(5n),
+    structVal({ total_collateral: i128Val(5n) }),
+    structVal({ total_collateral: symbolVal("x"), total_debt: i128Val(5n) }),
+  ]) {
+    const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        contractInstanceEntry(
+          FXDAO_VAULTS,
+          FXDAO_WASM_HASH,
+          fxdaoDenominationStorage(symbolVal("usd"))
+        ),
+        contractDataEntry(FXDAO_VAULTS, fxdaoVaultKey("usd"), vault),
+      ]),
+      registryEntries: fxdaoEntries(),
+    });
+    expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["vault-unreadable"]);
+  }
+});
+
 const phoenixRegistry = () => [
   registryEntry({
     address: PHOENIX_POOL,
@@ -476,20 +563,24 @@ test("Phoenix: a balance on the pool itself is not a position; the pool is not i
   expect(result.positions).toEqual([]);
 });
 
-test("Phoenix: a zero balance, a missing CONFIG, or a share token that is not a contract produces no position", async () => {
-  const balanceKey = variantVal("Balance", addressVal(USER));
-  const held = contractDataEntry(PHOENIX_SHARE, balanceKey, i128Val(42_0000000n));
+test("Phoenix: a zero balance is no position; a CONFIG without its share token, or a balance that is not an amount, is flagged", async () => {
+  const balance = (value: xdr.ScVal) =>
+    contractDataEntry(PHOENIX_SHARE, variantVal("Balance", addressVal(USER)), value);
+  const held = balance(i128Val(42_0000000n));
   const instance = contractInstanceEntry(PHOENIX_POOL, PHOENIX_WASM_HASH);
-  for (const ledger of [
-    [instance, phoenixConfigEntry(), contractDataEntry(PHOENIX_SHARE, balanceKey, i128Val(0n))],
-    [instance, held],
-    [instance, phoenixConfigEntry(addressVal(USER)), held],
-  ]) {
+  const cases: Array<[ledger: ReturnType<typeof balance>[], flagged: string[]]> = [
+    [[instance, phoenixConfigEntry(), balance(i128Val(0n))], []],
+    [[instance, held], ["pool-config-unreadable"]],
+    [[instance, phoenixConfigEntry(addressVal(USER)), held], ["pool-config-unreadable"]],
+    [[instance, phoenixConfigEntry(), balance(symbolVal("x"))], ["share-balance-unreadable"]],
+  ];
+  for (const [ledger, flagged] of cases) {
     const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
       rpc: mockRpc(ledger),
       registryEntries: phoenixRegistry(),
     });
     expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(flagged);
   }
 });
 
@@ -593,6 +684,20 @@ test("Phoenix: a partly staked account reports its LP shares first, then its sta
     },
     phoenixStake("7", "9"),
   ]);
+});
+
+test("Phoenix: shares that do not decode do not hide the stakes", async () => {
+  const shares = contractDataEntry(
+    PHOENIX_SHARE,
+    variantVal("Balance", addressVal(USER)),
+    symbolVal("x")
+  );
+  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+    rpc: mockRpc(phoenixLedger(shares, bondingEntry([[7n, 9n]]))),
+    registryEntries: phoenixStakeRegistry(),
+  });
+  expect(result.positions).toEqual([phoenixStake("7", "9")]);
+  expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["share-balance-unreadable"]);
 });
 
 test("Phoenix: no bonding entry, an empty one, or a zero stake adds no stake position", async () => {
@@ -991,7 +1096,7 @@ test("Soroswap: a held pair with no instance on the ledger is flagged with that 
   expect(result.unrecognizedPositions[0]!.reason).toContain("no contract instance");
 });
 
-test("Soroswap: a balance that is not an amount is treated as no position, like any other LP read", async () => {
+test("Soroswap: a balance that is not an amount is flagged, never read as no position", async () => {
   const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
     rpc: mockRpc([
       ...factoryEntries([PAIR_A]),
@@ -1000,7 +1105,13 @@ test("Soroswap: a balance that is not an amount is treated as no position, like 
     registryEntries: SOROSWAP_REGISTRY(),
   });
   expect(result.positions).toEqual([]);
-  expect(result.unrecognizedPositions).toEqual([]);
+  expect(result.unrecognizedPositions).toEqual([
+    {
+      protocol: "soroswap",
+      rawType: "pair-balance-unreadable",
+      reason: expect.stringContaining(PAIR_A),
+    },
+  ]);
 });
 
 test("Soroswap: tokens are omitted when the pair instance lacks them, and odd storage keys are skipped", async () => {
@@ -1191,25 +1302,111 @@ test("Aquarius: pools are enumerated from the router; held constant-product and 
   ]);
 });
 
-test("Aquarius: a stableswap pool reads its token list; a concentrated pool is skipped (no share token to read)", async () => {
+test("Aquarius: a stableswap pool reads its token list; a concentrated pool is read by its ranges, never by shares", async () => {
   const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
     rpc: mockRpc([
       ...aquariusRouterEntries([
         { tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_STABLE, AQ_POOL_CONCENTRATED] },
       ]),
       ...stablePool(AQ_POOL_STABLE, AQ_SHARE_STABLE, 5n),
-      // Given a share token and a balance on purpose: only the registry's pool code may skip it.
+      // Given a share token and a balance on purpose: only the registry's pool code tells them apart.
       ...releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, AQ_CONCENTRATED_HASH, [
         [sym("TokenShare"), addrVal(AQ_SHARE_STABLE)],
       ]),
       contractDataEntry(AQ_SHARE_STABLE, variantVal("Balance", addressVal(USER)), i128Val(5n)),
+      contractDataEntry(
+        AQ_POOL_CONCENTRATED,
+        variantVal("User", addressVal(USER)),
+        poolUserVal(7n, [[-60, 60]])
+      ),
     ]),
     registryEntries: aquariusRegistry(),
   });
   expect(result.unrecognizedPositions).toEqual([]);
-  expect(
-    result.positions.map((p) => [p.contractAddress, "poolType" in p ? p.poolType : null])
-  ).toEqual([[AQ_POOL_STABLE, "stable"]]);
+  expect(result.positions).toMatchObject([
+    { contractAddress: AQ_POOL_STABLE, poolType: "stable", shareAmount: "5" },
+    { contractAddress: AQ_POOL_CONCENTRATED, poolType: "concentrated", shareAmount: "7" },
+  ]);
+});
+
+/** A concentrated pool and what it keeps for USER; null when it keeps nothing. */
+const concentratedPool = (user: xdr.ScVal | null) => [
+  ...aquariusRouterEntries([{ tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_CONCENTRATED] }]),
+  ...releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, AQ_CONCENTRATED_HASH, [
+    [sym("Token0"), addrVal(AQ_TOKEN_A)],
+    [sym("Token1"), addrVal(AQ_TOKEN_B)],
+  ]),
+  ...(user
+    ? [contractDataEntry(AQ_POOL_CONCENTRATED, variantVal("User", addressVal(USER)), user)]
+    : []),
+];
+
+const readAquarius = (entries: ReturnType<typeof contractDataEntry>[]) =>
+  detectDefiPositionsViaDirectRead(USER, "testnet", {
+    rpc: mockRpc(entries),
+    registryEntries: aquariusRegistry(),
+  });
+
+test("Aquarius: a position in a concentrated pool is read from what the pool keeps for the account", async () => {
+  const user = poolUserVal(1_469_601_558n, [
+    [26_760, 40_680],
+    [-60, 60],
+  ]);
+  const result = await readAquarius(concentratedPool(user));
+  expect(result.unrecognizedPositions).toEqual([]);
+  // Neither tokens nor a share token: an exit would pay one out and burn the other, and there is none.
+  expect(result.positions).toEqual([
+    {
+      protocol: "aquarius",
+      positionType: "lp",
+      contractAddress: AQ_POOL_CONCENTRATED,
+      wasmHash: AQ_CONCENTRATED_HASH,
+      shareAmount: "1469601558",
+      usdValue: null,
+      poolType: "concentrated",
+    },
+  ]);
+});
+
+test("Aquarius: an emptied concentrated position is none; a range or liquidity alone is one", async () => {
+  const emptied = await readAquarius(concentratedPool(poolUserVal(0n, [])));
+  expect(emptied.positions).toEqual([]);
+  expect(emptied.unrecognizedPositions).toEqual([]);
+  for (const user of [poolUserVal(0n, [[-60, 60]]), poolUserVal(7n, [])]) {
+    const result = await readAquarius(concentratedPool(user));
+    expect(result.positions.map((p) => p.contractAddress)).toEqual([AQ_POOL_CONCENTRATED]);
+  }
+});
+
+test("Aquarius: what a pool keeps for the account and does not decode is flagged, never read as no position", async () => {
+  const noRanges = xdr.ScVal.scvVec([]);
+  const ledgers = [
+    concentratedPool(i128Val(5n)),
+    concentratedPool(structVal({ raw_liquidity: u128(0) })),
+    concentratedPool(structVal({ positions: noRanges })),
+    concentratedPool(structVal({ positions: noRanges, raw_liquidity: symbolVal("x") })),
+    [
+      ...aquariusRouterEntries([{ tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_CONSTANT] }]),
+      ...constantPool(AQ_POOL_CONSTANT, AQ_SHARE_CONSTANT, null),
+      contractDataEntry(AQ_SHARE_CONSTANT, variantVal("Balance", addressVal(USER)), symbolVal("x")),
+    ],
+  ];
+  for (const ledger of ledgers) {
+    const result = await readAquarius(ledger);
+    expect(result.positions).toEqual([]);
+    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-balance-unreadable"]);
+  }
+});
+
+test("Aquarius: a pool of a known share-based code that names no share token is flagged", async () => {
+  const result = await readAquarius([
+    ...aquariusRouterEntries([{ tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_CONSTANT] }]),
+    ...releasePool(AQ_POOL_CONSTANT, AQ_TAGS.constant, AQ_CONSTANT_HASH, [
+      [sym("TokenA"), addrVal(AQ_TOKEN_A)],
+      [sym("TokenB"), addrVal(AQ_TOKEN_B)],
+    ]),
+  ]);
+  expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-share-token-unknown"]);
 });
 
 test("Aquarius: shares in a pool whose code the registry has not verified are flagged, not decoded", async () => {
@@ -1591,6 +1788,7 @@ test("every registered contract is verified in one ledger read, and their own re
         fxdaoDenominationStorage(symbolVal("usd"))
       ),
       contractInstanceEntry(PHOENIX_POOL, PHOENIX_WASM_HASH),
+      phoenixConfigEntry(),
     ])
   );
   const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
@@ -1598,7 +1796,8 @@ test("every registered contract is verified in one ledger read, and their own re
     registryEntries: entries,
   });
   expect(result.unrecognizedPositions).toEqual([]);
-  expect(sizes).toEqual([3, 4]);
+  // The last one is Phoenix's shares and stakes, in the contracts its CONFIG names.
+  expect(sizes).toEqual([3, 4, 2]);
 });
 
 test("a key two reads ask for in the same tick goes out once, and both get its entry", async () => {
@@ -1797,6 +1996,12 @@ describe("archived position entries are read as held; only an absent one is no p
         ...aquariusRouterEntries([{ tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_CONSTANT] }]),
         ...constantPool(AQ_POOL_CONSTANT, AQ_SHARE_CONSTANT, null),
       ],
+    },
+    {
+      name: "Aquarius concentrated pool User",
+      registry: aquariusRegistry,
+      held: () => concentratedPool(poolUserVal(7n, [[-60, 60]])),
+      absent: () => concentratedPool(null),
     },
     {
       name: "Phoenix share Balance and BondingInfo",

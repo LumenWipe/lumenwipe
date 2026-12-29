@@ -14,6 +14,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 
 ### 2026-12-29
 
+- **API:** The ledger read of an account's DeFi positions covers Aquarius concentrated pools. A position there is listed with `poolType: "concentrated"`, and `close/plan` holds the close with `aquarius_pool_type_unsupported` until it is withdrawn in Aquarius or the user chooses to leave it behind. Before, it was not listed on an account the position indexer does not track, and the account could be closed with the position open. What that read finds for the account in any protocol and cannot decode is now reported as `defi_position_unrecognized`, where it used to count as no position.
 - **API:** `close/transactions` builds nothing while the account's DeFi positions cannot be read. It answers `503 service_unavailable`, safe to retry, even when the `defi_positions:<address>` acknowledgement was sent. Before, a round could be built on mainnet as if the account held no positions. On testnet, every failure of that read is now this 503, for analyses and plans too, where some were a `500`.
 
 ### 2026-12-28

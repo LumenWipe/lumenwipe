@@ -134,7 +134,11 @@ export class AquariusLpPositionDto extends DefiPositionBaseDto implements Aquari
   @ApiProperty({ enum: ["lp"] })
   positionType!: "lp";
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      "The account's LP shares, in base units. In a concentrated pool, which has no shares, the " +
+      "liquidity of the account's ranges.",
+  })
   shareAmount!: string;
 
   @ApiPropertyOptional({ description: "Reported by OctoPos alongside the LP position." })
