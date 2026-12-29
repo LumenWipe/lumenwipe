@@ -28,7 +28,7 @@ import { fakeRpcServer } from "../support/rpc-server";
 
 const SOURCE = Keypair.random();
 
-function envelope(): { signed: string; hash: string } {
+const ENVELOPE = ((): { signed: string; hash: string } => {
   const tx = new TransactionBuilder(new Account(SOURCE.publicKey(), "1"), {
     fee: "100",
     networkPassphrase: Networks.TESTNET,
@@ -38,7 +38,7 @@ function envelope(): { signed: string; hash: string } {
     .build();
   tx.sign(SOURCE);
   return { signed: tx.toXDR(), hash: Buffer.from(tx.hash()).toString("hex") };
-}
+})();
 
 function fakeClock(): SubmitClock & { slept: number[] } {
   let now = 0;
@@ -111,7 +111,7 @@ function stub({ reads, sends }: Script) {
 const run = (script: Script, clock = fakeClock(), next: rpc.Server | null = null) => {
   const { server, counts } = stub(script);
   const result = submitAndWait(
-    envelope().signed,
+    ENVELOPE.signed,
     "testnet",
     undefined,
     () => server,
@@ -249,7 +249,7 @@ describe("the pre-check", () => {
 
 describe("the budget", () => {
   test("polling that does not conclude is pending with the envelope's hash", async () => {
-    const { signed, hash } = envelope();
+    const { signed, hash } = ENVELOPE;
     const { server, counts } = stub({ reads: [notFound], sends: [pending] });
     const clock = fakeClock();
     const failure = await submitAndWait(
@@ -292,7 +292,7 @@ describe("the budget", () => {
     });
     await expect(
       submitAndWait(
-        envelope().signed,
+        ENVELOPE.signed,
         "testnet",
         undefined,
         () => server,
@@ -316,7 +316,7 @@ describe("the budget", () => {
     });
     await expect(
       submitAndWait(
-        envelope().signed,
+        ENVELOPE.signed,
         "testnet",
         undefined,
         () => slowFirstRead,
@@ -334,7 +334,7 @@ describe("retry and status", () => {
     const statuses: string[] = [];
     const clock = fakeClock();
     const result = submitAndWait(
-      envelope().signed,
+      ENVELOPE.signed,
       "testnet",
       (status) => statuses.push(status),
       () => server,
@@ -375,7 +375,7 @@ describe("retry and status", () => {
       reads: [notFound, success],
       sends: [sendResult("DUPLICATE")],
     });
-    expect(await result).toEqual({ txHash: envelope().hash, ledger: 77 });
+    expect(await result).toEqual({ txHash: ENVELOPE.hash, ledger: 77 });
     expect(counts.sends).toBe(1);
     expect(statuses.at(-1)).toBe("Waiting for ledger confirmation...");
   });
