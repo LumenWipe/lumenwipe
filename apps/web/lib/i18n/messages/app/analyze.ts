@@ -27,6 +27,9 @@ const en = {
     staleTitle: "The plan below may not reflect your last answer",
     retry: "Retry",
     updatingPlan: "Updating the plan",
+    readOnlyTitle: "This account can be viewed, but not closed right now",
+    readOnly:
+      "The service that lists claimable balances is not answering. What you see below was read from the ledger, but any claimable balances are missing from it, and a close could leave them behind. Try again in a few minutes.",
   },
   view: {
     building: "Building your plan",
@@ -54,6 +57,7 @@ const en = {
   reasons: {
     replanning: "The plan is being updated",
     stale: "The plan below may not reflect your last answer",
+    claimsUnknown: "The account's claimable balances could not be read. Try again in a few minutes",
     blockers: (count: number): string =>
       count === 1 ? "Resolve the blocker above" : `Resolve the ${count} blockers above`,
     withheld: "The plan for this account's assets could not be loaded. Refresh to try again",
@@ -199,6 +203,9 @@ const es: AnalyzeCopy = {
     staleTitle: "Puede que el plan de abajo no refleje tu última respuesta",
     retry: "Reintentar",
     updatingPlan: "Actualizando el plan",
+    readOnlyTitle: "Puedes ver esta cuenta, pero ahora mismo no cerrarla",
+    readOnly:
+      "El servicio que lista los saldos reclamables no responde. Lo que ves abajo se leyó del ledger, pero faltan los saldos reclamables que pueda haber, y un cierre podría dejarlos atrás. Vuelve a intentarlo en unos minutos.",
   },
   view: {
     building: "Preparando tu plan",
@@ -225,6 +232,8 @@ const es: AnalyzeCopy = {
   reasons: {
     replanning: "El plan se está actualizando",
     stale: "Puede que el plan de abajo no refleje tu última respuesta",
+    claimsUnknown:
+      "No se pudieron leer los saldos reclamables de la cuenta. Vuelve a intentarlo en unos minutos",
     blockers: (count) =>
       count === 1 ? "Resuelve el bloqueo de arriba" : `Resuelve los ${count} bloqueos de arriba`,
     withheld:

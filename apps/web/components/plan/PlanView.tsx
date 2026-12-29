@@ -569,6 +569,7 @@ export default function PlanView({
     {
       replanning: loading,
       planStale,
+      claimsUnknown: account.claimableBalancesUnknown === true,
       otherHardBlockers,
       assetCardsWithheld,
       openItems,

@@ -204,6 +204,10 @@ export interface AccountState {
    *  `claimableBalances` is a bounded part of them. Set only by the account reader. While it is
    *  set the merge is never built: the rest would be stranded. */
   claimableBalancesMore?: boolean;
+  /** True when no provider that lists claimable balances answered: `claimableBalances` is empty
+   *  because it could not be read, not because there are none. Set only by the account analysis,
+   *  during an outage; a plan or a close asked for meanwhile answers `service_unavailable`. */
+  claimableBalancesUnknown?: boolean;
   // True when the enumerated subentry count is lower than numSubEntries from the ledger -
   // indicates entries we could not enumerate (e.g. offers when adapter URL not configured).
   subEntryMismatch: boolean;

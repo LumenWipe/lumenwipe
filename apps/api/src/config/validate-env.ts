@@ -62,7 +62,8 @@ const OPTIONAL: Array<{ name: string; consequence: string }> = [
     name: "STELLARINDEX_API_KEY",
     consequence:
       "Soroban token and allowance discovery do not read StellarIndex, so a token outside the " +
-      "bundled lists and detected positions is found only in recent events or by contract address",
+      "bundled lists and detected positions is found only in recent events or by contract " +
+      "address, and a mainnet account cannot be analyzed while no Horizon provider answers",
   },
   {
     name: "OCTOPOS_API_KEY",

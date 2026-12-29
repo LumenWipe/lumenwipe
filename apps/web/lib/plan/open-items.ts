@@ -62,6 +62,8 @@ export interface ProceedFacts {
   replanning: boolean;
   /** The last re-plan failed: the plan on screen may not answer the latest choices. */
   planStale: boolean;
+  /** The account was read without its claimable balances, during a provider outage. */
+  claimsUnknown: boolean;
   /** Hard blockers other than the two the page's own confirmations clear. */
   otherHardBlockers: number;
   /** The account holds balances the plan's asset list did not come back for. */
@@ -121,6 +123,9 @@ export function proceedReasons(facts: ProceedFacts, locale: Locale): ProceedReas
   }
   if (facts.planStale) {
     reasons.push({ key: "stale", text: T.stale, target: null });
+  }
+  if (facts.claimsUnknown) {
+    reasons.push({ key: "claims-unknown", text: T.claimsUnknown, target: null });
   }
   if (facts.otherHardBlockers > 0) {
     reasons.push({

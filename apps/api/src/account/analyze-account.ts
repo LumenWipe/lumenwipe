@@ -5,6 +5,7 @@ import type { Network } from "@/config/networks";
 import { mapDomainError, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
 import { messageOf, text } from "@/i18n/text";
 import { getAccountState } from "@/lib/stellar/account-state";
+import { defaultAccountIndex } from "@/lib/stellar/indexed-account";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import {
   AccountNotFoundError,
@@ -40,6 +41,9 @@ export async function analyzeAccount(
       // holds no saved record of it. One more Horizon read, made alongside the others.
       recentCloseActivity: true,
       buildsNothing: true,
+      // The analysis only: closing needs the claimable balances and the issued assets, and only a
+      // Horizon-compatible provider lists those.
+      accountIndex: defaultAccountIndex(network),
     });
   } catch (err) {
     if (err instanceof HttpException) throw err;

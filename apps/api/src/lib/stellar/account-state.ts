@@ -16,8 +16,16 @@ import { horizonAssetToString } from "@/lib/utils/assets";
 import { enumerateSponsoredEntries } from "@/lib/stellar/sponsorship";
 import { horizonGet, type HorizonDeps } from "./horizon-http";
 import { readRecentCloseActivity } from "./recent-close-activity";
-import { horizonFallbacksFor, pinHorizonSource, withHorizonFailover } from "./provider-failover";
-import { UpstreamError } from "./upstream-client";
+import {
+  horizonFallbacksFor,
+  isRetryableProviderFailure,
+  pinHorizonSource,
+  recordProviderFailover,
+  withHorizonFailover,
+} from "./provider-failover";
+import { createDeadline, type Deadline } from "@/common/deadline";
+import { ACCOUNT_INDEX_RESERVE_MS, readIndexedAccount, type AccountIndex } from "./indexed-account";
+import { resolveDeadline, UpstreamError } from "./upstream-client";
 import {
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
@@ -96,7 +104,7 @@ function parseHorizonSignerType(raw: string, address: string): AccountSigner["ty
   return mapped;
 }
 
-interface ApiBalance {
+export interface ApiBalance {
   asset_type: string;
   asset_code?: string;
   asset_issuer?: string;
@@ -109,7 +117,7 @@ interface ApiBalance {
   is_clawback_enabled?: boolean;
 }
 
-interface ApiAccount {
+export interface ApiAccount {
   sequence: string;
   subentry_count: number;
   thresholds: { low_threshold: number; med_threshold: number; high_threshold: number };
@@ -261,6 +269,10 @@ export interface AccountReadOptions {
    *  beside the account instead of after it, and detection may take the lists of AMM pools from a
    *  recent sweep (`DirectReadDeps.rememberedPools`). Default false; see `readAccountStateFrom`. */
   buildsNothing?: boolean;
+  /** Where the account is read from when every Horizon-compatible provider is down. Used only with
+   *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
+   *  on it. */
+  accountIndex?: AccountIndex | null;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -398,6 +410,28 @@ async function rereadSnapshot(
   return { ...read, ledgers };
 }
 
+/** The part of the request the Horizon-compatible providers may spend when an index stands behind
+ *  them, so one that hangs does not leave it without time. */
+function beforeTheIndex(deps: HorizonDeps): Deadline {
+  const whole = resolveDeadline(deps.deadline);
+  const own = createDeadline(Math.max(0, whole.remainingMs() - ACCOUNT_INDEX_RESERVE_MS));
+  return { ...own, signal: AbortSignal.any([whole.signal, own.signal]) };
+}
+
+/** The account as the index lists it and the ledger proves it. No Horizon-compatible provider
+ *  stands behind it, and what claimable balances it can claim is not known. */
+async function readIndexedSnapshot(address: string, index: AccountIndex, detection: Detection) {
+  const { account, openOffers, ledger } = await readIndexedAccount(address, index);
+  return {
+    account,
+    openOffers,
+    detection,
+    claimableRead: { balances: [] as ClaimableBalance[], more: false },
+    ledgers: [ledger],
+    source: null,
+  };
+}
+
 /** One provider's whole snapshot. The ledger record is per attempt: a span measured across two
  *  providers would mean nothing. */
 async function readSnapshot(
@@ -480,11 +514,13 @@ async function finishTokenReads(
 export async function readAccountStateFrom(
   address: string,
   network: Network,
-  deps: HorizonDeps,
+  configured: HorizonDeps,
   defiDeps: ResolveDefiPositionsDeps,
   options: AccountReadOptions = {}
 ): Promise<AccountState> {
   const fallbacks = options.fallbacks ?? [];
+  const index = (options.buildsNothing && options.accountIndex) || null;
+  const deps = index ? { ...configured, deadline: beforeTheIndex(configured) } : configured;
   // A hint beside the plan, never an input to it: started at once, and it never fails the read.
   const closeActivity = options.recentCloseActivity
     ? readRecentCloseActivity(address, network, deps)
@@ -516,8 +552,14 @@ export async function readAccountStateFrom(
   const judgedAgainst = reference.catch(() => null);
   const snapshot = await withHorizonFailover(network, deps, fallbacks, (attempt) =>
     readSnapshot(address, attempt, judgedAgainst, order)
-  );
-  if (fallbacks.length > 0) pinHorizonSource(network, snapshot.source);
+  ).catch((error: unknown) => {
+    if (!index || !isRetryableProviderFailure(error)) throw error;
+    const last = fallbacks.at(-1) ?? deps;
+    recordProviderFailover("horizon", network, last.baseUrl, index.indexer.baseUrl, "all_down");
+    return readIndexedSnapshot(address, index, order.positions());
+  });
+  const { source } = snapshot;
+  if (fallbacks.length > 0 && source) pinHorizonSource(network, source);
   const { account, detection, openOffers, claimableRead } = snapshot;
 
   const nativeBalance = account.balances.find((b) => b.asset_type === "native");
@@ -541,13 +583,9 @@ export async function readAccountStateFrom(
         network,
         options.liquidityPools
       ),
-      enumerateSponsoredEntries(
-        address,
-        network,
-        numSponsoring,
-        numSponsoringKnown,
-        snapshot.source
-      ),
+      source
+        ? enumerateSponsoredEntries(address, network, numSponsoring, numSponsoringKnown, source)
+        : { sponsoredEntries: [], sponsorshipEnumerationIncomplete: numSponsoring > 0 },
     ])
   );
 
@@ -628,6 +666,7 @@ export async function readAccountStateFrom(
     poolShares,
     claimableBalances,
     ...(claimableBalancesMore ? { claimableBalancesMore } : {}),
+    ...(source === null ? { claimableBalancesUnknown: true } : {}),
     ...(ledgerCloseTime === null ? {} : { ledgerCloseTime }),
     ...(snapshot.ledgers.length > 0 ? { snapshotLedger: Math.max(...snapshot.ledgers) } : {}),
     // Ground truth for completeness: numSubEntries is what the ledger says the account holds.

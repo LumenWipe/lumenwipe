@@ -277,6 +277,19 @@ test.each([
   }
 );
 
+test("an account read without its claimable balances is shown, said to be, and cannot go on", async () => {
+  stubFetch({
+    account: () =>
+      Response.json({ ...account(), claimableBalances: [], claimableBalancesUnknown: true }),
+    // The plan's own read may already have recovered: the page still rests on the account it shows.
+    plan: () => Response.json({ ...planBody, decisionPoints: [] }),
+  });
+  await mountPage();
+  const notice = await screen.findByTestId("read-only-account");
+  expect(notice.textContent).toContain("can be viewed, but not closed right now");
+  expect(document.body.textContent).toContain("claimable balances could not be read");
+});
+
 test("a dropped connection reads as a connection problem", async () => {
   stubFetch({ account: () => Promise.reject(new Error("net::ERR_FAILED")) });
   await mountPage();
