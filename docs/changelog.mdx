@@ -19,6 +19,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 - **API and web:** The messages about positions found on the ledger no longer say that the close includes their exit. Some have none, and the plan names those one by one.
 - **API:** `close/transactions` builds nothing while the account's DeFi positions cannot be read. It answers `503 service_unavailable`, safe to retry, even when the `defi_positions:<address>` acknowledgement was sent. Before, a round could be built on mainnet as if the account held no positions. On testnet, every failure of that read is now this 503, for analyses and plans too, where some were a `500`.
 - **API:** The ledger read of an account's positions covers a Soroswap factory of up to 10,000 pairs. It stopped at 2,000, a number testnet was about to pass.
+- **API:** An account analysis looks for the Soroban tokens the account received in about half the time on most accounts, and finds tokens it could miss: one that arrived among more than 50 classic assets, one that arrived in the newest ledger, and one minted long ago to an account that receives many payments. `sorobanTokens.eventsScanned.toLedger` is now the last ledger that was read whole.
 
 ### 2026-12-28
 

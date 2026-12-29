@@ -3,9 +3,8 @@ import { Address, Keypair } from "@stellar/stellar-sdk";
 import type { AccountState } from "@lumenwipe/types";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { MAX_SNAPSHOT_LEDGER_SPAN, readAccountStateFrom } from "@/lib/stellar/account-state";
-import { EVENTS_CHUNK_LEDGERS } from "@/lib/stellar/soroban-tokens";
 import { after, fakeProviders, type FakeAnswer } from "./fixtures/fake-providers";
-import { fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
+import { fakeSorobanDeps, type FakeCredit } from "./fixtures/fake-soroban-tokens";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { fakeRpcServer } from "../support/rpc-server";
 
@@ -114,13 +113,9 @@ async function readToBuild({
       mockRpc(phoenixLpEntries(POOL, CODE, SHARE, ADDRESS, rpc().shares)).getLedgerEntries(...keys),
   });
   const payout = { contract: PAYOUT, balance: 0n };
-  const received = { contracts: [] as string[] };
+  const received: FakeCredit[] = [];
   const tokens = fakeSorobanDeps({
-    world: {
-      latestLedger: LATEST,
-      tokens: [payout],
-      events: { [`${LATEST - EVENTS_CHUNK_LEDGERS + 1}-${LATEST}`]: received },
-    },
+    world: { latestLedger: LATEST, account: ADDRESS, tokens: [payout], events: received },
     manualCandidates: unlisted ? [] : [PAYOUT],
   });
   const { simulateTransaction, getEvents } = tokens.rpc;
@@ -129,7 +124,8 @@ async function readToBuild({
     return simulateTransaction(...args);
   };
   tokens.rpc.getEvents = (...args) => {
-    received.contracts = unlisted && rpc().payout > 0n ? [PAYOUT] : [];
+    received.length = 0;
+    if (unlisted && rpc().payout > 0n) received.push({ contract: PAYOUT });
     return getEvents(...args);
   };
   return readAccountStateFrom(

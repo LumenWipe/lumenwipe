@@ -97,7 +97,7 @@ test("the event scan starts while DeFi detection is still running", async () => 
   held.detection.resolve(emptyDefiPositionsResult(ADDRESS));
   held.scanLedger.resolve(healthAnswer(1_000_000));
   const state = await held.read;
-  expect(held.tokens.rpc.eventRequests).toHaveLength(1);
+  expect(held.tokens.rpc.eventRequests).toHaveLength(3);
   expect(state.sorobanTokens?.coverage).toContainEqual({ source: "events", status: "ok" });
 });
 

@@ -23,6 +23,7 @@ import { NETWORK_PASSPHRASES, STELLARINDEX_API_URLS } from "@/config/networks";
 import { countedFetch } from "./upstream-metrics";
 import bundledLists from "@/config/soroban-token-lists.json";
 import { ahead } from "@/lib/utils/ahead";
+import { assetToSdkAsset } from "@/lib/utils/assets";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { describeError } from "@/lib/utils/errors";
 import { getRpcServer, requestLedger, type LatestLedger } from "./rpc";
@@ -37,13 +38,14 @@ import { getRpcServer, requestLedger, type LatestLedger } from "./rpc";
  * ledgers times out). So discovery is a union of candidate sources, and truth is the ledger:
  *
  *  - StellarIndex's account movements, the Soroban-native tokens the account has received, when
- *    a key is configured: the one per-account listing left, a third party that only proposes. It
- *    is read a few pages at most, so a busy account's oldest tokens can be missed;
+ *    a key is configured: the one per-account listing left, a third party that only proposes. Its
+ *    transfers and its mints are read a few pages at most, so a busy account's oldest tokens can be
+ *    missed;
  *  - the tokens named by the account's detected DeFi positions (what an exit pays out);
  *  - bundled lists of Soroban-native tokens with known liquidity (the only ones convertible);
- *  - recent on-chain `transfer` and `mint` events crediting the account, scanned in bounded
- *    windows as a freshness supplement, not as the source of record - by far the slowest
- *    source, so it is opt-in (`scanEvents`): the analysis asks for it, a close round does not;
+ *  - the `transfer` and `mint` events that credited the account in the last hours, a freshness
+ *    supplement, not the source of record. It is opt-in (`scanEvents`): the analysis asks for it, a
+ *    close round does not;
  *  - contracts the user adds by hand.
  *
  * Every candidate is then confirmed by simulating `balance(account)` on the RPC - the
@@ -74,7 +76,7 @@ export function indexerHeaders(indexer: IndexerClient): Record<string, string> {
 
 export interface SorobanTokensDeps {
   rpc: SorobanTokenRpc;
-  /** Where the event scan's window ends. */
+  /** The event scan starts from this one, EVENTS_LEDGERS back. */
   latestLedger: () => Promise<LatestLedger>;
   /** StellarIndex, or null to leave it out. */
   indexer: IndexerClient | null;
@@ -95,22 +97,20 @@ export interface SorobanTokensDeps {
 
 /** Discovery never holds an analysis longer than this; sources that do not fit are skipped. */
 export const SOROBAN_TOKENS_BUDGET_MS = 20_000;
-/** Movement pages read per analysis. A busier account has more; its oldest tokens may be missed. */
+/** The movements that can name a token contract; the other kinds are of classic assets only. */
+export const INDEXER_KINDS = ["transfer", "mint"] as const;
+/** Pages read of each kind per analysis. A busier account has more; its oldest tokens may be missed. */
 export const INDEXER_MAX_PAGES = 4;
 export const INDEXER_PAGE_LIMIT = 200;
 /** For the whole indexer source, every page included; pages read before it runs out still count. */
 export const INDEXER_TIMEOUT_MS = 4_000;
-/** The public RPC refuses `getEvents` windows much wider than this under its processing cap. */
-export const EVENTS_CHUNK_LEDGERS = 4_000;
-/** At most this many chunks per analysis (about 33 hours on mainnet). */
-export const EVENTS_MAX_CHUNKS = 6;
+/** Ledgers the event scan covers, the newest one included: about the last 5.5 hours. The public RPC
+ *  refuses a much wider range under its processing cap. */
+export const EVENTS_LEDGERS = 4_000;
 export const EVENTS_PAGE_LIMIT = 1_000;
-/** Pages read per chunk before the chunk is called covered enough; a busier account than this
- *  is a candidate flood the cap below would truncate anyway. */
+/** Pages read of each topic shape. The RPC gives the oldest events first, so past this the newest
+ *  ones are left unread and the coverage entry says so. */
 export const EVENTS_MAX_PAGES = 5;
-/** Candidates a single third-party or on-chain source may contribute; the rest are dropped there
- *  rather than crowding out the user's own and the positions' tokens under the overall cap. */
-export const MAX_CANDIDATES_PER_SOURCE = 50;
 /** No more candidates than this are read per analysis; the rest are reported as skipped. */
 export const MAX_CANDIDATES = 50;
 export const BALANCE_CONCURRENCY = 8;
@@ -170,16 +170,6 @@ const SOURCE_PRIORITY: SorobanTokenSource[] = ["manual", "positions", "events", 
 class Candidates {
   private readonly sources = new Map<string, Set<SorobanTokenSource>>();
   constructor(private readonly excluded: Set<string>) {}
-  /** Whether any source that actually looked at THIS account has proposed something: a
-   *  detected position's payout token, a contract the user typed in, or the event scan. The
-   *  bundled lists are excluded on purpose - they propose the same handful of contracts for every
-   *  address on the network, so counting them would mean the deep sweep never runs for anyone. */
-  get hasAccountSpecific(): boolean {
-    for (const sources of this.sources.values()) {
-      for (const source of sources) if (source !== "list") return true;
-    }
-    return false;
-  }
   add(contract: string, source: SorobanTokenSource): void {
     if (!isContract(contract)) return;
     if (this.excluded.has(contract)) return;
@@ -223,102 +213,138 @@ const reason = describeError;
 
 // ─── candidate sources ───────────────────────────────────────────────────────
 
-interface IndexerScan {
-  contracts: string[];
+/** The contracts that credited the account, each with the last ledger it did. */
+type Credits = Map<string, number>;
+
+function credit(credits: Credits, contract: string, ledger: number): void {
+  credits.set(contract, Math.max(ledger, credits.get(contract) ?? 0));
+}
+
+/** What credited the account, the last to do so first. */
+function newestFirst(reads: Array<{ credits: Credits }>): string[] {
+  const all: Credits = new Map();
+  for (const { credits } of reads) {
+    for (const [contract, ledger] of credits) credit(all, contract, ledger);
+  }
+  return [...all].sort(([, a], [, b]) => b - a).map(([contract]) => contract);
+}
+
+/** The rows of a page and the cursor of the next one, absent on the last. */
+function movementsPage(body: unknown): { rows: unknown[]; next: string | null } {
+  const data = body && typeof body === "object" ? (body as { data?: unknown }).data : undefined;
+  const { movements, next_cursor: next } =
+    data && typeof data === "object"
+      ? (data as { movements?: unknown; next_cursor?: unknown })
+      : {};
+  if (!Array.isArray(movements)) throw new Error("indexer answered without movements");
+  return { rows: movements, next: typeof next === "string" && next !== "" ? next : null };
+}
+
+interface MovementsRead {
+  credits: Credits;
   /** Set when older movements were left unread. */
   partial: string | null;
 }
 
-/** StellarIndex `/accounts/{G}/movements`, received only: every Soroban-native token in it. */
-async function indexerCandidates(address: string, indexer: IndexerClient): Promise<IndexerScan> {
+/** StellarIndex `/accounts/{G}/movements` of one kind, received only and newest first. */
+async function readMovements(
+  address: string,
+  kind: string,
+  indexer: IndexerClient,
+  signal: AbortSignal
+): Promise<MovementsRead> {
   const base = `${indexer.baseUrl.replace(/\/$/, "")}/accounts/${address}/movements`;
+  const credits: Credits = new Map();
+  let cursor: string | null = null;
+  for (let page = 0; page < INDEXER_MAX_PAGES; page++) {
+    const params = new URLSearchParams({
+      direction: "received",
+      kind,
+      limit: String(INDEXER_PAGE_LIMIT),
+    });
+    if (cursor) params.set("cursor", cursor);
+    let rows: unknown[];
+    try {
+      const res = await indexer.fetch(`${base}?${params.toString()}`, {
+        signal,
+        headers: indexerHeaders(indexer),
+      });
+      // An account it has never seen.
+      if (res.status === 404) return { credits, partial: null };
+      if (!res.ok) throw new Error(`indexer responded ${res.status}`);
+      ({ rows, next: cursor } = movementsPage(await res.json()));
+    } catch (err) {
+      if (page === 0) throw err;
+      const why = signal.aborted ? "time budget" : reason(err);
+      return { credits, partial: `stopped after ${page} page(s): ${why}` };
+    }
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const { asset, ledger } = row as { asset?: unknown; ledger?: unknown };
+      if (typeof asset === "string" && CONTRACT_ID.test(asset)) {
+        credit(credits, asset, typeof ledger === "number" ? ledger : 0);
+      }
+    }
+    if (!cursor) return { credits, partial: null };
+    if (credits.size >= MAX_CANDIDATES) return { credits, partial: "candidate cap" };
+  }
+  return { credits, partial: `${INDEXER_MAX_PAGES} pages read; older movements were not` };
+}
+
+interface IndexerScan {
+  contracts: string[];
+  partial: string | null;
+}
+
+/** The Soroban-native tokens in what the account received. Rejects when no kind was answered. */
+async function indexerCandidates(address: string, indexer: IndexerClient): Promise<IndexerScan> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), INDEXER_TIMEOUT_MS);
   timer.unref?.();
-  const contracts = new Set<string>();
-  let cursor: string | null = null;
-  try {
-    for (let page = 0; page < INDEXER_MAX_PAGES; page++) {
-      const params = new URLSearchParams({
-        direction: "received",
-        limit: String(INDEXER_PAGE_LIMIT),
-      });
-      if (cursor) params.set("cursor", cursor);
-      let body: unknown;
-      try {
-        const res = await indexer.fetch(`${base}?${params.toString()}`, {
-          signal: controller.signal,
-          headers: indexerHeaders(indexer),
-        });
-        if (res.status === 404) return { contracts: [...contracts], partial: null };
-        if (!res.ok) throw new Error(`indexer responded ${res.status}`);
-        body = await res.json();
-      } catch (err) {
-        if (page === 0) throw err;
-        return {
-          contracts: [...contracts],
-          partial: `stopped after ${page} page(s): ${controller.signal.aborted ? "time budget" : reason(err)}`,
-        };
-      }
-      const data = body && typeof body === "object" ? (body as { data?: unknown }).data : undefined;
-      const { movements, next_cursor } =
-        data && typeof data === "object"
-          ? (data as { movements?: unknown; next_cursor?: unknown })
-          : {};
-      if (!Array.isArray(movements)) throw new Error("indexer answered without movements");
-      for (const row of movements) {
-        if (!row || typeof row !== "object") continue;
-        const asset = (row as { asset?: unknown }).asset;
-        if (typeof asset === "string" && CONTRACT_ID.test(asset)) contracts.add(asset);
-        if (contracts.size >= MAX_CANDIDATES_PER_SOURCE) {
-          return { contracts: [...contracts], partial: "candidate cap" };
-        }
-      }
-      cursor = typeof next_cursor === "string" && next_cursor !== "" ? next_cursor : null;
-      if (!cursor || movements.length < INDEXER_PAGE_LIMIT) {
-        return { contracts: [...contracts], partial: null };
-      }
-    }
-    return {
-      contracts: [...contracts],
-      partial: `${INDEXER_MAX_PAGES} pages read; older movements were not`,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
+  const settled = await Promise.allSettled(
+    INDEXER_KINDS.map((kind) => readMovements(address, kind, indexer, controller.signal))
+  );
+  clearTimeout(timer);
+  const reads: MovementsRead[] = [];
+  const gaps: string[] = [];
+  settled.forEach((outcome, i) => {
+    if (outcome.status === "fulfilled") reads.push(outcome.value);
+    const gap = outcome.status === "fulfilled" ? outcome.value.partial : reason(outcome.reason);
+    if (gap) gaps.push(`${INDEXER_KINDS[i]}: ${gap}`);
+  });
+  const partial = gaps.length > 0 ? gaps.join("; ") : null;
+  if (reads.length === 0) throw new Error(partial ?? "no answer");
+  return { contracts: newestFirst(reads), partial };
 }
 
-/** The topic shapes a credit to the account can take: SEP-41 `transfer` (3 topics), the Stellar
- *  Asset Contract's `transfer` (4, with the asset), SEP-41 `mint` (`[mint, to]`), the SAC's
- *  (`[mint, to, asset]`), and the older example-token `mint` that names the admin first
- *  (`[mint, admin, to]`). Five is the RPC's limit per filter. */
-export function creditTopicFilters(address: string): string[][] {
+/** The topic shapes a credit to the account can take: a `transfer` to it, a `mint` to it, and the
+ *  older `mint` that names the admin first. `**` is any further topics: a Stellar asset's contract
+ *  adds the asset. */
+export function creditTopics(address: string): string[][] {
   const who = new Address(address).toScVal().toXDR("base64");
   const transfer = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
   const mint = xdr.ScVal.scvSymbol("mint").toXDR("base64");
   return [
-    [transfer, "*", who],
-    [transfer, "*", who, "*"],
-    [mint, who],
-    [mint, who, "*"],
-    [mint, "*", who],
+    [transfer, "*", who, "**"],
+    [mint, who, "**"],
+    [mint, "*", who, "**"],
   ];
 }
 
-interface EventScan {
-  contracts: string[];
-  scanned: { fromLedger: number; toLedger: number } | null;
-  /** Set when the scan stopped before covering every chunk it was allowed. */
-  stoppedEarly: string | null;
-}
-
-/** Recent credits to the account, newest window first, in chunks the RPC can process. */
-/** How far back a scan reaches, and in what steps. Two plans are used: a shallow pass that runs
- *  on every analysis (cheap enough to hide inside the other reads), and a deep sweep that only
- *  runs when nothing else proposed a single candidate. */
-interface ScanPlan {
-  chunkLedgers: number;
-  maxChunks: number;
+/**
+ * Whether an event comes from a classic asset's own contract, whose balance is the trustline. Its
+ * last topic names the asset, and that asset has one contract address per network, so a contract
+ * that only claims to be an asset's does not pass.
+ */
+function isAssetContract(event: stellarRpc.Api.EventResponse, network: Network): boolean {
+  const name = event.topic.at(-1);
+  if (name?.type !== "scvString") return false;
+  try {
+    const asset = assetToSdkAsset(String(scValToNative(name)));
+    return asset.contractId(NETWORK_PASSPHRASES[network]) === event.contractId?.contractId();
+  } catch {
+    return false;
+  }
 }
 
 /** What the event scan reads with: no positions, no lists. */
@@ -327,80 +353,94 @@ type TokenEventScanDeps = Pick<
   "rpc" | "latestLedger" | "now" | "budgetMs" | "scanEvents"
 >;
 
+interface EventsRead {
+  credits: Credits;
+  /** The newest ledger read to its end. */
+  through: number;
+  stopped: { failed: boolean; detail: string } | null;
+}
+
+/** The events of one topic shape from a ledger on, oldest first as the RPC gives them. Never
+ *  rejects: what came before a failure (the processing cap, a timeout) still counts. */
+async function readEvents(
+  topics: string[],
+  fromLedger: number,
+  network: Network,
+  deps: TokenEventScanDeps,
+  deadline: number
+): Promise<EventsRead> {
+  const filters: stellarRpc.Api.EventFilter[] = [{ type: "contract", topics: [topics] }];
+  const credits: Credits = new Map();
+  let through = fromLedger - 1;
+  let cursor: string | undefined;
+  try {
+    for (let page = 0; page < EVENTS_MAX_PAGES; page++) {
+      const left = deadline - deps.now();
+      if (left <= 0) throw new Error("time budget");
+      const answer = await withTimeout(
+        deps.rpc.getEvents(
+          cursor === undefined
+            ? { startLedger: fromLedger, filters, limit: EVENTS_PAGE_LIMIT }
+            : { cursor, filters, limit: EVENTS_PAGE_LIMIT }
+        ),
+        Math.min(left, RPC_CALL_TIMEOUT_MS),
+        "getEvents"
+      );
+      for (const event of answer.events) {
+        if (!event.contractId || isAssetContract(event, network)) continue;
+        credit(credits, event.contractId.contractId(), event.ledger);
+      }
+      const last = answer.events.at(-1);
+      // An RPC may cut a page short of the limit. Its cursor then stays at the page's last event,
+      // where the cursor of the last page is the end of what there was to read.
+      const full = answer.events.length >= EVENTS_PAGE_LIMIT;
+      if (!last || (!full && answer.cursor !== last.id)) {
+        return { credits, through: answer.latestLedger, stopped: null };
+      }
+      through = last.ledger - 1;
+      cursor = answer.cursor;
+    }
+  } catch (err) {
+    return { credits, through, stopped: { failed: true, detail: reason(err) } };
+  }
+  const detail = `${EVENTS_MAX_PAGES} pages read; newer events were not`;
+  return { credits, through, stopped: { failed: false, detail } };
+}
+
+interface EventScan {
+  contracts: string[];
+  /** Null when part of the scan failed. */
+  scanned: { fromLedger: number; toLedger: number } | null;
+  /** Set when the scan did not reach the newest ledger. */
+  stoppedEarly: string | null;
+}
+
+/** Who credited the account in the last EVENTS_LEDGERS ledgers, one request per topic shape: the
+ *  RPC's time grows with the shapes of a request, and side by side they cost the slowest one. */
 async function eventCandidates(
   address: string,
+  network: Network,
   deps: TokenEventScanDeps,
-  deadline: number,
-  plan: ScanPlan = { chunkLedgers: EVENTS_CHUNK_LEDGERS, maxChunks: EVENTS_MAX_CHUNKS }
+  deadline: number
 ): Promise<EventScan> {
-  const latest = (
-    await withTimeout(
-      deps.latestLedger(),
-      Math.max(1, Math.min(deadline - deps.now(), RPC_CALL_TIMEOUT_MS)),
-      "latest ledger"
-    )
-  ).sequence;
-  const filters: stellarRpc.Api.EventFilter[] = [
-    { type: "contract", topics: creditTopicFilters(address) },
-  ];
-  const contracts = new Set<string>();
-  let scanned: { fromLedger: number; toLedger: number } | null = null;
-  let stoppedEarly: string | null = null;
-  for (let chunk = 0; chunk < plan.maxChunks; chunk++) {
-    if (contracts.size >= MAX_CANDIDATES_PER_SOURCE) break;
-    // Newest windows first, so anything found in one makes the older ones unnecessary: this is a
-    // best-effort sweep for tokens the indexed sources do not know, not an audit of the account's
-    // whole history. Walking all six windows regardless is what made this cost ~17s.
-    if (chunk > 0 && contracts.size > 0) break;
-    const remaining = deadline - deps.now();
-    if (remaining <= 0) {
-      stoppedEarly = "time budget";
-      break;
-    }
-    const endLedger = latest - chunk * plan.chunkLedgers;
-    const startLedger = Math.max(1, endLedger - plan.chunkLedgers + 1);
-    if (endLedger < 1) break;
-    let cursor: string | undefined;
-    try {
-      // Newest chunk first: a token received an hour ago matters more than one received yesterday.
-      for (let pages = 0; pages < EVENTS_MAX_PAGES; pages++) {
-        const left = deadline - deps.now();
-        if (left <= 0) throw new Error("time budget");
-        const page = await withTimeout(
-          deps.rpc.getEvents(
-            cursor === undefined
-              ? { startLedger, endLedger, filters, limit: EVENTS_PAGE_LIMIT }
-              : { cursor, filters, limit: EVENTS_PAGE_LIMIT }
-          ),
-          Math.min(left, RPC_CALL_TIMEOUT_MS),
-          "getEvents"
-        );
-        // A cursor request carries no endLedger, so a page may run past this chunk into ledgers
-        // a later (newer) chunk already covered or a newer one will; stop at the chunk's edge.
-        let pastChunk = false;
-        for (const event of page.events) {
-          if (event.ledger > endLedger) {
-            pastChunk = true;
-            break;
-          }
-          if (event.contractId) contracts.add(event.contractId.contractId());
-          if (contracts.size >= MAX_CANDIDATES_PER_SOURCE) break;
-        }
-        if (pastChunk || contracts.size >= MAX_CANDIDATES_PER_SOURCE) break;
-        if (page.events.length < EVENTS_PAGE_LIMIT || !page.cursor || page.cursor === cursor) break;
-        cursor = page.cursor;
-      }
-    } catch (err) {
-      // A window the RPC will not serve (retention floor, processing cap, timeout) ends the scan;
-      // what was covered still counts, and the gap is reported.
-      stoppedEarly = reason(err);
-      break;
-    }
-    // Chunks run newest first, so the covered range always ends at the latest ledger.
-    scanned = { fromLedger: startLedger, toLedger: latest };
-    if (startLedger === 1) break;
-  }
-  return { contracts: [...contracts], scanned, stoppedEarly };
+  const { sequence: latest } = await withTimeout(
+    deps.latestLedger(),
+    Math.max(1, Math.min(deadline - deps.now(), RPC_CALL_TIMEOUT_MS)),
+    "latest ledger"
+  );
+  const fromLedger = Math.max(1, latest - EVENTS_LEDGERS + 1);
+  const reads = await Promise.all(
+    creditTopics(address).map((topics) => readEvents(topics, fromLedger, network, deps, deadline))
+  );
+  const stops = reads.flatMap(({ stopped }) => stopped ?? []);
+  const failure = stops.find(({ failed }) => failed);
+  return {
+    contracts: newestFirst(reads),
+    scanned: failure
+      ? null
+      : { fromLedger, toLedger: Math.min(...reads.map(({ through }) => through)) },
+    stoppedEarly: (failure ?? stops[0])?.detail ?? null,
+  };
 }
 
 // ─── ledger truth ────────────────────────────────────────────────────────────
@@ -560,17 +600,19 @@ interface TokenEventScan {
 }
 
 /**
- * The recent-events source, the only one that can find a token no list and no detected position
- * names. Its window closes `LEDGER_READS_RESERVE_MS` before the budget counted from here, leaving
+ * The recent-events source: it finds a token that no list and no detected position names, also while
+ * the indexer is out. It ends `LEDGER_READS_RESERVE_MS` before the budget counted from here, leaving
  * room for the ledger reads. Never rejects: a scan that fails is a `failed` coverage entry.
  *
- * One window, not the six this used to walk. Six cost ~17s and, on an account where there is
- * nothing to find, that is paid by every analysis for no gain; one 4,000-ledger window costs
- * ~2.8s and covers the last ~5.5 hours, which is the case that actually happens: someone
- * received a token and came here to close the account. A token received before that window is
- * what the manual "add a contract address" path is for - the API already accepts it.
+ * It covers the case that actually happens: someone received a token and came here to close the
+ * account. A token received before its window is what the manual "add a contract address" path is
+ * for.
  */
-function startTokenEventScan(address: string, deps: TokenEventScanDeps): Promise<TokenEventScan> {
+function startTokenEventScan(
+  address: string,
+  network: Network,
+  deps: TokenEventScanDeps
+): Promise<TokenEventScan> {
   if (deps.scanEvents === false) {
     return Promise.resolve({
       contracts: [],
@@ -579,10 +621,7 @@ function startTokenEventScan(address: string, deps: TokenEventScanDeps): Promise
     });
   }
   const deadline = deps.now() + deps.budgetMs - LEDGER_READS_RESERVE_MS;
-  return eventCandidates(address, deps, deadline, {
-    chunkLedgers: EVENTS_CHUNK_LEDGERS,
-    maxChunks: 1,
-  }).then(
+  return eventCandidates(address, network, deps, deadline).then(
     (scan): TokenEventScan => ({
       contracts: scan.contracts,
       scanned: scan.scanned,
@@ -655,7 +694,7 @@ function readHoldings(
     ]
   );
   return {
-    events: startTokenEventScan(address, deps),
+    events: startTokenEventScan(address, network, deps),
     indexer: startTokenIndexerScan(address, deps.indexer),
     probes: ahead(probes.then((all) => new Map(all))),
   };

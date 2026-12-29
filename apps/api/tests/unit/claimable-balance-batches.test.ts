@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import type {
   AccountState,
@@ -27,7 +27,10 @@ beforeEach(() => {
   stubLedgerConfirmation();
   stubLedgerConfirmation();
 });
-afterEach(() => mock.restore());
+afterEach(() => {
+  mock.restore();
+  setSystemTime();
+});
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -167,6 +170,8 @@ test("a claim round reports the claim rounds still ahead plus the close", async 
 });
 
 test("an interrupted run resumes by calling again and gets the same batch", async () => {
+  // A transaction carries the time it expires, so the clock stands still between the two.
+  setSystemTime(NOW * 1_000);
   const all = Array.from({ length: CLAIM_ROUND_BATCH_SIZE + 5 }, (_, i) => balance(i));
   const a = await build(state(all));
   const b = await build(state(all));
