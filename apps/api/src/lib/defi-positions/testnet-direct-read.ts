@@ -45,6 +45,7 @@ import { Address, Contract, hash, nativeToScVal, scValToNative, xdr } from "@ste
 import { getRpcServer } from "@/lib/stellar/rpc";
 import {
   codeRefOf,
+  ledgerKeyId,
   resolveCodeRefs,
   type CodeIdentity,
   type CodeRef,
@@ -79,7 +80,7 @@ import {
   phoenixStakeContract,
   stakesFrom,
 } from "@/lib/defi-exits/phoenix";
-import { keysFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
+import { idsFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
 
 type RpcServer = ReturnType<typeof getRpcServer>;
 
@@ -221,7 +222,7 @@ function mergedReads(rpc: LedgerReader): LedgerBatchReader {
     const batch = queue;
     queue = [];
     const unique = new Map<string, xdr.LedgerKey>();
-    for (const read of batch) for (const key of read.keys) unique.set(key.toXdr("base64"), key);
+    for (const read of batch) for (const key of read.keys) unique.set(ledgerKeyId(key), key);
     const keys = [...unique.values()];
     const calls = [];
     for (let i = 0; i < keys.length; i += LEDGER_KEYS_PER_CALL) {
@@ -231,12 +232,12 @@ function mergedReads(rpc: LedgerReader): LedgerBatchReader {
       (answers) => {
         const found = new Map<string, xdr.LedgerEntryData>();
         for (const answer of answers) {
-          for (const entry of answer.entries ?? []) found.set(entry.key.toXdr("base64"), entry.val);
+          for (const entry of answer.entries ?? []) found.set(ledgerKeyId(entry.key), entry.val);
         }
         for (const read of batch) {
           const own = new Map<string, xdr.LedgerEntryData>();
           for (const key of read.keys) {
-            const id = key.toXdr("base64");
+            const id = ledgerKeyId(key);
             const val = found.get(id);
             if (val) own.set(id, val);
           }
@@ -255,6 +256,29 @@ function mergedReads(rpc: LedgerReader): LedgerBatchReader {
       queue.push({ keys, resolve, reject });
     });
   };
+}
+
+/**
+ * Reads keys known by their `ledgerKeyId`. Each call's keys are rebuilt when its turn comes: as
+ * objects, the keys of a long list take many times the memory of their text. Other sweeps' calls
+ * take turns with these.
+ */
+async function readByIds(
+  rpc: LedgerReader,
+  ids: string[]
+): Promise<Map<string, xdr.LedgerEntryData>> {
+  const found = new Map<string, xdr.LedgerEntryData>();
+  let next = 0;
+  const readOn = async (): Promise<void> => {
+    while (next < ids.length) {
+      const some = ids.slice(next, (next += LEDGER_KEYS_PER_CALL));
+      const keys = some.map((id) => xdr.LedgerKey.fromXdr(id, "base64"));
+      const answer = await rpc.getLedgerEntries(...keys);
+      for (const entry of answer.entries ?? []) found.set(ledgerKeyId(entry.key), entry.val);
+    }
+  };
+  await Promise.all(Array.from({ length: LEDGER_READ_CONCURRENCY }, readOn));
+  return found;
 }
 
 const entryVal = (entry: xdr.LedgerEntryData | undefined): xdr.ScVal | undefined =>
@@ -377,7 +401,7 @@ async function readBlendPoolPositions(
   const positionsKey = contractDataKey(entry.address, variantVal("Positions", addressVal(address)));
   const results = await read([resListKey, positionsKey]);
 
-  const held = results.get(positionsKey.toXdr("base64"));
+  const held = results.get(ledgerKeyId(positionsKey));
   if (!held) return [];
   const sides = contractDataScVal(held);
   const supply = isRecord(sides) ? reserveAmounts(sides.supply) : null;
@@ -391,7 +415,7 @@ async function readBlendPoolPositions(
     return [];
   }
 
-  const reserveList = contractDataScVal(results.get(resListKey.toXdr("base64")));
+  const reserveList = contractDataScVal(results.get(ledgerKeyId(resListKey)));
   const assetFor = (index: string, amount: bigint): string | null => {
     const asset: unknown = Array.isArray(reserveList) ? reserveList[Number(index)] : undefined;
     if (typeof asset === "string") return asset;
@@ -467,8 +491,9 @@ async function readBlendBackstopPositions(
   );
   if (pools.length === 0) return [];
   const keys = pools.map((pool) => backstopBalanceKey(backstop.address, pool.address, address));
-  const results = await read([instanceKey(backstop.address), ...keys]);
-  const instance = results.get(instanceKey(backstop.address).toXdr("base64"));
+  const backstopKey = instanceKey(backstop.address);
+  const results = await read([backstopKey, ...keys]);
+  const instance = results.get(ledgerKeyId(backstopKey));
   // The backstop keeps its config under bare symbols (`BToken` is the deposit token).
   const backstopToken = instance
     ? asAddress(parseInstance(instance).storage.get('"BToken"'))
@@ -476,7 +501,7 @@ async function readBlendBackstopPositions(
 
   const positions: DefiPosition[] = [];
   for (let i = 0; i < pools.length; i++) {
-    const val = results.get(keys[i]!.toXdr("base64"));
+    const val = results.get(ledgerKeyId(keys[i]!));
     if (!val) continue;
     let balance: UserBalance;
     try {
@@ -557,9 +582,9 @@ const indexesFrom = (start: number, count: number): number[] =>
 
 // ─── Soroswap: every pair the factory deployed ───────────────────────────────
 
-/** A factory or router past this size is not enumerated. The registered mainnet Soroswap
- *  factory (~215 pairs) and Aquarius router (~640 pools) are both swept under this cap. */
-const MAX_FACTORY_PAIRS = 2_000;
+/** A factory that lists more pairs than this is flagged, not enumerated. Reading a list this long
+ *  takes 100 calls: 50 for the index and 50 for the balances. */
+const MAX_FACTORY_PAIRS = 10_000;
 
 interface ParsedInstance {
   /** The code the instance names, before an external reference is followed. */
@@ -617,7 +642,7 @@ async function readSoroswapFactoryPairs(
   };
 
   const factoryKey = instanceKey(factory.address);
-  const factoryVal = (await read([factoryKey])).get(factoryKey.toXdr("base64"));
+  const factoryVal = (await read([factoryKey])).get(ledgerKeyId(factoryKey));
   const total = factoryVal
     ? scValToNative(parseInstance(factoryVal).storage.get('["TotalPairs"]') ?? xdr.ScVal.scvVoid())
     : null;
@@ -641,7 +666,7 @@ async function readSoroswapFactoryPairs(
   const indexed = await lists.read(indexKeys);
   const pairs = new Set<string>(known);
   for (const key of indexKeys) {
-    const pair = asAddress(entryVal(indexed.get(key.toXdr("base64"))));
+    const pair = asAddress(entryVal(indexed.get(ledgerKeyId(key))));
     if (pair) pairs.add(pair);
   }
   if (pairs.size !== count) {
@@ -656,13 +681,12 @@ async function readSoroswapFactoryPairs(
   const pairList = [...pairs];
   if (pairList.length === count) lists.learned.pairs.set(factory.address, pairList);
 
-  const balanceKeys = pairList.map((pair) =>
-    contractDataKey(pair, variantVal("Balance", addressVal(address)))
-  );
+  const balanceOfAccount = variantVal("Balance", addressVal(address));
+  const balanceKeys = pairList.map((pair) => contractDataKey(pair, balanceOfAccount));
   const balances = await read(balanceKeys);
   const held: Array<{ pair: string; shares: bigint }> = [];
   for (let i = 0; i < pairList.length; i++) {
-    const balance = balances.get(balanceKeys[i]!.toXdr("base64"));
+    const balance = balances.get(ledgerKeyId(balanceKeys[i]!));
     if (!balance) continue;
     const pair = pairList[i]!;
     const shares = asBigInt(contractDataScVal(balance));
@@ -683,7 +707,7 @@ async function readSoroswapFactoryPairs(
     (e) => e.network === factory.network && e.protocol === "soroswap" && e.kind === "pair"
   );
   const parsed = heldKeys.map((key) => {
-    const val = instances.get(key.toXdr("base64"));
+    const val = instances.get(ledgerKeyId(key));
     return val ? parseInstance(val) : null;
   });
   const codes = await resolveCodeRefs(
@@ -727,6 +751,10 @@ async function readSoroswapFactoryPairs(
 }
 
 // ─── Aquarius: every pool the router knows ───────────────────────────────────
+
+/** A router that lists more token sets than this, or more pools, is flagged, not enumerated. Lower
+ *  than for pairs: a pool's instance takes about twenty times the memory of a pair's index entry. */
+const MAX_ROUTER_POOLS = 2_000;
 
 const AQUARIUS_POOL_TYPES: readonly AquariusPoolType[] = [
   "constant_product",
@@ -807,7 +835,7 @@ async function readPoolViews(
   const keys = pools.map(instanceKey);
   const instances = await read(keys);
   const parsed = keys.map((key) => {
-    const val = instances.get(key.toXdr("base64"));
+    const val = instances.get(ledgerKeyId(key));
     return val ? parseInstance(val) : null;
   });
   const codes = await resolveCodeRefs(
@@ -860,7 +888,7 @@ async function enumerateRouterPools(
   const known = lists?.known?.routers.get(router.address);
   const readForList = lists?.read ?? read;
   const routerKey = instanceKey(router.address);
-  const routerVal = (await read([routerKey])).get(routerKey.toXdr("base64"));
+  const routerVal = (await read([routerKey])).get(ledgerKeyId(routerKey));
   const count = routerVal
     ? asU128(parseInstance(routerVal).storage.get('["TokensSetCounter"]'))
     : null;
@@ -871,10 +899,10 @@ async function enumerateRouterPools(
     );
     return null;
   }
-  if (count > BigInt(MAX_FACTORY_PAIRS)) {
+  if (count > BigInt(MAX_ROUTER_POOLS)) {
     flag(
       "router-too-large",
-      `Aquarius router ${router.address} lists ${count} token sets, above the ${MAX_FACTORY_PAIRS} this read enumerates`
+      `Aquarius router ${router.address} lists ${count} token sets, above the ${MAX_ROUTER_POOLS} this read enumerates`
     );
     return null;
   }
@@ -889,7 +917,7 @@ async function enumerateRouterPools(
   const sets = await readForList(setKeys);
   const tokenSets: string[][] = [...knownSets];
   for (const key of setKeys) {
-    const val = sets.get(key.toXdr("base64"));
+    const val = sets.get(ledgerKeyId(key));
     const tokens = val ? asAddressList(contractDataEntry(val).val) : null;
     if (tokens) tokenSets.push(tokens);
   }
@@ -904,7 +932,7 @@ async function enumerateRouterPools(
   let poolMapsMissing = 0;
   let poolEntriesUnrecognized = 0;
   for (const key of poolKeys) {
-    const val = poolMaps.get(key.toXdr("base64"));
+    const val = poolMaps.get(ledgerKeyId(key));
     if (!val) {
       poolMapsMissing += 1;
       continue;
@@ -931,10 +959,10 @@ async function enumerateRouterPools(
         `${poolMapsMissing} pool maps missing; ${poolEntriesUnrecognized} pool entries not decodable`
     );
   }
-  if (pools.size > MAX_FACTORY_PAIRS) {
+  if (pools.size > MAX_ROUTER_POOLS) {
     flag(
       "router-too-large",
-      `Aquarius router ${router.address} lists ${pools.size} pools, above the ${MAX_FACTORY_PAIRS} this read enumerates`
+      `Aquarius router ${router.address} lists ${pools.size} pools, above the ${MAX_ROUTER_POOLS} this read enumerates`
     );
     return null;
   }
@@ -1021,6 +1049,9 @@ async function readAquariusRouterPools(
   if (list === null) return [];
   if (list.complete) lists.learned.routers.set(router.address, list);
 
+  const sharesOfAccount = variantVal("Balance", addressVal(address));
+  const rangesOfAccount = variantVal("User", addressVal(address));
+
   const readable: Array<{
     view: AquariusPoolView;
     type: AquariusPoolType | undefined;
@@ -1033,10 +1064,10 @@ async function readAquariusRouterPools(
       ? knownCodes.find(({ entry }) => codeMatchesEntry(entry, code))?.type
       : undefined;
     if (type === "concentrated") {
-      const key = contractDataKey(view.pool, variantVal("User", addressVal(address)));
+      const key = contractDataKey(view.pool, rangesOfAccount);
       readable.push({ view, type, key });
     } else if (view.shareToken) {
-      const key = contractDataKey(view.shareToken, variantVal("Balance", addressVal(address)));
+      const key = contractDataKey(view.shareToken, sharesOfAccount);
       readable.push({ view, type, key });
     } else {
       // A share-based pool always names its share token. Without one the account may hold a
@@ -1054,7 +1085,7 @@ async function readAquariusRouterPools(
   const entriesHeld = await read(readable.map(({ key }) => key));
   const held: Array<(typeof readable)[number] & { amount: bigint }> = [];
   for (const pool of readable) {
-    const entry = entriesHeld.get(pool.key.toXdr("base64"));
+    const entry = entriesHeld.get(ledgerKeyId(pool.key));
     if (!entry) continue;
     const native = contractDataScVal(entry);
     const holding = pool.type === "concentrated" ? rangesHeld(native) : sharesHeld(native);
@@ -1126,7 +1157,7 @@ async function readPhoenixPosition(
     unrecognized.push({ protocol: "phoenix", rawType, reason });
   };
   const configKey = phoenixConfigKey(entry.address);
-  const config = (await read([configKey])).get(configKey.toXdr("base64"));
+  const config = (await read([configKey])).get(ledgerKeyId(configKey));
   const shareToken = config ? phoenixShareToken(config) : null;
   if (!config || !shareToken) {
     flag(
@@ -1142,7 +1173,7 @@ async function readPhoenixPosition(
   const results = await read(bondingKey ? [balanceKey, bondingKey] : [balanceKey]);
 
   const positions: DefiPosition[] = [];
-  const balance = results.get(balanceKey.toXdr("base64"));
+  const balance = results.get(ledgerKeyId(balanceKey));
   const shareAmount = balance ? asBigInt(contractDataScVal(balance)) : 0n;
   if (shareAmount === null) {
     flag(
@@ -1169,7 +1200,7 @@ async function readPhoenixPosition(
     );
     return positions;
   }
-  const bonding = results.get(bondingKey.toXdr("base64"));
+  const bonding = results.get(ledgerKeyId(bondingKey));
   if (!bonding) return positions;
   if (!verifiedStakes.has(stakeContract)) {
     flag(
@@ -1240,7 +1271,7 @@ async function readFxdaoVaults(
 
   const positions: DefiPosition[] = [];
   denominations.forEach((denomination, i) => {
-    const vault = results.get(keys[i]!.toXdr("base64"));
+    const vault = results.get(ledgerKeyId(keys[i]!));
     if (!vault) return;
     const native = contractDataScVal(vault);
     const collateral = isRecord(native) ? asBigInt(native.total_collateral) : null;
@@ -1406,8 +1437,8 @@ async function sweep(
   memory: SweepMemory,
   known: PoolCatalogue | null
 ): Promise<DefiPositionsResult> {
-  const reader = (): LedgerBatchReader => mergedReads(limitReads(rpc, LEDGER_READ_CONCURRENCY));
-  const reads = new SweepReads(reader());
+  const limited = (): LedgerReader => limitReads(rpc, LEDGER_READ_CONCURRENCY);
+  const reads = new SweepReads(mergedReads(limited()));
   const { read } = reads;
   const probed = probedEntries(entries);
   const lists: PoolLists = {
@@ -1420,7 +1451,7 @@ async function sweep(
   const rememberedPools = `${network}\nremembered pools`;
   const kind = known ? rememberedPools : everyPool;
   const last = memory.swept.get(kind);
-  if (last) reads.expect(keysFor(address, last), reader());
+  if (last) reads.expect(idsFor(address, last), (ids) => readByIds(limited(), ids));
 
   // One read verifies every registered contract's live code, then every entry's sweep runs at
   // once. Outcomes are joined in registry order so the result does not depend on which RPC call
@@ -1428,7 +1459,7 @@ async function sweep(
   const instanceKeys = probed.map((entry) => instanceKey(entry.address));
   const instances = await read(instanceKeys);
   const instanceOf = (i: number): xdr.LedgerEntryData | undefined =>
-    instances.get(instanceKeys[i]!.toXdr("base64"));
+    instances.get(ledgerKeyId(instanceKeys[i]!));
   const liveCodes = await resolveCodeRefs(
     read,
     probed.map((_, i) => {

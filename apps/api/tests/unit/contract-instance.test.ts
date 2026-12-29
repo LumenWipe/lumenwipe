@@ -111,6 +111,18 @@ describe("resolveCodeRefs", () => {
     expect(wasmOnly.calls).toEqual([]);
   });
 
+  test("the same tag of two owners is two references, each with its own hash", async () => {
+    const other = { ...ref, owner: POOL };
+    const read = tracingReader([
+      executableTagEntry(OWNER, ref.tag, HASH),
+      executableTagEntry(POOL, ref.tag, OTHER_HASH),
+    ]);
+    expect(await resolveCodeRefs(read, [ref, other])).toEqual([
+      { ...ref, wasmHash: HASH },
+      { ...other, wasmHash: OTHER_HASH },
+    ]);
+  });
+
   test("a tag entry the ledger does not return leaves the reference unresolved, as a missing instance does", async () => {
     // An entry evicted to the archive is not returned by getLedgerEntries; the instance readers
     // take that absence as "no code", and so does this one.

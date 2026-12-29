@@ -226,6 +226,25 @@ test("the sweeps after it ask for everything at once: 11 calls, 6 with remembere
   expect(await callsOf(true)).toBe(6);
 });
 
+test("a sweep that fetches ahead turns no key into text twice", async () => {
+  const { rpc } = budgetedRpc(Infinity);
+  const sweep = (rememberedPools: boolean) =>
+    detectDefiPositionsViaDirectRead(Keypair.random().publicKey(), "mainnet", {
+      rpc,
+      rememberedPools,
+    });
+  await sweep(false);
+  const toText = spyOn(xdr.LedgerKey.prototype, "toXdr");
+  for (const rememberedPools of [false, true]) {
+    toText.mockClear();
+    await sweep(rememberedPools);
+    const times = new Map<unknown, number>();
+    for (const key of toText.mock.contexts) times.set(key, (times.get(key) ?? 0) + 1);
+    expect(times.size).toBeGreaterThan(1_000);
+    expect(Math.max(...times.values())).toBe(1);
+  }
+});
+
 test("under a call budget the merged sweep completes and confirms the account", async () => {
   const { rpc, sizes } = budgetedRpc(20);
   const result = await resolveOnMainnet(rpc);
