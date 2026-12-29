@@ -9,6 +9,7 @@
  * lookups always go through the production key builders in testnet-direct-read.ts).
  */
 import { Address, Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { ledgerKeyId } from "@/lib/stellar/contract-instance";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { fakeRpcServer } from "../../support/rpc-server";
 
@@ -148,7 +149,7 @@ export function mockRpc(entries: LedgerEntry[]): RpcServer {
   const getLedgerEntries = async (...keys: xdr.LedgerKey[]) => {
     const wanted = new Set(keys.map((k) => k.toXdr("base64")));
     return {
-      entries: entries.filter((e) => wanted.has(e.key.toXdr("base64"))),
+      entries: entries.filter((e) => wanted.has(ledgerKeyId(e.key))),
       latestLedger: 1,
     };
   };

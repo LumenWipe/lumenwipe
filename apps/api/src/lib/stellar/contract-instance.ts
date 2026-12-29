@@ -4,11 +4,21 @@ import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data"
 /** The one RPC read a contract-code check needs, so callers and tests can pass a stub. */
 export type LedgerEntriesReader = Pick<rpc.Server, "getLedgerEntries">;
 
-/** Reads a set of ledger entries, keyed by each key's base64 XDR. Callers pass their own batched,
+/** Reads a set of ledger entries, keyed by each key's `ledgerKeyId`. Callers pass their own batched,
  *  rate-limited reader so a resolution costs one more call of the same kind, not a new path. */
 export type LedgerBatchReader = (
   keys: xdr.LedgerKey[]
 ) => Promise<Map<string, xdr.LedgerEntryData>>;
+
+const keyIds = new WeakMap<xdr.LedgerKey, string>();
+
+/** A ledger key's base64 XDR, kept with the key: writing one out is slow, and a sweep looks
+ *  thousands of them up, each several times. A key must not change after this. */
+export function ledgerKeyId(key: xdr.LedgerKey): string {
+  let id = keyIds.get(key);
+  if (id === undefined) keyIds.set(key, (id = key.toXdr("base64")));
+  return id;
+}
 
 /** What an instance says its code is, before an external reference has been followed. */
 export type CodeRef =
@@ -80,17 +90,17 @@ export async function resolveCodeRefs(
   read: LedgerBatchReader,
   refs: ReadonlyArray<CodeRef | null>
 ): Promise<Array<CodeIdentity | null>> {
+  const nameOf = (ref: { owner: string; tag: string }): string => `${ref.owner}\n${ref.tag}`;
   const keys = new Map<string, xdr.LedgerKey>();
   for (const ref of refs) {
-    if (ref?.kind !== "external-ref") continue;
-    const key = externalRefTagKey(ref.owner, ref.tag);
-    keys.set(key.toXdr("base64"), key);
+    if (ref?.kind !== "external-ref" || keys.has(nameOf(ref))) continue;
+    keys.set(nameOf(ref), externalRefTagKey(ref.owner, ref.tag));
   }
   const tags =
     keys.size === 0 ? new Map<string, xdr.LedgerEntryData>() : await read([...keys.values()]);
   return refs.map((ref) => {
     if (ref === null || ref.kind === "wasm") return ref;
-    const wasmHash = tagEntryHash(tags.get(externalRefTagKey(ref.owner, ref.tag).toXdr("base64")));
+    const wasmHash = tagEntryHash(tags.get(ledgerKeyId(keys.get(nameOf(ref))!)));
     return wasmHash === null ? null : { ...ref, wasmHash };
   });
 }
@@ -100,7 +110,7 @@ export function batchReaderOf(rpc: LedgerEntriesReader): LedgerBatchReader {
   return async (keys) => {
     const res = await rpc.getLedgerEntries(...keys);
     const out = new Map<string, xdr.LedgerEntryData>();
-    for (const entry of res.entries ?? []) out.set(entry.key.toXdr("base64"), entry.val);
+    for (const entry of res.entries ?? []) out.set(ledgerKeyId(entry.key), entry.val);
     return out;
   };
 }

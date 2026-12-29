@@ -1015,16 +1015,66 @@ test("Soroswap: a factory that does not expose its pair count is flagged", async
   expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["factory-unreadable"]);
 });
 
-test("Soroswap: an oversized factory is flagged rather than swept", async () => {
-  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
-    rpc: mockRpc([
-      contractInstanceEntry(SOROSWAP_FACTORY, SOROSWAP_FACTORY_HASH, [
-        [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("TotalPairs")]), xdr.ScVal.scvU32(50_000)],
+test("Soroswap: a factory of up to 10,000 pairs is swept, a larger one is flagged", async () => {
+  const flagsFor = async (count: number): Promise<string[]> => {
+    const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        contractInstanceEntry(SOROSWAP_FACTORY, SOROSWAP_FACTORY_HASH, [
+          [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("TotalPairs")]), xdr.ScVal.scvU32(count)],
+        ]),
       ]),
-    ]),
-    registryEntries: SOROSWAP_REGISTRY(),
+      registryEntries: SOROSWAP_REGISTRY(),
+    });
+    return result.unrecognizedPositions.map((u) => u.rawType);
+  };
+  // This ledger holds no index, which only a sweep notices.
+  expect(await flagsFor(10_000)).toEqual(["factory-index-gap"]);
+  expect(await flagsFor(10_001)).toEqual(["factory-too-large"]);
+});
+
+test("Soroswap: shares in the last of thousands of pairs are found, by sweeps that fetch ahead too", async () => {
+  const pairs = Array.from({ length: 2_500 }, randomContract);
+  const { rpc, sizes } = tracingRpc(
+    mockRpc([...factoryEntries(pairs), ...pairEntries(pairs.at(-1)!, 7n)])
+  );
+  // One registry: what a sweep learns for the next one is kept with it.
+  const registryEntries = SOROSWAP_REGISTRY();
+  const calls: number[] = [];
+  for (const rememberedPools of [false, false, true, true]) {
+    sizes.length = 0;
+    const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc,
+      registryEntries,
+      rememberedPools,
+    });
+    calls.push(sizes.length);
+    expect(result.unrecognizedPositions).toEqual([]);
+    expect(result.positions.map((p) => p.contractAddress)).toEqual([pairs.at(-1)!]);
+  }
+  expect(calls[1]).toBeLessThan(calls[0]!);
+});
+
+test("Soroswap: a call refused while a long list is fetched ahead loses no position", async () => {
+  const pairs = Array.from({ length: 2_500 }, randomContract);
+  const entries = pairEntries(pairs.at(-1)!, 7n);
+  const inner = mockRpc([...factoryEntries(pairs), ...entries]);
+  const balance = entries[1]!.key.toXdr("base64");
+  let refuse = false;
+  const rpc = fakeRpcServer({
+    getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+      if (refuse && keys.some((key) => key.toXdr("base64") === balance)) {
+        refuse = false;
+        throw new Error("refused");
+      }
+      return inner.getLedgerEntries(...keys);
+    },
   });
-  expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["factory-too-large"]);
+  const deps = { rpc, registryEntries: SOROSWAP_REGISTRY() };
+  await detectDefiPositionsViaDirectRead(USER, "testnet", deps);
+  refuse = true;
+  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", deps);
+  expect(refuse).toBe(false);
+  expect(result.positions.map((p) => p.contractAddress)).toEqual([pairs.at(-1)!]);
 });
 
 test("Soroswap: a large factory is read in chunks that stay under the RPC's key limit", async () => {
@@ -1438,6 +1488,23 @@ test("Aquarius: a router that does not expose its count, or a token set the ledg
     registryEntries: aquariusRegistry(),
   });
   expect(gap.unrecognizedPositions.map((u) => u.rawType)).toEqual(["router-index-gap"]);
+});
+
+test("Aquarius: a router of up to 2,000 token sets and pools is swept, a larger one is flagged", async () => {
+  const flagsFor = async (ledger: ReturnType<typeof aquariusRouterEntries>): Promise<string[]> =>
+    (await readAquarius(ledger)).unrecognizedPositions.map((u) => u.rawType);
+  const sets = (count: number) => [
+    contractInstanceEntry(AQ_ROUTER, AQ_ROUTER_HASH, [[sym("TokensSetCounter"), u128(count)]]),
+  ];
+  const pools = (count: number) =>
+    aquariusRouterEntries([
+      { tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: Array.from({ length: count }, randomContract) },
+    ]);
+  // These ledgers hold no token set, or no pool, which only a sweep notices.
+  expect(await flagsFor(sets(2_000))).toEqual(["router-index-gap"]);
+  expect(await flagsFor(sets(2_001))).toEqual(["router-too-large"]);
+  expect(await flagsFor(pools(2_000))).toEqual(["pool-unreadable"]);
+  expect(await flagsFor(pools(2_001))).toEqual(["router-too-large"]);
 });
 
 test("Aquarius: the pool entries in the registry are never read for balances themselves", async () => {
@@ -1891,16 +1958,36 @@ test("two detections against the same RPC server share one concurrency budget", 
   const pairs = Array.from({ length: MANY_PAIRS }, randomContract);
   const inner = mockRpc([...factoryEntries(pairs), ...pairEntries(pairs[0]!, 1n)]);
   const { rpc, maxInFlight } = tracingRpc(inner, () => 5);
-  const run = (account: string) =>
-    detectDefiPositionsViaDirectRead(account, "testnet", {
-      rpc,
-      registryEntries: SOROSWAP_REGISTRY(),
-    });
-  const [a, b] = await Promise.all([run(USER), run(Keypair.random().publicKey())]);
-  expect(a.positions).toHaveLength(1);
-  expect(b.positions).toHaveLength(0);
+  const deps = { rpc, registryEntries: SOROSWAP_REGISTRY() };
+  const run = (account: string) => detectDefiPositionsViaDirectRead(account, "testnet", deps);
+  // The second time, both fetch ahead what the first ones asked for.
+  for (let time = 0; time < 2; time++) {
+    const [a, b] = await Promise.all([run(USER), run(Keypair.random().publicKey())]);
+    expect(a.positions).toHaveLength(1);
+    expect(b.positions).toHaveLength(0);
+  }
   expect(maxInFlight()).toBeGreaterThanOrEqual(2);
   expect(maxInFlight()).toBeLessThanOrEqual(LEDGER_READ_CONCURRENCY);
+});
+
+test("a detection reading a long list ahead takes turns with another one", async () => {
+  const pairs = Array.from({ length: MANY_PAIRS }, randomContract);
+  const accounts = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+  const inner = mockRpc(factoryEntries(pairs));
+  const order: number[] = [];
+  const rpc = fakeRpcServer({
+    getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+      const last = Buffer.from(keys.at(-1)!.toXdr());
+      order.push(accounts.findIndex((a) => last.includes(StrKey.decodeEd25519PublicKey(a))));
+      return inner.getLedgerEntries(...keys);
+    },
+  });
+  const deps = { rpc, registryEntries: SOROSWAP_REGISTRY(), rememberedPools: true };
+  await detectDefiPositionsViaDirectRead(USER, "testnet", deps);
+  order.length = 0;
+  await Promise.all(accounts.map((a) => detectDefiPositionsViaDirectRead(a, "testnet", deps)));
+  expect(order).toHaveLength(2 * (MANY_PAIRS / LEDGER_KEYS_PER_CALL + 1));
+  expect(order.indexOf(1)).toBe(LEDGER_READ_CONCURRENCY);
 });
 
 test("once one read fails, the detection rejects and its queued reads never reach the RPC", async () => {

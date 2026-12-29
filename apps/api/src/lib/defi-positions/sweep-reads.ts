@@ -1,16 +1,11 @@
-import { Address, xdr } from "@stellar/stellar-sdk";
-import type { LedgerBatchReader } from "@/lib/stellar/contract-instance";
+import { Address, type xdr } from "@stellar/stellar-sdk";
+import { ledgerKeyId, type LedgerBatchReader } from "@/lib/stellar/contract-instance";
 
 type Answer = ReadonlyMap<string, xdr.LedgerEntryData>;
 
-/** Ledger keys by their base64 XDR. */
-type KeysById = ReadonlyMap<string, xdr.LedgerKey>;
-
 /** The keys a sweep asked for with its account left out: the bytes before and after its name, or
- *  the key itself when it names no account. */
-export type SweptKeys = ReadonlyArray<
-  xdr.LedgerKey | readonly [before: Uint8Array, after: Uint8Array]
->;
+ *  the key's `ledgerKeyId` when it names no account. */
+export type SweptKeys = ReadonlyArray<string | readonly [before: Uint8Array, after: Uint8Array]>;
 
 /**
  * One sweep's reads. Each key is fetched once, so a contract two steps look at is judged on one
@@ -19,46 +14,64 @@ export type SweptKeys = ReadonlyArray<
  * ahead failed, costs its round trip.
  */
 export class SweepReads {
-  /** What the sweep itself asked for, expected or not. */
-  readonly asked = new Map<string, xdr.LedgerKey>();
+  /** The ids of what the sweep itself asked for, expected or not. */
+  readonly asked = new Set<string>();
   /** The part of it that no remembered list of pools stands in for. */
-  readonly askedEveryTime = new Map<string, xdr.LedgerKey>();
-  /** Null when the fetch ahead failed. */
-  private readonly expected = new Map<string, Promise<Answer | null>>();
+  readonly askedEveryTime = new Set<string>();
+  /** What was fetched ahead. The answer is null when that fetch failed. */
+  private guess: { ids: ReadonlySet<string>; answer: Promise<Answer | null> } = {
+    ids: new Set(),
+    answer: Promise.resolve(null),
+  };
   private readonly answers = new Map<string, Promise<Answer>>();
 
   constructor(private readonly fetch: LedgerBatchReader) {}
 
   /** `ahead` is not the sweep's own reader, which refuses every read after one that failed. */
-  expect(keys: xdr.LedgerKey[], ahead: LedgerBatchReader): void {
-    const answer = ahead(keys).catch(() => null);
-    for (const key of keys) this.expected.set(key.toXdr("base64"), answer);
+  expect(ids: string[], ahead: (ids: string[]) => Promise<Answer>): void {
+    this.guess = { ids: new Set(ids), answer: ahead(ids).catch(() => null) };
   }
 
   readonly read: LedgerBatchReader = (keys) => {
-    for (const key of keys) this.askedEveryTime.set(key.toXdr("base64"), key);
+    for (const key of keys) this.askedEveryTime.add(ledgerKeyId(key));
     return this.readForList(keys);
   };
 
   /** Reads what only a list of pools needs, so a sweep that remembers the list does not ask. */
   readonly readForList: LedgerBatchReader = async (keys) => {
+    const { ids: expected, answer: ahead } = this.guess;
+    const guessed: xdr.LedgerKey[] = [];
+    const others: xdr.LedgerKey[] = [];
+    for (const key of keys) {
+      const id = ledgerKeyId(key);
+      this.asked.add(id);
+      (expected.has(id) ? guessed : others).push(key);
+    }
+    const [forGuessed, forOthers] = await Promise.all([
+      guessed.length === 0 ? null : ahead.then((answer) => answer ?? this.fetchOnce(guessed)),
+      this.fetchOnce(others),
+    ]);
     const found = new Map<string, xdr.LedgerEntryData>();
-    await Promise.all(
-      keys.map(async (key) => {
-        const id = key.toXdr("base64");
-        this.asked.set(id, key);
-        const answer = (await this.expected.get(id)) ?? (await this.answerFor(id, key));
-        const entry = answer.get(id);
-        if (entry) found.set(id, entry);
-      })
-    );
+    for (const key of keys) {
+      const id = ledgerKeyId(key);
+      const entry = (expected.has(id) ? forGuessed : forOthers)?.get(id);
+      if (entry) found.set(id, entry);
+    }
     return found;
   };
 
-  private answerFor(id: string, key: xdr.LedgerKey): Promise<Answer> {
-    let answer = this.answers.get(id);
-    if (!answer) this.answers.set(id, (answer = this.fetch([key])));
-    return answer;
+  private async fetchOnce(keys: xdr.LedgerKey[]): Promise<Answer> {
+    const unasked = keys.filter((key) => !this.answers.has(ledgerKeyId(key)));
+    if (unasked.length > 0) {
+      const answer = this.fetch(unasked);
+      for (const key of unasked) this.answers.set(ledgerKeyId(key), answer);
+    }
+    const found = new Map<string, xdr.LedgerEntryData>();
+    const answers = new Set(keys.map((key) => this.answers.get(ledgerKeyId(key))!));
+    for (const answer of await Promise.all(answers)) {
+      for (const [id, entry] of answer) found.set(id, entry);
+    }
+    return found;
   }
 }
 
@@ -66,12 +79,12 @@ export class SweepReads {
  *  turn up in another part of a key. */
 const nameInKey = (account: string): Buffer => Buffer.from(new Address(account).toScVal().toXdr());
 
-export function withoutAccount(account: string, keys: KeysById): SweptKeys {
+export function withoutAccount(account: string, ids: Iterable<string>): SweptKeys {
   const name = nameInKey(account);
-  return [...keys].map(([id, key]) => {
+  return Array.from(ids, (id) => {
     const raw = Buffer.from(id, "base64");
     const at = raw.indexOf(name);
-    if (at === -1) return key;
+    if (at === -1) return id;
     // Copies, because a view would keep the whole key in memory, account included.
     return [
       new Uint8Array(raw.subarray(0, at)),
@@ -80,10 +93,11 @@ export function withoutAccount(account: string, keys: KeysById): SweptKeys {
   });
 }
 
-/** The keys that sweep would have asked for had it read `account`: a guess, never an answer. */
-export function keysFor(account: string, swept: SweptKeys): xdr.LedgerKey[] {
+/** The ids of the keys that sweep would have asked for had it read `account`: a guess, never an
+ *  answer. */
+export function idsFor(account: string, swept: SweptKeys): string[] {
   const name = nameInKey(account);
   return swept.map((key) =>
-    key instanceof Array ? xdr.LedgerKey.fromXdr(Buffer.concat([key[0], name, key[1]])) : key
+    typeof key === "string" ? key : Buffer.concat([key[0], name, key[1]]).toString("base64")
   );
 }
