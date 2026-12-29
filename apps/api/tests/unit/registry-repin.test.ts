@@ -121,6 +121,11 @@ describe("repinRegistry", () => {
       const original = before.entries.find(
         (e: { address: string }) => e.address === target.address
       );
+      // Announced code never outlives a re-pin: it is the code just pinned, or it was replaced.
+      expect(entry).not.toHaveProperty("announcedWasmHash");
+      expect(entry).not.toHaveProperty("announcedVerifiedBy");
+      delete original.announcedWasmHash;
+      delete original.announcedVerifiedBy;
       Object.assign(entry, {
         wasmHash: original.wasmHash,
         verifiedBy: original.verifiedBy,
@@ -129,7 +134,12 @@ describe("repinRegistry", () => {
     }
     expect({ ...after, version: before.version }).toEqual(before);
     // The file's own formatting survives: one version line, then three lines per entry.
-    const lines = registryText.split("\n");
+    const dropped = [router.announcedWasmHash, router.announcedVerifiedBy]
+      .filter((value) => value !== undefined)
+      .map((value) => JSON.stringify(value));
+    const lines = registryText
+      .split("\n")
+      .filter((line) => !dropped.some((value) => line.includes(value)));
     const moved = edited.split("\n").filter((line, i) => line !== lines[i]);
     expect(moved).toHaveLength(7);
   });
@@ -143,6 +153,23 @@ describe("repinRegistry", () => {
       );
       expect(changed).toHaveLength(others.length);
     }
+  });
+
+  test("moves the announced code to the pinned one, which the validator would refuse twice", () => {
+    const [entry] = validateContractRegistry(JSON.parse(registryText)).entries.filter(
+      (e) => e.announcedWasmHash
+    );
+    if (!entry) return;
+    const text = repinRegistry(
+      registryText,
+      [{ ...repinOf(entry), to: entry.announcedWasmHash! }],
+      { date: DATE, ledger: 1 }
+    );
+    const after = validateContractRegistry(JSON.parse(text)).entries.find(
+      (e) => e.address === entry.address
+    )!;
+    expect(after.wasmHash).toBe(entry.announcedWasmHash!);
+    expect(after.announcedWasmHash).toBeUndefined();
   });
 
   test("refuses a contract that is not registered or is pinned to another hash", () => {

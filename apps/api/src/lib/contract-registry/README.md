@@ -57,6 +57,9 @@ plus an adapter change, never a rewrite (§18).
      CAP-85 external reference): the owner contract and tag it names; `wasmHash` is then the hash
      the owner's tag entry holds. On one network a hash is either always carried by the instance
      or always reached through one owner and tag; the validator rejects a mix
+   - `announcedWasmHash` and `announcedVerifiedBy` (together, optional): the code of an upgrade the
+     contract has announced and not applied yet, and how it was reviewed. See
+     [An announced upgrade](#an-announced-upgrade)
    - `version`: the protocol's own version name, e.g. `"v2"`
    - `label`: what this is, and any caveat (e.g. "reference only, not probed for balances")
    - `verifiedLive`: whether the address resolved on-chain when you checked
@@ -93,6 +96,23 @@ hash from the ledger and writes the entry, the lockfile and the changelog. The o
 and opens the pull request ([monitoring plan](../../../../../docs/monitoring-plan.md)). It groups every
 contract of a network that changed, since protocols upgrade several at once. The review below still
 belongs to a person. `verifiedBy` is replaced, because the old text describes the old code.
+
+## An announced upgrade
+
+Some protocols announce an upgrade on the ledger days before it can be applied. Waiting for it to be
+applied halts every close that reads the contract until a re-pin is merged and deployed; for the
+Aquarius router that is every mainnet close. So once a person has reviewed the announced code, its
+entry can carry it in `announcedWasmHash`, and the API accepts both codes: the current one until the
+upgrade is applied, the announced one after.
+
+- The review is the same as a re-pin's, before the fact: read the hash from the contract's own
+  announcement, compare the interfaces, and run the calls an exit makes against the uploaded Wasm.
+  `announcedVerifiedBy` says what was run.
+- Never add a hash nobody reviewed. Any other new code still halts.
+- It is refused on an entry with an `executableOwner`, whose code is decided by another contract.
+- The monitor stays quiet when the announced code goes live, and `wasmlock` reports it as drift. Run
+  `bun run wasmlock:repin` then: it moves the hash to `wasmHash` and removes both fields, so the old
+  code stops being accepted. If the protocol cancels the upgrade, remove both fields by hand.
 
 ## Refreshing it
 

@@ -120,6 +120,8 @@ export function repinRegistry(
       throw new Error(`${repin.address} is not pinned to ${repin.from} in the registry`);
     }
     block = replaceField(block, "wasmHash", repin.to);
+    // The announced code either is the one just pinned or was replaced by another.
+    block = block.replace(/^\s*"announced(?:WasmHash|VerifiedBy)": "(?:[^"\\]|\\.)*",\n/gm, "");
     block = replaceField(
       block,
       "verifiedBy",
