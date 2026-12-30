@@ -23,6 +23,7 @@ interface RequestContext {
   providerPins: Map<string, unknown>;
   upstreamCalls: Map<string, number>;
   upstreamMs: Map<string, number>;
+  isAnswered?: () => boolean;
   reads?: ReadMemo;
   buildsNothing?: boolean;
 }
@@ -40,6 +41,17 @@ export function currentSensitiveLiterals(): Iterable<string> {
 /** Aborts once the request has used its whole upstream budget; absent outside a request. */
 export function currentDeadline(): Deadline | undefined {
   return storage.getStore()?.deadline;
+}
+
+const isOver = ({ isAnswered, deadline }: RequestContext): boolean =>
+  isAnswered?.() === true || deadline.remainingMs() === 0;
+
+/** Whether nobody waits for the current request any more: it has been answered, its client left, or
+ *  it has used its whole upstream budget. What it left running waits for the next request: the
+ *  process gets no processor time without one. */
+export function isRequestOver(): boolean {
+  const store = storage.getStore();
+  return store !== undefined && isOver(store);
 }
 
 /** What each read settled on, so one request stays on one provider; absent outside a request. */
@@ -71,6 +83,28 @@ export function runBuildingNothing<T>(fn: () => T): T {
 /** Whether this runs inside `runBuildingNothing`. */
 export function isBuildingNothing(): boolean {
   return storage.getStore()?.buildsNothing === true;
+}
+
+/**
+ * Starts work that other requests may wait for too. Each of them gets the result from the function
+ * this returns. The work is over, as `isRequestOver` tells, once all of them are, once the request
+ * that started it has used its whole upstream budget, or once it has ended. That function can be kept
+ * for later requests: it holds on to none of those that waited.
+ */
+export function shareWork<T>(work: () => Promise<T>): () => Promise<T> {
+  const starter = storage.getStore();
+  let waiting: Array<RequestContext | undefined> | null = [starter];
+  const isAnswered = (): boolean =>
+    waiting?.every((store) => store !== undefined && isOver(store)) ?? true;
+  const result = starter ? storage.run({ ...starter, isAnswered }, work) : work();
+  const letGo = (): void => {
+    waiting = null;
+  };
+  result.then(letGo, letGo);
+  return () => {
+    waiting?.push(storage.getStore());
+    return result;
+  };
 }
 
 /** Marks a value the current request carried (a deposit memo) as never to be logged. */
@@ -172,6 +206,7 @@ export function requestContextMiddleware(deadlineMs: number = REQUEST_DEADLINE_M
           providerPins: new Map(),
           upstreamCalls,
           upstreamMs,
+          isAnswered: () => res.writableEnded || res.destroyed,
         },
         next
       )

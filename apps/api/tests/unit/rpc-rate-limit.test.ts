@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { Logger } from "@nestjs/common";
 import {
   Account,
   Keypair,
@@ -8,24 +9,36 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
-import { inRequestContext } from "../support/request-context";
+import type { Response as ExpressResponse } from "express";
+import { inRequestContext, requestPair } from "../support/request-context";
 import {
   REQUEST_DEADLINE_MS,
+  RPC_BEHIND_RETRY_MS,
+  RPC_BEHIND_WAIT_MS,
+  RPC_PROVIDER_COOLDOWN_MS,
   RPC_REFUSED_RETRY_MS,
   SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
 } from "@/config/constants";
 import { RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
 import { RPC_RATE_LIMITS, rpcRateLimit } from "@/config/rpc-limits";
-import { currentUpstreamMs } from "@/common/request-context";
+import {
+  currentUpstreamMs,
+  requestContextMiddleware,
+  runBuildingNothing,
+  runInOwnContext,
+  shareWork,
+} from "@/common/request-context";
 import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { mapDomainError, PLAN_ERRORS, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
 import { getRpcServer, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
+import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { submitAndWait } from "@/lib/stellar/submit";
-import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { CUT_WITHIN_MS, UpstreamError } from "@/lib/stellar/upstream-client";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
 import { fakeFetch } from "../support/fetch";
 import { ReadStatusRecorder } from "../support/read-status";
+import { feeStats } from "../support/rpc-fixtures";
 
 const A = "https://rpc-a.test";
 const B = "https://rpc-b.test";
@@ -39,7 +52,7 @@ type Reply =
   | { status: number; retryAfter?: string }
   | { hangs: true }
   | { rpcError: string; code?: number }
-  | { throws: Error }
+  | { throws: Error; afterMs?: number }
   | { raw: () => ConstructorParameters<typeof Response>[0] };
 type Handler = (method: string) => Reply;
 
@@ -56,7 +69,10 @@ function fakeRpc(hosts: Record<string, Handler>): Call[] {
     const { method } = JSON.parse(String(init?.body)) as { method: string };
     calls.push({ host: url.origin, method, at: performance.now() });
     const reply = hosts[url.origin]!(method);
-    if ("throws" in reply) throw reply.throws;
+    if ("throws" in reply) {
+      if (reply.afterMs) await Bun.sleep(reply.afterMs);
+      throw reply.throws;
+    }
     if ("hangs" in reply) return new Promise<Response>(() => undefined);
     if ("status" in reply) {
       const headers: Record<string, string> =
@@ -195,13 +211,14 @@ test("a read that times out is a typed timeout", async () => {
   expect(await readEntries()).toMatchObject({ kind: "timeout" });
 });
 
-test("a JSON-RPC error and a 4xx are the provider's answer: passed through, no cooldown", async () => {
-  for (const answer of [{ rpcError: "invalid key" }, { status: 400 }] as Reply[]) {
+test("a JSON-RPC error, a 3xx and a 4xx are the provider's answer: passed through, asked once, no cooldown", async () => {
+  for (const answer of [{ rpcError: "invalid key" }, { status: 300 }, { status: 400 }] as Reply[]) {
     const lone = useLoneProvider();
-    fakeRpc({ [lone]: provider(answer) });
+    const calls = fakeRpc({ [lone]: provider(answer) });
     const failure = await readEntries();
     expect(failure).toBeDefined();
     expect(failure).not.toBeInstanceOf(UpstreamError);
+    expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone]);
   }
   useProviders(A, B);
   const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
@@ -272,12 +289,13 @@ test("a cooldown outlasts a Retry-After counted from the end of the deadline, th
   expect(hostsOf(calls, "getHealth")).toEqual([A]);
 });
 
-test("a timeout is typed but starts no cooldown", async () => {
+test("a timeout is typed but is not asked again and starts no cooldown", async () => {
   useProviders(A, B);
   const timeout = new DOMException("The operation timed out.", "TimeoutError");
-  fakeRpc({ [A]: provider({ throws: timeout }), [B]: provider(EMPTY_ENTRIES) });
+  let calls = fakeRpc({ [A]: provider({ throws: timeout }), [B]: provider(EMPTY_ENTRIES) });
   expect(await readEntries()).toMatchObject({ kind: "timeout" });
-  const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual([A]);
+  calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
   await readEntries();
   expect(hostsOf(calls, "getHealth")).toEqual([A]);
 });
@@ -511,18 +529,604 @@ test("outside a request a refusal is not retried", async () => {
   expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone]);
 });
 
-test("a send refused with a short Retry-After is sent once", async () => {
+/** How Node's fetch ends when its connection breaks. */
+const BROKEN = new TypeError("fetch failed", {
+  cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+});
+const CUT: Reply = { throws: BROKEN };
+
+test("a send that is refused or whose connection breaks is sent once and stays untyped", async () => {
   for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
-    const host = setup();
+    for (const first of [ASKS_SHORT_WAIT, CUT]) {
+      const host = setup();
+      const calls = fakeRpc({
+        [host]: scripted("sendTransaction", first, EMPTY_ENTRIES),
+        [B]: provider(EMPTY_ENTRIES),
+      });
+      const failure = await inRequestContext(() =>
+        getRpcServer("testnet").sendTransaction(signedTransaction())
+      ).catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(UpstreamError);
+      expect(hostsOf(calls, "sendTransaction")).toEqual([host]);
+    }
+  }
+});
+
+test("a read whose connection breaks is made again at once on its provider, and cools nothing", async () => {
+  useProviders(A, B);
+  drainUpstreamCounts();
+  let calls = fakeRpc({
+    [A]: scripted("getLedgerEntries", CUT, EMPTY_ENTRIES),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  expect(await readEntries()).toMatchObject({ entries: [] });
+  const [first, second, ...more] = calls.filter((c) => c.method === "getLedgerEntries");
+  expect([first!.host, second!.host, more]).toEqual([A, A, []]);
+  expect(second!.at - first!.at).toBeLessThan(RPC_REFUSED_RETRY_MS / 2);
+  expect(rpcFailureCounts()).toEqual({ unavailable: 1 });
+
+  calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  await readEntries();
+  expect(hostsOf(calls, "getHealth")).toEqual([A]);
+});
+
+test("a read whose connection breaks twice is a typed outage, a 503, and the next request skips its provider", async () => {
+  useProviders(A, B);
+  let calls = fakeRpc({ [A]: provider(CUT), [B]: provider(EMPTY_ENTRIES) });
+  const failure = await readEntries();
+  expect(failure).toBeInstanceOf(UpstreamError);
+  expect(failure).toMatchObject({ kind: "unavailable" });
+  expect(mapDomainError(PLAN_ERRORS, failure)).toMatchObject({
+    code: "service_unavailable",
+    status: 503,
+  });
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual([A, A]);
+
+  calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  expect(await readEntries()).toMatchObject({ entries: [] });
+  expect(calls.map((c) => c.host)).toEqual([B, B]);
+});
+
+test("a probe whose connection breaks is made again before the next provider is asked", async () => {
+  useProviders(A, B);
+  const calls = fakeRpc({
+    [A]: scripted("getHealth", CUT, { result: health(100) }),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  expect(await readEntries()).toMatchObject({ entries: [] });
+  expect(calls.map((c) => c.host)).toEqual([A, A, A]);
+  expect(providerFailoverCount()).toBe(0);
+});
+
+test("a lone provider's reads and simulations are made again too, in a request or out of one", async () => {
+  const reads: Array<[string, Reply, () => Promise<unknown>]> = [
+    ["getLedgerEntries", EMPTY_ENTRIES, () => getRpcServer("testnet").getLedgerEntries(KEY)],
+    [
+      "simulateTransaction",
+      { result: { latestLedger: 100, error: "HostError: synthetic" } },
+      () => getRpcServer("testnet").simulateTransaction(signedTransaction()),
+    ],
+  ];
+  for (const [method, answer, read] of reads) {
+    for (const run of [read, () => inRequestContext(read)]) {
+      const lone = useLoneProvider();
+      const calls = fakeRpc({ [lone]: scripted(method, CUT, answer) });
+      expect(await run()).toMatchObject({ latestLedger: 100 });
+      expect(hostsOf(calls, method)).toEqual([lone, lone]);
+    }
+  }
+});
+
+const entriesAt = (latestLedger?: number): Reply => ({ result: { entries: [], latestLedger } });
+const simulatedAt = (latestLedger: number): Reply => ({
+  result: { latestLedger, error: "HostError: synthetic" },
+});
+const transactionAt = (latestLedger: number): Reply => ({
+  result: { status: "NOT_FOUND", latestLedger, oldestLedger: 1 },
+});
+const entries = () => getRpcServer("testnet").getLedgerEntries(KEY);
+const simulation = () => getRpcServer("testnet").simulateTransaction(signedTransaction());
+const byHash = () => getRpcServer("testnet").getTransaction("00".repeat(32));
+
+/** Each method answered in turn from a list of its own, and any other as `provider` would. */
+const scriptedByMethod = (answers: Record<string, Reply[]>): Handler => {
+  const handlers = Object.entries(answers).map(
+    ([method, replies]) => [method, scripted(method, ...replies)] as const
+  );
+  const byMethod = new Map(handlers);
+  return (method) => (byMethod.get(method) ?? provider(EMPTY_ENTRIES))(method);
+};
+
+test("what the ledger holds is not read from before what the provider had already shown the request", async () => {
+  // With so little time a read is not asked for again, and ends as the outage it is.
+  const deadlineMs = RPC_BEHIND_RETRY_MS;
+  const cases: Array<{
+    shown: string;
+    reads: Array<() => Promise<unknown>>;
+    answers: Record<string, Reply[]>;
+    last: number | undefined | "refused";
+  }> = [
+    ...[99, 100, 101, undefined].map((ledger) => ({
+      shown: `100 by entries, then ${ledger}`,
+      reads: [entries, entries],
+      answers: { getLedgerEntries: [entriesAt(100), entriesAt(ledger)] },
+      last: ledger === 99 ? ("refused" as const) : ledger,
+    })),
+    {
+      shown: "by entries, before a simulation",
+      reads: [entries, simulation],
+      answers: { getLedgerEntries: [entriesAt(100)], simulateTransaction: [simulatedAt(99)] },
+      last: "refused",
+    },
+    {
+      shown: "by a simulation, before entries",
+      reads: [simulation, entries],
+      answers: { getLedgerEntries: [entriesAt(99)], simulateTransaction: [simulatedAt(100)] },
+      last: "refused",
+    },
+    {
+      shown: "by a lookup, before entries",
+      reads: [byHash, entries],
+      answers: { getLedgerEntries: [entriesAt(99)], getTransaction: [transactionAt(100)] },
+      last: "refused",
+    },
+    {
+      shown: "by entries, before a lookup, which says nothing the ledger holds",
+      reads: [entries, byHash],
+      answers: { getLedgerEntries: [entriesAt(100)], getTransaction: [transactionAt(99)] },
+      last: 99,
+    },
+    {
+      shown: "by entries, with an older lookup since",
+      reads: [entries, byHash, entries],
+      answers: {
+        getLedgerEntries: [entriesAt(100), entriesAt(99)],
+        getTransaction: [transactionAt(99)],
+      },
+      last: "refused",
+    },
+    {
+      shown: "by entries, before a read made again",
+      reads: [entries, simulation],
+      answers: { getLedgerEntries: [entriesAt(100)], simulateTransaction: [CUT, simulatedAt(99)] },
+      last: "refused",
+    },
+    {
+      shown: "by a read made again",
+      reads: [entries, simulation],
+      answers: { getLedgerEntries: [CUT, entriesAt(100)], simulateTransaction: [simulatedAt(99)] },
+      last: "refused",
+    },
+  ];
+  for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
+    for (const { shown, reads, answers, last } of cases) {
+      resetRpcProviders();
+      const host = setup();
+      fakeRpc({ [host]: scriptedByMethod(answers), [B]: provider(EMPTY_ENTRIES) });
+      const outcome = await inRequestContext(async () => {
+        for (const read of reads.slice(0, -1)) await read();
+        return reads.at(-1)!();
+      }, deadlineMs).catch((e: unknown) => e);
+      const { kind, latestLedger } = outcome as { kind?: string; latestLedger?: number };
+      expect({ shown, last: kind === "unavailable" ? "refused" : latestLedger }).toEqual({
+        shown,
+        last,
+      });
+    }
+  }
+});
+
+test("the probe of a provider shows the request a ledger too", async () => {
+  useProviders(A, B);
+  fakeRpc({
+    [A]: scriptedByMethod({
+      getHealth: [{ result: health(101) }],
+      getLedgerEntries: [entriesAt(100)],
+    }),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  const failure = await inRequestContext(entries, RPC_BEHIND_RETRY_MS).catch((e: unknown) => e);
+  expect(failure).toMatchObject({ kind: "unavailable" });
+});
+
+test("an answer from too old a ledger is asked for again on its provider until it catches up, and cools nothing", async () => {
+  const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  useProviders(A, B);
+  let calls = fakeRpc({
+    [A]: scripted("getLedgerEntries", ...[100, 98, 99, 100].map((ledger) => entriesAt(ledger))),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  const last = await inRequestContext(() => entries().then(entries));
+  const lines = warn.mock.calls.map(([line]) => line);
+  warn.mockRestore();
+  expect(last).toMatchObject({ latestLedger: 100 });
+  expect(lines).toEqual([
+    { message: "older rpc answer", from: "rpc-a.test", method: "getLedgerEntries", behind: 2 },
+  ]);
+  const asked = calls.filter((c) => c.method === "getLedgerEntries");
+  expect(asked.map((c) => c.host)).toEqual([A, A, A, A]);
+  for (const again of [2, 3]) {
+    expect(asked[again]!.at - asked[again - 1]!.at).toBeGreaterThan(RPC_BEHIND_RETRY_MS - 5);
+  }
+
+  calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  await readEntries();
+  expect(hostsOf(calls, "getHealth")).toEqual([A]);
+});
+
+test("a provider that stays behind for the time it is given is a typed outage, and the next request skips it", async () => {
+  useProviders(A, B);
+  const tookMs = [RPC_BEHIND_WAIT_MS, RPC_BEHIND_WAIT_MS - 1, 1];
+  let older = 0;
+  let calls = fakeRpc({
+    [A]: (method) => {
+      if (method !== "getLedgerEntries") return provider(EMPTY_ENTRIES)(method);
+      // The time the first older answer itself takes is not part of the wait.
+      if (older > 0) setSystemTime(Date.now() + tookMs[older - 1]!);
+      return entriesAt(older++ === 0 ? 100 : 99);
+    },
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  setSystemTime(new Date());
+  const failure = await inRequestContext(() => entries().then(entries)).catch((e: unknown) => e);
+  setSystemTime();
+  expect(mapDomainError(PLAN_ERRORS, failure)).toMatchObject({
+    code: "service_unavailable",
+    status: 503,
+  });
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual([A, A, A, A]);
+
+  calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  await readEntries();
+  expect(hostsOf(calls, "getHealth")).toEqual([B]);
+});
+
+/** How often a request that knows of ledger 100 asks for the state before it ends, one way or the other. */
+async function triesOf(host: string, ...ledgers: number[]): Promise<number> {
+  const calls = fakeRpc({
+    [host]: scriptedByMethod({
+      getTransaction: [transactionAt(100)],
+      getLedgerEntries: ledgers.map((ledger) => entriesAt(ledger)),
+    }),
+  });
+  await inRequestContext(() => byHash().then(entries)).catch(() => undefined);
+  return hostsOf(calls, "getLedgerEntries").length;
+}
+
+/** Answers from ledger 99 a request that knows of 100, for as long as it is waited for. */
+async function staysBehind(host: string, end?: (res: ExpressResponse) => void): Promise<void> {
+  let res!: ExpressResponse;
+  let asked = 0;
+  fakeRpc({
+    [host]: (method) => {
+      if (method !== "getLedgerEntries") return transactionAt(100);
+      if (asked++ === 1) {
+        setSystemTime(Date.now() + RPC_BEHIND_WAIT_MS);
+        end?.(res);
+      }
+      return entriesAt(99);
+    },
+  });
+  const waiting = inRequestThatEnds(
+    () => byHash().then(entries),
+    (response) => void (res = response)
+  );
+  await expect(waiting).rejects.toMatchObject({ kind: "unavailable" });
+  expect(asked).toBe(2);
+}
+
+test("a provider waited for in vain is not waited for again until its cooldown ends", async () => {
+  const lone = useLoneProvider();
+  await staysBehind(lone);
+  const meanwhile: Record<string, () => unknown> = {
+    nothing: () => undefined,
+    "a health answer from the ledger it was waited for": () => {
+      fakeRpc({ [lone]: scripted("getHealth", { result: health(100) }) });
+      return getRpcServer("testnet").getHealth();
+    },
+    "a state from the ledger before that one": () => {
+      fakeRpc({ [lone]: scripted("getLedgerEntries", entriesAt(99)) });
+      return entries();
+    },
+    "nearly all of its cooldown": () => setSystemTime(Date.now() + RPC_PROVIDER_COOLDOWN_MS - 1),
+  };
+  for (const [what, happens] of Object.entries(meanwhile)) {
+    await happens();
+    expect([what, await triesOf(lone, 99, 100)]).toEqual([what, 1]);
+  }
+  setSystemTime(Date.now() + 1);
+  expect(await triesOf(lone, 99, 100)).toBe(2);
+});
+
+test("a provider waited for in vain is waited for again once a state it answers has got that far", async () => {
+  const lone = useLoneProvider();
+  await staysBehind(lone);
+  fakeRpc({ [lone]: scripted("getLedgerEntries", entriesAt(100)) });
+  await inRequestContext(() => runBuildingNothing(entries));
+  expect(await triesOf(lone, 99, 100)).toBe(2);
+
+  // An answer that is still too old for its own request can show as much.
+  await staysBehind(lone);
+  const calls = fakeRpc({
+    [lone]: scriptedByMethod({
+      getTransaction: [transactionAt(105)],
+      getLedgerEntries: [entriesAt(101), entriesAt(105)],
+    }),
+  });
+  expect(await inRequestContext(() => byHash().then(entries))).toMatchObject({ latestLedger: 105 });
+  expect(hostsOf(calls, "getLedgerEntries")).toHaveLength(2);
+});
+
+test("one provider waited for in vain says nothing about another", async () => {
+  await staysBehind(useLoneProvider());
+  setSystemTime();
+  useProviders(A, B);
+  expect(await triesOf(A, 99, 100)).toBe(2);
+});
+
+test("a read that waits for a provider ends as soon as another one has waited in vain", async () => {
+  const lone = useLoneProvider();
+  const calls = fakeRpc({
+    [lone]: scriptedByMethod({
+      getTransaction: [transactionAt(100)],
+      getLedgerEntries: [99, 99, 99, 99, 100].map((ledger) => entriesAt(ledger)),
+    }),
+  });
+  const read = (): Promise<unknown> =>
+    inRequestContext(() => byHash().then(entries)).catch((e: unknown) => e);
+  setSystemTime(new Date());
+  const first = read();
+  await Bun.sleep(RPC_BEHIND_RETRY_MS / 2);
+  setSystemTime(Date.now() + 1_000);
+  const second = read();
+  await Bun.sleep(RPC_BEHIND_RETRY_MS / 10);
+  setSystemTime(Date.now() + RPC_BEHIND_WAIT_MS - 1_000);
+  expect(await Promise.all([first, second])).toMatchObject([
+    { kind: "unavailable" },
+    { kind: "unavailable" },
+  ]);
+  expect(hostsOf(calls, "getLedgerEntries")).toHaveLength(4);
+});
+
+test("a wait whose request ended meanwhile says nothing about the provider", async () => {
+  for (const end of [isAnswered, losesItsClient]) {
+    const lone = useLoneProvider();
+    await staysBehind(lone, end);
+    setSystemTime();
+    expect(await triesOf(lone, 99, 100)).toBe(2);
+  }
+});
+
+test("what builds nothing takes an answer from an older ledger, and what builds after it does not", async () => {
+  const lone = useLoneProvider();
+  const ledgers = [100, 99, 99, 101, 100];
+  fakeRpc({ [lone]: scripted("getLedgerEntries", ...ledgers.map((ledger) => entriesAt(ledger))) });
+  const building = () => entries().catch((e: unknown) => e);
+  await inRequestContext(async () => {
+    expect(await building()).toMatchObject({ latestLedger: 100 });
+    expect(await runBuildingNothing(entries)).toMatchObject({ latestLedger: 99 });
+    expect(await building()).toMatchObject({ kind: "unavailable" });
+    // What it showed still counts for what builds.
+    expect(await runBuildingNothing(entries)).toMatchObject({ latestLedger: 101 });
+    expect(await building()).toMatchObject({ kind: "unavailable" });
+  }, RPC_BEHIND_RETRY_MS);
+});
+
+test("a read made again is held to its own provider's ledgers, not to those of one left aside", async () => {
+  useProviders(A, B);
+  const calls = fakeRpc({
+    [A]: () => ({ result: { ...health(200), latestLedgerCloseTime: "1" } }),
+    [B]: scripted("getLedgerEntries", CUT, entriesAt(100)),
+  });
+  expect(await readEntries()).toMatchObject({ latestLedger: 100 });
+  expect(calls.map((c) => c.host)).toEqual([A, B, B, B]);
+});
+
+test("what was read after it first asked, or by another request, does not hold a repeated read", async () => {
+  const lone = useLoneProvider();
+  const answers = [entriesAt(100), CUT, entriesAt(101), entriesAt(100)];
+  fakeRpc({ [lone]: scripted("getLedgerEntries", ...answers) });
+  const together = await inRequestContext(async () => {
+    await entries();
+    return Promise.all([entries(), entries()]);
+  });
+  expect(together.map(({ latestLedger }) => latestLedger)).toEqual([100, 101]);
+
+  fakeRpc({ [lone]: scripted("getLedgerEntries", entriesAt(101), CUT, entriesAt(100)) });
+  await inRequestContext(entries);
+  expect(await inRequestContext(entries)).toMatchObject({ latestLedger: 100 });
+});
+
+/** How long Node's fetch waits for a connection to open. */
+const NODE_CONNECT_TIMEOUT_MS = 10_000;
+
+test("a connection that takes long to break, or to open, is not tried again", async () => {
+  for (const [tookMs, requests] of [
+    [CUT_WITHIN_MS, 2],
+    [CUT_WITHIN_MS + 1, 1],
+    [NODE_CONNECT_TIMEOUT_MS, 1],
+  ] as const) {
+    setSystemTime(new Date());
+    resetRpcProviders();
+    useProviders(A, B);
+    let tries = 0;
     const calls = fakeRpc({
-      [host]: scripted("sendTransaction", ASKS_SHORT_WAIT, EMPTY_ENTRIES),
+      [A]: (method) => {
+        if (method !== "getLedgerEntries") return provider(EMPTY_ENTRIES)(method);
+        if (tries++ > 0) return EMPTY_ENTRIES;
+        setSystemTime(Date.now() + tookMs);
+        return CUT;
+      },
+    });
+    const outcome = await readEntries();
+    if (requests === 2) expect(outcome).toMatchObject({ entries: [] });
+    else expect(outcome).toMatchObject({ kind: "unavailable" });
+    expect(hostsOf(calls, "getLedgerEntries")).toEqual(Array(requests).fill(A));
+    setSystemTime();
+  }
+});
+
+test("a method nobody listed as a read is not made again", async () => {
+  const lone = useLoneProvider();
+  const calls = fakeRpc({ [lone]: provider(CUT) });
+  await expect(getRpcServer("testnet").getVersionInfo()).rejects.toBeDefined();
+  expect(hostsOf(calls, "getVersionInfo")).toEqual([lone]);
+});
+
+/** Starts `run` in a request that `end` closes at once, and waits for what `run` started. */
+function inRequestThatEnds<T>(
+  run: () => Promise<T>,
+  end: (res: ExpressResponse) => void,
+  deadlineMs?: number
+): Promise<T> {
+  const { req, res } = requestPair();
+  return new Promise<T>((resolve, reject) =>
+    requestContextMiddleware(deadlineMs)(req, res, () => {
+      run().then(resolve, reject);
+      end(res);
+    })
+  );
+}
+const isAnswered = (res: ExpressResponse): void => void res.end();
+const losesItsClient = (res: ExpressResponse): void => void res.destroy();
+const CUT_LATER: Reply = { throws: BROKEN, afterMs: 10 };
+const simulated = (error: string): Reply => ({ result: { latestLedger: 100, error } });
+
+test("a read that fails once its request is over is not made again, and cools its provider only for a failure of its own", async () => {
+  const older = [entriesAt(100), entriesAt(99)];
+  const cases: Array<{
+    over: string;
+    deadlineMs?: number;
+    end?: (res: ExpressResponse) => void;
+    read?: () => Promise<unknown>;
+    reply: () => Reply;
+    asked?: number;
+    nextProbes: string;
+  }> = [
+    {
+      over: "its time ran out",
+      deadlineMs: 30,
+      reply: () => ({ throws: BROKEN, afterMs: 60 }),
+      nextProbes: A,
+    },
+    {
+      over: "its time ran out while the process slept, before the timer could say so",
+      reply: () => {
+        setSystemTime(Date.now() + REQUEST_DEADLINE_MS);
+        return CUT;
+      },
+      nextProbes: A,
+    },
+    { over: "it was answered", end: isAnswered, reply: () => CUT_LATER, nextProbes: A },
+    { over: "its client left", end: losesItsClient, reply: () => CUT_LATER, nextProbes: A },
+    {
+      over: "it was answered, and only shows what it reads",
+      end: isAnswered,
+      read: () => runBuildingNothing(entries),
+      reply: () => CUT_LATER,
+      nextProbes: A,
+    },
+    {
+      over: "it was answered, and the body never arrives",
+      end: isAnswered,
+      reply: () => ({ raw: () => "" }),
+      nextProbes: A,
+    },
+    {
+      over: "it was answered, and the node is a ledger behind",
+      end: isAnswered,
+      read: () => entries().then(entries),
+      reply: () => older.shift()!,
+      asked: 2,
+      nextProbes: A,
+    },
+    {
+      over: "it was answered, and the provider refuses once",
+      end: isAnswered,
+      reply: () => RATE_LIMITED,
+      nextProbes: A,
+    },
+    {
+      over: "it was answered, and the provider fails",
+      end: isAnswered,
+      reply: () => ({ status: 502 }),
+      nextProbes: B,
+    },
+    {
+      over: "it was answered, and the node says it can run no simulation",
+      end: isAnswered,
+      read: simulation,
+      reply: () => simulated("missing meta for latest ledger (100)"),
+      nextProbes: B,
+    },
+  ];
+  for (const { over, deadlineMs, end, read, reply, asked, nextProbes } of cases) {
+    resetRpcProviders();
+    useProviders(A, B);
+    let calls = fakeRpc({
+      [A]: (method) => (method === "getHealth" ? { result: health(100) } : reply()),
       [B]: provider(EMPTY_ENTRIES),
     });
-    await inRequestContext(() =>
-      getRpcServer("testnet").sendTransaction(signedTransaction())
+    const outcome = await inRequestThatEnds(
+      read ?? entries,
+      end ?? (() => undefined),
+      deadlineMs
     ).catch((e: unknown) => e);
-    expect(hostsOf(calls, "sendTransaction")).toEqual([host]);
+    expect({ over, outcome }).toMatchObject({ over, outcome: { name: "UpstreamError" } });
+    await Bun.sleep(80);
+    const hosts = calls.filter(({ method }) => method !== "getHealth").map(({ host }) => host);
+    expect({ over, hosts }).toEqual({ over, hosts: Array(asked ?? 1).fill(A) });
+
+    calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+    await readEntries();
+    expect({ over, probed: hostsOf(calls, "getHealth") }).toEqual({ over, probed: [nextProbes] });
+    setSystemTime();
   }
+});
+
+test("work shared by several requests is asked again until the last of them is over", async () => {
+  const answered = [CUT_LATER, EMPTY_ENTRIES];
+  for (const { others, asks } of [
+    { others: [], asks: 1 },
+    { others: [isAnswered], asks: 1 },
+    { others: [isAnswered, () => undefined], asks: 2 },
+  ]) {
+    const lone = useLoneProvider();
+    const calls = fakeRpc({ [lone]: scripted("getLedgerEntries", ...answered) });
+    let shared!: () => Promise<unknown>;
+    const starter = inRequestThatEnds(() => (shared = shareWork(entries))(), isAnswered);
+    const outcomes = await Promise.allSettled([
+      starter,
+      ...others.map((end) => inRequestThatEnds(shared, end)),
+    ]);
+    const status = asks === 2 ? "fulfilled" : "rejected";
+    expect(outcomes.map((o) => o.status)).toEqual(Array(1 + others.length).fill(status));
+    expect(hostsOf(calls, "getLedgerEntries")).toEqual(Array(asks).fill(lone));
+  }
+});
+
+test("the fee stats several rounds wait for are asked for again when the one that asked is over", async () => {
+  for (const failure of [ASKS_SHORT_WAIT, CUT_LATER]) {
+    const lone = useLoneProvider();
+    const calls = fakeRpc({
+      [lone]: scripted("getFeeStats", failure, { result: feeStats("200") }),
+    });
+    // A reader of its own, so no earlier read of the stats answers for it.
+    const reader = { getFeeStats: () => getRpcServer("testnet").getFeeStats() };
+    const fee = (): Promise<bigint> => sorobanInclusionFee(reader);
+    const fees = await Promise.all([inRequestThatEnds(fee, losesItsClient), inRequestContext(fee)]);
+    expect(fees).toEqual([400n, 400n]);
+    expect(hostsOf(calls, "getFeeStats")).toEqual([lone, lone]);
+  }
+});
+
+test("what a request starts in a context of its own outlives it", async () => {
+  const lone = useLoneProvider();
+  const calls = fakeRpc({ [lone]: scripted("getLedgerEntries", CUT_LATER, EMPTY_ENTRIES) });
+  const read = () => runInOwnContext(REQUEST_DEADLINE_MS, entries);
+  expect(await inRequestThatEnds(read, isAnswered)).toMatchObject({ entries: [] });
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual([lone, lone]);
 });
 
 const QUEUE_FULL: Reply = { rpcError: "preflight queue full; retry later", code: -32004 };
@@ -580,8 +1184,6 @@ test("a full simulation queue does not move the next requests off the provider",
   expect(calls.map((c) => c.host)).toEqual([A, A]);
   expect(providerFailoverCount()).toBe(0);
 });
-
-const simulated = (error: string): Reply => ({ result: { latestLedger: 100, error } });
 
 test("a node that can run no simulation is a typed outage, and the next request goes to another", async () => {
   const refusal = "HostError: Error(Contract, #3)";
@@ -773,6 +1375,37 @@ test("a read whose deadline passes while it waits is a typed timeout and is neve
   expect(calls).toHaveLength(PACED_CALLS);
 });
 
+test("a read made again after its connection broke waits for its turn like any other", async () => {
+  const host = usePacedProvider();
+  const answers = scripted(
+    "getLedgerEntries",
+    ...Array<Reply>(PACED_CALLS).fill(CUT),
+    EMPTY_ENTRIES
+  );
+  const calls = fakeRpc({ [host]: answers, [B]: provider(EMPTY_ENTRIES) });
+  await inRequestContext(() => readTogether(PACED_CALLS));
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual(Array(2 * PACED_CALLS).fill(host));
+  expect(busiestWindow(calls)).toBe(PACED_CALLS);
+});
+
+test("the wait for its turn does not count against a read whose connection then breaks at once", async () => {
+  const host = usePacedProvider();
+  const first = Array<Reply>(PACED_CALLS).fill(EMPTY_ENTRIES);
+  const calls = fakeRpc({
+    [host]: scripted("getLedgerEntries", ...first, CUT, EMPTY_ENTRIES),
+    [B]: provider(EMPTY_ENTRIES),
+  });
+  setSystemTime(new Date());
+  await inRequestContext(async () => {
+    const reads = readTogether(PACED_CALLS + 1);
+    await Bun.sleep(20);
+    setSystemTime(Date.now() + CUT_WITHIN_MS + 1);
+    await reads;
+  });
+  setSystemTime();
+  expect(hostsOf(calls, "getLedgerEntries")).toEqual(Array(PACED_CALLS + 2).fill(host));
+});
+
 test("a read through the Blend SDK waits for its turn, and one turned away is asked once more", async () => {
   const host = usePacedProvider();
   const calls = fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
@@ -802,6 +1435,20 @@ test("a read through the Blend SDK waits for its turn, and one turned away is as
     expect(started).toHaveLength(2);
     expect(started[0]! - calls.at(-1)!.at).toBeGreaterThan(PACED_WINDOW_MS - 5);
   }
+});
+
+test("a read through the Blend SDK whose connection breaks is not made again: its ledger is not known", async () => {
+  useLoneProvider();
+  const cut = Object.assign(new Error("fetch failed"), { isAxiosError: true });
+  let made = 0;
+  const read = inRequestContext(() =>
+    readWithBlendSdk("testnet", () => {
+      made++;
+      return Promise.reject(cut);
+    })
+  );
+  expect(await read.catch((e: unknown) => e)).toBe(cut);
+  expect(made).toBe(1);
 });
 
 test("a limit covers every host of its provider and no other domain", () => {

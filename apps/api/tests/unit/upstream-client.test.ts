@@ -1,7 +1,9 @@
-import { beforeEach, expect, spyOn, test } from "bun:test";
+import { beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { createDeadline } from "@/common/deadline";
 import {
+  CUT_WITHIN_MS,
+  fetchAgainIfCut,
   MAX_RATE_LIMIT_HOLD_MS,
   parseRetryAfter,
   nextPagePath,
@@ -371,6 +373,42 @@ test("a refused path is never fetched", async () => {
     upstreamGetJson(BASE, "//evil.example/x", { target: "t", fetch })
   ).rejects.toMatchObject({ kind: "bad_response" });
   expect(calls).toHaveLength(0);
+});
+
+test("a fetch whose connection soon breaks is made again once, unless its signal has fired", async () => {
+  const cut = new TypeError("fetch failed");
+  const ok = json({ ok: true });
+  const cases = [
+    { answers: [cut, ok], tookMs: CUT_WITHIN_MS, ends: 200, requests: 2 },
+    { answers: [cut, cut, ok], ends: cut, requests: 2 },
+    { answers: [cut, ok], tookMs: CUT_WITHIN_MS + 1, ends: cut, requests: 1 },
+    { answers: [cut, ok], gaveUp: true, ends: cut, requests: 1 },
+    { answers: [json({}, { status: 503 }), ok], ends: 503, requests: 1 },
+  ];
+  for (const { answers, tookMs = 0, gaveUp = false, ends, requests } of cases) {
+    setSystemTime(new Date());
+    const { fetch, calls } = script(...answers);
+    const sent: Array<RequestInit | undefined> = [];
+    const init = {
+      headers: { Authorization: "Bearer synthetic" },
+      signal: gaveUp ? AbortSignal.abort() : undefined,
+    };
+    const again = fetchAgainIfCut(
+      fakeFetch((url, options) => {
+        sent.push(options);
+        setSystemTime(Date.now() + tookMs);
+        return fetch(url, options);
+      })
+    );
+    const outcome = await again(`${BASE}${PATH}`, init).then(
+      ({ status }) => status,
+      (error: unknown) => error
+    );
+    expect(outcome).toBe(ends);
+    expect(calls).toEqual(Array(requests).fill(`${BASE}${PATH}`));
+    expect(sent).toEqual(Array(requests).fill(init));
+  }
+  setSystemTime();
 });
 
 test("the next page is the same request with the link's cursor, encoded", () => {

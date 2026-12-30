@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { AsyncResource } from "node:async_hooks";
 import {
   Account,
   Keypair,
@@ -16,7 +17,9 @@ import {
   currentUpstreamCalls,
   currentUpstreamMs,
   isBuildingNothing,
+  isRequestOver,
   runBuildingNothing,
+  shareWork,
 } from "@/common/request-context";
 import { RPC_SIMULATE_TIMEOUT_MS } from "@/config/constants";
 import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
@@ -248,7 +251,7 @@ test("an account read leaves beside the probe only when nothing is built from it
   expect(runBuildingNothing(isBuildingNothing)).toBe(false);
 });
 
-test("what builds nothing is still part of its request", async () => {
+test("what builds nothing, or is shared with other requests, is still part of its own", async () => {
   await inRequestContext(async () => {
     for (const current of [
       currentRequestId,
@@ -260,6 +263,30 @@ test("what builds nothing is still part of its request", async () => {
     ]) {
       expect(current()).toBeDefined();
       expect(runBuildingNothing<unknown>(current)).toBe(current());
+      expect(await shareWork<unknown>(async () => current())()).toBe(current());
+    }
+    expect(await shareWork(async () => isRequestOver())()).toBe(false);
+    for (const run of [runBuildingNothing, <T>(fn: () => T): T => fn()]) {
+      const shared = run(() => shareWork(async () => isBuildingNothing()));
+      expect(await shared()).toBe(run(isBuildingNothing));
+    }
+  });
+});
+
+test("work that has ended is over for what it left running, whoever asks for its result later", async () => {
+  await inRequestContext(async () => {
+    for (const outcome of [() => "done", () => Promise.reject(new Error("failed"))]) {
+      let leftRunning!: () => boolean;
+      const shared = shareWork(async () => {
+        leftRunning = AsyncResource.bind(isRequestOver);
+        return outcome();
+      });
+      expect(leftRunning()).toBe(false);
+      await shared().catch(() => undefined);
+      expect(leftRunning()).toBe(true);
+      await shared().catch(() => undefined);
+      expect(leftRunning()).toBe(true);
+      expect(isRequestOver()).toBe(false);
     }
   });
 });
@@ -301,20 +328,28 @@ test("a read waits for the probe of a provider that is not known to be well", as
   }
 });
 
-test("a provider that was only too busy for a read still gets early ones", async () => {
-  await foundWell(A, B);
+test("a provider that was only too busy, or too slow for a request already over, still gets early ones", async () => {
   const busy = { jsonrpc: "2.0", id: 1, error: { code: -32001, message: "processing limit" } };
-  fakeRpc({ [A]: provider({ ledger: LATEST }, () => Response.json(busy)), [B]: well });
-  await expect(inRequestContext(read)).rejects.toMatchObject({ kind: "timeout" });
-  const { handler, release } = held(well);
-  const calls = fakeRpc({ [A]: handler, [B]: well });
-  await showing(async () => {
-    const answer = read();
-    await settle();
-    expect(readsOf(calls)).toEqual([A]);
-    release();
-    await answer;
-  });
+  const slow = new DOMException("The operation timed out.", "TimeoutError");
+  const earlier: Record<string, [() => unknown, deadlineMs?: number]> = {
+    busy: [() => Response.json(busy)],
+    slow: [() => Bun.sleep(20).then(() => Promise.reject(slow)), 10],
+  };
+  for (const [why, [fails, deadlineMs]] of Object.entries(earlier)) {
+    await foundWell(A, B);
+    fakeRpc({ [A]: provider({ ledger: LATEST }, fails), [B]: well });
+    await expect(inRequestContext(read, deadlineMs)).rejects.toMatchObject({ kind: "timeout" });
+    await Bun.sleep(30);
+    const { handler, release } = held(well);
+    const calls = fakeRpc({ [A]: handler, [B]: well });
+    await showing(async () => {
+      const answer = read();
+      await settle();
+      expect([why, readsOf(calls)]).toEqual([why, [A]]);
+      release();
+      await answer;
+    });
+  }
 });
 
 test("an answer from a provider the request does not settle on is thrown away", async () => {
@@ -386,22 +421,32 @@ test("an early answer counts only when it says it is as recent as a probe asks f
   }
 });
 
-const failures: Record<string, () => unknown> = {
-  "a server error": () => new Response("starting", { status: 503 }),
-  "an answer cut short": () => new Response(null, { status: 200 }),
-  "no connection": () => {
-    throw new TypeError("fetch failed");
+/** Ways a read fails, and how many requests it makes before it does. */
+const failures: Record<string, { failure: () => unknown; requests: number }> = {
+  "a server error": {
+    failure: () => new Response("starting", { status: 503 }),
+    requests: 1,
   },
-  "no answer in time": () => {
-    throw new DOMException("The operation timed out.", "TimeoutError");
+  "an answer cut short": { failure: () => new Response(null, { status: 200 }), requests: 1 },
+  "no connection": {
+    failure: () => {
+      throw new TypeError("fetch failed");
+    },
+    requests: 2,
+  },
+  "no answer in time": {
+    failure: () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    },
+    requests: 1,
   },
 };
 
 test("a read that fails before its provider passes the probe is made again, and is nobody's failure", async () => {
-  for (const [what, failure] of Object.entries(failures)) {
+  for (const [what, { failure, requests }] of Object.entries(failures)) {
     await foundWell(A, B);
     let asked = 0;
-    const answers = () => (asked++ === 0 ? failure() : answerAt(LATEST));
+    const answers = () => (asked++ < requests ? failure() : answerAt(LATEST));
     const { handler, release } = held(provider({ ledger: LATEST }, answers));
     const calls = fakeRpc({ [A]: handler, [B]: well });
     await showing(async () => {
@@ -409,12 +454,12 @@ test("a read that fails before its provider passes the probe is made again, and 
       await settle();
       const next = read();
       await settle();
-      expect([what, readsOf(calls)]).toEqual([what, [A, A]]);
+      expect([what, readsOf(calls)]).toEqual([what, Array(requests + 1).fill(A)]);
       release();
       expect((await failed).latestLedger).toBe(LATEST);
       expect((await next).latestLedger).toBe(LATEST);
     });
-    expect([what, readsOf(calls)]).toEqual([what, [A, A, A]]);
+    expect([what, readsOf(calls)]).toEqual([what, Array(requests + 2).fill(A)]);
 
     const later = held(well);
     const next = fakeRpc({ [A]: later.handler, [B]: well });
@@ -429,7 +474,7 @@ test("a read that fails before its provider passes the probe is made again, and 
 });
 
 test("a read that fails once its provider has passed the probe is a failed read, not made again", async () => {
-  for (const [what, failure] of Object.entries(failures)) {
+  for (const [what, { failure, requests }] of Object.entries(failures)) {
     resetRpcProviders();
     await foundWell(A, B);
     const answered = Promise.withResolvers<void>();
@@ -449,9 +494,26 @@ test("a read that fails once its provider has passed the probe is a failed read,
       release();
       await pinRpcProvider("testnet");
       answered.resolve();
-      expect([what, await answer, readsOf(calls)]).toEqual([what, "failed", [A]]);
+      expect([what, await answer]).toEqual([what, "failed"]);
+      expect([what, readsOf(calls)]).toEqual([what, Array(requests).fill(A)]);
     });
   }
+});
+
+test("an early read whose connection breaks is made again before the probe is back", async () => {
+  await foundWell(A, B);
+  let asked = 0;
+  const answers = () => (asked++ === 0 ? failures["no connection"]!.failure() : answerAt(LATEST));
+  const { handler, release } = held(provider({ ledger: LATEST }, answers));
+  const calls = fakeRpc({ [A]: handler, [B]: well });
+  await showing(async () => {
+    const answer = read();
+    await settle();
+    expect(readsOf(calls)).toEqual([A, A]);
+    release();
+    expect((await answer).latestLedger).toBe(LATEST);
+  });
+  expect(readsOf(calls)).toEqual([A, A]);
 });
 
 test("a read refused beside the probe is asked once more, and a second refusal is an outage", async () => {

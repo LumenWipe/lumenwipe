@@ -34,6 +34,7 @@ import {
   resetConversionSdk,
   xlmContractId,
 } from "@/lib/soroswap/conversion-quotes";
+import { defaultIndexerClient } from "@/lib/stellar/soroban-tokens";
 import { defaultXBullConversionDeps } from "@/lib/xbull/conversion-quotes";
 import { KeyActivityService } from "@/metering/key-activity.service";
 import { UpstreamFlushInterceptor } from "@/metering/upstream-flush.interceptor";
@@ -219,6 +220,39 @@ describe("counting", () => {
     });
   });
 
+  test("a broken connection to the indexer or to xBull is asked again, and both requests count", async () => {
+    const realFetch = globalThis.fetch;
+    const { STELLARINDEX_API_KEY, XBULL_CONVERSION_ENABLED } = process.env;
+    Object.assign(process.env, {
+      STELLARINDEX_API_KEY: "sip_test",
+      XBULL_CONVERSION_ENABLED: "true",
+    });
+    try {
+      for (const [upstream, clientFetch] of [
+        ["indexer", () => defaultIndexerClient("mainnet")?.fetch],
+        ["xbull", () => defaultXBullConversionDeps().fetch],
+      ] as const) {
+        let asked = 0;
+        globalThis.fetch = fakeFetch(async () => {
+          if (asked++ === 0) throw new TypeError("fetch failed");
+          return new Response("{}");
+        });
+        const answer = await clientFetch()?.(`${BASE}/read`);
+        expect([upstream, answer?.status]).toEqual([upstream, 200]);
+        expect(counts()).toEqual({ [`mainnet/${upstream}/requests`]: 2 });
+      }
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const [name, value] of Object.entries({
+        STELLARINDEX_API_KEY,
+        XBULL_CONVERSION_ENABLED,
+      })) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   test("the production provider builders name their network", () => {
     const realUrl = PATH_ROUTING_API_URLS.testnet;
     const realFallbacks = HORIZON_FALLBACKS.testnet;
@@ -323,6 +357,12 @@ describe("rpc", () => {
     serve(() => new Response("{}", { status }));
     await health();
     expect(counts()).toEqual({ "testnet/rpc/requests": 1, [`testnet/rpc/${metric}`]: 1 });
+  });
+
+  test("a 4xx is an answer: only its request counts", async () => {
+    serve(() => new Response("{}", { status: 400 }));
+    await health();
+    expect(counts()).toEqual({ "testnet/rpc/requests": 1 });
   });
 
   test("a timeout counts as a timeout", async () => {

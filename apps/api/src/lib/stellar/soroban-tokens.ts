@@ -20,6 +20,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASES, STELLARINDEX_API_URLS } from "@/config/networks";
+import { fetchAgainIfCut } from "./upstream-client";
 import { countedFetch } from "./upstream-metrics";
 import bundledLists from "@/config/soroban-token-lists.json";
 import { ahead } from "@/lib/utils/ahead";
@@ -176,7 +177,7 @@ export function defaultIndexerClient(network: Network): IndexerClient | null {
   return {
     baseUrl: STELLARINDEX_API_URLS[network],
     apiKey: network === "mainnet" ? apiKey : null,
-    fetch: countedFetch("indexer", network, globalThis.fetch),
+    fetch: fetchAgainIfCut(countedFetch("indexer", network, globalThis.fetch)),
   };
 }
 

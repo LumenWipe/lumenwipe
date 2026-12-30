@@ -1,5 +1,6 @@
 import type { Network } from "@lumenwipe/types";
 import { xlmContractId, floorUnderQuote } from "@/lib/soroswap/conversion-quotes";
+import { fetchAgainIfCut } from "@/lib/stellar/upstream-client";
 import { countedFetch } from "@/lib/stellar/upstream-metrics";
 import type {
   ProviderQuoteOutcome,
@@ -46,7 +47,9 @@ export interface XBullConversionDeps {
 export function defaultXBullConversionDeps(): XBullConversionDeps {
   const env = readXBullEnv();
   return {
-    fetch: isXBullEnabled(env) ? countedFetch("xbull", "mainnet", globalThis.fetch) : null,
+    fetch: isXBullEnabled(env)
+      ? fetchAgainIfCut(countedFetch("xbull", "mainnet", globalThis.fetch))
+      : null,
     baseUrl: env.baseUrl,
     now: () => Date.now(),
   };

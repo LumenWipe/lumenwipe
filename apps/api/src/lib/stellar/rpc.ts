@@ -1,7 +1,10 @@
+import { Logger } from "@nestjs/common";
 import { rpc } from "@stellar/stellar-sdk";
 import type { Network } from "@/config/networks";
 import { rpcProviders, RPC_URLS, RPC_HEADERS, type ProviderEndpoint } from "@/config/networks";
 import {
+  RPC_BEHIND_RETRY_MS,
+  RPC_BEHIND_WAIT_MS,
   RPC_MAX_LEDGER_AGE_SECONDS,
   RPC_PROVIDER_COOLDOWN_MS,
   RPC_READ_TIMEOUT_MS,
@@ -9,13 +12,25 @@ import {
   RPC_SIMULATE_TIMEOUT_MS,
 } from "@/config/constants";
 import { rpcRateLimit } from "@/config/rpc-limits";
-import { currentDeadline, currentProviderPins, isBuildingNothing } from "@/common/request-context";
+import {
+  currentDeadline,
+  currentProviderPins,
+  isBuildingNothing,
+  isRequestOver,
+} from "@/common/request-context";
 import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
 import { parseLedgerCloseTime } from "./claim-predicates";
 import { recordProviderFailover } from "./provider-failover";
-import { parseRetryAfter, UpstreamError, type UpstreamErrorKind } from "./upstream-client";
+import {
+  againIfCut,
+  parseRetryAfter,
+  UpstreamError,
+  type UpstreamErrorKind,
+} from "./upstream-client";
 import { recordUpstream, rpcTimingKey, startUpstreamTimer } from "./upstream-metrics";
+
+const logger = new Logger("rpc");
 
 // Memoized per-network singletons. A switch rather than a map keyed by the caller's string, so a
 // value that is not one of the two networks can never name a property.
@@ -63,6 +78,9 @@ const READ_METHODS = new Set<PropertyKey>([
   "getTransaction",
   "getTrustline",
 ]);
+
+/** The JSON-RPC methods whose answers say what the ledger holds. */
+const STATE_METHODS = new Set<unknown>(["getLedgerEntries", "simulateTransaction"]);
 
 export interface RpcPin {
   endpoint: ProviderEndpoint;
@@ -182,11 +200,14 @@ async function latestFreshLedger(
   return latest;
 }
 
-// Process-local: when each provider that answered 429 or 5xx may be probed again.
+// Process-local: when each provider that had an outage on a read may be probed again.
 const coolingUntil = new Map<string, number>();
 
 // Process-local: the providers that passed their last probe and have had no outage on a read since.
 const sound = new Set<string>();
+
+// Process-local: the ledger each provider was waited for in vain, and when its cooldown ends.
+const overdue = new Map<string, { ledger: number; until: number }>();
 
 const providerKey = (network: Network, provider: ProviderEndpoint): string =>
   `${network}\n${provider.url}`;
@@ -200,6 +221,7 @@ function isCooling(network: Network, provider: ProviderEndpoint): boolean {
 export function resetRpcProviders(): void {
   coolingUntil.clear();
   sound.clear();
+  overdue.clear();
   lastLedgers.clear();
 }
 
@@ -350,6 +372,15 @@ function isTransportTimeout(error: unknown): boolean {
 }
 
 /**
+ * True when a request ended with no answer at all: its connection broke, or was never made. The SDK's
+ * HTTP client then rejects with neither a response nor a code.
+ */
+function gotNoAnswer(error: unknown): boolean {
+  if (!isRecord(error) || error.isAxiosError !== true) return false;
+  return error.response === undefined && error.code === undefined;
+}
+
+/**
  * A 200 whose body is not a JSON-RPC envelope. The SDK's HTTP client swallows a body that fails
  * to arrive (a read timeout or a reset after the headers) and hands back no data at all.
  */
@@ -357,6 +388,14 @@ class MalformedRpcAnswer extends Error {
   constructor() {
     super("The data provider sent an incomplete answer.");
     this.name = "MalformedRpcAnswer";
+  }
+}
+
+/** An answer from a ledger older than one its provider had already shown the request. */
+class OlderRpcAnswer extends Error {
+  constructor() {
+    super("The data provider went back to an older ledger.");
+    this.name = "OlderRpcAnswer";
   }
 }
 
@@ -433,13 +472,18 @@ function rejectNonAnswers(server: rpc.Server): rpc.Server {
 }
 
 /**
- * What a failed RPC request means. Only the HTTP status, a transport timeout, an answer with no
- * JSON-RPC envelope, a code in `UNSERVED_CODES` or a simulation the node could not run counts: any
- * other JSON-RPC error, a missing entry or a 4xx is the provider's answer, never an outage, so it
- * maps to null.
+ * What a failed RPC request means. Only the HTTP status, a transport timeout, no answer at all, one
+ * with no JSON-RPC envelope or from too old a ledger, a code in `UNSERVED_CODES` or a simulation the
+ * node could not run counts: any other JSON-RPC error, a missing entry or a 4xx is the provider's
+ * answer, never an outage, so it maps to null.
  */
 function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
-  if (error instanceof MalformedRpcAnswer || error instanceof SimulationUnavailable) {
+  if (
+    error instanceof MalformedRpcAnswer ||
+    error instanceof OlderRpcAnswer ||
+    error instanceof SimulationUnavailable ||
+    gotNoAnswer(error)
+  ) {
     return "unavailable";
   }
   if (error instanceof UnservedRpcRequest) return error.kind;
@@ -449,10 +493,14 @@ function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
   return isTransportTimeout(error) ? "timeout" : null;
 }
 
+/** True when the provider did answer, with a failure of its own. */
+const answeredWithFailure = (error: unknown): boolean =>
+  httpStatusOf(error) !== undefined || error instanceof SimulationUnavailable;
+
 /**
  * Types a read's outage as an `UpstreamError`, which every route answers as a 503. A provider that
- * refused (429), failed (5xx), answered with no envelope or could not run a simulation cools down,
- * so the next requests pin another one; the current request stays on its pin. A timeout already
+ * refused (429), failed (5xx), did not answer, sent no envelope or could not run a simulation cools
+ * down, so the next requests pin another one; the current request stays on its pin. A timeout already
  * spent its share of the budget and cools nothing, and neither does a full simulation queue: the
  * provider still serves every other read.
  */
@@ -460,7 +508,12 @@ function typedRead(network: Network, provider: ProviderEndpoint, call: unknown):
   return Promise.resolve(call).catch((error: unknown) => {
     const kind = rpcFailureKind(error);
     if (kind === null) throw error;
-    if (!(error instanceof UnservedRpcRequest)) {
+    // Once the request is over the process may sleep, and that breaks connections and lets time
+    // limits pass. Only a failure the provider sent then says something about it, and a refusal is
+    // one of those only the second time, which nobody asks for any more.
+    const isAboutProvider =
+      !isRequestOver() || (answeredWithFailure(error) && kind !== "rate_limited");
+    if (isAboutProvider && !(error instanceof UnservedRpcRequest)) {
       const key = providerKey(network, provider);
       sound.delete(key);
       if (kind !== "timeout") coolingUntil.set(key, Date.now() + RPC_PROVIDER_COOLDOWN_MS);
@@ -499,11 +552,18 @@ function wasTurnedAway(error: unknown): boolean {
   return httpStatusOf(error) === 429;
 }
 
+/** Waits inside the current request. False when it has no time for that, or once nobody waits for it. */
+async function waited(ms: number): Promise<boolean> {
+  const deadline = currentDeadline();
+  if (!deadline || ms >= deadline.remainingMs()) return false;
+  await pause(ms, deadline.signal);
+  return !deadline.signal.aborted && !isRequestOver();
+}
+
 /**
  * Sends a read or a simulation once more when the provider turned it away, after the `Retry-After`
  * it gave or a second without one. Once only, and only inside a request: a second refusal, or a
- * wait past the deadline, is the outage it was. What the provider did run is never repeated. `first`
- * takes the place of the first try.
+ * wait past the deadline, is the outage it was. `first` takes the place of the first try.
  */
 async function sendWithOneRetry<T>(
   send: () => T | Promise<T>,
@@ -513,11 +573,7 @@ async function sendWithOneRetry<T>(
     return await first();
   } catch (error) {
     if (!wasTurnedAway(error)) throw error;
-    const deadline = currentDeadline();
-    const waitMs = retryAfterMsOf(error) ?? RPC_REFUSED_RETRY_MS;
-    if (!deadline || waitMs >= deadline.remainingMs()) throw error;
-    await pause(waitMs, deadline.signal);
-    if (deadline.signal.aborted) throw error;
+    if (!(await waited(retryAfterMsOf(error) ?? RPC_REFUSED_RETRY_MS))) throw error;
     return send();
   }
 }
@@ -540,11 +596,16 @@ function providerAheadOfPin(network: Network): ProviderEndpoint | null {
 /** The ledgers that close in the time a probe allows, at one every five seconds. */
 const MAX_LEDGERS_BEHIND = RPC_MAX_LEDGER_AGE_SECONDS / 5;
 
+/** The ledger an answer says it comes from, or null. */
+function ledgerOf(answer: unknown): number | null {
+  const ledger = isRecord(answer) ? answer.latestLedger : undefined;
+  return typeof ledger === "number" ? ledger : null;
+}
+
 /** Whether an answer says it comes from a ledger close enough to the one the probe saw. */
 function isRecentAnswer(answer: unknown, latest: LatestLedger | null): boolean {
-  const ledger = isRecord(answer) ? answer.latestLedger : undefined;
-  if (typeof ledger !== "number" || !latest) return false;
-  return ledger >= latest.sequence - MAX_LEDGERS_BEHIND;
+  const ledger = ledgerOf(answer);
+  return ledger !== null && latest !== null && ledger >= latest.sequence - MAX_LEDGERS_BEHIND;
 }
 
 /**
@@ -621,11 +682,10 @@ function withRequestDeadline(network: Network): rpc.Server {
 
 function recordRpcFailure(network: Network, error: unknown): void {
   const kind = rpcFailureKind(error);
-  if (error instanceof MalformedRpcAnswer) recordUpstream(network, "rpc", "unavailable");
-  else if (kind === "rate_limited") recordUpstream(network, "rpc", "rate_limited");
-  else if (kind === "unavailable") recordUpstream(network, "rpc", "server_errors");
+  if (kind === "rate_limited") recordUpstream(network, "rpc", "rate_limited");
   else if (kind === "timeout") recordUpstream(network, "rpc", "timeouts");
-  else if (httpStatusOf(error) === undefined) recordUpstream(network, "rpc", "unavailable");
+  else if (!answeredWithFailure(error)) recordUpstream(network, "rpc", "unavailable");
+  else if (kind === "unavailable") recordUpstream(network, "rpc", "server_errors");
 }
 
 /**
@@ -672,24 +732,91 @@ function inTurn<T>(pacer: Pacer | null, calls: number, send: () => Promise<T>): 
   return pacer.run(calls, sendNow, currentDeadline()?.signal);
 }
 
+/** Whether a read's connection broke while its request was still waiting for the answer. */
+const wasCut = (error: unknown): boolean => gotNoAnswer(error) && !isRequestOver();
+
+type RpcResponse = { data: unknown };
+
+const ledgerOfResponse = ({ data }: RpcResponse): number | null =>
+  ledgerOf(isRecord(data) ? data.result : undefined);
+
+/**
+ * Asks the provider at `url` until its answer comes from ledger `oldest` or a later one: another node
+ * may answer the next try, and the one that is behind gets there. `RPC_BEHIND_WAIT_MS` after the first
+ * older answer, which `behind` hears of, it is an outage. A read that waits keeps its place, and other
+ * reads may need it. So once one has waited in vain, no other does, not even one that had begun to:
+ * an older answer is an outage at once until the provider gets there or its cooldown ends.
+ */
+async function noOlderThan(
+  oldest: number,
+  url: string,
+  ask: () => Promise<RpcResponse>,
+  behind: (ledgers: number) => void
+): Promise<RpcResponse> {
+  let giveUpAt: number | undefined;
+  for (;;) {
+    const response = await ask();
+    const ledger = ledgerOfResponse(response);
+    if (ledger === null) return response;
+    if (ledger >= (overdue.get(url)?.ledger ?? Infinity)) overdue.delete(url);
+    if (ledger >= oldest) return response;
+    if (giveUpAt === undefined) {
+      giveUpAt = Date.now() + RPC_BEHIND_WAIT_MS;
+      behind(oldest - ledger);
+    }
+    if (Date.now() >= giveUpAt && !isRequestOver()) {
+      overdue.set(url, { ledger: oldest, until: Date.now() + RPC_PROVIDER_COOLDOWN_MS });
+    }
+    const isOverdue = (overdue.get(url)?.until ?? 0) > Date.now();
+    if (isOverdue || !(await waited(RPC_BEHIND_RETRY_MS))) throw new OlderRpcAnswer();
+  }
+}
+
 /**
  * Makes every request of a server wait for its turn, before it is counted, timed or bounded by the
  * client's timeout. A submit never waits: a signed transaction is only good for so long.
+ *
+ * A read whose connection breaks is made again. A submit never is: it may have arrived.
+ *
+ * The provider may answer each call from another node, and one can be a ledger behind. What a
+ * transaction is built on must not go back in time: after a position is seen gone, a balance from
+ * before the exit would leave out what it paid. So an answer about the ledger counts only if it is
+ * no older than any the request had from this provider when it asked.
  */
 function paceRequests(server: rpc.Server): rpc.Server {
   const client = server.httpClient;
-  const post = client.post.bind(client) as (...args: unknown[]) => Promise<unknown>;
-  client.post = ((...args: unknown[]) =>
-    methodOf(args[1]) === "sendTransaction"
-      ? post(...args)
-      : inTurn(pacerFor(server.serverURL), 1, () => post(...args))) as typeof client.post;
+  const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
+  const url = String(server.serverURL);
+  const newestKey = `newest-ledger:${url}`;
+  client.post = ((...args: unknown[]) => {
+    const method = methodOf(args[1]);
+    if (method === "sendTransaction") return post(...args);
+    const readSoFar = currentProviderPins();
+    const newest = (): number => (readSoFar?.get(newestKey) as number | undefined) ?? 0;
+    const oldest = isBuildingNothing() ? 0 : newest();
+    const send = (leaves?: () => void): Promise<RpcResponse> =>
+      inTurn(pacerFor(server.serverURL), 1, () => {
+        leaves?.();
+        return post(...args);
+      });
+    const isRepeatable = typeof method === "string" && isRead(method);
+    const ask = (): Promise<RpcResponse> => (isRepeatable ? againIfCut(send, wasCut) : send());
+    const warn = (behind: number): void =>
+      logger.warn({ message: "older rpc answer", from: server.serverURL.hostname, method, behind });
+    const answer = STATE_METHODS.has(method) ? noOlderThan(oldest, url, ask, warn) : ask();
+    return answer.then((response) => {
+      readSoFar?.set(newestKey, Math.max(newest(), ledgerOfResponse(response) ?? 0));
+      return response;
+    });
+  }) as typeof client.post;
   return server;
 }
 
 /**
  * Runs a read that reaches the request's provider over a connection of its own, as the Blend SDK
  * does. The `calls` requests it makes wait for their turn with the rest, and it is asked once more
- * if the provider turned it away.
+ * if the provider turned it away. One whose connection breaks is not made again: what it returns
+ * does not say its ledger, so a second answer from an older one could not be told.
  */
 export function readOverOwnConnection<T>(
   network: Network,

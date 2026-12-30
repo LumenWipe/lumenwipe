@@ -42,6 +42,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { UserBalance } from "@blend-capital/blend-sdk";
 import { Address, Contract, hash, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { shareWork } from "@/common/request-context";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import {
   codeRefOf,
@@ -1401,7 +1402,7 @@ function probedEntries(entries: ContractRegistryEntry[]): ContractRegistryEntry[
  *  account it read, though the keys kept can include a pool that account held. */
 interface SweepMemory {
   /** The sweeps that may use remembered pools, by network and address. */
-  inFlight: Map<string, Promise<DefiPositionsResult>>;
+  inFlight: Map<string, () => Promise<DefiPositionsResult>>;
   /** What the last sweep of each network and kind asked for, so the next one asks at once. */
   swept: Map<string, SweptKeys>;
   catalogues: Map<Network, PoolCatalogue>;
@@ -1450,15 +1451,14 @@ export function detectDefiPositionsViaDirectRead(
   const target: SweepTarget = { address, network, rpc, entries, memory };
   if (!deps.rememberedPools) return sweepInTurn(target, false);
   const key = `${network}\n${address}`;
-  let shared = memory.inFlight.get(key);
-  if (!shared) {
+  let result = memory.inFlight.get(key);
+  if (!result) {
     const known = recentCatalogue(target);
-    shared = (known ? sweep(target, known) : sweepInTurn(target, true)).finally(() =>
-      memory.inFlight.delete(key)
-    );
-    memory.inFlight.set(key, shared);
+    const read = known ? () => sweep(target, known) : () => sweepInTurn(target, true);
+    result = shareWork(() => read().finally(() => memory.inFlight.delete(key)));
+    memory.inFlight.set(key, result);
   }
-  return shared.then((result) => structuredClone(result));
+  return result().then((shared) => structuredClone(shared));
 }
 
 interface SweepTarget {

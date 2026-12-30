@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { isRequestOver, requestContextMiddleware } from "@/common/request-context";
 import * as contractRegistry from "@/lib/contract-registry";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import {
@@ -23,6 +24,7 @@ import {
 } from "./fixtures/testnet-direct-read-helpers";
 import { fakeRpcServer } from "../support/rpc-server";
 import { fakeFetch } from "../support/fetch";
+import { requestPair } from "../support/request-context";
 
 const HOLDER = Keypair.random().publicKey();
 const OTHER = Keypair.random().publicKey();
@@ -169,6 +171,29 @@ test("a sweep started after another settled reads the ledger again", async () =>
   expect(calls()).toBe(ONE_SWEEP + 1);
   expect(first.positions[0]).toMatchObject({ bTokenAmount: "5" });
   expect(second.positions[0]).toMatchObject({ bTokenAmount: "9" });
+});
+
+test("a shared sweep is not over for whoever waits when the request that started it is answered", async () => {
+  const inner = ledger(5n);
+  let over: boolean[] = [];
+  const rpc = fakeRpcServer({
+    getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      over.push(isRequestOver());
+      return inner.getLedgerEntries(...keys);
+    },
+  });
+  for (const reads of [ONE_SWEEP, 1]) {
+    over = [];
+    const { req, res } = requestPair();
+    requestContextMiddleware()(req, res, () => {
+      void detect(HOLDER, rpc);
+      res.end();
+      expect(isRequestOver()).toBe(true);
+    });
+    expect((await detect(HOLDER, rpc)).positions).toHaveLength(1);
+    expect(over).toEqual(Array(reads).fill(false));
+  }
 });
 
 test("a shared sweep cut off by the first caller's deadline degrades both, reporting nothing", async () => {
