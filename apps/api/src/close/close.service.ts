@@ -46,6 +46,7 @@ import {
 } from "@/lib/stellar/claim-predicates";
 import { InvalidSignatureError } from "@/lib/stellar/signature";
 import { UnreadTokensError } from "@/lib/stellar/soroban-tokens";
+import type { SubmitResult } from "@/lib/stellar/submit";
 import {
   InvalidXdrError,
   TxPendingError,
@@ -380,7 +381,7 @@ export class CloseService {
 
     try {
       const result = await this.submitter.submitAndWait(signedXdr, network);
-      if (signedXdrHasAccountMerge(signedXdr)) await this.countClose(network, result.txHash);
+      if (signedXdrHasAccountMerge(signedXdr)) await this.countClose(network, result);
       return { status: "success", hash: result.txHash, ledger: result.ledger };
     } catch (e) {
       if (e instanceof HttpException) throw e;
@@ -434,9 +435,13 @@ export class CloseService {
 
   /** Awaited, not fire-and-forget: Cloud Run stops giving the instance CPU once the response is
    *  sent. Bounded and never thrown, because the close itself already confirmed. */
-  private async countClose(network: Network, txHash: string): Promise<void> {
+  private async countClose(network: Network, { txHash, confirmed }: SubmitResult): Promise<void> {
     try {
-      await withTimeout(this.stats.record(network, txHash), COUNT_CLOSE_TIMEOUT_MS, "timed out");
+      await withTimeout(
+        this.stats.record(network, txHash, confirmed),
+        COUNT_CLOSE_TIMEOUT_MS,
+        "timed out"
+      );
     } catch (e) {
       this.logger.warn(`could not count close ${txHash}: ${e instanceof Error ? e.message : e}`);
     }

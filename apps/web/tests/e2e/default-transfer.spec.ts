@@ -19,7 +19,7 @@ import {
 } from "./helpers/flow";
 import { ANY_VALUE, copy, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
 
@@ -117,5 +117,6 @@ test("wallet variant: entering only the destination resolves every no-route asse
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 120_000 });
 
+  await expectAccountGone(source.publicKey());
   expect(Number(await balanceOf(destination.publicKey(), kept))).toBe(7);
 });

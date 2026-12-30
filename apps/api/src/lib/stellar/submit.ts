@@ -1,4 +1,10 @@
-import { TransactionBuilder, type rpc, xdr } from "@stellar/stellar-sdk";
+import {
+  FeeBumpTransaction,
+  type Transaction,
+  TransactionBuilder,
+  type rpc,
+  xdr,
+} from "@stellar/stellar-sdk";
 import { getRpcServer, nextRpcServer } from "./rpc";
 import {
   rpcErrorText,
@@ -12,6 +18,7 @@ import { checkTransactionSignatures, InvalidSignatureError } from "@/lib/stellar
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import type { Network } from "@/config/networks";
 import {
+  MERGE_POLL_INTERVAL_MS,
   POLL_INTERVAL_MS,
   RPC_READ_TIMEOUT_MS,
   SETTLE_WINDOW_MS,
@@ -38,6 +45,8 @@ const MAY_ALREADY_HAVE_LANDED: ReadonlySet<string> = new Set([
 export interface SubmitResult {
   txHash: string;
   ledger: number;
+  /** The answer that confirmed it. */
+  confirmed: rpc.Api.GetSuccessfulTransactionResponse;
 }
 
 export interface SubmitClock {
@@ -58,6 +67,14 @@ interface HashCheck {
   clock: SubmitClock;
   /** When the whole submit has to have answered. */
   until: number;
+  /** The wait between two reads by hash. */
+  pollMs: number;
+}
+
+/** Whether the transaction merges an account away, which nothing of its close comes after. */
+function closesAccount(tx: Transaction | FeeBumpTransaction): boolean {
+  const { operations } = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+  return operations.some((op) => op.type === "accountMerge");
 }
 
 export async function submitAndWait(
@@ -85,7 +102,8 @@ export async function submitAndWait(
   onStatus?.("Submitting to Stellar network...");
 
   const txHash = Buffer.from(tx.hash()).toString("hex");
-  const check: HashCheck = { txHash, server, clock, until };
+  const pollMs = closesAccount(tx) ? MERGE_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
+  const check: HashCheck = { txHash, server, clock, until, pollMs };
 
   // A prior call may have submitted this exact transaction and it confirmed, but the
   // caller never saw the response (network drop, client timeout). By the time a retry
@@ -96,7 +114,7 @@ export async function submitAndWait(
   const priorResult = await server.getTransaction(txHash);
   if (priorResult.status === "SUCCESS") {
     onStatus?.("Already confirmed.");
-    return { txHash, ledger: priorResult.ledger };
+    return { txHash, ledger: priorResult.ledger, confirmed: priorResult };
   }
   if (priorResult.status === "FAILED") throw rejectedBy(priorResult.resultXdr);
 
@@ -156,7 +174,7 @@ function settledOrThrow(
 ): SubmitResult {
   if (!verdict) noVerdict();
   if (verdict.status === "FAILED") throw rejectedBy(verdict.resultXdr);
-  return { txHash, ledger: verdict.ledger };
+  return { txHash, ledger: verdict.ledger, confirmed: verdict };
 }
 
 /**
@@ -164,12 +182,12 @@ function settledOrThrow(
  * about the transaction, so it only costs its turn: the question stays open until the budget ends.
  */
 async function pollByHash(check: HashCheck, stopAt: number): Promise<Verdict | null> {
-  const { txHash, server, clock } = check;
+  const { txHash, server, clock, pollMs } = check;
   while (true) {
     const seen = await readVerdict(server, txHash, Math.max(stopAt - clock.now(), 1_000));
     if (seen) return seen;
-    if (clock.now() + POLL_INTERVAL_MS >= stopAt) return null;
-    await clock.sleep(POLL_INTERVAL_MS);
+    if (clock.now() + pollMs >= stopAt) return null;
+    await clock.sleep(pollMs);
   }
 }
 

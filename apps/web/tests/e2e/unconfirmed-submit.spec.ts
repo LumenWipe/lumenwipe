@@ -8,7 +8,7 @@ import {
   expectSigningPanel,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone } from "./helpers/horizon";
 
 // The confirmation is lost after the transaction reached the network: the submit goes through
 // for real, and the browser is told the connection dropped. The screen has to reach completion
@@ -51,6 +51,5 @@ test("a confirmation lost after the send still reaches the completed state", asy
     0
   );
 
-  const merged = await fetch(`${HORIZON}/accounts/${source.publicKey()}`);
-  expect(merged.status).toBe(404);
+  await expectAccountGone(source.publicKey());
 });

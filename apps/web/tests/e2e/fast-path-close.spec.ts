@@ -15,7 +15,7 @@ import {
   expectSigningPanel,
 } from "./helpers/flow";
 import { copy } from "./helpers/copy";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // E2E coverage for the fused single-transaction fast-path, exercised end-to-end
 // against TESTNET through the real secret-key UI (not the custodial playground
@@ -160,7 +160,7 @@ test("fused close: data-entry-only account is merged in one signed transaction",
   await driveFusedClose(page, { source, destination: destination.publicKey() });
 
   // On-chain truth: the source account is gone (merged into the destination).
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 });
 
 // ── Test 2: account holding one liquid asset (convert + merge, fused) ─────────────
@@ -217,5 +217,5 @@ test("fused close: account with a liquid asset converts and merges in one transa
 
   await driveFusedClose(page, { source, destination: destination.publicKey() });
 
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 });

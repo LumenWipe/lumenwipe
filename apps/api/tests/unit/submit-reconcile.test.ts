@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
   Account,
+  Asset,
   Keypair,
   Networks,
   Operation,
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
-import type { rpc } from "@stellar/stellar-sdk";
+import type { rpc, Transaction } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  MERGE_POLL_INTERVAL_MS,
   POLL_INTERVAL_MS,
   RPC_READ_TIMEOUT_MS,
   SETTLE_WINDOW_MS,
@@ -28,15 +30,29 @@ import { fakeRpcServer } from "../support/rpc-server";
 
 const SOURCE = Keypair.random();
 
-const ENVELOPE = ((): { signed: string; hash: string } => {
-  const tx = new TransactionBuilder(new Account(SOURCE.publicKey(), "1"), {
+function signedWith(...operations: xdr.Operation[]): Transaction {
+  const builder = new TransactionBuilder(new Account(SOURCE.publicKey(), "1"), {
     fee: "100",
     networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(Operation.bumpSequence({ bumpTo: "200" }))
-    .setTimeout(30)
-    .build();
+  });
+  for (const operation of operations) builder.addOperation(operation);
+  const tx = builder.setTimeout(30).build();
   tx.sign(SOURCE);
+  return tx;
+}
+
+const BUMP = Operation.bumpSequence({ bumpTo: "200" });
+const RELAY = Keypair.random().publicKey();
+const MERGE = Operation.accountMerge({ destination: RELAY });
+const RELAYED = Operation.payment({
+  source: RELAY,
+  destination: Keypair.random().publicKey(),
+  asset: Asset.native(),
+  amount: "5",
+});
+
+const ENVELOPE = ((): { signed: string; hash: string } => {
+  const tx = signedWith(BUMP);
   return { signed: tx.toXDR(), hash: Buffer.from(tx.hash()).toString("hex") };
 })();
 
@@ -328,6 +344,86 @@ describe("the budget", () => {
   });
 });
 
+describe("how soon a verdict is given", () => {
+  const sponsored = (tx: Transaction): string => {
+    const sponsor = Keypair.random();
+    const bumped = TransactionBuilder.buildFeeBumpTransaction(sponsor, "200", tx, Networks.TESTNET);
+    bumped.sign(sponsor);
+    return bumped.toXDR();
+  };
+
+  /** When a transaction that shows up `after` ms after its send is answered for. */
+  async function answeredAt(
+    signed: string,
+    after: number,
+    sent: rpc.Api.SendTransactionResponse | Error = pending
+  ): Promise<number> {
+    const clock = fakeClock();
+    let sentAt: number | null = null;
+    const server = fakeRpcServer({
+      getTransaction: async () =>
+        sentAt !== null && clock.now() >= sentAt + after ? success : notFound,
+      sendTransaction: async () => {
+        sentAt = clock.now();
+        if (sent instanceof Error) throw sent;
+        return sent;
+      },
+    });
+    await submitAndWait(
+      signed,
+      "testnet",
+      undefined,
+      () => server,
+      () => null,
+      clock
+    );
+    return clock.now();
+  }
+
+  test.each<[string, string]>([
+    ["a merge", signedWith(MERGE).toXDR()],
+    ["a merge after the cleanup", signedWith(BUMP, MERGE).toXDR()],
+    ["a merge and the payment a relay makes with it", signedWith(MERGE, RELAYED).toXDR()],
+    ["a cleanup, a merge and that payment", signedWith(BUMP, MERGE, RELAYED).toXDR()],
+    ["a merge with a sponsored fee", sponsored(signedWith(MERGE, RELAYED))],
+  ])("%s is asked for every half second", async (_which, signed) => {
+    for (const after of [400, 3_100, 5_900]) {
+      expect((await answeredAt(signed, after)) - after).toBeLessThanOrEqual(500);
+      const unanswered = await answeredAt(signed, after, new Error("socket hang up"));
+      expect(unanswered - after).toBeLessThanOrEqual(500);
+    }
+  });
+
+  test.each<[string, string]>([
+    ["any other", ENVELOPE.signed],
+    ["any other with a sponsored fee", sponsored(signedWith(BUMP))],
+  ])("%s is asked for every three seconds", async (_which, signed) => {
+    expect(await answeredAt(signed, 3_100)).toBe(2 * POLL_INTERVAL_MS);
+    expect(await answeredAt(signed, 3_100, new Error("socket hang up"))).toBe(6_000);
+  });
+
+  test("a merge is looked for until the time of its submit is up", async () => {
+    const lastRead = SUBMIT_BUDGET_MS - MERGE_POLL_INTERVAL_MS;
+    expect(await answeredAt(signedWith(MERGE).toXDR(), lastRead)).toBe(lastRead);
+  });
+
+  test("a merge that never shows up is asked about no more than twice a second", async () => {
+    const { server, counts } = stub({ reads: [notFound], sends: [pending] });
+    await expect(
+      submitAndWait(
+        signedWith(MERGE).toXDR(),
+        "testnet",
+        undefined,
+        () => server,
+        () => null,
+        fakeClock()
+      )
+    ).rejects.toBeInstanceOf(TxPendingError);
+    expect(counts.reads).toBeLessThanOrEqual(1 + SUBMIT_BUDGET_MS / MERGE_POLL_INTERVAL_MS);
+    expect(MERGE_POLL_INTERVAL_MS).toBeGreaterThanOrEqual(500);
+  });
+});
+
 describe("retry and status", () => {
   const submitWith = (script: Script) => {
     const { server, counts } = stub(script);
@@ -375,7 +471,7 @@ describe("retry and status", () => {
       reads: [notFound, success],
       sends: [sendResult("DUPLICATE")],
     });
-    expect(await result).toEqual({ txHash: ENVELOPE.hash, ledger: 77 });
+    expect(await result).toEqual({ txHash: ENVELOPE.hash, ledger: 77, confirmed: success });
     expect(counts.sends).toBe(1);
     expect(statuses.at(-1)).toBe("Waiting for ledger confirmation...");
   });

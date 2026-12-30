@@ -7,6 +7,7 @@ import {
   defaultExchangeRegistry,
   defaultRpcServerFactory,
   submitterFor,
+  type RpcServerFactory,
 } from "@/common/ports";
 import { InMemoryMergeStatsStore } from "@/stats/merge-stats-store";
 import { StatsService } from "@/stats/stats.service";
@@ -20,13 +21,16 @@ export function inertStats(): StatsService {
   );
 }
 
-export function closeControllerWith(stats: StatsService): CloseController {
+export function closeControllerWith(
+  stats: StatsService,
+  serverFor: RpcServerFactory = defaultRpcServerFactory
+): CloseController {
   return new CloseController(
     new CloseService(
       stats,
       defaultCloseReader,
       defaultCloseBuilder,
-      submitterFor(defaultRpcServerFactory),
+      submitterFor(serverFor),
       defaultExchangeRegistry,
       defaultClock
     )

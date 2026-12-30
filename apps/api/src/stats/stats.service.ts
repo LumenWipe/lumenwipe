@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import type { rpc } from "@stellar/stellar-sdk";
 import type { DailyActivity, Network, StatsFeed, StatsTotals } from "@lumenwipe/types";
 import { MERGE_STATS_STORE, utcDate, type MergeStatsStore } from "./merge-stats-store";
 import { verifyMerge, type VerifiedMerge } from "./merge-verification";
@@ -6,7 +7,14 @@ import { verifyMerge, type VerifiedMerge } from "./merge-verification";
 export const MERGE_VERIFIER = Symbol("MERGE_VERIFIER");
 export const STATS_CLOCK = Symbol("STATS_CLOCK");
 
-export type MergeVerifier = (txHash: string, network: Network) => Promise<VerifiedMerge | null>;
+type Confirmation = rpc.Api.GetSuccessfulTransactionResponse;
+
+/** Reads the transaction from the network unless it is given the answer that confirmed it. */
+export type MergeVerifier = (
+  txHash: string,
+  network: Network,
+  confirmed?: Confirmation
+) => Promise<VerifiedMerge | null>;
 export type Clock = () => Date;
 
 export const FEED_RECENT_LIMIT = 50;
@@ -35,8 +43,8 @@ export class StatsService {
    * Counts a close only after confirming it on-chain and that this API built it; the caller's
    * word is never enough.
    */
-  async record(network: Network, txHash: string): Promise<RecordOutcome> {
-    const merge = await this.verify(txHash, network);
+  async record(network: Network, txHash: string, confirmed?: Confirmation): Promise<RecordOutcome> {
+    const merge = await this.verify(txHash, network, confirmed);
     if (!merge) return "unverified";
     if (!(await this.store.wasBuilt(network, merge.builtHash))) return "unverified";
 
@@ -110,5 +118,5 @@ export class StatsService {
   }
 }
 
-export const defaultMergeVerifier: MergeVerifier = (txHash, network) =>
-  verifyMerge(txHash, network);
+export const defaultMergeVerifier: MergeVerifier = (txHash, network, confirmed) =>
+  verifyMerge(txHash, network, confirmed && (async () => confirmed));

@@ -18,7 +18,7 @@ import {
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
 import { copy, apiCopy, copyText, phrase } from "./helpers/copy";
 import { EXECUTE } from "../../lib/i18n/messages/app/execute";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // E2E coverage for "the multisig path" - named as an explicit target in
 // docs/architecture.md §17 and never previously exercised end to end. Configures a real
@@ -146,7 +146,7 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
 
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 90_000 });
 
-  expect(await accountExists(master.publicKey())).toBe(false);
+  await expectAccountGone(master.publicKey());
 });
 
 /** Waits until the plan's "Remove extra signers" step reads as confirmed on the network. */
@@ -221,7 +221,7 @@ test("multisig close: a wallet that already signed cannot open a second prompt",
   expect(wallet.signRequests).toHaveLength(2);
   expect(wallet.signRequests[1].transactionXdr).toBeDefined();
   expect(wallet.signRequests[1].transactionXdr).not.toBe(wallet.signRequests[0].transactionXdr);
-  expect(await accountExists(master.publicKey())).toBe(false);
+  await expectAccountGone(master.publicKey());
 });
 
 /** Adds, as a second signer of `master` (weight 2, thresholds 2), the hash of a transaction that
@@ -304,7 +304,7 @@ test("pre-authorized close: the pasted transaction is decoded, confirmed by a se
 
   await submit.click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 90_000 });
-  expect(await accountExists(master.publicKey())).toBe(false);
+  await expectAccountGone(master.publicKey());
 });
 
 // Through the review gate, stopping short of signing (this test drives two separate signing
