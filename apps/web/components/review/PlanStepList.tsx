@@ -54,9 +54,14 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
               <p className="text-sm font-medium text-white/90">{plain.title}</p>
               <p className="text-xs text-fg-muted">{plain.line}</p>
               {(s.title || s.description) && (
-                <details className="mt-1 text-xs" data-testid="plan-step-details">
+                <details
+                  className="mt-1 text-xs"
+                  data-testid="plan-step-details"
+                  open={plain.detailsOpen || undefined}
+                >
                   <summary className="cursor-pointer text-accent hover:underline">
                     {STEP_PLAIN[locale].details}
+                    <span className="sr-only">: {plain.title}</span>
                   </summary>
                   <p className="mt-1 text-fg-muted">
                     {s.title && <span className="font-medium text-white/80">{s.title}. </span>}

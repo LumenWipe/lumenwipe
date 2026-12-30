@@ -52,34 +52,35 @@ export interface StepPlainCopy {
   cleanupLine: string;
   mergeRelayLine: string;
   details: string;
+  batch: (batch: string, total: string) => string;
 }
 
 const enPlain: StepPlainCopy = {
   lines: {
     NORMALIZE_SIGNERS: "Only your key keeps access to the account.",
-    REVOKE_SPONSORSHIP: "The accounts this one paid the reserve for pay their own again.",
+    REVOKE_SPONSORSHIP: "The accounts this one paid the reserve for pay their own.",
     REMOVE_DATA_ENTRIES: "Deletes the data a service saved on the account.",
     CANCEL_OFFERS: "Cancels the buy or sell orders not filled yet.",
     ADD_TRUSTLINE_FOR_CLAIM: "Adds the assets needed to claim the balances waiting for you.",
     CLAIM_BALANCES: "Adds the balances waiting for you to this account.",
     REMOVE_TRUSTLINES: "Removes the assets already at zero, which frees XLM Stellar holds back.",
     CLOSE_ACCOUNT:
-      "Does the whole cleanup and closes the account in one step. Its XLM goes to the destination.",
+      "Does the whole cleanup, changes its other assets to XLM and closes the account in one step. Its XLM goes to the destination.",
     MERGE: "Your account closes and its XLM goes straight to the destination.",
   },
   cleanupTitle: "Clean up the account",
   cleanupLine:
-    "Removes everything holding the account open and settles its balances. Sending to the exchange is the next step.",
+    "Removes everything holding the account open and changes its other assets to XLM. Sending to the exchange is the next step.",
   mergeRelayLine:
     "Your XLM goes through a shared intermediate account, which sends it on to the exchange.",
   details: "Show details",
+  batch: (batch: string, total: string): string => `(batch ${batch} of ${total})`,
 };
 
 const esPlain: StepPlainCopy = {
   lines: {
     NORMALIZE_SIGNERS: "Solo tu llave queda con permiso sobre la cuenta.",
-    REVOKE_SPONSORSHIP:
-      "Las cuentas a las que esta les pagaba la reserva vuelven a pagarla ellas mismas.",
+    REVOKE_SPONSORSHIP: "Las cuentas a las que esta les pagaba la reserva la pagan ellas mismas.",
     REMOVE_DATA_ENTRIES: "Borra los datos que algún servicio guardó en la cuenta.",
     CANCEL_OFFERS: "Cancela las órdenes de compra o venta que todavía no se completan.",
     ADD_TRUSTLINE_FOR_CLAIM:
@@ -88,14 +89,15 @@ const esPlain: StepPlainCopy = {
     REMOVE_TRUSTLINES:
       "Quita los activos que ya quedaron en cero, lo que libera XLM que Stellar retiene.",
     CLOSE_ACCOUNT:
-      "Hace toda la limpieza y cierra la cuenta en un solo paso. Sus XLM van al destino.",
+      "Hace toda la limpieza, cambia sus otros activos a XLM y cierra la cuenta en un solo paso. Sus XLM van al destino.",
     MERGE: "Tu cuenta se cierra y sus XLM se envían directo al destino.",
   },
   cleanupTitle: "Limpiar la cuenta",
   cleanupLine:
-    "Quita todo lo que mantiene la cuenta abierta y resuelve sus saldos. El envío al exchange es el paso siguiente.",
+    "Quita todo lo que mantiene la cuenta abierta y cambia sus otros activos a XLM. El envío al exchange es el paso siguiente.",
   mergeRelayLine: "Tus XLM pasan por una cuenta intermedia compartida, que los envía al exchange.",
   details: "Ver detalles",
+  batch: (batch, total) => `(lote ${batch} de ${total})`,
 };
 
 /** The plain wording the app shows for a step in place of the API's own, which stays in its details. */

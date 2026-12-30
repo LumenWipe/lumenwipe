@@ -100,8 +100,17 @@ test("a split step keeps its batch in the plain title", () => {
   const batch = { ...step(0, "REMOVE_TRUSTLINES"), title: "Remove trustlines (batch 1/2)" };
   render(<PlanStepList steps={[batch]} destinationAddress={DEST} viaRelay={false} />);
   expect(screen.getByTestId("plan-step").querySelector("p")?.textContent).toBe(
-    "Remove the assets from the account (batch 1/2)"
+    "Remove the assets from the account (batch 1 of 2)"
   );
+});
+
+test("removing the other keys starts with its details open, as it stays if the close stops", () => {
+  const steps = [step(0, "NORMALIZE_SIGNERS"), step(1, "MERGE")];
+  render(<PlanStepList steps={steps} destinationAddress={DEST} viaRelay={false} />);
+  const [signers, merge] = screen.getAllByTestId("plan-step-details");
+  expect((signers as HTMLDetailsElement).open).toBe(true);
+  expect((merge as HTMLDetailsElement).open).toBe(false);
+  expect(signers.querySelector("summary")?.textContent).toBe("Show details: Remove the other keys");
 });
 
 test("besides each step's details, the only focusable controls are the view tabs and the copy button", () => {

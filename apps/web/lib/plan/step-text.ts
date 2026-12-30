@@ -7,10 +7,12 @@ import type { PlannedStep } from "@/types/plan";
 export interface PlainStepText {
   title: string;
   line: string;
+  /** Its details start open: the API's text says what stays changed if the close stops. */
+  detailsOpen: boolean;
 }
 
 // The API names a split step's batch in its title, the only place the batch is carried.
-const BATCH = /\((?:batch|lote) \d+\/\d+\)$/;
+const BATCH = /\((?:batch|lote) (\d+)\/(\d+)\)$/;
 
 export function plainStepText(
   step: PlannedStep,
@@ -19,8 +21,12 @@ export function plainStepText(
   locale: Locale
 ): PlainStepText | null {
   const text = plainText(step, steps, viaRelay, locale);
-  const batch = typeof step.title === "string" ? step.title.match(BATCH)?.[0] : undefined;
-  return text && batch ? { ...text, title: `${text.title} ${batch}` } : text;
+  if (!text) return null;
+  const plain = { ...text, detailsOpen: step.type === "NORMALIZE_SIGNERS" };
+  const batch = typeof step.title === "string" ? step.title.match(BATCH) : null;
+  return batch
+    ? { ...plain, title: `${plain.title} ${STEP_PLAIN[locale].batch(batch[1]!, batch[2]!)}` }
+    : plain;
 }
 
 function plainText(
@@ -28,7 +34,7 @@ function plainText(
   steps: readonly PlannedStep[],
   viaRelay: boolean,
   locale: Locale
-): PlainStepText | null {
+): Omit<PlainStepText, "detailsOpen"> | null {
   const T = STEP_PLAIN[locale];
   switch (step.type) {
     case "HANDLE_ASSETS":
