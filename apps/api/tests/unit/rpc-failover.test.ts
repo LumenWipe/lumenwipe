@@ -19,6 +19,7 @@ import {
   pinRpcProvider,
   readLatestLedger,
   requestLedger,
+  resetRpcProviders,
   rpcReferenceLedger,
 } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
@@ -100,6 +101,7 @@ const realFallbacks = RPC_FALLBACKS.testnet;
 const realHeaders = RPC_HEADERS.testnet;
 
 beforeEach(() => {
+  resetRpcProviders();
   resetProviderFailoverCount();
   RPC_URLS.testnet = A;
   RPC_FALLBACKS.testnet = [{ url: B, headers: {} }];

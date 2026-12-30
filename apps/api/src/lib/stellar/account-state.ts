@@ -24,6 +24,7 @@ import {
   withHorizonFailover,
 } from "./provider-failover";
 import { createDeadline, type Deadline } from "@/common/deadline";
+import { runBuildingNothing } from "@/common/request-context";
 import { ACCOUNT_INDEX_RESERVE_MS, readIndexedAccount, type AccountIndex } from "./indexed-account";
 import { resolveDeadline, UpstreamError } from "./upstream-client";
 import {
@@ -267,8 +268,9 @@ export interface AccountReadOptions {
   recentCloseActivity?: boolean;
   /** The caller shows what it reads and builds nothing from it. Positions and tokens are then read
    *  beside the account instead of after it, detection may take the lists of AMM pools from a
-   *  recent sweep (`DirectReadDeps.rememberedPools`), and a detection that failed is an unconfirmed
-   *  result instead of a failed read. Default false; see `readAccountStateFrom`. */
+   *  recent sweep (`DirectReadDeps.rememberedPools`), RPC reads may start before the provider's
+   *  health check has answered, and a detection that failed is an unconfirmed result instead of a
+   *  failed read. Default false; see `readAccountStateFrom`. */
   buildsNothing?: boolean;
   /** Where the account is read from when every Horizon-compatible provider is down. Used only with
    *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
@@ -784,8 +786,10 @@ export async function getAccountState(
   network: Network = "testnet",
   options: AccountReadOptions = {}
 ): Promise<AccountState> {
-  return readAccountStateFrom(address, network, horizonDepsFor(network), defiPositionsDepsFor(), {
-    fallbacks: horizonFallbacksFor(network),
-    ...options,
-  });
+  const read = (): Promise<AccountState> =>
+    readAccountStateFrom(address, network, horizonDepsFor(network), defiPositionsDepsFor(), {
+      fallbacks: horizonFallbacksFor(network),
+      ...options,
+    });
+  return options.buildsNothing ? runBuildingNothing(read) : read();
 }

@@ -19,7 +19,7 @@ import { RPC_RATE_LIMITS, rpcRateLimit } from "@/config/rpc-limits";
 import { currentUpstreamMs } from "@/common/request-context";
 import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { mapDomainError, PLAN_ERRORS, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
-import { getRpcServer, readLatestLedger, resetRpcCooldowns } from "@/lib/stellar/rpc";
+import { getRpcServer, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
 import { submitAndWait } from "@/lib/stellar/submit";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -156,12 +156,12 @@ function useLoneProvider(): string {
 }
 
 beforeEach(() => {
-  resetRpcCooldowns();
+  resetRpcProviders();
   resetProviderFailoverCount();
 });
 
 afterEach(() => {
-  resetRpcCooldowns();
+  resetRpcProviders();
   setSystemTime();
   globalThis.fetch = realFetch;
   RPC_URLS.testnet = realPrimary;

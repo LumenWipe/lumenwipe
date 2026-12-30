@@ -26,7 +26,7 @@ import { ahead } from "@/lib/utils/ahead";
 import { assetToSdkAsset } from "@/lib/utils/assets";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { describeError } from "@/lib/utils/errors";
-import { getRpcServer, requestLedger, type LatestLedger } from "./rpc";
+import { getRpcServer, recentLedger, requestLedger, type LatestLedger } from "./rpc";
 
 /**
  * Soroban (SEP-41) token balances an account holds directly - the tokens the close must decide
@@ -78,6 +78,9 @@ export interface SorobanTokensDeps {
   rpc: SorobanTokenRpc;
   /** The event scan starts from this one, EVENTS_LEDGERS back. */
   latestLedger: () => Promise<LatestLedger>;
+  /** One the network had reached minutes ago, or null. With it the scan does not wait for the
+   *  latest. */
+  recentLedger: () => number | null;
   /** StellarIndex, or null to leave it out. */
   indexer: IndexerClient | null;
   /** Contracts the bundled lists know for this network. */
@@ -107,6 +110,9 @@ export const INDEXER_TIMEOUT_MS = 4_000;
 /** Ledgers the event scan covers, the newest one included: about the last 5.5 hours. The public RPC
  *  refuses a much wider range under its processing cap. */
 export const EVENTS_LEDGERS = 4_000;
+/** How much earlier the scan starts from a recent ledger: the provider that answers may be a little
+ *  behind the one that showed it. */
+export const RECENT_LEDGER_MARGIN = 10;
 export const EVENTS_PAGE_LIMIT = 1_000;
 /** Pages read of each topic shape. The RPC gives the oldest events first, so past this the newest
  *  ones are left unread and the coverage entry says so. */
@@ -139,6 +145,7 @@ export function defaultSorobanTokensDeps(
   return {
     rpc: getRpcServer(network),
     latestLedger: () => requestLedger(network),
+    recentLedger: () => recentLedger(network),
     indexer: options.useIndexer === false ? null : defaultIndexerClient(network),
     listCandidates: bundledListCandidates(network),
     manualCandidates,
@@ -350,7 +357,7 @@ function isAssetContract(event: stellarRpc.Api.EventResponse, network: Network):
 /** What the event scan reads with: no positions, no lists. */
 type TokenEventScanDeps = Pick<
   SorobanTokensDeps,
-  "rpc" | "latestLedger" | "now" | "budgetMs" | "scanEvents"
+  "rpc" | "latestLedger" | "recentLedger" | "now" | "budgetMs" | "scanEvents"
 >;
 
 interface EventsRead {
@@ -383,7 +390,7 @@ async function readEvents(
             ? { startLedger: fromLedger, filters, limit: EVENTS_PAGE_LIMIT }
             : { cursor, filters, limit: EVENTS_PAGE_LIMIT }
         ),
-        Math.min(left, RPC_CALL_TIMEOUT_MS),
+        left,
         "getEvents"
       );
       for (const event of answer.events) {
@@ -423,22 +430,42 @@ async function eventCandidates(
   deps: TokenEventScanDeps,
   deadline: number
 ): Promise<EventScan> {
-  const { sequence: latest } = await withTimeout(
-    deps.latestLedger(),
-    Math.max(1, Math.min(deadline - deps.now(), RPC_CALL_TIMEOUT_MS)),
-    "latest ledger"
+  const latest = ahead(
+    withTimeout(
+      deps.latestLedger(),
+      Math.max(1, Math.min(deadline - deps.now(), RPC_CALL_TIMEOUT_MS)),
+      "latest ledger"
+    )
   );
-  const fromLedger = Math.max(1, latest - EVENTS_LEDGERS + 1);
-  const reads = await Promise.all(
-    creditTopics(address).map((topics) => readEvents(topics, fromLedger, network, deps, deadline))
-  );
+  const searchFrom = (ledger: number): Promise<EventsRead[]> =>
+    Promise.all(
+      creditTopics(address).map((topics) => readEvents(topics, ledger, network, deps, deadline))
+    );
+  const firstFor = (ledger: number): number => Math.max(1, ledger - EVENTS_LEDGERS + 1);
+
+  const recent = deps.recentLedger();
+  const start = recent === null ? (await latest).sequence : recent - RECENT_LEDGER_MARGIN;
+  let fromLedger = firstFor(start);
+  let reads = await searchFrom(fromLedger);
+  const { sequence } = await latest;
+  // Started from a ledger the provider had not reached, the search covered too little or nothing.
+  if (sequence < start) {
+    fromLedger = firstFor(sequence);
+    reads = await searchFrom(fromLedger);
+  }
+  let toLedger = Math.min(...reads.map(({ through }) => through));
+  // The provider can be a little behind at first, and nobody looks later for what the search
+  // missed at its end. It goes on from the last ledger it had, and what was found stays found.
+  if (toLedger < sequence && reads.every(({ stopped }) => !stopped)) {
+    const rest = await searchFrom(toLedger);
+    reads = [...reads, ...rest];
+    toLedger = Math.min(...rest.map(({ through }) => through));
+  }
   const stops = reads.flatMap(({ stopped }) => stopped ?? []);
   const failure = stops.find(({ failed }) => failed);
   return {
     contracts: newestFirst(reads),
-    scanned: failure
-      ? null
-      : { fromLedger, toLedger: Math.min(...reads.map(({ through }) => through)) },
+    scanned: failure ? null : { fromLedger, toLedger },
     stoppedEarly: (failure ?? stops[0])?.detail ?? null,
   };
 }

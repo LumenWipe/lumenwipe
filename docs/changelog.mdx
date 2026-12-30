@@ -15,6 +15,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 ### 2026-12-30
 
 - **API:** On mainnet, an analysis or a plan goes on as soon as it has read the account's DeFi positions from the ledger, and no longer waits for OctoPos as well. OctoPos's answer is still used when it comes first, and waited for when the ledger read fails.
+- **API:** On mainnet, an analysis or a plan sends its first RPC reads beside the provider's health check instead of after it. Rounds that build transactions still check the provider first.
 
 ### 2026-12-29
 
