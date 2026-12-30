@@ -822,10 +822,16 @@ test("execution-wizard › the signer picker is not rendered while the close is 
   expect(screen.queryByRole("button", { name: "Use secret key (advanced)" })).toBeNull();
 });
 
-function wizardStep(index: number, title: string, status: string, txHash: string | null = null) {
+function wizardStep(
+  index: number,
+  title: string,
+  status: string,
+  txHash: string | null = null,
+  type = "MERGE"
+) {
   return {
     index,
-    type: "MERGE",
+    type,
     title,
     description: "",
     operationCount: 1,
@@ -840,8 +846,8 @@ function wizardStep(index: number, title: string, status: string, txHash: string
 test("execution-wizard › the highlighted step is the first unconfirmed one, in both step lists", () => {
   useDemolishStore.setState({
     executionPlan: [
-      wizardStep(0, "Remove signers", "confirmed", "a".repeat(64)),
-      wizardStep(1, "Close offers", "failed"),
+      wizardStep(0, "Remove signers", "confirmed", "a".repeat(64), "NORMALIZE_SIGNERS"),
+      wizardStep(1, "Close offers", "failed", null, "CANCEL_OFFERS"),
       wizardStep(2, "Merge account", "pending"),
     ],
   } as never);
@@ -852,7 +858,7 @@ test("execution-wizard › the highlighted step is the first unconfirmed one, in
   for (const list of lists) {
     const current = list.querySelectorAll("[aria-current='step']");
     expect(current).toHaveLength(1);
-    expect(current[0].textContent).toContain("Close offers");
+    expect(current[0].textContent).toContain("Cancel the open orders");
     expect(current[0].textContent).toContain("Failed");
     expect(list.textContent).toContain("Confirmed");
     expect(list.textContent).toContain("Waiting");
