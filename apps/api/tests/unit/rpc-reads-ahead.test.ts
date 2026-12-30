@@ -263,12 +263,12 @@ test("what builds nothing, or is shared with other requests, is still part of it
     ]) {
       expect(current()).toBeDefined();
       expect(runBuildingNothing<unknown>(current)).toBe(current());
-      expect(await shareWork<unknown>(async () => current())()).toBe(current());
+      expect(await shareWork<unknown>(async () => current()).join()).toBe(current());
     }
-    expect(await shareWork(async () => isRequestOver())()).toBe(false);
+    expect(await shareWork(async () => isRequestOver()).join()).toBe(false);
     for (const run of [runBuildingNothing, <T>(fn: () => T): T => fn()]) {
       const shared = run(() => shareWork(async () => isBuildingNothing()));
-      expect(await shared()).toBe(run(isBuildingNothing));
+      expect(await shared.join()).toBe(run(isBuildingNothing));
     }
   });
 });
@@ -282,9 +282,9 @@ test("work that has ended is over for what it left running, whoever asks for its
         return outcome();
       });
       expect(leftRunning()).toBe(false);
-      await shared().catch(() => undefined);
+      await shared.join().catch(() => undefined);
       expect(leftRunning()).toBe(true);
-      await shared().catch(() => undefined);
+      await shared.join().catch(() => undefined);
       expect(leftRunning()).toBe(true);
       expect(isRequestOver()).toBe(false);
     }

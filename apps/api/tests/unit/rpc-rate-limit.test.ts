@@ -27,6 +27,7 @@ import {
   runBuildingNothing,
   runInOwnContext,
   shareWork,
+  type SharedWork,
 } from "@/common/request-context";
 import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { mapDomainError, PLAN_ERRORS, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
@@ -1094,11 +1095,11 @@ test("work shared by several requests is asked again until the last of them is o
   ]) {
     const lone = useLoneProvider();
     const calls = fakeRpc({ [lone]: scripted("getLedgerEntries", ...answered) });
-    let shared!: () => Promise<unknown>;
-    const starter = inRequestThatEnds(() => (shared = shareWork(entries))(), isAnswered);
+    let shared!: SharedWork<unknown>;
+    const starter = inRequestThatEnds(() => (shared = shareWork(entries)).join(), isAnswered);
     const outcomes = await Promise.allSettled([
       starter,
-      ...others.map((end) => inRequestThatEnds(shared, end)),
+      ...others.map((end) => inRequestThatEnds(() => shared.join(), end)),
     ]);
     const status = asks === 2 ? "fulfilled" : "rejected";
     expect(outcomes.map((o) => o.status)).toEqual(Array(1 + others.length).fill(status));

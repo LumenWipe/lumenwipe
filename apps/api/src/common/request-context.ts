@@ -85,13 +85,18 @@ export function isBuildingNothing(): boolean {
   return storage.getStore()?.buildsNothing === true;
 }
 
+/** Work that several requests may wait for. */
+export interface SharedWork<T> {
+  /** Gives the current request the result, and keeps the work going for as long as it waits. */
+  join(): Promise<T>;
+}
+
 /**
- * Starts work that other requests may wait for too. Each of them gets the result from the function
- * this returns. The work is over, as `isRequestOver` tells, once all of them are, once the request
- * that started it has used its whole upstream budget, or once it has ended. That function can be kept
- * for later requests: it holds on to none of those that waited.
+ * Starts work that other requests may join. It is over, as `isRequestOver` tells, once all of them
+ * are, once the request that started it has used its whole upstream budget, or once it has ended.
+ * What this returns can be kept for later requests: it holds on to none of those that waited.
  */
-export function shareWork<T>(work: () => Promise<T>): () => Promise<T> {
+export function shareWork<T>(work: () => Promise<T>): SharedWork<T> {
   const starter = storage.getStore();
   let waiting: Array<RequestContext | undefined> | null = [starter];
   const isAnswered = (): boolean =>
@@ -101,9 +106,11 @@ export function shareWork<T>(work: () => Promise<T>): () => Promise<T> {
     waiting = null;
   };
   result.then(letGo, letGo);
-  return () => {
-    waiting?.push(storage.getStore());
-    return result;
+  return {
+    join() {
+      waiting?.push(storage.getStore());
+      return result;
+    },
   };
 }
 

@@ -76,7 +76,7 @@ async function play(
   resetRpcProviders();
   let requests = 0;
   globalThis.fetch = fakeFetch((url, init) =>
-    url.startsWith(HORIZON)
+    new URL(url).origin === HORIZON
       ? horizonAnswer(url.slice(HORIZON.length), now)
       : rpcAnswer(String(init?.body), requests++ === late ? IN_THE_POOL : now)
   );

@@ -4,7 +4,7 @@ import {
   MAX_SOROBAN_INCLUSION_FEE_STROOPS,
   SOROBAN_FEE_STATS_TTL_MS,
 } from "@/config/constants";
-import { shareWork } from "@/common/request-context";
+import { shareWork, type SharedWork } from "@/common/request-context";
 import { english, localized, text } from "@/i18n/text";
 
 export type FeeStatsRpc = Pick<rpc.Server, "getFeeStats">;
@@ -21,7 +21,7 @@ export class SorobanFeeSurgeError extends Error {
 
 interface CachedBid {
   at: number;
-  bid: () => Promise<bigint | null>;
+  bid: SharedWork<bigint | null>;
 }
 
 const cache = new WeakMap<FeeStatsRpc, CachedBid>();
@@ -56,7 +56,7 @@ export async function sorobanInclusionFee(
     entry = { at: now(), bid: shareWork(() => readBid(server)) };
     cache.set(server, entry);
   }
-  const bid = await entry.bid();
+  const bid = await entry.bid.join();
   if (bid === null) {
     if (cache.get(server) === entry) cache.delete(server);
     return BigInt(MAX_SOROBAN_INCLUSION_FEE_STROOPS);
