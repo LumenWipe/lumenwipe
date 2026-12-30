@@ -13,6 +13,7 @@ import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import { fetchClosePlan } from "@/lib/api/close-client";
 import { loadAnalysis, readAccount, type ClaimAnswers } from "@/lib/api/analyze-client";
+import { claimAskedAhead, type AnswersAhead } from "@/lib/api/ask-ahead";
 import type { BusyRetryOptions } from "@/lib/api/busy-retry";
 import { useBusyWait } from "@/hooks/useBusyWait";
 import BusyRetryNotice from "@/components/plan/BusyRetryNotice";
@@ -192,36 +193,30 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     (
       answers: ClaimAnswers,
       tokens: readonly string[] = [],
-      busy?: BusyRetryOptions
+      busy?: BusyRetryOptions,
+      ahead?: AnswersAhead | null
     ): Promise<PlanResponse> => {
       const state = useDemolishStore.getState();
       plannedAnswers.current = planAnswersKey(state);
       const locale = appLocale();
       askedLocale.current = locale;
       const planSource = effectiveSource as string;
-      return fetchClosePlan(
-        {
-          source: planSource,
-          decisions: [
-            ...discoveredTokensToDecisions(tokens),
-            ...claimableSelectionsToDecisions(answers),
-            ...defiPositionsAcknowledgementToDecisions(
-              state.defiPositionsAcknowledgedFor,
-              planSource
-            ),
-            ...issuerSupplyAcknowledgementToDecisions(
-              state.issuerSupplyAcknowledgedFor,
-              planSource
-            ),
-            ...positionsLeftBehindToDecisions(state.positionsLeftBehind, planSource),
-            ...defaultTransferDecisions(state.transferDefaults),
-          ],
-        },
-        routeNetwork,
-        busy?.signal,
-        busy,
-        locale
-      );
+      const body = {
+        source: planSource,
+        decisions: [
+          ...discoveredTokensToDecisions(tokens),
+          ...claimableSelectionsToDecisions(answers),
+          ...defiPositionsAcknowledgementToDecisions(
+            state.defiPositionsAcknowledgedFor,
+            planSource
+          ),
+          ...issuerSupplyAcknowledgementToDecisions(state.issuerSupplyAcknowledgedFor, planSource),
+          ...positionsLeftBehindToDecisions(state.positionsLeftBehind, planSource),
+          ...defaultTransferDecisions(state.transferDefaults),
+        ],
+      };
+      const answered = ahead ? () => ahead.plan(body, locale) : undefined;
+      return fetchClosePlan(body, routeNetwork, busy?.signal, busy, locale, answered);
     },
     [effectiveSource, routeNetwork]
   );
@@ -301,6 +296,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     reloadWait.current?.abort();
     const waits = new AbortController();
     reloadWait.current = waits;
+    const ahead = claimAskedAhead(routeNetwork, effectiveSource);
 
     // Set when the account read itself failed, so its own message survives the catch below
     // instead of being flattened into the generic one.
@@ -309,12 +305,16 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
     try {
       const { plan } = await loadAnalysis({
         fetchAccount: () =>
-          readAccount(routeNetwork, effectiveSource, undefined, waitFor(waits)).catch(
-            (err: unknown) => {
-              accountError = toUserMessage(err, "analyze");
-              throw err;
-            }
-          ),
+          readAccount(
+            routeNetwork,
+            effectiveSource,
+            undefined,
+            waitFor(waits),
+            ahead?.account
+          ).catch((err: unknown) => {
+            accountError = toUserMessage(err, "analyze");
+            throw err;
+          }),
         // The API derives blockers and per-asset convertibility (via server-side path
         // finding) from a plan built with no destination yet. The final plan is requested
         // with the destination + decisions when the user asks to review the full plan.
@@ -331,12 +331,12 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         // `tokens` is empty on the first call - it runs alongside the account read, so nothing
         // is known yet - and carries what the account turned out to hold on the re-plan
         // loadAnalysis makes when the first plan could not have known about them.
-        fetchPlan: (answers, tokens) => requestPlan(answers, tokens, waitFor(waits)),
+        fetchPlan: (answers, tokens) => requestPlan(answers, tokens, waitFor(waits), ahead),
         // Loaded here, not at signing time: verify() is synchronous and runs immediately before
         // the signature, so it cannot await a fetch at that moment. A failure leaves the bundled
         // floor in place; whether that floor may be relied on is decided separately by its own
         // expiry, not by whether this call happened to succeed.
-        loadRegistry: loadServedRegistry,
+        loadRegistry: () => loadServedRegistry(ahead?.registry),
         readAnswers: () => useDemolishStore.getState().claimableBalanceSelections,
         applyAccount: (accountData) => {
           if (accountSeq.current !== reading) return;
@@ -379,6 +379,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
           });
       }
     } finally {
+      ahead?.drop();
       if (!isStale()) {
         setLoading(false);
         replanInFlight.current = false;

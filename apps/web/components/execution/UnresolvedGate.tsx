@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Network } from "@/config/networks";
 import UnconfirmedPanel from "./UnconfirmedPanel";
+import { dropAskedAhead } from "@/lib/api/ask-ahead";
 import { findUnresolved } from "@/lib/session/recovery";
 import { settleRecorded } from "@/lib/session/settle-unconfirmed";
 import { CHECK_FAILED_NOTICE, CLOSE_FINISHED_NOTICE } from "@/lib/utils/user-error";
@@ -34,6 +35,8 @@ export default function UnresolvedGate({ network, source, children }: Unresolved
     let live = true;
     void findUnresolved(network, source).then((found) => {
       if (!live) return;
+      // What was asked for before the outcome is known may not be true once it is.
+      if (found?.unconfirmed) dropAskedAhead();
       setSession(found);
       setLoaded(key);
     });

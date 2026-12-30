@@ -9,6 +9,7 @@ import {
   resolveServedRegistry,
   type RegistryEntry,
 } from "./merge";
+import { requestRegistry } from "./request";
 import { parseSignature } from "./signature";
 import { REGISTRY_SIGNING_KEYS } from "./trust-roots";
 
@@ -103,12 +104,6 @@ export function isRegistryUsable(now: Date = new Date()): boolean {
   return isUsableAt(current.validUntil, now);
 }
 
-/** The registry is small and served from our own API; anything slower than this is a stall,
- *  not a slow response. */
-const REGISTRY_FETCH_TIMEOUT_MS = 8_000;
-
-type RegistryFetch = (input: string) => Promise<Response>;
-
 /**
  * Fetches the served registry and merges it over the bundled floor, or returns null when the
  * endpoint fails or answers with something that is not a registry. Reads nothing from, and
@@ -116,17 +111,10 @@ type RegistryFetch = (input: string) => Promise<Response>;
  * calls this, so viewing it can never change what a close is checked against.
  */
 export async function fetchServedRegistry(
-  // Narrower than `typeof fetch` on purpose: this only ever GETs one path, and the full
-  // signature drags in properties (`preconnect`) a test double has no reason to implement.
-  fetchImpl: RegistryFetch = (input) =>
-    fetch(input, { signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS) })
+  ask: () => Promise<Response> = requestRegistry
 ): Promise<RegistrySnapshot | null> {
   try {
-    // Bounded. A failure degrades to the floor, but a hang does not degrade at all - the
-    // analyze page awaits this between the account read and the plan fetch, so an endpoint
-    // that accepts the connection and never answers leaves the user on the spinner with no
-    // error, no retry and no way out but a reload.
-    const res = await fetchImpl("/api/config/exchange-registry");
+    const res = await ask();
     if (!res.ok) return null;
     const merged = resolveServedRegistry(EMBEDDED, await res.json(), {
       ...pinnedRegistryTrust(),
@@ -159,8 +147,8 @@ export async function fetchServedRegistry(
  * adopting a payload with no freshness fields: with nothing to expire, the fail-closed gate
  * silently becomes a no-op.
  */
-export async function loadServedRegistry(fetchImpl?: RegistryFetch): Promise<RegistrySnapshot> {
-  const served = await fetchServedRegistry(fetchImpl);
+export async function loadServedRegistry(ask?: () => Promise<Response>): Promise<RegistrySnapshot> {
+  const served = await fetchServedRegistry(ask);
   if (served !== null) current = served;
   return current;
 }

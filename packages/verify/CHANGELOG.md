@@ -19,6 +19,9 @@ release is cut.
   have announced and can apply from 2027-01-01, in the new entry fields `announcedWasmHash` and
   `announcedVerifiedBy`. The current codes stay recognized. The addresses are unchanged, and so is
   verification.
+- The bundled exchange registry module takes its request for the served registry from a file of its
+  own, and lets its caller hand it an answer already asked for. Neither is exported from the package
+  entry point, and verification and the bundled registry are unchanged.
 
 ## [0.10.0] - 2026-12-24
 

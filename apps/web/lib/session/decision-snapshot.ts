@@ -7,7 +7,8 @@ import type { SavedDecisions } from "@/types/session";
 /** The shape of a saved snapshot. One from another version is not restored. */
 export const DECISIONS_VERSION = 1;
 
-const PREFIX = "lumenwipe:decisions:";
+/** The `sessionStorage` key of a close's answers, before its network and account. */
+export const DECISIONS_KEY_PREFIX = "lumenwipe:decisions:";
 
 /** What this tab keeps of a close's inputs across a reload: the user's own answers, never a key,
  *  a signature, a transaction, the plan or anything the close sent. Consent to leave a DeFi
@@ -46,7 +47,7 @@ const SELECTIONS: readonly string[] = ["claim", "add_trustline_then_claim", "for
 const MEMO_TYPES: readonly unknown[] = ["text", "id", "hash", null];
 
 function keyOf(network: Network, source: string): string {
-  return `${PREFIX}${network}:${source}`;
+  return `${DECISIONS_KEY_PREFIX}${network}:${source}`;
 }
 
 function storage(): Storage | null {
@@ -159,7 +160,7 @@ export function savedSource(network: Network): SavedSource {
   const store = storage();
   if (!store) return { kind: "failed", reason: UNREADABLE };
   try {
-    const prefix = `${PREFIX}${network}:`;
+    const prefix = `${DECISIONS_KEY_PREFIX}${network}:`;
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i);
       if (key?.startsWith(prefix)) return { kind: "found", source: key.slice(prefix.length) };
@@ -176,7 +177,7 @@ export function writeDecisions(snapshot: DecisionSnapshot): void {
   if (!store) return;
   try {
     const key = keyOf(snapshot.network, snapshot.source);
-    const prefix = `${PREFIX}${snapshot.network}:`;
+    const prefix = `${DECISIONS_KEY_PREFIX}${snapshot.network}:`;
     const others: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i);
@@ -197,7 +198,7 @@ export function forgetDecisions(): void {
     const keys: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i);
-      if (k?.startsWith(PREFIX)) keys.push(k);
+      if (k?.startsWith(DECISIONS_KEY_PREFIX)) keys.push(k);
     }
     keys.forEach((k) => store.removeItem(k));
   } catch {

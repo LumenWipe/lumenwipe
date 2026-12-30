@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, AlertTriangle } from "lucide-react";
+import type { Network } from "@/config/networks";
 import { isValidGAddress } from "@/lib/utils/validation";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import { useWalletKitConnection } from "@/hooks/useWalletKitConnection";
 import { AddressField } from "@/components/ui/address-field";
 import WalletConnectPanel from "@/components/wallet/WalletConnectPanel";
+import { askAhead, dropAskedAhead } from "@/lib/api/ask-ahead";
 import { findUnresolved } from "@/lib/session/recovery";
 import { findResumableFor, resumeSavedClose } from "@/lib/session/resume";
 import { Button } from "@/components/ui/button";
@@ -16,9 +18,20 @@ import { Callout } from "@/components/ui/callout";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { ENTRY } from "@/lib/i18n/messages/app/entry";
 import { noticeText } from "@/lib/i18n/notice";
+import type { SessionRecord } from "@/types/session";
+
+type PrefetchOptions = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>;
+
+/** A plain prefetch of a page rendered per request stops at its loading state, without its code. */
+const WHOLE_PAGE = { kind: "full" } as PrefetchOptions;
 
 function shortKey(key: string): string {
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+/** The close this browser holds for the account, whose page asks what it needs for itself. */
+async function closeOnRecord(network: Network, source: string): Promise<SessionRecord | null> {
+  return (await findUnresolved(network, source)) ?? (await findResumableFor(network, source));
 }
 
 /** `secondary` when the page offers a saved close to resume first: this starts a different one. */
@@ -49,6 +62,27 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
     walletAddress !== null && source === walletAddress && walletConnection.network === "no";
   const canProceed = isValidGAddress(source) && !wrongNetwork;
 
+  // An account is asked about before the button is pressed once the visitor has named it here: typed
+  // it, connected its wallet, or reached for the button that has it. A wallet from an earlier visit
+  // names none. One from a wallet waits until the wallet has been asked which network it is on.
+  const [reachedFor, setReachedFor] = useState<string | null>(null);
+  const settled = !fromWallet || !walletConnection.checking;
+  const namedHere = detached || attached > 0 || reachedFor === source;
+  const named = canProceed && settled && namedHere ? source : null;
+
+  useEffect(() => {
+    if (!named) return;
+    let live = true;
+    void closeOnRecord(network, named).then((record) => {
+      if (!live || record) return;
+      askAhead(network, named);
+      router.prefetch(`/${network}/analyze?source=${named}`, WHOLE_PAGE);
+    });
+    return () => {
+      live = false;
+    };
+  }, [network, named, router]);
+
   function handleType(value: string): void {
     setTyped(value);
     setDetached(true);
@@ -72,15 +106,16 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
 
     try {
       // The account may be gone with its merge unconfirmed: the gate on /analyze settles that.
-      if (!(await findUnresolved(network, source))) {
-        // A close of this account already saved here is continued, never started a second time.
-        const saved = await findResumableFor(network, source);
-        if (saved) {
-          resumeSavedClose(saved, network);
-        } else {
-          initSession();
-          setPhase("ANALYZING");
-        }
+      const unresolved = await findUnresolved(network, source);
+      // A close of this account already saved here is continued, never started a second time.
+      const saved = unresolved ? null : await findResumableFor(network, source);
+      if (saved) resumeSavedClose(saved, network);
+      if (unresolved || saved) {
+        dropAskedAhead();
+      } else {
+        initSession();
+        setPhase("ANALYZING");
+        askAhead(network, source);
       }
       router.push(`/${network}/analyze?source=${source}`);
     } catch {
@@ -136,6 +171,8 @@ export default function AccountEntryForm({ secondary = false }: { secondary?: bo
 
       <Button
         onClick={handleAnalyze}
+        onPointerEnter={() => setReachedFor(source)}
+        onFocus={() => setReachedFor(source)}
         disabled={!canProceed || analyzing}
         loading={analyzing}
         variant={secondary ? "secondary" : "primary"}

@@ -6,6 +6,7 @@ import * as navigation from "next/navigation";
 import AnalyzePage from "@/app/(app)/[network]/analyze/page";
 import UnresolvedGate from "@/components/execution/UnresolvedGate";
 import AccountEntryForm from "@/components/account-entry/AccountEntryForm";
+import { askAhead } from "@/lib/api/ask-ahead";
 import * as walletConnection from "@/hooks/useWalletKitConnection";
 import * as recovery from "@/lib/session/recovery";
 import * as sessionStore from "@/lib/session/store";
@@ -17,6 +18,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { expectFocusedNow, expectSameElement } from "./fixtures/focus";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { fakeRouter } from "./fixtures/navigation";
 import { sessionRecord } from "./fixtures/session";
 import { PAST_REPLAN_DELAY } from "./fixtures/replan";
 
@@ -88,6 +90,7 @@ function stubFetch(
   answers: {
     account?: () => Response | Promise<Response>;
     plan?: () => Response | Promise<Response>;
+    registry?: () => Response;
   } = {}
 ): Requests {
   const seen: Requests = { account: 0, plan: [] };
@@ -101,6 +104,7 @@ function stubFetch(
         seen.account++;
         return answers.account ? answers.account() : Response.json(account());
       }
+      if (url.endsWith("/exchange-registry") && answers.registry) return answers.registry();
       return Response.json({});
     })
   );
@@ -125,8 +129,8 @@ beforeEach(() => {
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
   push = mock(() => {});
-  const router = { push, replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter({ push });
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );
@@ -298,7 +302,7 @@ test("a dropped connection reads as a connection problem", async () => {
   );
 });
 
-test("the entry form reads no account and persists nothing for a mistyped address", async () => {
+test("the entry form asks ahead for the page, and persists nothing for a mistyped address", async () => {
   spyOn(recovery, "findUnresolved").mockImplementation(async () => null);
   spyOn(walletConnection, "useWalletKitConnection").mockImplementation(
     () => ({ address: SOURCE, status: "connected", network: "yes", verified: true }) as never
@@ -311,12 +315,47 @@ test("the entry form reads no account and persists nothing for a mistyped addres
     fireEvent.click(screen.getByRole("button", { name: "See what's in my account" }));
   });
   await waitFor(() => expect(push).toHaveBeenCalledWith(`/testnet/analyze?source=${SOURCE}`));
-  expect(seen.account).toBe(0);
+  expect(seen).toEqual({ account: 1, plan: [expect.any(String)] });
   cleanup();
 
   await mountPage();
   await screen.findByRole("alert");
+  expect(seen).toEqual({ account: 1, plan: [expect.any(String)] });
   expect(saved).not.toHaveBeenCalled();
+});
+
+test("a page nothing holds takes what was asked for ahead, behind its gate too", async () => {
+  spyOn(recovery, "findUnresolved").mockImplementation(async () => null);
+  const seen = stubFetch();
+  askAhead("testnet", SOURCE);
+  await mountGated();
+  await findForfeitOption();
+  expect(seen).toEqual({ account: 1, plan: [expect.any(String)] });
+});
+
+test("a page that holds an answer asks for its own plan, and cancels the one asked for ahead", async () => {
+  const seen = stubFetch();
+  askAhead("testnet", SOURCE);
+  const { signal } = window.__lumenwipeAskedAhead!.cancel;
+  useDemolishStore.setState({ defiPositionsAcknowledgedFor: SOURCE });
+  await mountPage();
+  await findForfeitOption();
+  await waitFor(() => expect(signal.aborted).toBe(true));
+  expect(seen.account).toBe(1);
+  expect(seen.plan).toHaveLength(2);
+  expect(seen.plan[1]).toContain(`defi_positions:${SOURCE}`);
+});
+
+test.each([
+  ["takes the registry asked for ahead", 200, 1],
+  ["asks for the registry itself when that was refused", 503, 2],
+])("the page %s", async (_what, status, requests) => {
+  const registry = mock(() => Response.json({}, { status }));
+  stubFetch({ registry });
+  askAhead("testnet", SOURCE);
+  await mountPage();
+  await findForfeitOption();
+  expect(registry).toHaveBeenCalledTimes(requests);
 });
 
 const HELD = sessionRecord({
@@ -343,27 +382,35 @@ test("a held account issues no account or plan request", async () => {
   expect(seen).toEqual({ account: 0, plan: [] });
 });
 
-test("a released account is read once the gate opens, and only then", async () => {
-  spyOn(recovery, "findUnresolved").mockImplementation(async () => HELD);
-  spyOn(sessionStore, "clearUnconfirmedFor").mockImplementation(async () => {});
-  spyOn(submitViaApi, "lookupViaApi").mockImplementation(
-    async () =>
-      ({
-        status: "not_found",
-        hash: HELD.unconfirmed?.hash,
-        searched: {
-          oldestLedger: 1,
-          oldestLedgerCloseTime: 1,
-          latestLedger: 2,
-          latestLedgerCloseTime: 2_000_000_000,
-        },
-      }) as never
-  );
-  const seen = stubFetch();
-  await mountGated();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-  });
-  await waitFor(() => expect(seen.account).toBe(1));
-  expect(seen.plan.length).toBe(1);
-});
+test.each([
+  ["", 0, () => undefined],
+  [", without what was asked before it was held", 1, () => askAhead("testnet", SOURCE)],
+])(
+  "a released account is read once the gate opens, and only then%s",
+  async (_which, before, arrive) => {
+    spyOn(recovery, "findUnresolved").mockImplementation(async () => HELD);
+    spyOn(sessionStore, "clearUnconfirmedFor").mockImplementation(async () => {});
+    spyOn(submitViaApi, "lookupViaApi").mockImplementation(
+      async () =>
+        ({
+          status: "not_found",
+          hash: HELD.unconfirmed?.hash,
+          searched: {
+            oldestLedger: 1,
+            oldestLedgerCloseTime: 1,
+            latestLedger: 2,
+            latestLedgerCloseTime: 2_000_000_000,
+          },
+        }) as never
+    );
+    const seen = stubFetch();
+    arrive();
+    await mountGated();
+    expect(seen.account).toBe(before);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    });
+    await waitFor(() => expect(seen.account).toBe(before + 1));
+    expect(seen.plan.length).toBe(before + 1);
+  }
+);

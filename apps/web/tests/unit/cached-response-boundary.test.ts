@@ -31,6 +31,7 @@ const FETCH_TARGETS: Record<string, "no-store" | "cached, gate only" | "display 
   "/api/*/fee-bump/sponsor": "no-store",
   "/api/*/mediator/check/*": "cached, gate only",
   "/api/*/mediator/sign": "no-store",
+  "/api/config/exchange-registry": "no-store",
   "/api/integrator/*": "no-store",
   "/api/stats": "display only",
   "/api/stats/feed": "display only",
@@ -137,17 +138,12 @@ test("every browser fetch target is classified", () => {
     .filter((file) => !read(file).includes('"server-only"'))
     .flatMap((file) => fetchTargets(file).map((target) => ({ file, target })))
     .filter(({ target }) => !(target in FETCH_TARGETS))
-    .filter(({ file, target }) => !isRegistryInjection(file, target))
     .map(
       ({ file, target }) =>
         `${file} fetches "${target}". Add it to FETCH_TARGETS in this test with its class, or use a literal URL if it is computed. A cached route may only be read through a gate that returns a refusal.`
     );
   expect(unclassified).toEqual([]);
 });
-
-function isRegistryInjection(file: string, target: string): boolean {
-  return file === "lib/exchange-registry/index.ts" && target === "computed: input";
-}
 
 test("the signing path cannot reach the gate", () => {
   const reachable = reachableFrom(SIGNING_ROOTS);
