@@ -4,7 +4,17 @@
  * ever hides what another source found.
  */
 import { describe, expect, spyOn, test } from "bun:test";
-import { Address, Asset, Keypair, Networks, xdr, type Transaction } from "@stellar/stellar-sdk";
+import {
+  Address,
+  Asset,
+  Keypair,
+  nativeToScVal,
+  Networks,
+  rpc,
+  scValToNative,
+  xdr,
+  type Transaction,
+} from "@stellar/stellar-sdk";
 import type {
   AquariusLpPosition,
   BlendSupplyPosition,
@@ -23,6 +33,7 @@ import {
   MAX_CANDIDATES,
   RECENT_LEDGER_MARGIN,
   SOROBAN_TOKENS_BUDGET_MS,
+  UnreadTokensError,
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
   startTokenReads,
@@ -36,7 +47,9 @@ import {
   type FakeSorobanWorld,
   type FakeToken,
 } from "./fixtures/fake-soroban-tokens";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ARCHIVED } from "./fixtures/entry-archival";
+import { contractSimulation } from "./fixtures/fake-exit-adapter";
 import { latestLedger } from "../support/rpc-fixtures";
 import { unhandledDuring } from "../support/unhandled-rejections";
 
@@ -252,6 +265,314 @@ describe("Soroban token discovery", () => {
     expect(warning?.message).toContain(BROKEN.slice(0, 4));
   }, 15_000);
 
+  describe("a read to build a round on", () => {
+    type Deps = ReturnType<typeof fakeSorobanDeps>;
+    type Sources = Partial<Pick<Deps, "listCandidates" | "manualCandidates" | "positions">>;
+    /** Changes what the provider answers about one contract, or about them all. */
+    type Fault = (deps: Deps, contract?: string) => void;
+    const OUTAGE = new UpstreamError("rate_limited", "rpc");
+    const never = (): Promise<never> => new Promise(() => undefined);
+    const refuse = (error: Error) => (): Promise<never> => Promise.reject(error);
+
+    /** Answers the simulations about the contract, or leaves one to the ledger with null. */
+    const calls =
+      (answer: (tx: Transaction) => Promise<rpc.Api.SimulateTransactionResponse> | null): Fault =>
+      (deps, contract) => {
+        const { simulateTransaction } = deps.rpc;
+        deps.rpc.simulateTransaction = (tx) => {
+          const asked = calledFunction(tx as Transaction)?.contract;
+          const about = contract === undefined || contract === asked;
+          return (about ? answer(tx as Transaction) : null) ?? simulateTransaction(tx);
+        };
+      };
+    const failing = (error: string) => async (): Promise<rpc.Api.SimulateTransactionResponse> =>
+      rpc.parseRawSimulation({ id: "1", latestLedger: 100, events: [], error });
+    const returning = (value: xdr.ScVal) => async () => contractSimulation("ok", [], "1000", value);
+    /** The ways a balance can get no answer, and the outage each one is. */
+    const UNANSWERED: Record<string, { kind: string; happens: Fault }> = {
+      "the provider refuses it": { kind: "rate_limited", happens: calls(refuse(OUTAGE)) },
+      "the provider fails": { kind: "unavailable", happens: calls(refuse(new Error("internal"))) },
+      "the provider fails, and answers with it as a contract does": {
+        kind: "unavailable",
+        happens: calls(failing("could not read the ledger state at ledger 100: no such ledger")),
+      },
+      "the provider's host fails inside": {
+        kind: "unavailable",
+        happens: calls(failing("HostError: Error(Context, InternalError)")),
+      },
+      "the answer has no result": {
+        kind: "unavailable",
+        happens: calls(async () => ({ ...contractSimulation("ok", [], "0"), result: undefined })),
+      },
+      "it takes too long": { kind: "timeout", happens: calls(never) },
+      "the provider leaves the contract out": {
+        kind: "unavailable",
+        happens: (deps, contract) => {
+          const { getLedgerEntries } = deps.rpc;
+          const kept = (key: xdr.LedgerKey): boolean =>
+            contract !== undefined &&
+            key.type === "contractData" &&
+            Address.fromScAddress(key.contractData.contract).toString() !== contract;
+          deps.rpc.getLedgerEntries = (...keys) => getLedgerEntries(...keys.filter(kept));
+        },
+      },
+    };
+    /** How a read ends for an account that holds 9 of NATIVE_A and none of NATIVE_B. */
+    async function ending(
+      sources: Sources,
+      happens: (deps: Deps) => void = () => undefined,
+      mustFinish = true
+    ): Promise<unknown> {
+      const world = { tokens: [held(NATIVE_A, 9n), held(NATIVE_B, 0n)] };
+      const deps = fakeSorobanDeps({ world, budgetMs: 60 });
+      Object.assign(deps, sources, { mustFinish });
+      happens(deps);
+      const reads = startTokenReads(ACCOUNT, "testnet", deps, false);
+      return discoverSorobanTokens(ACCOUNT, "testnet", deps, reads).then(
+        ({ tokens, unreadable }) => ({ held: tokens.map((t) => t.contract), unreadable }),
+        (error: unknown) => {
+          if (error instanceof UnreadTokensError) return { unread: error.contracts };
+          return error instanceof UpstreamError ? error.kind : error;
+        }
+      );
+    }
+    /** How it ends with these sources for each way to get no answer, about `contract` or any. */
+    const endings = async (sources: Sources, contract?: string, mustFinish = true) =>
+      Object.fromEntries(
+        await Promise.all(
+          Object.entries(UNANSWERED).map(async ([why, { happens }]): Promise<[string, unknown]> => [
+            why,
+            await ending(sources, (deps) => happens(deps, contract), mustFinish),
+          ])
+        )
+      );
+    const each = (end: unknown) =>
+      Object.fromEntries(Object.keys(UNANSWERED).map((why) => [why, end]));
+
+    const LISTED = { listCandidates: [NATIVE_B, NATIVE_A] };
+    const PAID = {
+      listCandidates: [NATIVE_B],
+      positions: [{ ...POOL_POSITION, tokens: [NATIVE_A] }],
+    };
+    const NAMED = { manualCandidates: [NATIVE_A], listCandidates: [NATIVE_B] };
+    const UNREAD = { held: [], unreadable: [NATIVE_A] };
+
+    test("ends at a token nobody answered for, by name, unless the user named it already", async () => {
+      const [listed, paid, both, named, namedToo, analysis] = await Promise.all([
+        endings(LISTED, NATIVE_A),
+        endings(PAID, NATIVE_A),
+        endings({ ...PAID, ...LISTED }, NATIVE_A),
+        endings(NAMED, NATIVE_A),
+        endings({ ...PAID, ...LISTED, manualCandidates: [NATIVE_A] }, NATIVE_A),
+        endings(LISTED, NATIVE_A, false),
+      ]);
+      expect({ listed, paid, both, named, namedToo, analysis }).toEqual({
+        listed: each({ unread: [NATIVE_A] }),
+        paid: each({ unread: [NATIVE_A] }),
+        both: each({ unread: [NATIVE_A] }),
+        named: each(UNREAD),
+        namedToo: each(UNREAD),
+        analysis: each(UNREAD),
+      });
+    });
+
+    test("names every token nobody answered for but those the user named, who may be leaving them", async () => {
+      const read = calls((tx) => {
+        const asked = calledFunction(tx)?.contract;
+        return asked === NATIVE_B ? null : Promise.reject(OUTAGE);
+      });
+      const sources = { manualCandidates: [GHOST], listCandidates: [NATIVE_A, NATIVE_B, BROKEN] };
+      expect(await ending(sources, read)).toEqual({ unread: [NATIVE_A, BROKEN] });
+    });
+
+    test("asks once more for a balance nobody answered for, which an analysis does not", async () => {
+      const asked: string[] = [];
+      const times = (n: number): Fault =>
+        calls((tx) => {
+          const call = calledFunction(tx)!;
+          if (call.contract !== NATIVE_A || call.fn !== "balance") return null;
+          asked.push(call.fn);
+          return asked.length <= n ? Promise.reject(OUTAGE) : null;
+        });
+      const READ = { held: [NATIVE_A], unreadable: [] };
+      for (const [mustFinish, failures, ends, reads] of [
+        [true, 0, READ, 1],
+        [true, 1, READ, 2],
+        [true, 2, { unread: [NATIVE_A] }, 2],
+        [false, 1, UNREAD, 1],
+      ] as const) {
+        asked.length = 0;
+        expect(await ending(LISTED, times(failures), mustFinish)).toEqual(ends);
+        expect(asked).toHaveLength(reads);
+      }
+    });
+
+    test("asks again only when every token had its turn, so no second ask takes another's time", async () => {
+      const lost = Array.from({ length: BALANCE_CONCURRENCY }, (_, i) => token(100 + i));
+      const asked: string[] = [];
+      const read = calls((tx) => {
+        const { contract, fn } = calledFunction(tx)!;
+        if (fn !== "balance") return null;
+        asked.push(contract);
+        return asked.length <= lost.length ? Promise.reject(OUTAGE) : null;
+      });
+      const sources = { listCandidates: [...lost, NATIVE_A] };
+      expect(await ending(sources, read)).toEqual({ held: [NATIVE_A], unreadable: [] });
+      expect(asked).toEqual([...lost, NATIVE_A, ...lost]);
+    });
+
+    test("asks last for what the user named, so one that never answers takes no time from the rest", async () => {
+      const silent = Array.from({ length: 2 * BALANCE_CONCURRENCY }, (_, i) => token(100 + i));
+      /** Every silent token takes its share of the time, and half of them take it all. */
+      const read = (deps: Deps): void => {
+        let now = 0;
+        deps.now = () => now;
+        calls((tx) => {
+          if (!silent.includes(calledFunction(tx)!.contract)) return null;
+          now += deps.budgetMs / BALANCE_CONCURRENCY;
+          return never();
+        })(deps);
+      };
+      const all = { held: [NATIVE_A], unreadable: [...silent].sort() };
+      const listed = { manualCandidates: silent, listCandidates: [NATIVE_A] };
+      const namedFirst = { manualCandidates: [NATIVE_A, ...silent] };
+      // An analysis has nothing it cannot do without, and starts with what the user asked for.
+      const analysis = { manualCandidates: [NATIVE_A], listCandidates: silent };
+      const ends = [ending(listed, read), ending(namedFirst, read), ending(analysis, read, false)];
+      expect(await Promise.all(ends)).toEqual([all, all, all]);
+    });
+
+    test("ends with the outage when nobody answered for any token", async () => {
+      const outages = Object.fromEntries(
+        Object.entries(UNANSWERED).map(([why, { kind }]) => [why, kind])
+      );
+      // What the user named is left to the caller, and there is nothing else to stop for.
+      const ONLY_NAMED = { manualCandidates: [NATIVE_A] };
+      expect(await Promise.all([endings(LISTED), endings(NAMED), endings(ONLY_NAMED)])).toEqual([
+        outages,
+        outages,
+        each(UNREAD),
+      ]);
+
+      const instances: Record<string, Deps["rpc"]["getLedgerEntries"]> = {
+        rate_limited: refuse(OUTAGE),
+        unavailable: refuse(new Error("internal")),
+        timeout: never,
+      };
+      await Promise.all(
+        Object.entries(instances).map(async ([kind, getLedgerEntries]) => {
+          const read = (sources: Sources, mustFinish = true) =>
+            ending(sources, (deps) => Object.assign(deps.rpc, { getLedgerEntries }), mustFinish);
+          const ends = [
+            read(LISTED),
+            read(NAMED),
+            read(ONLY_NAMED),
+            read({ ...ONLY_NAMED, listCandidates: [NATIVE_A] }),
+            read({ listCandidates: [NATIVE_A] }, false),
+          ];
+          expect(await Promise.all(ends)).toEqual([kind, kind, UNREAD, UNREAD, UNREAD]);
+        })
+      );
+    });
+
+    test("names the tokens it had no time left to ask about", async () => {
+      const listed = Array.from({ length: BALANCE_CONCURRENCY + 2 }, (_, i) => token(100 + i));
+      const clock = { now: 0 };
+      const world = { tokens: listed.map((c) => held(c, 0n)) };
+      const deps = fakeSorobanDeps({ world, listCandidates: listed, budgetMs: 1_000, clock });
+      const { simulateTransaction } = deps.rpc;
+      deps.rpc.simulateTransaction = async (tx) => {
+        const answer = await simulateTransaction(tx);
+        clock.now += 1_000;
+        return answer;
+      };
+      const read = discoverSorobanTokens(
+        ACCOUNT,
+        "testnet",
+        { ...deps, mustFinish: true },
+        startTokenReads(ACCOUNT, "testnet", deps, false)
+      );
+      const late = await read.catch((error: unknown) => error);
+      expect(late).toBeInstanceOf(UnreadTokensError);
+      expect(late).toMatchObject({ contracts: listed.slice(BALANCE_CONCURRENCY) });
+    });
+
+    test("goes on when the token itself gives no balance, when it is not there, and when all was read", async () => {
+      const entry = new xdr.ScMapEntry({ key: xdr.ScVal.scvVoid(), val: xdr.ScVal.scvVoid() });
+      const twiceTheSameKey = xdr.ScVal.scvMap([entry, entry]);
+      expect(() => scValToNative(twiceTheSameKey)).toThrow();
+      const own: Record<string, Fault> = {
+        "its call fails": calls(failing("HostError: Error(Contract, #3)")),
+        "its call fails inside another error": calls(
+          failing("simulation: HostError: Error(Value, InvalidInput)")
+        ),
+        "its call fails, and the log tells of an internal error": calls(
+          failing("HostError: Error(Contract, #3)\n\n0: HostError: Error(Context, InternalError)")
+        ),
+        "it answers no number": calls(returning(xdr.ScVal.scvVoid())),
+        "it answers less than nothing": calls(returning(nativeToScVal(-1n, { type: "i128" }))),
+        "its answer cannot be decoded": calls(returning(twiceTheSameKey)),
+      };
+      for (const [why, happens] of Object.entries(own)) {
+        const ends = await ending(LISTED, (deps) => happens(deps, NATIVE_A));
+        expect({ why, ends }).toEqual({ why, ends: UNREAD });
+      }
+      expect(await ending({ listCandidates: [NATIVE_A, GHOST] })).toEqual({
+        held: [NATIVE_A],
+        unreadable: [],
+      });
+    });
+
+    test("a contract the provider leaves out is unread when it answers anything, and ends it only with a balance", async () => {
+      const leftOut = UNANSWERED["the provider leaves the contract out"]!.happens;
+      for (const [what, value, listed] of [
+        ["nothing", xdr.ScVal.scvVoid(), UNREAD],
+        ["less than nothing", nativeToScVal(-1n, { type: "i128" }), UNREAD],
+        ["a balance", nativeToScVal(9n, { type: "i128" }), { unread: [NATIVE_A] }],
+      ] as const) {
+        const read = (sources: Sources) =>
+          ending(sources, (deps) => {
+            leftOut(deps, NATIVE_A);
+            calls(returning(value))(deps, NATIVE_A);
+          });
+        const ends = await Promise.all([read(NAMED), read(LISTED)]);
+        expect({ what, ends }).toEqual({ what, ends: [UNREAD, listed] });
+      }
+    });
+
+    test("does not need the symbol nor the decimals of a token", async () => {
+      for (const fn of ["symbol", "decimals"]) {
+        const deps = fakeSorobanDeps({
+          world: { tokens: [held(NATIVE_A, 9n)] },
+          listCandidates: [NATIVE_A],
+        });
+        const { simulateTransaction } = deps.rpc;
+        deps.rpc.simulateTransaction = (tx) =>
+          calledFunction(tx as Transaction)?.fn === fn
+            ? Promise.reject(OUTAGE)
+            : simulateTransaction(tx);
+        const read = { ...deps, mustFinish: true };
+        const { tokens } = await discoverSorobanTokens(ACCOUNT, "testnet", read);
+        const known = { contract: NATIVE_A, balance: "9", symbol: "TKN", decimals: 7 };
+        expect(tokens).toEqual([{ ...known, [fn]: null, sources: ["list"] }]);
+      }
+    });
+
+    test("reads the listed tokens and those of an exit however many the user names", async () => {
+      const named = Array.from({ length: MAX_CANDIDATES }, (_, i) => token(100 + i));
+      const all = [...named, NATIVE_A, NATIVE_B, GHOST];
+      const deps = fakeSorobanDeps({
+        world: { tokens: all.map((c) => held(c, 1n)), events: [{ contract: GHOST }] },
+        manualCandidates: named,
+        listCandidates: [NATIVE_A],
+        positions: [{ ...POOL_POSITION, tokens: [NATIVE_B] }],
+      });
+      const read = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
+      expect(read.tokens.map((t) => t.contract)).toEqual(all.sort());
+      expect(read.warnings).toEqual([]);
+    });
+  });
+
   test("a token without readable metadata is still held: symbol and decimals come back null", async () => {
     const deps = fakeSorobanDeps({
       world: { tokens: [held(NATIVE_A, 11n, { symbol: null, decimals: null })] },
@@ -283,19 +604,29 @@ describe("Soroban token discovery", () => {
     expect(absent.tokens).toEqual([]);
   });
 
-  test("the candidate cap keeps the user's own contracts first and says how many were left unchecked", async () => {
+  test("the candidate cap leaves out only what a search found and says how many were left unchecked", async () => {
     const many = Array.from({ length: MAX_CANDIDATES + 5 }, (_, i) => token(100 + i));
     const manual = token(200);
     const deps = fakeSorobanDeps({
-      world: { tokens: [...many.map((c) => held(c, 1n)), held(manual, 2n)] },
-      listCandidates: many,
+      world: {
+        tokens: [...many, manual, NATIVE_A, NATIVE_B].map((c) => held(c, 1n)),
+        events: [NATIVE_A, ...many].map((contract) => ({ contract })),
+      },
       manualCandidates: [manual],
+      listCandidates: [NATIVE_A],
+      positions: [{ ...POOL_POSITION, tokens: [NATIVE_B] }],
     });
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
-    expect(result.tokens).toHaveLength(MAX_CANDIDATES);
-    expect(result.tokens.find((t) => t.contract === manual)?.sources).toEqual(["manual"]);
+    expect(result.tokens).toHaveLength(MAX_CANDIDATES + 3);
+    const sources = Object.fromEntries(result.tokens.map((t) => [t.contract, t.sources]));
+    expect(sources).toMatchObject({
+      [manual]: ["manual"],
+      [NATIVE_A]: ["list", "events"],
+      [NATIVE_B]: ["positions"],
+    });
     expect(result.warnings.map((w) => w.code)).toEqual(["soroban_tokens_capped"]);
-    expect(result.warnings[0]!.message).toContain("6 possible token contract(s)");
+    expect(result.warnings[0]!.message).toContain("5 possible token contract(s)");
+    expect(result.warnings[0]!.message).toContain(`at most ${MAX_CANDIDATES} are read`);
   });
 
   test("malformed candidates are ignored, and the RPC failing to serve the instances is a loud warning, not an empty result", async () => {
@@ -897,7 +1228,7 @@ describe("tokens read before any position is known", () => {
     expect(instanceReads).toBe(1);
   });
 
-  test("held back, nothing shows what the account holds until discovery asks, and only of real tokens", async () => {
+  test("held back, nothing shows what the account holds until discovery asks, and never of a Stellar asset", async () => {
     const stellarAsset = held(SAC, 1n, { isStellarAsset: true });
     const deps = fakeSorobanDeps({
       world: {
@@ -912,7 +1243,11 @@ describe("tokens read before any position is known", () => {
     expect([seen.asked, deps.rpc.eventRequests, deps.indexerCalls]).toEqual([[], [], []]);
     const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps, reads);
     expect(result.tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
-    expect(seen.asked.filter((c) => c.startsWith("balance"))).toEqual([`balance ${NATIVE_A}`]);
+    // The ledger holds no GHOST, and its call says that it is not there.
+    expect(seen.asked.filter((c) => c.startsWith("balance"))).toEqual([
+      `balance ${NATIVE_A}`,
+      `balance ${GHOST}`,
+    ]);
     expect([deps.rpc.eventRequests.length, deps.indexerCalls.length]).toEqual([3, 2]);
   });
 
@@ -962,6 +1297,18 @@ describe("tokens read before any position is known", () => {
       expect(result.tokens.map((t) => [t.contract, t.balance])).toEqual([[NATIVE_A, "5"]]);
       expect([result.unreadable, result.warnings]).toEqual([[], []]);
     }
+  });
+
+  test("what a token refused ahead is not asked again, nor one that is not there", async () => {
+    const deps = fakeSorobanDeps({
+      world: { tokens: [{ contract: BROKEN, balance: null }] },
+      listCandidates: [BROKEN],
+      manualCandidates: [GHOST],
+    });
+    const seen = watchBalances(deps);
+    const result = await discoverSorobanTokens(ACCOUNT, "testnet", deps);
+    expect(result.unreadable).toEqual([BROKEN]);
+    expect(seen.asked).toEqual([`balance ${GHOST}`, `balance ${BROKEN}`]);
   });
 
   test("instances that fail to load, ahead and again or after detection, leave every token unreadable", async () => {
@@ -1201,10 +1548,14 @@ describe("the indexer source", () => {
   test("its candidates rank last, so a flood from it cannot push out the other sources' under the cap", async () => {
     const flood = Array.from({ length: MAX_CANDIDATES }, (_, i) => token(100 + i));
     const { found, result, coverage } = await discover({
-      world: { tokens: [held(NATIVE_A, 2n)], indexer: { transfer: [page(flood)] } },
+      world: {
+        tokens: [held(NATIVE_A, 2n), held(NATIVE_B, 2n)],
+        events: [{ contract: NATIVE_B }],
+        indexer: { transfer: [page(flood)] },
+      },
       listCandidates: [NATIVE_A],
     });
-    expect(found).toEqual([NATIVE_A]);
+    expect(found).toEqual([NATIVE_A, NATIVE_B].sort());
     expect(coverage).toEqual({ source: "indexer", status: "ok" });
     expect(result.warnings.map((w) => w.code)).toContain("soroban_tokens_capped");
   });

@@ -392,6 +392,7 @@ const TOKEN_SCENARIOS: Record<string, () => unknown> = {
       ],
       async () => {
         const state = await readAccountStateFrom(OWNER, "testnet", HORIZON, NO_DEFI, {
+          buildsNothing: true,
           ledgerCloseTime: () => Promise.resolve(null),
           sorobanTokensDeps: () => {
             throw new Error("no deps today");
@@ -403,8 +404,12 @@ const TOKEN_SCENARIOS: Record<string, () => unknown> = {
   "account.tokens.capped": () => {
     const many = Array.from({ length: MAX_TOKEN_CANDIDATES + 5 }, (_, i) => contract(100 + i));
     return tokenWarnings({
-      world: { tokens: many.map((c) => heldToken(c, 1n)) },
-      listCandidates: many,
+      world: {
+        latestLedger: LATEST,
+        tokens: many.map((c) => heldToken(c, 1n)),
+        events: many.map((c) => ({ contract: c })),
+      },
+      listCandidates: [contract(60)],
     });
   },
   "account.tokens.instancesUnreadable": () =>

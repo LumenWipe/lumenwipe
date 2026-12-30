@@ -221,7 +221,7 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
       const call = calledFunction(tx as Transaction);
       if (!call) return contractSimulation("error", [], "0");
       const token = tokens.get(call.contract);
-      if (!token) return contractSimulation("error", [], "0");
+      if (!token || token.exists === false) return contractSimulation("error", [], "0");
       if (call.fn === "balance") {
         if (token.hangs) return never as never;
         if (token.balance === null) return contractSimulation("error", [], "0");

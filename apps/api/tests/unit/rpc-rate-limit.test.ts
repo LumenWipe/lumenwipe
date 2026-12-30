@@ -581,6 +581,51 @@ test("a full simulation queue does not move the next requests off the provider",
   expect(providerFailoverCount()).toBe(0);
 });
 
+const simulated = (error: string): Reply => ({ result: { latestLedger: 100, error } });
+
+test("a node that can run no simulation is a typed outage, and the next request goes to another", async () => {
+  const refusal = "HostError: Error(Contract, #3)";
+  for (const error of [
+    "cannot simulate transaction: the network is on protocol 32, but this stellar-rpc only " +
+      "supports protocols 30 and 31; run a stellar-rpc release that supports protocol 32",
+    "missing meta for latest ledger (100)",
+    "latest ledger (100) meta has unexpected version (3)",
+  ]) {
+    resetRpcProviders();
+    useProviders(A, B);
+    drainUpstreamCounts();
+    let calls = fakeRpc({ [A]: provider(simulated(error)), [B]: provider(simulated(refusal)) });
+    const failure = await simulate();
+    expect(failure).toBeInstanceOf(UpstreamError);
+    expect(mapDomainError(PLAN_ERRORS, failure)).toMatchObject({
+      code: "service_unavailable",
+      status: 503,
+    });
+    expect(hostsOf(calls, "simulateTransaction")).toEqual([A]);
+    expect(rpcFailureCounts()).toEqual({ server_errors: 1 });
+
+    calls = fakeRpc({ [A]: provider(simulated(error)), [B]: provider(simulated(refusal)) });
+    expect(await simulate()).toMatchObject({ error: refusal });
+    expect(calls.map((c) => c.host)).toEqual([B, B]);
+  }
+});
+
+test("a simulation that fails for what the transaction does is an answer and cools nothing", async () => {
+  useProviders(A, B);
+  for (const error of [
+    "HostError: Error(Contract, #3)\n\nEvent log:\nmissing meta for latest ledger (100)",
+    // The keys are the contract's choice, and one the node cannot look up ends here.
+    "could not read the ledger state at ledger 100: could not query captive core: bad key",
+    "simulation exceeded its resource limits or failed",
+    "the simulation read more than 100 ledger entries, the most a transaction's footprint may hold",
+    "Could not unmarshal transaction",
+  ]) {
+    const calls = fakeRpc({ [A]: provider(simulated(error)), [B]: provider(EMPTY_ENTRIES) });
+    expect(await simulate()).toMatchObject({ error });
+    expect(calls.map((c) => c.host)).toEqual([A, A]);
+  }
+});
+
 test("a send the node had no time for is sent once and stays untyped", async () => {
   const lone = useLoneProvider();
   const calls = fakeRpc({ [lone]: provider(OVER_LIMIT) });

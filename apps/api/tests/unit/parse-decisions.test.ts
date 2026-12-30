@@ -4,7 +4,7 @@ import { Address, Keypair } from "@stellar/stellar-sdk";
 import { tokenDecisionId } from "@/lib/close-api/decisions";
 import { MAX_DECISIONS, parseDecisions } from "@/lib/close-api/parse-decisions";
 import { computePlanHash } from "@/lib/close-api/plan-response";
-import { MAX_CANDIDATES } from "@/lib/stellar/soroban-tokens";
+import { MAX_NAMED_TOKENS } from "@/lib/stellar/soroban-tokens";
 
 const rejection = (value: unknown): { status: number; code: string } => {
   try {
@@ -72,8 +72,8 @@ describe("parseDecisions accepts", () => {
     );
   });
 
-  test("as many tokens as one account read looks up", () => {
-    expect(parseDecisions(forTokens(MAX_CANDIDATES))).toHaveLength(MAX_CANDIDATES * 2);
+  test("as many tokens as a request may name", () => {
+    expect(parseDecisions(forTokens(MAX_NAMED_TOKENS))).toHaveLength(MAX_NAMED_TOKENS * 2);
   });
 
   test("yields the same plan hash as the raw input", () => {
@@ -132,7 +132,7 @@ describe("parseDecisions rejects with 400 invalid_decisions", () => {
     });
   }
 
-  test("more tokens than one account read looks up", () => {
-    expect(rejection(forTokens(MAX_CANDIDATES + 1))).toEqual(BAD_REQUEST);
+  test("more tokens than a request may name", () => {
+    expect(rejection(forTokens(MAX_NAMED_TOKENS + 1))).toEqual(BAD_REQUEST);
   });
 });
