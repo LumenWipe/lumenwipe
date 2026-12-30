@@ -218,8 +218,175 @@ describe("a sweep allowed to remember pools reads only what can have changed", (
     // What the account holds is judged on the contract as it is now.
     expect(asked.has(instanceId(held!.address))).toBe(true);
     expect(asked.has(instanceId(ledger.pairs[1]!.address))).toBe(true);
-    // A pool can join a token set at any time, so every set's pools are listed again.
-    for (const { tokens } of ledger.tokenSets) expect(asked.has(poolMapId(tokens))).toBe(true);
+    // The router has created no pool since, so no token set can have a new one.
+    for (const { tokens } of ledger.tokenSets) expect(asked.has(poolMapId(tokens))).toBe(false);
+  });
+
+  test("a pool created in a token set that was already listed is found, by listing every set's pools again", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    await sweep(server.rpc, ALICE);
+    const added = newPool({ [ALICE]: 13n });
+    ledger.tokenSets[1]!.pools.push(added);
+    server.reset();
+    const result = await sweep(server.rpc, ALICE, true);
+    expect(result.positions).toContainEqual(
+      expect.objectContaining({ contractAddress: added.address, shareAmount: "13" })
+    );
+    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    for (const { tokens } of ledger.tokenSets) {
+      expect(server.asked().has(poolMapId(tokens))).toBe(true);
+    }
+  });
+
+  /** The router's instance and its pool lists are asked for in different calls, as on mainnet. */
+  const wideLedger = (): AmmLedger => ({
+    ...smallLedger(),
+    pairs: Array.from({ length: 210 }, () => newPair()),
+  });
+  const asks = (keys: xdr.LedgerKey[], id: string): boolean =>
+    keys.some((key) => key.toXdr("base64") === id);
+
+  test("a pool created while the lists were being read is found by the next sweep", async () => {
+    const ledger = wideLedger();
+    const [set] = ledger.tokenSets;
+    const added = newPool({ [ALICE]: 23n });
+    const server = ammRpc(ledger);
+    let racing = false;
+    let listed!: () => void;
+    const lists = new Promise<void>((resolve) => (listed = resolve));
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (racing && asks(keys, instanceId(ROUTER))) {
+          await lists;
+          set!.pools.push(added);
+          racing = false;
+        }
+        const answer = await server.rpc.getLedgerEntries(...keys);
+        if (racing && asks(keys, poolMapId(set!.tokens))) listed();
+        return answer;
+      },
+    });
+    await sweep(rpc, BOB);
+    racing = true;
+    // It counts the new pool, and has the lists from before it.
+    expect((await sweep(rpc, BOB)).unrecognizedPositions).toEqual([]);
+    expect(racing).toBe(false);
+    const result = await sweep(rpc, ALICE, true);
+    expect(result.positions).toContainEqual(
+      expect.objectContaining({ contractAddress: added.address, shareAmount: "23" })
+    );
+    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+  });
+
+  test("a pool one node counted before another listed it is found by the next sweep", async () => {
+    const behind = smallLedger();
+    const [set, other] = behind.tokenSets;
+    const added = newPool({ [ALICE]: 29n });
+    const ahead = { ...behind, tokenSets: [{ ...set!, pools: [...set!.pools, added] }, other!] };
+    const [late, current] = [ammRpc(behind, 7), ammRpc(ahead, 8)];
+    let lagging = true;
+    const rpc = fakeRpcServer({
+      getLedgerEntries: (...keys: xdr.LedgerKey[]) => {
+        const node = lagging && asks(keys, poolMapId(set!.tokens)) ? late : current;
+        return node.rpc.getLedgerEntries(...keys);
+      },
+    });
+    // Nothing was asked for ahead: the lists came after the count, and from an older ledger.
+    expect((await sweep(rpc, BOB)).unrecognizedPositions).toEqual([]);
+    lagging = false;
+    expect(found(await sweep(rpc, ALICE, true))).toEqual(await fresh(ahead, ALICE));
+  });
+
+  test("a count that a late answer from an older ledger seems to confirm is not kept", async () => {
+    const behind = wideLedger();
+    const [set, other] = behind.tokenSets;
+    const added = newPool({ [ALICE]: 31n });
+    const ahead = { ...behind, tokenSets: [{ ...set!, pools: [...set!.pools, added] }, other!] };
+    const [late, current] = [ammRpc(behind, 7).rpc, ammRpc(ahead, 8).rpc];
+    let step: "listing" | "failing" | "asking again" | "level" = "listing";
+    let countAgain!: () => void;
+    const counted = new Promise<void>((resolve) => (countAgain = resolve));
+    const rpc = fakeRpcServer({
+      getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
+        if (step === "level") return current.getLedgerEntries(...keys);
+        const forRouter = asks(keys, instanceId(ROUTER));
+        if (step === "failing" && forRouter) {
+          // Asked for ahead, and answered only after the sweep has asked for it again.
+          await counted;
+        } else if (step === "failing" && asks(keys, poolMapId(set!.tokens))) {
+          step = "asking again";
+          throw new Error("boom");
+        } else if (step === "asking again" && forRouter) {
+          const answer = await current.getLedgerEntries(...keys);
+          setImmediate(countAgain);
+          return answer;
+        }
+        return late.getLedgerEntries(...keys);
+      },
+    });
+    await sweep(rpc, BOB);
+    step = "failing";
+    expect((await sweep(rpc, BOB)).unrecognizedPositions).toEqual([]);
+    expect(step as string).toBe("asking again");
+    step = "level";
+    const result = await sweep(rpc, ALICE, true);
+    expect(result.positions).toContainEqual(
+      expect.objectContaining({ contractAddress: added.address, shareAmount: "31" })
+    );
+    expect(found(result)).toEqual(await fresh(ahead, ALICE));
+  });
+
+  test("a count that went back is no reason to trust the lists", async () => {
+    const added = newPool({ [ALICE]: 13n });
+    const fewerPools = (ledger: AmmLedger) => {
+      ledger.tokenSets[0]!.pools = [added];
+      ledger.poolsCreated = 2;
+    };
+    const fewerSets = (ledger: AmmLedger) => {
+      ledger.tokenSets = [newTokenSet(added)];
+    };
+    for (const change of [fewerPools, fewerSets]) {
+      const ledger = { ...smallLedger(), poolsCreated: 3 };
+      const { rpc } = ammRpc(ledger);
+      await sweep(rpc, BOB);
+      change(ledger);
+      const result = await sweep(rpc, ALICE, true);
+      expect(result.positions).toContainEqual(
+        expect.objectContaining({ contractAddress: added.address, shareAmount: "13" })
+      );
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
+  });
+
+  test("a token set listed since is read, whatever the count of pools says", async () => {
+    const ledger = { ...smallLedger(), poolsCreated: 3 };
+    const server = ammRpc(ledger);
+    await sweep(server.rpc, ALICE);
+    const added = newPool({ [ALICE]: 17n });
+    ledger.tokenSets.push(newTokenSet(added));
+    const result = await sweep(server.rpc, ALICE, true);
+    expect(result.positions).toContainEqual(
+      expect.objectContaining({ contractAddress: added.address, shareAmount: "17" })
+    );
+    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+  });
+
+  test("a router that does not count its pools has every set's pools listed again", async () => {
+    const ledger = { ...smallLedger(), poolsCreated: null };
+    const server = ammRpc(ledger);
+    await sweep(server.rpc, ALICE);
+    const added = newPool({ [ALICE]: 19n });
+    ledger.tokenSets[0]!.pools.push(added);
+    server.reset();
+    const result = await sweep(server.rpc, ALICE, true);
+    expect(result.positions).toContainEqual(
+      expect.objectContaining({ contractAddress: added.address, shareAmount: "19" })
+    );
+    expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    for (const { tokens } of ledger.tokenSets) {
+      expect(server.asked().has(poolMapId(tokens))).toBe(true);
+    }
   });
 
   test("a sweep that is not allowed to remember reads every pool again, even right after one", async () => {

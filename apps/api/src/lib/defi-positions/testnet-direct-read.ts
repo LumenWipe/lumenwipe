@@ -80,7 +80,7 @@ import {
   phoenixStakeContract,
   stakesFrom,
 } from "@/lib/defi-exits/phoenix";
-import { idsFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
+import { AnswerLedgers, idsFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
 
 type RpcServer = ReturnType<typeof getRpcServer>;
 
@@ -548,11 +548,12 @@ export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
  * The pools a full sweep found, kept only when it read every factory and router without a gap: a
  * sweep that finds a list missing here reads all of it, and would do so out of its turn. The indexes
  * behind the lists only grow (the factory's `PairAddressesNIndexed`, the router's `TokensSet`), so
- * entries past a remembered list are the new ones, and which pools a token set has is read every
- * time. What can go stale is a pool's own instance. One the account holds something in, by the
- * remembered share token or in the pool's own storage, is read again; any other is taken as it was
- * until this expires. Only an upgrade can change which of the two it is, or the share token, which a
- * pool writes once, at creation.
+ * entries past a remembered list are the new ones. A pool created in a token set already listed
+ * moves the router's `PoolCounter`, and which pools the sets have is then read again. A pool the
+ * router took out since moves nothing, and is reported until this expires. A pool's own instance can
+ * go stale too. One the account holds something in, by the remembered share token or in the pool's
+ * own storage, is read again; any other is taken as it was until this expires. Only an upgrade can
+ * change which of the two it is, or the share token, which a pool writes once, at creation.
  */
 interface PoolCatalogue {
   readAt: number;
@@ -571,6 +572,7 @@ interface PoolLists {
   outdated: boolean;
   /** Reads what a list needs and nothing else does. */
   read: LedgerBatchReader;
+  answers: AnswerLedgers;
 }
 
 /** The start of an append-only index that need not be read again. An index shorter than what was
@@ -821,6 +823,9 @@ export interface AquariusPoolView {
 }
 
 interface RouterPools {
+  /** The router's `PoolCounter`, which every pool it creates raises. Null when it cannot be trusted
+   *  to have counted no pool these lists lack. */
+  created: bigint | null;
   /** In index order. */
   tokenSets: string[][];
   pools: Map<string, AquariusPoolView>;
@@ -890,9 +895,8 @@ async function enumerateRouterPools(
   const readForList = lists?.read ?? read;
   const routerKey = instanceKey(router.address);
   const routerVal = (await read([routerKey])).get(ledgerKeyId(routerKey));
-  const count = routerVal
-    ? asU128(parseInstance(routerVal).storage.get('["TokensSetCounter"]'))
-    : null;
+  const counters = routerVal ? parseInstance(routerVal).storage : null;
+  const count = counters ? asU128(counters.get('["TokensSetCounter"]')) : null;
   if (count === null) {
     flag(
       "router-unreadable",
@@ -906,6 +910,16 @@ async function enumerateRouterPools(
       `Aquarius router ${router.address} lists ${count} token sets, above the ${MAX_ROUTER_POOLS} this read enumerates`
     );
     return null;
+  }
+
+  const created = asU128(counters?.get('["PoolCounter"]'));
+  if (
+    known &&
+    created !== null &&
+    created === known.created &&
+    known.tokenSets.length === Number(count)
+  ) {
+    return known;
   }
 
   const knownSets = knownStart(known?.tokenSets, Number(count));
@@ -928,7 +942,7 @@ async function enumerateRouterPools(
       variantVal("TokensSetPools", xdr.ScVal.scvBytes(aquariusTokensHash(tokens)))
     )
   );
-  const poolMaps = await read(poolKeys);
+  const poolMaps = await readForList(poolKeys);
   const pools = new Set<string>();
   let poolMapsMissing = 0;
   let poolEntriesUnrecognized = 0;
@@ -985,7 +999,13 @@ async function enumerateRouterPools(
       `Aquarius router ${router.address} lists ${missing} pool${missing === 1 ? "" : "s"} whose instance the ledger did not return`
     );
   }
-  return { tokenSets, pools: views, complete: !indexGap && missing === 0 && !codeUnresolved };
+  return {
+    // A list read from an older ledger than the count can lack a pool the count includes.
+    created: lists?.answers.allSince(routerKey) ? created : null,
+    tokenSets,
+    pools: views,
+    complete: !indexGap && missing === 0 && !codeUnresolved,
+  };
 }
 
 interface AquariusHolding {
@@ -1485,7 +1505,8 @@ async function sweep(
   known: PoolCatalogue | null
 ): Promise<DefiPositionsResult> {
   const { address, network, rpc, entries, memory } = target;
-  const limited = (): LedgerReader => limitReads(rpc, LEDGER_READ_CONCURRENCY);
+  const answers = new AnswerLedgers();
+  const limited = (): LedgerReader => answers.watch(limitReads(rpc, LEDGER_READ_CONCURRENCY));
   const reads = new SweepReads(mergedReads(limited()));
   const { read } = reads;
   const probed = probedEntries(entries);
@@ -1494,6 +1515,7 @@ async function sweep(
     learned: { readAt: Date.now(), pairs: new Map(), routers: new Map() },
     outdated: false,
     read: reads.readForList,
+    answers,
   };
   const everyPool = `${network}\nevery pool`;
   const rememberedPools = `${network}\nremembered pools`;

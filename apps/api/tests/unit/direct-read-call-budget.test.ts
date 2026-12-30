@@ -62,6 +62,7 @@ function mainnetShapedLedger() {
     if (e.protocol === "aquarius" && e.kind === "router") {
       return contractInstanceEntry(e.address, e.wasmHash!, [
         [sym("TokensSetCounter"), u128(AQUARIUS_SETS)],
+        [sym("PoolCounter"), u128(AQUARIUS_SETS + AQUARIUS_DOUBLE_SETS)],
       ]);
     }
     if (e.protocol === "fxdao") {
@@ -206,7 +207,7 @@ test("a first mainnet-shaped sweep merges its reads into 12 calls, none above th
   expect(sizes.reduce((a, b) => a + b, 0)).toBe(keys);
 });
 
-test("the sweeps after it ask for everything at once: 11 calls, 6 with remembered pools", async () => {
+test("the sweeps after it ask for everything at once: 11 calls, 4 with remembered pools", async () => {
   const { rpc, sizes } = budgetedRpc(Infinity);
   const callsOf = async (rememberedPools: boolean): Promise<number> => {
     sizes.length = 0;
@@ -222,8 +223,8 @@ test("the sweeps after it ask for everything at once: 11 calls, 6 with remembere
   };
   await callsOf(false);
   expect(await callsOf(false)).toBe(11);
-  expect(await callsOf(true)).toBe(6);
-  expect(await callsOf(true)).toBe(6);
+  expect(await callsOf(true)).toBe(4);
+  expect(await callsOf(true)).toBe(4);
 });
 
 test("a sweep that fetches ahead turns no key into text twice", async () => {

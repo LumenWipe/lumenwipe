@@ -58,6 +58,8 @@ export interface TokenSet {
 export interface AmmLedger {
   pairs: Pair[];
   tokenSets: TokenSet[];
+  /** How many pools the router says it created: the ones listed when absent, nothing when null. */
+  poolsCreated?: number | null;
 }
 
 export const newPair = (shares: Shares = {}): Pair => ({
@@ -142,15 +144,25 @@ function poolInstance({ address, code, shareToken }: Pool, tokens: [string, stri
   return contractInstanceEntry(address, code, storage);
 }
 
-function entriesOf({ pairs, tokenSets }: AmmLedger) {
+function poolsCreatedIn({ tokenSets, poolsCreated }: AmmLedger): number | null {
+  const listed = tokenSets.reduce((total, { pools }) => total + pools.length, 0);
+  return poolsCreated === undefined ? listed : poolsCreated;
+}
+
+/** `countedAt` is the ledger that last wrote the router's counts. */
+function entriesOf(ledger: AmmLedger, countedAt: number) {
+  const { pairs, tokenSets } = ledger;
+  const created = poolsCreatedIn(ledger);
+  const router = contractInstanceEntry(ROUTER, "2".repeat(64), [
+    [sym("TokensSetCounter"), u128(tokenSets.length)],
+    ...(created === null ? [] : [[sym("PoolCounter"), u128(created)] as [xdr.ScVal, xdr.ScVal]]),
+  ]);
   return [
     executableTagEntry(CODE_OWNER, CODE_TAG, CONCENTRATED_CODE),
     contractInstanceEntry(FACTORY, "1".repeat(64), [
       [sym("TotalPairs"), xdr.ScVal.scvU32(pairs.length)],
     ]),
-    contractInstanceEntry(ROUTER, "2".repeat(64), [
-      [sym("TokensSetCounter"), u128(tokenSets.length)],
-    ]),
+    { ...router, lastModifiedLedgerSeq: countedAt },
     ...pairs.flatMap((pair, i) => [
       contractDataEntry(
         FACTORY,
@@ -196,14 +208,17 @@ const base64 = (key: xdr.LedgerKey): string => key.toXdr("base64");
 
 /**
  * Answers from `ledger` as it is when each call arrives, and records what was asked. A wave is a
- * run of calls that overlap: the round trips a caller waits for one after another.
+ * run of calls that overlap: the round trips a caller waits for one after another. A new ledger
+ * closes, after the one numbered `sequence`, each time the router's counts are found changed.
  */
-export function ammRpc(ledger: AmmLedger) {
+export function ammRpc(ledger: AmmLedger, sequence = 1) {
   /** Base64 keys the server leaves out of its answers, as if the ledger did not hold them. */
   const withheld = new Set<string>();
   let calls: string[][] = [];
   let inFlight = 0;
   let waves = 0;
+  const counts = (): string => `${ledger.tokenSets.length} ${poolsCreatedIn(ledger)}`;
+  let counted = { as: counts(), at: sequence };
   const rpc = fakeRpcServer({
     getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
       if (inFlight === 0) waves += 1;
@@ -212,7 +227,9 @@ export function ammRpc(ledger: AmmLedger) {
       try {
         await new Promise((resolve) => setImmediate(resolve));
         const known = keys.filter((key) => !withheld.has(base64(key)));
-        return await mockRpc(entriesOf(ledger)).getLedgerEntries(...known);
+        if (counts() !== counted.as) counted = { as: counts(), at: counted.at + 1 };
+        const node = mockRpc(entriesOf(ledger, counted.at), counted.at);
+        return await node.getLedgerEntries(...known);
       } finally {
         inFlight -= 1;
       }

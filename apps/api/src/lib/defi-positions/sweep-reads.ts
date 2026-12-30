@@ -1,5 +1,9 @@
 import { Address, type xdr } from "@stellar/stellar-sdk";
-import { ledgerKeyId, type LedgerBatchReader } from "@/lib/stellar/contract-instance";
+import {
+  ledgerKeyId,
+  type LedgerBatchReader,
+  type LedgerEntriesReader,
+} from "@/lib/stellar/contract-instance";
 
 type Answer = ReadonlyMap<string, xdr.LedgerEntryData>;
 
@@ -72,6 +76,38 @@ export class SweepReads {
       for (const [id, entry] of answer) found.set(id, entry);
     }
     return found;
+  }
+}
+
+/**
+ * When a sweep's answers were taken. Calls made together can be answered a ledger or more apart, so
+ * what one of them says of an entry may already count something another does not show.
+ */
+export class AnswerLedgers {
+  private oldest = Infinity;
+  /** The latest ledger any answer names as the last to change each entry, by its key's id. */
+  private readonly changed = new Map<string, number>();
+
+  /** The same reader, with the ledger of every answer it gives noted here. */
+  watch(rpc: LedgerEntriesReader): LedgerEntriesReader {
+    return {
+      getLedgerEntries: async (...keys) => {
+        const answer = await rpc.getLedgerEntries(...keys);
+        this.oldest = Math.min(this.oldest, answer.latestLedger);
+        for (const { key, lastModifiedLedgerSeq = Infinity } of answer.entries ?? []) {
+          const id = ledgerKeyId(key);
+          this.changed.set(id, Math.max(this.changed.get(id) ?? 0, lastModifiedLedgerSeq));
+        }
+        return answer;
+      },
+    };
+  }
+
+  /** Whether every answer so far is from the ledger that last changed this entry or a later one.
+   *  False when an answer did not say when that was. */
+  allSince(key: xdr.LedgerKey): boolean {
+    const changed = this.changed.get(ledgerKeyId(key));
+    return changed !== undefined && changed <= this.oldest;
   }
 }
 
