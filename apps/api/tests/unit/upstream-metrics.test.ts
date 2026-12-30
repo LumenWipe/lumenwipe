@@ -98,6 +98,16 @@ describe("counting", () => {
     expect(counts()).toMatchObject({ "mainnet/paths/requests": 2, "mainnet/paths/timeouts": 2 });
   });
 
+  test("a request that fails before anything cuts it is no timeout", async () => {
+    await upstreamGetJson(BASE, "/x", {
+      target: "horizon",
+      network: "testnet",
+      fetch: fakeFetch(() => Promise.reject(new TypeError("fetch failed"))),
+      ...NO_RETRY,
+    }).catch(() => undefined);
+    expect(counts()).toEqual({ "testnet/horizon/requests": 1, "testnet/horizon/unavailable": 1 });
+  });
+
   test("a read that ends as unavailable counts once", async () => {
     await upstreamGetJson(BASE, "/x", {
       target: "sponsorship",

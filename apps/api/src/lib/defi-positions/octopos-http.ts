@@ -23,7 +23,14 @@ export interface OctoPosDeps {
 
 export type OctoPosResult =
   | { ok: true; raw: unknown }
-  | { ok: false; reason: "unconfigured" | "unavailable"; detail: string };
+  | { ok: false; reason: "unconfigured" | "unavailable" | "dropped"; detail: string };
+
+/** The result of a read that was cut before it had an answer. */
+export const OCTOPOS_DROPPED: OctoPosResult = {
+  ok: false,
+  reason: "dropped",
+  detail: "OctoPos was no longer needed",
+};
 
 function normalizeBase(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
@@ -40,23 +47,37 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /**
  * GETs an address's OctoPos portfolio. Retries a small, bounded number of times on 429/5xx -
  * short deliberately, since this is a non-essential enhancement that should fail fast into
- * degraded mode rather than stall an analyze call waiting on a third party.
+ * degraded mode rather than stall an analyze call waiting on a third party. Aborting `dropped`
+ * (with `NO_LONGER_NEEDED`) cuts what is on its way and asks nothing more.
  */
-export function fetchOctoPosPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
+export function fetchOctoPosPortfolio(
+  address: string,
+  deps: OctoPosDeps,
+  dropped?: AbortSignal
+): Promise<OctoPosResult> {
   const reads = currentReadMemo();
-  const read = (): Promise<OctoPosResult> => readAndRecord(address, deps);
-  return reads ? reads.read(`octopos:${address}`, read) : read();
+  const read = (): Promise<OctoPosResult> => readAndRecord(address, deps, dropped);
+  // A caller that waits for the answer never shares a read that another one may cut.
+  return reads ? reads.read(`octopos:${dropped ? "droppable" : "whole"}:${address}`, read) : read();
 }
 
-async function readAndRecord(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
-  const result = await readPortfolio(address, deps);
+async function readAndRecord(
+  address: string,
+  deps: OctoPosDeps,
+  dropped: AbortSignal | undefined
+): Promise<OctoPosResult> {
+  const result = await readPortfolio(address, deps, dropped);
   if (!result.ok && result.reason === "unavailable") {
     recordUpstream("mainnet", "defi", "unavailable");
   }
   return result;
 }
 
-async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
+async function readPortfolio(
+  address: string,
+  deps: OctoPosDeps,
+  dropped: AbortSignal | undefined
+): Promise<OctoPosResult> {
   if (!deps.baseUrl) {
     return {
       ok: false,
@@ -71,18 +92,21 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
   if (deps.apiKey) headers["x-api-key"] = deps.apiKey;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (dropped?.aborted) return OCTOPOS_DROPPED;
     let res: Response;
     let body = "";
     const controller = new AbortController();
     const cut = (): void => controller.abort();
+    const signal = dropped ? AbortSignal.any([controller.signal, dropped]) : controller.signal;
     let timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
     try {
-      res = await doFetch(url, { headers, cache: "no-store", signal: controller.signal });
+      res = await doFetch(url, { headers, cache: "no-store", signal });
       // The body gets as long again: one that stalls after its headers would hold the read for good.
       clearTimeout(timer);
       timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
       if (res.ok) body = await res.text();
     } catch (err) {
+      if (dropped?.aborted) return OCTOPOS_DROPPED;
       if (attempt === MAX_RETRIES) {
         return {
           ok: false,
