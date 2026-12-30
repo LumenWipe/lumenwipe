@@ -21,6 +21,8 @@ import {
   INDEXER_PAGE_LIMIT,
   INDEXER_TIMEOUT_MS,
   MAX_CANDIDATES,
+  RECENT_LEDGER_MARGIN,
+  SOROBAN_TOKENS_BUDGET_MS,
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
   startTokenReads,
@@ -548,6 +550,143 @@ describe("the event scan", () => {
     expect(result.eventsScanned).toEqual({ ...SCANNED, toLedger: LATEST + 2 });
   });
 
+  test("a ledger read minutes ago starts the scan, which does not wait for the newest one", async () => {
+    const recent = LATEST - 120;
+    const fromLedger = recent - RECENT_LEDGER_MARGIN - EVENTS_LEDGERS + 1;
+    const [first, newest] = [token(10), token(11)];
+    const deps = fakeSorobanDeps({
+      world: {
+        latestLedger: LATEST,
+        tokens: [first, newest].map((c) => held(c, 1n)),
+        events: [{ contract: first, ledger: fromLedger }, { contract: newest }],
+      },
+    });
+    const { promise, resolve } = Promise.withResolvers<ReturnType<typeof latestLedger>>();
+    deps.recentLedger = () => recent;
+    deps.latestLedger = () => promise;
+    const discovery = discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+    await Bun.sleep(1);
+    expect(deps.rpc.eventRequests.map((r) => r.startLedger)).toEqual(Array(3).fill(fromLedger));
+    resolve(latestLedger(LATEST));
+    const result = await discovery;
+    expect(result.tokens.map((t) => t.contract).sort()).toEqual([first, newest].sort());
+    expect(result.eventsScanned).toEqual({ fromLedger, toLedger: LATEST });
+    expect(deps.rpc.eventRequests).toHaveLength(3);
+  });
+
+  test("started from a ledger the provider has not reached, the scan is made again from its newest", async () => {
+    // How far ahead of the provider the recent ledger is, and how much earlier than it has to the
+    // scan starts then. The first is as far as a provider's health check lets it be behind.
+    for (const [ahead, earlier] of [
+      [6, RECENT_LEDGER_MARGIN - 6],
+      [RECENT_LEDGER_MARGIN, 0],
+      [RECENT_LEDGER_MARGIN + 1, null],
+      [2 * EVENTS_LEDGERS, null],
+    ] as const) {
+      const deps = fakeSorobanDeps({
+        world: {
+          latestLedger: LATEST,
+          tokens: [held(NATIVE_A, 1n)],
+          events: [{ contract: NATIVE_A, ledger: SCANNED.fromLedger }],
+        },
+      });
+      deps.recentLedger = () => LATEST + ahead;
+      const result = await discoverSorobanTokens(ACCOUNT, "mainnet", deps);
+      expect([ahead, result.tokens.map((t) => t.contract)]).toEqual([ahead, [NATIVE_A]]);
+      expect([ahead, result.eventsScanned]).toEqual([
+        ahead,
+        { ...SCANNED, fromLedger: SCANNED.fromLedger - (earlier ?? 0) },
+      ]);
+      expect(result.coverage).toContainEqual({ source: "events", status: "ok" });
+      expect([ahead, deps.rpc.eventRequests.length]).toEqual([ahead, earlier === null ? 6 : 3]);
+    }
+  });
+
+  test("the ledgers a search did not reach are read after it, and what it found stays", async () => {
+    const early = LATEST - 1;
+    // The newest ledger the provider has for each of the three searches, and then for the three that
+    // go on from there. The first of each three is the one that sees a transfer.
+    for (const [recent, searched, goneOn, toLedger] of [
+      [null, [early, early, early], [LATEST, LATEST, LATEST], LATEST],
+      [LATEST, [early, early, early], [LATEST, LATEST + 1, LATEST], LATEST],
+      [LATEST, [LATEST, early, LATEST], [LATEST, LATEST, LATEST], LATEST],
+      [LATEST, [early, early, early], [LATEST, early, LATEST], early],
+      [LATEST, [early, early, early], [early, early, early], early],
+    ] as const) {
+      const newest = [...searched, ...goneOn];
+      const world = {
+        latestLedger: LATEST,
+        tokens: [held(NATIVE_A, 1n), held(NATIVE_B, 1n)],
+        events: [
+          { contract: NATIVE_A, ledger: early },
+          { contract: NATIVE_B, ledger: LATEST },
+        ],
+      };
+      const deps = fakeSorobanDeps({ world });
+      const { getEvents } = deps.rpc;
+      deps.recentLedger = () => recent;
+      deps.latestLedger = () => Promise.resolve(latestLedger(LATEST));
+      deps.rpc.getEvents = (request) => {
+        world.latestLedger = newest[deps.rpc.eventRequests.length]!;
+        return getEvents(request);
+      };
+      const { tokens, eventsScanned, coverage } = await discoverSorobanTokens(
+        ACCOUNT,
+        "mainnet",
+        deps
+      );
+      const starts = deps.rpc.eventRequests.map(({ startLedger }) => startLedger!);
+      expect([newest, starts.slice(3)]).toEqual([newest, [early, early, early]]);
+      expect([newest, eventsScanned]).toEqual([newest, { fromLedger: starts[0]!, toLedger }]);
+      const found = goneOn[0] === LATEST ? [NATIVE_A, NATIVE_B] : [NATIVE_A];
+      expect([newest, tokens.map((t) => t.contract).sort()]).toEqual([newest, found.sort()]);
+      expect(coverage).toContainEqual({ source: "events", status: "ok" });
+    }
+  });
+
+  test("a search that cannot go on to the newest ledger says so, and keeps what it found", async () => {
+    const world: FakeSorobanWorld = {
+      latestLedger: LATEST - 1,
+      tokens: [held(NATIVE_A, 1n)],
+      events: [{ contract: NATIVE_A, ledger: LATEST - 1 }],
+    };
+    const deps = fakeSorobanDeps({ world });
+    const { getEvents } = deps.rpc;
+    deps.latestLedger = () => Promise.resolve(latestLedger(LATEST));
+    deps.rpc.getEvents = (request) => {
+      if (deps.rpc.eventRequests.length === 3) {
+        world.eventsRefused = { shape: "transfer", error: "The data provider is unavailable." };
+      }
+      return getEvents(request);
+    };
+    const { tokens, eventsScanned, coverage, warnings } = await discoverSorobanTokens(
+      ACCOUNT,
+      "mainnet",
+      deps
+    );
+    expect(deps.rpc.eventRequests).toHaveLength(6);
+    expect(tokens.map((t) => t.contract)).toEqual([NATIVE_A]);
+    expect(eventsScanned).toBeNull();
+    expect(coverage).toContainEqual({
+      source: "events",
+      status: "failed",
+      detail: "The data provider is unavailable.",
+    });
+    expect(warnings.map(({ code }) => code)).toEqual(["soroban_tokens_partial"]);
+  });
+
+  test("a page may take all the time the scan has, since the wait for a provider is part of it", async () => {
+    const timer = spyOn(globalThis, "setTimeout");
+    try {
+      await discover({});
+      const waits = timer.mock.calls.map(([, ms]) => ms);
+      // All of the budget but the six seconds kept for the balances.
+      expect(waits.filter((ms) => ms === SOROBAN_TOKENS_BUDGET_MS - 6_000)).toHaveLength(3);
+    } finally {
+      timer.mockRestore();
+    }
+  });
+
   test("past its page limit it says how far it got, and keeps what it found", async () => {
     const pages = Array.from({ length: EVENTS_MAX_PAGES * EVENTS_PAGE_LIMIT }, (_, i) => ({
       contract: NATIVE_A,
@@ -850,13 +989,17 @@ describe("tokens read before any position is known", () => {
 test("token reads started ahead for an account that then could not be read fail in silence", async () => {
   const deps = fakeSorobanDeps({ world: { tokens: [] }, listCandidates: [NATIVE_A] });
   const down = (): Promise<never> => Promise.reject(new Error("rpc down"));
+  const never = (): Promise<never> => new Promise(() => undefined);
   deps.latestLedger = down;
   deps.rpc.getLedgerEntries = down;
   deps.rpc.simulateTransaction = down;
-  const unhandled = await unhandledDuring(async () => {
-    startTokenReads(ACCOUNT, "testnet", deps);
-  });
-  expect(unhandled).toEqual([]);
+  for (const recent of [null, LATEST]) {
+    deps.recentLedger = () => recent;
+    const unhandled = await unhandledDuring(async () => {
+      startTokenReads(ACCOUNT, "testnet", { ...deps, rpc: { ...deps.rpc, getEvents: never } });
+    });
+    expect(unhandled).toEqual([]);
+  }
 });
 
 describe("the indexer source", () => {

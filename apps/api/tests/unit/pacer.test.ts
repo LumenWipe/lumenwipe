@@ -31,6 +31,24 @@ test("the far end never receives more than the limit in one window, however unev
   }
 });
 
+test("it has room only while a call would leave at once", async () => {
+  const pacer = new Pacer({ calls: 3, windowMs: 5 });
+  const { promise, resolve } = Promise.withResolvers<void>();
+  expect(pacer.hasRoom).toBe(true);
+  const two = pacer.run(2, () => promise);
+  expect(pacer.hasRoom).toBe(true);
+  // Two more do not fit, and whatever comes now is behind them.
+  const waiting = pacer.run(2, async () => undefined);
+  expect(pacer.hasRoom).toBe(false);
+  resolve();
+  await Promise.all([two, waiting]);
+  const three = pacer.run(3, async () => undefined);
+  expect(pacer.hasRoom).toBe(false);
+  await three;
+  await Bun.sleep(10);
+  expect(pacer.hasRoom).toBe(true);
+});
+
 test("a caller with many calls takes turns with one that has a few", async () => {
   const pacer = new Pacer({ calls: 1, windowMs: 5 });
   const { call, names } = farEnd();

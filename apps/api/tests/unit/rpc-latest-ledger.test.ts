@@ -4,7 +4,7 @@ import { healthAnswer, latestLedger } from "../support/rpc-fixtures";
 import { fakeRpcServer } from "../support/rpc-server";
 import { fakeFetch } from "../support/fetch";
 import { RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
-import { pinRpcProvider, readLatestLedger, resetRpcCooldowns } from "@/lib/stellar/rpc";
+import { pinRpcProvider, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
@@ -73,7 +73,7 @@ afterEach(() => {
   RPC_URLS.testnet = realPrimary;
   RPC_FALLBACKS.testnet = realFallbacks;
   RPC_HEADERS.testnet = realHeaders;
-  resetRpcCooldowns();
+  resetRpcProviders();
 });
 
 test("a provider answering unhealthy, or failing its health read, is passed over by the probe", async () => {

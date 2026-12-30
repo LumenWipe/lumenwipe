@@ -31,6 +31,11 @@ export class Pacer {
     private readonly unansweredMs = UNANSWERED_MS
   ) {}
 
+  /** Whether a call would leave at once. */
+  get hasRoom(): boolean {
+    return this.lines.size === 0 && this.taken < this.limit.calls;
+  }
+
   /**
    * Runs `send`, which makes `calls` requests, once there is room for all of them. `caller` names
    * whose turn it uses. When it aborted during the wait nothing is sent, and the next in line takes

@@ -9,7 +9,8 @@ import {
   RPC_SIMULATE_TIMEOUT_MS,
 } from "@/config/constants";
 import { rpcRateLimit } from "@/config/rpc-limits";
-import { currentDeadline, currentProviderPins } from "@/common/request-context";
+import { currentDeadline, currentProviderPins, isBuildingNothing } from "@/common/request-context";
+import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
 import { parseLedgerCloseTime } from "./claim-predicates";
 import { recordProviderFailover } from "./provider-failover";
@@ -69,9 +70,16 @@ export interface RpcPin {
   latest: LatestLedger | null;
 }
 
+/** How far the probes of a request have got. */
+interface Probing {
+  /** The provider being asked; null once they have ended, well or not. */
+  asking: ProviderEndpoint | null;
+  settled: RpcPin | null;
+}
+
 interface PinEntry {
   pin: Promise<RpcPin>;
-  settled?: RpcPin;
+  probing: Probing;
 }
 
 interface ProviderServers {
@@ -141,32 +149,58 @@ export async function readLatestLedger(server: LatestLedgerRpc): Promise<LatestL
   return { sequence: latest.sequence, closeTime: latest.closeTime };
 }
 
+/** Whether a provider's newest ledger closed so lately that the provider is up to date. */
+function isFresh({ closeTime }: LatestLedger): boolean {
+  const closedAt = parseLedgerCloseTime(closeTime);
+  return closedAt !== null && Date.now() / 1000 - closedAt <= RPC_MAX_LEDGER_AGE_SECONDS;
+}
+
+const RECENT_LEDGER_MS = 10 * 60_000;
+
+// Process-local: the last fresh ledger read from each network, and when.
+const lastLedgers = new Map<Network, { sequence: number; at: number }>();
+
+function noteLedger(network: Network, latest: LatestLedger): void {
+  if (isFresh(latest)) lastLedgers.set(network, { sequence: latest.sequence, at: Date.now() });
+}
+
+/** A ledger the network had reached within the last ten minutes, for a read that starts far behind
+ *  the newest one and can as well start a little earlier. Null when no request read one since. */
+export function recentLedger(network: Network): number | null {
+  const last = lastLedgers.get(network);
+  return last && Date.now() - last.at <= RECENT_LEDGER_MS ? last.sequence : null;
+}
+
 async function latestFreshLedger(
   network: Network,
   provider: ProviderEndpoint,
   capMs: number
 ): Promise<LatestLedger> {
   const latest = await withinMs(readLatestLedger(serversFor(network, provider).reads), capMs);
-  const closeTime = parseLedgerCloseTime(latest.closeTime);
-  if (closeTime === null || Date.now() / 1000 - closeTime > RPC_MAX_LEDGER_AGE_SECONDS) {
-    throw new UpstreamError("unavailable", "rpc");
-  }
+  if (!isFresh(latest)) throw new UpstreamError("unavailable", "rpc");
+  noteLedger(network, latest);
   return latest;
 }
 
 // Process-local: when each provider that answered 429 or 5xx may be probed again.
 const coolingUntil = new Map<string, number>();
 
-const cooldownKey = (network: Network, provider: ProviderEndpoint): string =>
+// Process-local: the providers that passed their last probe and have had no outage on a read since.
+const sound = new Set<string>();
+
+const providerKey = (network: Network, provider: ProviderEndpoint): string =>
   `${network}\n${provider.url}`;
 
 function isCooling(network: Network, provider: ProviderEndpoint): boolean {
-  return (coolingUntil.get(cooldownKey(network, provider)) ?? 0) > Date.now();
+  return (coolingUntil.get(providerKey(network, provider)) ?? 0) > Date.now();
 }
 
-/** Test-only: forgets every cooldown so one test's failures don't leak into another. */
-export function resetRpcCooldowns(): void {
+/** Test-only: forgets what earlier requests found out about the providers, so one test's failures
+ *  don't leak into another. */
+export function resetRpcProviders(): void {
   coolingUntil.clear();
+  sound.clear();
+  lastLedgers.clear();
 }
 
 /** The providers to probe: the ones not cooling down first, the cooling ones only after them. */
@@ -182,17 +216,29 @@ function probeOrder(network: Network, providers: ProviderEndpoint[]): ProviderEn
 
 /** The first provider that answers with a recent ledger, spending at most an even share of what
  *  is left of the request on each so a dead provider cannot starve a live one further down. */
-async function probeProviders(network: Network, all: ProviderEndpoint[]): Promise<RpcPin> {
+async function probeProviders(
+  network: Network,
+  all: ProviderEndpoint[],
+  probing: Probing
+): Promise<RpcPin> {
   const providers = probeOrder(network, all);
   const deadline = currentDeadline();
   for (const [i, endpoint] of providers.entries()) {
     const share = Math.floor((deadline?.remainingMs() ?? Infinity) / (providers.length - i));
+    const key = providerKey(network, endpoint);
+    probing.asking = endpoint;
     try {
       const capMs = Math.min(share, RPC_READ_TIMEOUT_MS);
-      return { endpoint, latest: await latestFreshLedger(network, endpoint, capMs) };
+      const latest = await latestFreshLedger(network, endpoint, capMs);
+      sound.add(key);
+      probing.settled = { endpoint, latest };
+      return probing.settled;
     } catch {
+      sound.delete(key);
       const next = providers[i + 1];
       if (next) recordProviderFailover("rpc", network, endpoint.url, next.url, "probe_failed");
+    } finally {
+      probing.asking = null;
     }
   }
   recordUpstream(network, "rpc", "unavailable");
@@ -214,21 +260,16 @@ export function pinRpcProvider(network: Network): Promise<RpcPin> {
 
   const existing = pins.get(pinKey(network)) as PinEntry | undefined;
   if (existing) return existing.pin;
-  const entry: PinEntry = { pin: probeProviders(network, providers) };
-  entry.pin.then(
-    (settled) => {
-      entry.settled = settled;
-    },
-    () => undefined
-  );
-  pins.set(pinKey(network), entry);
-  return entry.pin;
+  const probing: Probing = { asking: null, settled: null };
+  const pin = ahead(probeProviders(network, providers, probing));
+  pins.set(pinKey(network), { pin, probing } satisfies PinEntry);
+  return pin;
 }
 
 /** The pinned provider once its probe has settled, the primary until then. */
 export function pinnedRpcProvider(network: Network): ProviderEndpoint {
   const entry = currentProviderPins()?.get(pinKey(network)) as PinEntry | undefined;
-  return entry?.settled?.endpoint ?? rpcProviders(network)[0]!;
+  return entry?.probing.settled?.endpoint ?? rpcProviders(network)[0]!;
 }
 
 const ledgerKey = (network: Network): string => `ledger:${network}`;
@@ -248,7 +289,10 @@ export async function requestLedger(network: Network): Promise<LatestLedger> {
   if (shared) return shared;
   const read = readLatestLedger(getRpcServer(network));
   pins?.set(key, read);
-  read.catch(() => pins?.delete(key));
+  read.then(
+    (ledger) => noteLedger(network, ledger),
+    () => pins?.delete(key)
+  );
   return read;
 }
 
@@ -390,8 +434,10 @@ function typedRead(network: Network, provider: ProviderEndpoint, call: unknown):
   return Promise.resolve(call).catch((error: unknown) => {
     const kind = rpcFailureKind(error);
     if (kind === null) throw error;
-    if (kind !== "timeout" && !(error instanceof UnservedRpcRequest)) {
-      coolingUntil.set(cooldownKey(network, provider), Date.now() + RPC_PROVIDER_COOLDOWN_MS);
+    if (!(error instanceof UnservedRpcRequest)) {
+      const key = providerKey(network, provider);
+      sound.delete(key);
+      if (kind !== "timeout") coolingUntil.set(key, Date.now() + RPC_PROVIDER_COOLDOWN_MS);
     }
     throw new UpstreamError(kind, "rpc");
   });
@@ -430,11 +476,15 @@ function wasTurnedAway(error: unknown): boolean {
 /**
  * Sends a read or a simulation once more when the provider turned it away, after the `Retry-After`
  * it gave or a second without one. Once only, and only inside a request: a second refusal, or a
- * wait past the deadline, is the outage it was. What the provider did run is never repeated.
+ * wait past the deadline, is the outage it was. What the provider did run is never repeated. `first`
+ * takes the place of the first try.
  */
-async function sendWithOneRetry<T>(send: () => T | Promise<T>): Promise<T> {
+async function sendWithOneRetry<T>(
+  send: () => T | Promise<T>,
+  first: () => T | Promise<T> = send
+): Promise<T> {
   try {
-    return await send();
+    return await first();
   } catch (error) {
     if (!wasTurnedAway(error)) throw error;
     const deadline = currentDeadline();
@@ -449,15 +499,65 @@ async function sendWithOneRetry<T>(send: () => T | Promise<T>): Promise<T> {
 const isRead = (prop: PropertyKey): boolean =>
   SIMULATION_METHODS.has(prop) || READ_METHODS.has(prop);
 
+/**
+ * The provider a read may be sent to while its probe is still out, or null when the read waits for
+ * the pin. Only what builds nothing goes ahead: a transaction rests on reads made after the probe.
+ * And only to a provider that is expected to pass, with no line of calls before it.
+ */
+function providerAheadOfPin(network: Network): ProviderEndpoint | null {
+  const entry = currentProviderPins()?.get(pinKey(network)) as PinEntry | undefined;
+  const asking = entry?.probing.asking;
+  if (!asking || !isBuildingNothing() || !sound.has(providerKey(network, asking))) return null;
+  return pacerFor(new URL(asking.url))?.hasRoom === false ? null : asking;
+}
+
+/** The ledgers that close in the time a probe allows, at one every five seconds. */
+const MAX_LEDGERS_BEHIND = RPC_MAX_LEDGER_AGE_SECONDS / 5;
+
+/** Whether an answer says it comes from a ledger close enough to the one the probe saw. */
+function isRecentAnswer(answer: unknown, latest: LatestLedger | null): boolean {
+  const ledger = isRecord(answer) ? answer.latestLedger : undefined;
+  if (typeof ledger !== "number" || !latest) return false;
+  return ledger >= latest.sequence - MAX_LEDGERS_BEHIND;
+}
+
+/**
+ * Makes a call on the provider the request is pinned to. The answer to a read sent ahead of the pin
+ * counts only if the request is pinned to the provider that gave it and it is a recent one. If not,
+ * the read is made again, as if it had waited. So is one that failed before the pin was known, since
+ * nobody had said yet that the provider was well, unless the provider turned it away: that one had
+ * its first try. A submit always waits, and is sent once.
+ */
 function callPinned(network: Network, prop: PropertyKey, args: unknown[]): Promise<unknown> {
-  const call = pinRpcProvider(network).then(({ endpoint }) => {
+  const sendTo = async (endpoint: ProviderEndpoint): Promise<unknown> => {
     const servers = serversFor(network, endpoint);
     const owner = SIMULATION_METHODS.has(prop) ? servers.simulation : servers.reads;
     const method = Reflect.get(owner, prop, owner) as (...args: unknown[]) => unknown;
-    const send = (): unknown => method.apply(owner, withLegacyAuth(prop, args));
-    return isRead(prop) ? typedRead(network, endpoint, sendWithOneRetry(send)) : send();
+    return method.apply(owner, withLegacyAuth(prop, args));
+  };
+  const pinned = pinRpcProvider(network);
+  if (!isRead(prop)) return pinned.then(({ endpoint }) => sendTo(endpoint));
+
+  const asked = providerAheadOfPin(network);
+  let pinIsKnown = false;
+  const early =
+    asked &&
+    ahead(
+      sendTo(asked).catch((error: unknown) => {
+        if (pinIsKnown || wasTurnedAway(error)) throw error;
+        return null;
+      })
+    );
+  const call = pinned.then(({ endpoint, latest }) => {
+    pinIsKnown = true;
+    const send = (): Promise<unknown> => sendTo(endpoint);
+    const first = async (): Promise<unknown> => {
+      const answer = endpoint === asked ? await early : null;
+      return isRecentAnswer(answer, latest) ? answer : send();
+    };
+    return typedRead(network, endpoint, sendWithOneRetry(send, first));
   });
-  return isRead(prop) ? raceDeadline(call) : call;
+  return raceDeadline(call);
 }
 
 /**

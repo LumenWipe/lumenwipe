@@ -24,6 +24,7 @@ interface RequestContext {
   upstreamCalls: Map<string, number>;
   upstreamMs: Map<string, number>;
   reads?: ReadMemo;
+  buildsNothing?: boolean;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -59,6 +60,17 @@ export function currentUpstreamMs(): Map<string, number> | undefined {
 /** Reads this context may reuse from earlier runs; absent for every request a caller sends. */
 export function currentReadMemo(): ReadMemo | undefined {
   return storage.getStore()?.reads;
+}
+
+/** Runs a part of the request that only shows what it reads, so no transaction rests on it. */
+export function runBuildingNothing<T>(fn: () => T): T {
+  const store = storage.getStore();
+  return store ? storage.run({ ...store, buildsNothing: true }, fn) : fn();
+}
+
+/** Whether this runs inside `runBuildingNothing`. */
+export function isBuildingNothing(): boolean {
+  return storage.getStore()?.buildsNothing === true;
 }
 
 /** Marks a value the current request carried (a deposit memo) as never to be logged. */

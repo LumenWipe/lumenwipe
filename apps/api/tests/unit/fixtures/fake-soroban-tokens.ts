@@ -165,9 +165,10 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
       }
       return archivedAnswer({ latestLedger: 1, entries }, world.archival ?? "live");
     },
-    // Like the real RPC: oldest first, an end ledger that is not part of the range, and a cursor
-    // that takes the place of the ledgers. A page that may leave events unread ends at the id of its
-    // last one, and the page that read them all ends at the end of the newest ledger.
+    // Like the real RPC: oldest first, an end ledger that is not part of the range, a start that
+    // has to be a ledger it knows, and a cursor that takes the place of the ledgers. A page that may
+    // leave events unread ends at the id of its last one, and the page that read them all ends at the
+    // end of the newest ledger.
     async getEvents(request) {
       const r = request as {
         startLedger?: number;
@@ -188,6 +189,9 @@ export function fakeSorobanRpc(world: FakeSorobanWorld): SorobanTokenRpc &
         throw new Error("[-32602] ledger ranges and cursor cannot both be set");
       }
       const newest = world.latestLedger ?? 1_000_000;
+      if (startLedger !== undefined && startLedger > newest) {
+        throw new Error(`[-32600] startLedger must be within the ledger range: 1 - ${newest}`);
+      }
       const start = cursor ?? eventId(startLedger ?? 0, 0);
       const most = Math.min(r.limit ?? 100, world.eventsPerAnswer ?? Infinity);
       const page = (world.events ?? [])
@@ -307,6 +311,7 @@ export function fakeSorobanDeps(options: FakeDepsOptions): SorobanTokensDeps & {
   return {
     rpc: rpcStub,
     latestLedger: () => readLatestLedger(rpcStub),
+    recentLedger: () => null,
     indexerCalls,
     indexer: options.world.indexer
       ? {
