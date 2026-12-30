@@ -16,7 +16,7 @@ import {
   TESTNET_STEP_TIMEOUT,
 } from "./helpers/flow";
 import { connectStubWallet, installWalletStub } from "./helpers/wallet-stub";
-import { copy, apiCopy, copyText, phrase } from "./helpers/copy";
+import { copy, copyText, phrase } from "./helpers/copy";
 import { EXECUTE } from "../../lib/i18n/messages/app/execute";
 import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
@@ -149,15 +149,13 @@ test("multisig close: a 2-of-3 account signs with two keys in sequence and merge
   await expectAccountGone(master.publicKey());
 });
 
-/** Waits until the plan's "Remove extra signers" step reads as confirmed on the network. */
+/** Waits until the plan's "Remove the other keys" step reads as confirmed on the network. */
 async function expectSignerNormalizationConfirmed(page: Page): Promise<void> {
   await expect(
     page
       .getByRole("list", { name: copy("Plan steps") })
       .getByRole("listitem")
-      .filter({
-        hasText: apiCopy({ en: "Remove extra signers", es: "Quitar los signers adicionales" }),
-      })
+      .filter({ hasText: copy("Remove the other keys") })
   ).toContainText(copy("Confirmed"), { timeout: 90_000 });
 }
 
