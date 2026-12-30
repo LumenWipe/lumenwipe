@@ -29,6 +29,8 @@ export interface BudgetEntry {
   networks: Network[];
   upstreams: Upstream[];
   monthlyRequests: number;
+  /** What our own status probe asks in a 30-day month, on top of `monthlyRequests`. */
+  monthlyProbeRequests: number;
 }
 
 /** One `upstreamUsage` day: `counts.<network>.<upstream>.<metric>`. */
@@ -37,13 +39,18 @@ export interface UsageDay {
   counts?: Record<string, Record<string, Record<string, number>>>;
 }
 
+/** `used` is what is left of the month's requests once `probe`, the expected load of ours, is out. */
 export interface BudgetUse {
   provider: string;
   networks: Network[];
   upstreams: Upstream[];
   used: number;
   budget: number;
+  probe: number;
 }
+
+const DAY_MS = 86_400_000;
+const PROBE_MONTH_DAYS = 30;
 
 /** Every UTC date of `now`'s month up to and including `now`, as `YYYY-MM-DD`. */
 export function monthToDate(now: Date): string[] {
@@ -72,6 +79,10 @@ export function parseBudgets(raw: unknown): BudgetEntry[] {
     if (!Number.isSafeInteger(e.monthlyRequests) || (e.monthlyRequests as number) < 0) {
       throw new Error(`${where} (${e.provider}) needs monthlyRequests as a whole number`);
     }
+    const monthlyProbeRequests = e.monthlyProbeRequests ?? 0;
+    if (!Number.isSafeInteger(monthlyProbeRequests) || monthlyProbeRequests < 0) {
+      throw new Error(`${where} (${e.provider}) needs monthlyProbeRequests as a whole number`);
+    }
     const networks = e.networks ?? [];
     const upstreams = e.upstreams ?? [];
     if (networks.length === 0 || upstreams.length === 0) {
@@ -96,6 +107,7 @@ export function parseBudgets(raw: unknown): BudgetEntry[] {
       networks,
       upstreams,
       monthlyRequests: e.monthlyRequests as number,
+      monthlyProbeRequests,
     };
   });
   for (const network of NETWORKS) {
@@ -108,14 +120,17 @@ export function parseBudgets(raw: unknown): BudgetEntry[] {
 }
 
 /**
- * The requests each entry spent over `days`. A request recorded under the `unknown` network went
- * to one of the networks, so it is charged to every entry holding that upstream: an alert can
- * only come early, never late. Upstreams no entry names (one the API no longer calls) are
- * returned apart, to be logged.
+ * The requests each entry spent over `days`, the days of `now`'s month, less what the status
+ * probe asks in the part of the month gone by, so the probe alone never reaches a budget.
+ *
+ * A request recorded under the `unknown` network went to one of the networks, so it is charged to
+ * every entry holding that upstream, which can only make an alert early. Upstreams no entry names
+ * (one the API no longer calls) are returned apart, to be logged.
  */
 export function budgetUse(
   entries: readonly BudgetEntry[],
-  days: readonly UsageDay[]
+  days: readonly UsageDay[],
+  now: Date
 ): { uses: BudgetUse[]; unbudgeted: string[] } {
   const totals = new Map<string, number>();
   for (const day of days) {
@@ -129,21 +144,24 @@ export function budgetUse(
     }
   }
   const counted = new Set<string>();
+  const daysGone = (now.getTime() - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) / DAY_MS;
   const uses = entries.map((e) => {
-    let used = 0;
+    let total = 0;
     for (const upstream of e.upstreams) {
       for (const network of [...e.networks, "unknown"]) {
         const key = `${network}/${upstream}`;
-        used += totals.get(key) ?? 0;
+        total += totals.get(key) ?? 0;
         counted.add(key);
       }
     }
+    const probe = Math.round((e.monthlyProbeRequests / PROBE_MONTH_DAYS) * daysGone);
     return {
       provider: e.provider,
       networks: e.networks,
       upstreams: e.upstreams,
-      used,
+      used: Math.max(0, total - probe),
       budget: e.monthlyRequests,
+      probe,
     };
   });
   const unbudgeted = [...totals.keys()].filter((key) => !counted.has(key)).sort();

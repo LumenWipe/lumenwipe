@@ -100,7 +100,7 @@ export class UpstreamMetricsService implements OnApplicationShutdown {
     }
     this.lastBudgetCheckAt = now;
     try {
-      const { uses } = budgetUse(BUDGETS, await this.store.upstreamDays(monthToDate(at)));
+      const { uses } = budgetUse(BUDGETS, await this.store.upstreamDays(monthToDate(at)), at);
       for (const use of uses.filter((u) => overBudget(u))) {
         this.logger.warn({
           message: UPSTREAM_BUDGET_MESSAGE,
@@ -110,6 +110,7 @@ export class UpstreamMetricsService implements OnApplicationShutdown {
           percent: percentUsed(use),
           used: use.used,
           budget: use.budget,
+          probe: use.probe,
         });
       }
     } catch (e) {
