@@ -12,6 +12,10 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 
 ## 2026-12
 
+### 2026-12-30
+
+- **API:** On mainnet, an analysis or a plan goes on as soon as it has read the account's DeFi positions from the ledger, and no longer waits for OctoPos as well. OctoPos's answer is still used when it comes first, and waited for when the ledger read fails.
+
 ### 2026-12-29
 
 - **API:** The ledger read of an account's DeFi positions covers Aquarius concentrated pools. A position there is listed with `poolType: "concentrated"`, and `close/plan` and `close/transactions` hold the close with `defi_exit_unsupported` until it is withdrawn in Aquarius or the user chooses to leave it behind. Before, it was not listed on an account the position indexer does not track, and the account could be closed with the position open.

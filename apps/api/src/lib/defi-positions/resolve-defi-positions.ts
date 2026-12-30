@@ -10,9 +10,11 @@
  * analysis or plan this function never throws or rejects, so a DeFi-detection failure never blocks
  * the rest of it.
  *
- * On mainnet the direct read starts beside OctoPos, not after it, so an account OctoPos does not
- * track waits for the slower of the two instead of both in turn. When OctoPos does track the
- * account, the direct read is dropped.
+ * On mainnet the direct read starts beside OctoPos, not after it, and is dropped when OctoPos turns
+ * out to track the account. OctoPos keeps data only for the addresses subscribed to it, and the API
+ * subscribes none, so an analysis or a plan drops the request and goes on as soon as the direct read
+ * has finished. OctoPos is waited for when there is a key, which may have subscriptions of its own,
+ * when the caller builds a round, when the direct read failed and when the registry is out of date.
  *
  * The degraded path still attempts the direct-contract-read fallback (best-effort, not a static
  * placeholder) rather than a separate stub, so the exact code every testnet CI run already
@@ -39,8 +41,14 @@ import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ahead } from "@/lib/utils/ahead";
 import { describeError } from "@/lib/utils/errors";
 import { withTimeout } from "@/lib/utils/with-timeout";
+import { NO_LONGER_NEEDED } from "@/lib/stellar/upstream-metrics";
 import { completePositionsFromLedger, type CompletePositionsDeps } from "./complete-positions";
-import { fetchOctoPosPortfolio, type OctoPosDeps } from "./octopos-http";
+import {
+  fetchOctoPosPortfolio,
+  OCTOPOS_DROPPED,
+  type OctoPosDeps,
+  type OctoPosResult,
+} from "./octopos-http";
 import { namesUnmappedProtocol, normalizeOctoPosPortfolio } from "./octopos-adapter";
 import { detectDefiPositionsViaDirectRead, type DirectReadDeps } from "./testnet-direct-read";
 
@@ -127,7 +135,7 @@ function emptyDegradedResult(address: string, network: Network): DefiPositionsRe
   };
 }
 
-/** Async, so that even a synchronous failure is the promise's, for `degradedFallback` to judge. */
+/** Async, so that even a synchronous failure is the promise's, for `ledgerResult` to judge. */
 async function boundedDirectRead(
   address: string,
   network: Network,
@@ -153,18 +161,13 @@ function asOutage(err: unknown, what: string): UpstreamError {
 }
 
 /** `conclusive` is false when something the ledger read does not cover is known to be there. */
-async function degradedFallback(
+async function ledgerResult(
   address: string,
   network: Network,
   directRead: Promise<DefiPositionsResult>,
-  reason: string,
   mustFinish: boolean,
   conclusive: boolean
 ): Promise<DefiPositionsResult> {
-  degradedFallbackCallCount++;
-  logger.warn(
-    `OctoPos unavailable for ${network} (${reason}); falling back to a best-effort direct read`
-  );
   try {
     const direct = await directRead;
     // A registry past its validUntil can't back a genuine "we swept everything" claim - rotated
@@ -185,6 +188,26 @@ async function degradedFallback(
   }
 }
 
+/** What OctoPos answers, or `dropped` when it was cut before it did: the direct read decides then. */
+function octoPosAnswer(
+  address: string,
+  directRead: Promise<DefiPositionsResult>,
+  { octopos, mustFinish }: ResolveDefiPositionsDeps
+): Promise<OctoPosResult> {
+  if (octopos.apiKey || mustFinish) return fetchOctoPosPortfolio(address, octopos);
+  const drop = new AbortController();
+  const answer = fetchOctoPosPortfolio(address, octopos, drop.signal);
+  const ledgerFirst = directRead.then(
+    () => {
+      if (!isRegistryFresh()) return answer;
+      drop.abort(NO_LONGER_NEEDED);
+      return OCTOPOS_DROPPED;
+    },
+    () => answer
+  );
+  return Promise.race([answer, ledgerFirst]);
+}
+
 export async function resolveDefiPositions(
   address: string,
   network: Network,
@@ -199,11 +222,21 @@ export async function resolveDefiPositions(
   }
 
   const directRead = ahead(boundedDirectRead(address, network, deps.directRead));
-  const degrade = (reason: string, conclusive = true): Promise<DefiPositionsResult> =>
-    degradedFallback(address, network, directRead, reason, deps.mustFinish ?? false, conclusive);
+  const fromLedger = (conclusive = true): Promise<DefiPositionsResult> =>
+    ledgerResult(address, network, directRead, deps.mustFinish ?? false, conclusive);
+  const degrade = (reason: string, conclusive = true): Promise<DefiPositionsResult> => {
+    degradedFallbackCallCount++;
+    logger.warn(
+      `OctoPos unavailable for ${network} (${reason}); falling back to a best-effort direct read`
+    );
+    return fromLedger(conclusive);
+  };
 
-  const fetched = await fetchOctoPosPortfolio(address, deps.octopos);
-  if (!fetched.ok) return degrade(`${fetched.reason}: ${fetched.detail}`);
+  const fetched = await octoPosAnswer(address, directRead, deps);
+  if (!fetched.ok) {
+    const { reason, detail } = fetched;
+    return reason === "dropped" ? fromLedger() : degrade(`${reason}: ${detail}`);
+  }
 
   let normalized: DefiPositionsResult;
   try {

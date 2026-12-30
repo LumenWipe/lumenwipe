@@ -1,8 +1,9 @@
-import { test, expect } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
 import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
+import { drainUpstreamCounts, NO_LONGER_NEEDED } from "@/lib/stellar/upstream-metrics";
 import { after, fakeClock } from "./fixtures/fake-providers";
-import { fakeFetch } from "../support/fetch";
+import { fakeFetch, neverAnswers } from "../support/fetch";
 
 const BASE = "https://octopos.example";
 const ADDRESS = "GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3";
@@ -145,14 +146,47 @@ test("a slow answer is taken while its headers and its body are each in time", a
 test("an answer that stalls after its headers is cut like one that never came", async () => {
   const clock = fakeClock(60_000);
   try {
-    const { fetch, calls } = recordingFetch(
-      (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
-    );
-    const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
-    expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
-    expect(calls).toHaveLength(2);
-    expect(clock.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
+    for (const dropped of [undefined, new AbortController().signal]) {
+      const { fetch, calls } = recordingFetch(
+        (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
+      );
+      const startedAt = clock.elapsed();
+      const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch }, dropped);
+      expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
+      expect(calls).toHaveLength(2);
+      expect(clock.elapsed() - startedAt).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
+    }
   } finally {
     clock.restore();
   }
+});
+
+// ─── dropped by a caller that no longer needs it ─────────────────────────────
+
+describe("a dropped read asks nothing again and counts as no failure", () => {
+  const stalled = (_url: string, init?: RequestInit) =>
+    new Response(bodyAfter(null, init!.signal!));
+  const failing = () => new Response("", { status: 503 });
+
+  test.each([
+    ["before its headers", [neverAnswers]],
+    ["in the middle of its body", [stalled]],
+    ["before it is asked again", [failing]],
+    ["while it is asked again", [failing, neverAnswers]],
+  ])("%s", async (_when, answers) => {
+    drainUpstreamCounts();
+    const { fetch, calls } = recordingFetch((url, init) => answers[calls.length - 1]!(url, init));
+    const drop = new AbortController();
+    const read = fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch }, drop.signal);
+    do await new Promise((resolve) => setTimeout(resolve, 5));
+    while (calls.length < answers.length);
+    drop.abort(NO_LONGER_NEEDED);
+    expect(await read).toEqual({ ok: false, reason: "dropped", detail: expect.any(String) });
+    expect(calls).toHaveLength(answers.length);
+    const failures = drainUpstreamCounts().filter(
+      ({ upstream, metric }) =>
+        upstream === "defi" && (metric === "timeouts" || metric === "unavailable")
+    );
+    expect(failures).toEqual([]);
+  });
 });

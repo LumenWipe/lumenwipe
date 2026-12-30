@@ -28,7 +28,7 @@ export const USER_PATH_STEP_BUDGET_MS = REQUEST_DEADLINE_MS;
 export const USER_PATH_OK_TTL_MS = 300_000;
 /** Shorter, so a recovery or a one-off failure shows within a minute. */
 export const USER_PATH_FAILED_TTL_MS = 60_000;
-/** OctoPos's free tier is the smallest quota a run spends, so runs reuse its answer this long. */
+/** OctoPos's free tier is the smallest quota a run spends, so runs share one read of it this long. */
 export const USER_PATH_DEFI_READ_TTL_MS = 1_800_000;
 
 /** The fixed message a log-based alert matches (monitoring-plan.md). */

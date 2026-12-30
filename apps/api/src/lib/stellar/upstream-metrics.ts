@@ -95,6 +95,9 @@ export function restoreUpstreamCounts(deltas: readonly UpstreamDelta[]): void {
   deltas.forEach(add);
 }
 
+/** Why a call is cut when nobody waits for its answer any more. Any other cut is a timeout. */
+export const NO_LONGER_NEEDED = new DOMException("No longer needed", "AbortError");
+
 /**
  * Wraps a fetch so every attempt is counted, and timed until its response headers arrive, whichever
  * client or retry policy sits above it.
@@ -116,7 +119,8 @@ export function countedFetch(
       else if (res.status >= 500) recordUpstream(network, upstream, "server_errors");
       return res;
     } catch (error) {
-      if (init?.signal?.aborted) recordUpstream(network, upstream, "timeouts");
+      const cut = init?.signal?.aborted && init.signal.reason !== NO_LONGER_NEEDED;
+      if (cut) recordUpstream(network, upstream, "timeouts");
       throw error;
     } finally {
       stopTimer();

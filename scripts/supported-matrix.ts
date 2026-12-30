@@ -481,7 +481,10 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
       "OctoPos DeFi position detection; unset means positions are read from the ledger alone",
       false
     ),
-    OCTOPOS_API_KEY: optional("Raises OctoPos to its authenticated rate tier", true),
+    OCTOPOS_API_KEY: optional(
+      "Raises OctoPos to its authenticated rate tier, and makes every mainnet analysis and plan wait for its answer",
+      true
+    ),
     STELLARINDEX_API_KEY: optional(
       "StellarIndex mainnet key; turns its account data on for token and allowance discovery, and for the mainnet analysis when no Horizon provider answers",
       true

@@ -69,7 +69,8 @@ const OPTIONAL: Array<{ name: string; consequence: string }> = [
     name: "OCTOPOS_API_KEY",
     consequence:
       "DeFi position detection runs at OctoPos's free/IP rate-limit tier instead of the " +
-      "authenticated tier",
+      "authenticated tier, and an analysis or a plan goes on without OctoPos once it has read " +
+      "the ledger",
   },
   {
     name: "ADMIN_API_TOKEN",
