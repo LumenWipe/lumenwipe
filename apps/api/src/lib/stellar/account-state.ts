@@ -476,17 +476,20 @@ async function finishTokenReads(
   network: Network,
   started: ReturnType<typeof beginTokenReads>,
   positions: DefiPosition[],
-  asked: string[]
+  options: AccountReadOptions
 ): Promise<SorobanTokensResult> {
+  const mustFinish = !options.buildsNothing;
   try {
     const { deps, reads } = await started;
-    return await discoverSorobanTokens(address, network, { ...deps, positions }, reads);
+    return await discoverSorobanTokens(address, network, { ...deps, positions, mustFinish }, reads);
   } catch (err) {
-    // The discovery module never throws by design; this is the belt to its braces. What the caller
-    // asked about was not read, and must not pass for a token the account does not hold.
+    // No balance of a token stops a merge, so a round is not built on tokens nobody read.
+    if (mustFinish) throw err;
+    // What the caller asked about was not read, and must not pass for a token the account does not
+    // hold.
     return {
       tokens: [],
-      unreadable: asked,
+      unreadable: options.manualTokenCandidates ?? [],
       coverage: [],
       eventsScanned: null,
       warnings: [
@@ -629,13 +632,7 @@ export async function readAccountStateFrom(
         account: address,
         knownTokens: knownTokensFor(trustlines, network),
       }),
-      finishTokenReads(
-        address,
-        network,
-        tokenReads,
-        detectedPositions.positions,
-        options.manualTokenCandidates ?? []
-      ),
+      finishTokenReads(address, network, tokenReads, detectedPositions.positions, options),
     ]);
   const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
     poolId: b.liquidity_pool_id!,

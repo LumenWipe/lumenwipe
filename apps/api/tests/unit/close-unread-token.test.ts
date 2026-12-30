@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { HttpException } from "@nestjs/common";
-import { Address, Keypair } from "@stellar/stellar-sdk";
+import { Address, Keypair, type Transaction } from "@stellar/stellar-sdk";
 import type {
   AccountState,
   DecisionAnswer,
@@ -28,15 +28,19 @@ import {
   tokenDecisionId,
 } from "@/lib/close-api/decisions";
 import { TRANSACTION_ERRORS, mapDomainError } from "@/lib/close-api/domain-errors";
+import { parseDecisions } from "@/lib/close-api/parse-decisions";
 import * as readAccount from "@/lib/close-api/read-account";
+import * as resolvePositions from "@/lib/defi-positions/resolve-defi-positions";
 import { servedRegistry } from "@/lib/exchange-registry";
+import { readAccountStateFrom } from "@/lib/stellar/account-state";
 import * as rpcModule from "@/lib/stellar/rpc";
-import { discoverSorobanTokens } from "@/lib/stellar/soroban-tokens";
+import { discoverSorobanTokens, MAX_CANDIDATES } from "@/lib/stellar/soroban-tokens";
+import { fakeFetch } from "../support/fetch";
 import { latestLedger } from "../support/rpc-fixtures";
 import { fakeRpcServer } from "../support/rpc-server";
 import { inertStats } from "../support/close-controller";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
-import { fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
+import { calledFunction, fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 
@@ -47,6 +51,7 @@ const EXCHANGE = servedRegistry().entries.find((e) => e.memoType === "text")!.ad
 const contract = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
 const TOKEN = contract(3);
 const POOL = contract(4);
+const OTHER = contract(5);
 const SHORT = `${TOKEN.slice(0, 4)}…${TOKEN.slice(-4)}`;
 
 beforeEach(() => {
@@ -126,7 +131,7 @@ const HOLDING_ANSWERS = {
 type Built = Parameters<CloseBuilderPort["buildCloseTransactions"]>;
 
 /** One `close/transactions` call: what reached the builder, or the refusal in its place. */
-async function build(state: AccountState, ...answers: DecisionAnswer[]) {
+async function build(state: AccountState | Promise<AccountState>, ...answers: DecisionAnswer[]) {
   const built: Built[] = [];
   const service = new CloseService(
     inertStats(),
@@ -244,6 +249,113 @@ test("an unreadable token no answer names stays the warning it is", async () => 
   expect(state.sorobanTokens!.unreadable).toEqual([TOKEN]);
   expect((await build(state)).refusal).toBeNull();
   expect((await plan(state)).blockers).toEqual([]);
+});
+
+/** The account as a round reads it, holding 100 of a listed token and none of the other one, and
+ *  some of every other token the answers name. */
+function readForARound(
+  fault: (deps: ReturnType<typeof fakeSorobanDeps>) => void = () => undefined,
+  manualCandidates: string[] = []
+): Promise<AccountState> {
+  spyOn(resolvePositions, "resolveDefiPositions").mockResolvedValue(
+    emptyDefiPositionsResult(SOURCE)
+  );
+  const body = {
+    sequence: "77",
+    subentry_count: 0,
+    thresholds: { low_threshold: 0, med_threshold: 1, high_threshold: 1 },
+    signers: [{ key: SOURCE, weight: 1, type: "ed25519_public_key" }],
+    balances: [{ asset_type: "native", balance: "50.0000000" }],
+    data: {},
+    flags: { auth_immutable: false },
+    num_sponsoring: 0,
+  };
+  const horizon = fakeFetch(async (url) =>
+    Response.json(url.includes(`/accounts/${SOURCE}`) ? body : { _embedded: { records: [] } })
+  );
+  const deps = fakeSorobanDeps({
+    world: {
+      tokens: [
+        { contract: TOKEN, balance: 100n },
+        { contract: OTHER, balance: 0n },
+        ...manualCandidates
+          .filter((c) => c !== TOKEN && c !== OTHER)
+          .map((c) => ({ contract: c, balance: 1n })),
+      ],
+    },
+    listCandidates: [TOKEN, OTHER],
+    manualCandidates,
+  });
+  fault(deps);
+  return readAccountStateFrom(
+    SOURCE,
+    "testnet",
+    { baseUrl: "https://horizon.test", fetch: horizon },
+    { octopos: { baseUrl: "" }, directRead: { registryEntries: [] } },
+    { ledgerCloseTime: async () => null, sorobanTokensDeps: () => deps }
+  );
+}
+
+/** Nobody answers for the listed token the account holds. */
+const outOfReach = ({ rpc }: ReturnType<typeof fakeSorobanDeps>): void => {
+  const { simulateTransaction } = rpc;
+  rpc.simulateTransaction = (tx) =>
+    calledFunction(tx as Transaction)?.contract === TOKEN
+      ? Promise.reject(new Error("503"))
+      : simulateTransaction(tx);
+};
+
+test("no round is built while nobody answers for a listed token, except to leave it", async () => {
+  expect(await build(readForARound(outOfReach))).toEqual({ built: [], refusal: REFUSED });
+  const left = await build(readForARound(outOfReach, [TOKEN]), LEAVE);
+  expect([left.built.length, left.refusal]).toEqual([1, null]);
+});
+
+test("a token that moved in an earlier round is done, though the one being left still cannot be read", async () => {
+  const state = await readForARound(outOfReach, [TOKEN, OTHER]);
+  expect(state.sorobanTokens!.unreadable).toEqual([TOKEN]);
+  const moved: DecisionAnswer = { ...SEND, id: tokenDecisionId(OTHER) };
+  const { built, refusal } = await build(state, LEAVE, moved);
+  // No answer about a token the read does not show gets to the rounds that move tokens.
+  expect([built.map(([, , , dispositions]) => dispositions), refusal]).toEqual([[{}], null]);
+});
+
+test("a round that got no answer about any token ends as the outage it is, and one that did asks", async () => {
+  for (const [why, fault] of Object.entries(FAULTS)) {
+    const { built, refusal } = await build(readForARound(fault));
+    expect({ why, built, refusal }).toEqual({
+      why,
+      built: [],
+      refusal: expect.objectContaining({ status: 503, code: "service_unavailable" }),
+    });
+  }
+  expect(await build(readForARound())).toEqual({
+    built: [],
+    refusal: expect.objectContaining({
+      status: 422,
+      code: "needs_decisions",
+      details: { missing: [tokenDecisionId(TOKEN)] },
+    }),
+  });
+});
+
+test("a round asks for a listed token however many the answers name, and takes the answer", async () => {
+  const named = Array.from({ length: MAX_CANDIDATES }, (_, i) => contract(100 + i));
+  const leaving = (tokens: string[]): DecisionAnswer[] =>
+    parseDecisions(tokens.map((c) => ({ id: tokenDecisionId(c), choice: LEAVE_CHOICE })));
+
+  const asked = await build(readForARound(undefined, named), ...leaving(named));
+  expect(asked).toEqual({
+    built: [],
+    refusal: expect.objectContaining({
+      code: "needs_decisions",
+      details: { missing: [tokenDecisionId(TOKEN)] },
+    }),
+  });
+
+  const all = [...named, TOKEN];
+  const told = await build(readForARound(undefined, all), ...leaving(all));
+  expect([told.built.length, told.refusal]).toEqual([1, null]);
 });
 
 /** A position whose exit pays the token to an account that holds none of it yet. */

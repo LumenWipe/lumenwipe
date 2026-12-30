@@ -10,14 +10,17 @@ import {
   UnusableProviderResponseError,
 } from "@/lib/utils/errors";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { UnreadTokensError } from "@/lib/stellar/soroban-tokens";
 import { DestinationReadError, LedgerReadError } from "@/lib/close-api/merge-preflight";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import {
   decisionIdFor,
   InvalidConversionFloorError,
+  LEAVE_CHOICE,
   MissingConversionFloorError,
   MissingTransferDestinationError,
   tokenDecisionId,
+  unreadTokensBlocker,
   UnrecognizedConversionProviderError,
   UnsupportedTransferDestinationError,
 } from "@/lib/close-api/decisions";
@@ -158,6 +161,15 @@ export const TRANSACTION_ERRORS: readonly DomainErrorEntry[] = [
     );
   }),
   UNSUPPORTED_TRANSFER_DESTINATION,
+  entry(UnreadTokensError, (e) => {
+    const blocker = unreadTokensBlocker(e.contracts);
+    return carryTexts(blocker, {
+      code: "soroban_token_unreadable" as const,
+      status: 422,
+      message: blocker.message,
+      details: { decisionIds: e.contracts.map(tokenDecisionId), choice: LEAVE_CHOICE },
+    });
+  }),
   entry(MissingTransferDestinationError, (e) => ({
     code: "transfer_destination_missing",
     status: 422,

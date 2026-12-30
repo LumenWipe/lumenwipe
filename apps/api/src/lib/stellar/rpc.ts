@@ -378,6 +378,23 @@ class UnservedRpcRequest extends Error {
   }
 }
 
+/**
+ * How stellar-rpc says, on a 200 and in the field of a contract's refusal, that the node can run no
+ * simulation: its release does not know the network's protocol, or it has no usable record of the
+ * newest ledger. It finds out before the contract runs, so no contract can bring these about. "could
+ * not read the ledger state" is not one of them: a contract chooses what its simulation reads.
+ */
+const CANNOT_SIMULATE =
+  /^(?:cannot simulate transaction: the network is on protocol |missing meta for latest ledger |latest ledger \(\d+\) meta has unexpected version )/;
+
+/** A simulation the node failed to run, which says nothing about the transaction. */
+class SimulationUnavailable extends Error {
+  constructor() {
+    super("The data provider could not run the simulation.");
+    this.name = "SimulationUnavailable";
+  }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -392,8 +409,13 @@ function unservedKind(data: unknown): UpstreamErrorKind | undefined {
   return isRecord(data) && isRecord(data.error) ? UNSERVED_CODES.get(data.error.code) : undefined;
 }
 
-/** Rejects a JSON-RPC answer with no envelope, or one that says it went unserved, before the SDK
- *  parses it. */
+function couldNotSimulate(data: unknown): boolean {
+  const error = isRecord(data) && isRecord(data.result) ? data.result.error : undefined;
+  return typeof error === "string" && CANNOT_SIMULATE.test(error);
+}
+
+/** Rejects a JSON-RPC answer with no envelope, one that says it went unserved, or a simulation the
+ *  node could not run, before the SDK parses it. */
 function rejectNonAnswers(server: rpc.Server): rpc.Server {
   const client = server.httpClient;
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<{ data: unknown }>;
@@ -404,6 +426,7 @@ function rejectNonAnswers(server: rpc.Server): rpc.Server {
       }
       const unserved = unservedKind(response.data);
       if (unserved) throw new UnservedRpcRequest(unserved);
+      if (couldNotSimulate(response.data)) throw new SimulationUnavailable();
       return response;
     })) as typeof client.post;
   return server;
@@ -411,11 +434,14 @@ function rejectNonAnswers(server: rpc.Server): rpc.Server {
 
 /**
  * What a failed RPC request means. Only the HTTP status, a transport timeout, an answer with no
- * JSON-RPC envelope or a code in `UNSERVED_CODES` counts: any other JSON-RPC error, a missing
- * entry or a 4xx is the provider's answer, never an outage, so it maps to null.
+ * JSON-RPC envelope, a code in `UNSERVED_CODES` or a simulation the node could not run counts: any
+ * other JSON-RPC error, a missing entry or a 4xx is the provider's answer, never an outage, so it
+ * maps to null.
  */
 function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
-  if (error instanceof MalformedRpcAnswer) return "unavailable";
+  if (error instanceof MalformedRpcAnswer || error instanceof SimulationUnavailable) {
+    return "unavailable";
+  }
   if (error instanceof UnservedRpcRequest) return error.kind;
   const status = httpStatusOf(error);
   if (status === 429) return "rate_limited";
@@ -425,10 +451,10 @@ function rpcFailureKind(error: unknown): UpstreamErrorKind | null {
 
 /**
  * Types a read's outage as an `UpstreamError`, which every route answers as a 503. A provider that
- * refused (429), failed (5xx) or answered with no envelope cools down, so the next requests pin
- * another one; the current request stays on its pin. A timeout already spent its share of the
- * budget and cools nothing, and neither does a full simulation queue: the provider still serves
- * every other read.
+ * refused (429), failed (5xx), answered with no envelope or could not run a simulation cools down,
+ * so the next requests pin another one; the current request stays on its pin. A timeout already
+ * spent its share of the budget and cools nothing, and neither does a full simulation queue: the
+ * provider still serves every other read.
  */
 function typedRead(network: Network, provider: ProviderEndpoint, call: unknown): Promise<unknown> {
   return Promise.resolve(call).catch((error: unknown) => {
@@ -606,8 +632,8 @@ function recordRpcFailure(network: Network, error: unknown): void {
  * Counts below the SDK's methods, on its HTTP client: `pollTransaction` is many requests behind
  * one method, while a missing account or a JSON-RPC error is a successful response that a method
  * turns into a throw. A rejection here is a transport failure, an error status, a body with no
- * envelope or a request the provider says it did not serve, never an answer. The caller gets the
- * same promise, so a send is still one call and is never retried.
+ * envelope or a request the provider says it did not serve or could not run, never an answer. The
+ * caller gets the same promise, so a send is still one call and is never retried.
  */
 function countRequests(network: Network, server: rpc.Server): rpc.Server {
   const client = server.httpClient;

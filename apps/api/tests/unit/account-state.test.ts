@@ -489,11 +489,12 @@ test("the account read carries the Soroban token balances discovery confirmed, a
   expect(state.sorobanTokens?.warnings.map((w) => w.code)).toEqual(["soroban_tokens_partial"]);
 });
 
-test("a discovery that throws leaves the read intact, with a warning and every token asked about unread", async () => {
+test("a discovery that throws leaves a read that builds nothing intact, with a warning and every token asked about unread", async () => {
   const { deps } = stubProvider(accountBody());
   const asked = ["CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV"];
   const state = await readAccountStateFrom(ADDRESS, "testnet", deps, NO_DEFI, {
     ...OFFLINE_SOROBAN_TOKENS,
+    buildsNothing: true,
     manualTokenCandidates: asked,
     sorobanTokensDeps: () => {
       throw new Error("no deps today");
@@ -502,6 +503,27 @@ test("a discovery that throws leaves the read intact, with a warning and every t
   expect(state.sorobanTokens?.tokens).toEqual([]);
   expect(state.sorobanTokens?.unreadable).toEqual(asked);
   expect(state.sorobanTokens?.warnings[0]?.code).toBe("soroban_tokens_partial");
+});
+
+test("only a read that builds nothing carries a token balance nobody answered for", async () => {
+  const outage = new UpstreamError("rate_limited", "rpc");
+  const LISTED = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+  const tokens = fakeSorobanDeps({
+    world: { tokens: [{ contract: LISTED, balance: 5n }] },
+    listCandidates: [LISTED],
+  });
+  tokens.rpc.simulateTransaction = () => Promise.reject(outage);
+  const read = (options: AccountReadOptions): Promise<AccountState> =>
+    readAccountStateFrom(ADDRESS, "testnet", stubProvider(accountBody()).deps, NO_DEFI, {
+      ...OFFLINE_SOROBAN_TOKENS,
+      sorobanTokensDeps: () => tokens,
+      ...options,
+    });
+
+  const shown = await read({ buildsNothing: true });
+  expect(shown.sorobanTokens?.unreadable).toEqual([LISTED]);
+  expect(shown.sorobanTokens?.warnings.map((w) => w.code)).toEqual(["soroban_tokens_unreadable"]);
+  await expect(read({})).rejects.toBe(outage);
 });
 
 test("the ledger close time the claim predicates are judged at is read once and carried on the state", async () => {

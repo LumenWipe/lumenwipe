@@ -257,15 +257,17 @@ export const LEAVE_CHOICE = "acknowledge_residue";
  * The Soroban token contracts the answers name. A close round re-reads state without the slow
  * event scan, so every token the caller already decided about is handed to discovery by hand -
  * otherwise a token found by the analysis's scan could go missing from the round that moves it.
+ * The ones being left come last, and are read last: a close can go on without their balance.
  */
 export function tokenContractsFromAnswers(answers: DecisionAnswer[]): string[] {
-  const out = new Set<string>();
+  const needed = new Set<string>();
+  const left = new Set<string>();
   for (const answer of answers) {
     if (!answer.id.startsWith(TOKEN_DECISION_PREFIX)) continue;
     const contract = answer.id.slice(TOKEN_DECISION_PREFIX.length);
-    if (isTokenContract(contract)) out.add(contract);
+    if (isTokenContract(contract)) (answer.choice === LEAVE_CHOICE ? left : needed).add(contract);
   }
-  return [...out];
+  return [...new Set([...needed, ...left])];
 }
 
 /** The choice of an answer that only names a token the analysis discovered, so the read looks for

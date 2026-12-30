@@ -27,6 +27,7 @@ import { assetToSdkAsset } from "@/lib/utils/assets";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { describeError } from "@/lib/utils/errors";
 import { getRpcServer, recentLedger, requestLedger, type LatestLedger } from "./rpc";
+import { UpstreamError } from "./upstream-client";
 
 /**
  * Soroban (SEP-41) token balances an account holds directly - the tokens the close must decide
@@ -52,7 +53,8 @@ import { getRpcServer, recentLedger, requestLedger, type LatestLedger } from "./
  * layout-agnostic read that works for any SEP-41 token - and its `symbol()` / `decimals()` are
  * read the same way. A Stellar asset's contract is excluded: for an account its balance IS the
  * classic trustline the state already carries. A candidate whose balance cannot be read is
- * reported as unreadable and becomes a warning, never a silent zero. Nothing here builds or signs.
+ * reported as unreadable and becomes a warning, never a silent zero; a round of a close ends there
+ * when nobody answered for it. Nothing here builds or signs.
  */
 
 export interface SorobanTokenRpc {
@@ -96,6 +98,10 @@ export interface SorobanTokensDeps {
   /** Whether to scan recent events at all. A close round re-reads state several times and only
    *  needs the balances the analysis already named; the scan is for finding new ones. */
   scanEvents?: boolean;
+  /** The caller builds a round of a close from this read, so a balance nobody answered for fails
+   *  it. Not one of `manualCandidates`: those come back as `unreadable`, and the caller stops for
+   *  them itself, unless the user chose to leave them. */
+  mustFinish?: boolean;
 }
 
 /** Discovery never holds an analysis longer than this; sources that do not fit are skipped. */
@@ -117,8 +123,12 @@ export const EVENTS_PAGE_LIMIT = 1_000;
 /** Pages read of each topic shape. The RPC gives the oldest events first, so past this the newest
  *  ones are left unread and the coverage entry says so. */
 export const EVENTS_MAX_PAGES = 5;
-/** No more candidates than this are read per analysis; the rest are reported as skipped. */
+/** Of the candidates the searches find, no more than this are read per analysis; the rest are
+ *  reported as skipped. Those the user, a position or a list names are all read. */
 export const MAX_CANDIDATES = 50;
+/** The most tokens the answers of one request may name. An analysis can list what its searches
+ *  found, the bundled tokens and those a position pays in, and a round may ask about any of them. */
+export const MAX_NAMED_TOKENS = 2 * MAX_CANDIDATES;
 export const BALANCE_CONCURRENCY = 8;
 export const BALANCE_TIMEOUT_MS = 5_000;
 /** Reserved for the ledger reads after the sources: the event scan may use the budget up to here. */
@@ -170,9 +180,16 @@ export function defaultIndexerClient(network: Network): IndexerClient | null {
   };
 }
 
-/** Sources in the order their candidates are kept when the cap bites: the user's own first, the
- *  third party's last, so a flood from it cannot push out what the ledger and the lists name. */
-const SOURCE_PRIORITY: SorobanTokenSource[] = ["manual", "positions", "events", "list", "indexer"];
+/** Sources in the order their candidates are kept when the cap bites: the user's own first, and what
+ *  a search found last, the third party's after the ledger's. Anyone can send an account a flood of
+ *  tokens, and it must not push out what the positions and the lists name. */
+const SOURCE_PRIORITY: SorobanTokenSource[] = ["manual", "positions", "list", "events", "indexer"];
+
+const SEARCHES: ReadonlySet<SorobanTokenSource> = new Set(["events", "indexer"]);
+
+type Candidate = [contract: string, sources: SorobanTokenSource[]];
+
+const isNamed = ([, sources]: Candidate): boolean => sources.includes("manual");
 
 class Candidates {
   private readonly sources = new Map<string, Set<SorobanTokenSource>>();
@@ -188,7 +205,7 @@ class Candidates {
     set.add(source);
   }
   /** Candidates ordered by their best source, so a cap drops the least trusted first. */
-  ordered(): Array<[string, SorobanTokenSource[]]> {
+  ordered(): Candidate[] {
     const rank = (sources: Set<SorobanTokenSource>): number =>
       Math.min(...[...sources].map((s) => SOURCE_PRIORITY.indexOf(s)));
     return [...this.sources.entries()]
@@ -197,9 +214,14 @@ class Candidates {
   }
 }
 
+class ReadTimedOut extends Error {}
+
 function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+    const timer = setTimeout(
+      () => reject(new ReadTimedOut(`${what} timed out after ${ms} ms`)),
+      ms
+    );
     timer.unref?.();
     promise.then(
       (v) => {
@@ -217,6 +239,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 }
 
 const reason = describeError;
+
+/** A read that got no answer, as the outage a round of a close ends with. */
+const outageOf = (err: unknown): UpstreamError =>
+  err instanceof UpstreamError
+    ? err
+    : new UpstreamError(err instanceof ReadTimedOut ? "timeout" : "unavailable", "rpc");
 
 // ─── candidate sources ───────────────────────────────────────────────────────
 
@@ -500,7 +528,16 @@ async function readInstances(contracts: string[], rpc: SorobanTokenRpc): Promise
   return out;
 }
 
-/** A read-only call on a token, by simulation; null when the token does not answer it. */
+/**
+ * Whether a failed simulation is the contract's own refusal. The RPC reports its failures in the
+ * same field: in its own words, or as an internal error of the host.
+ */
+function isRefusal(error: string): boolean {
+  const code = /HostError: Error\(\w+, ([^)]*)\)/.exec(error)?.[1];
+  return code !== undefined && code !== "InternalError";
+}
+
+/** A read-only call on a token, by simulation; null when the token itself refuses it. */
 async function simulateRead(
   rpc: SorobanTokenRpc,
   network: Network,
@@ -517,13 +554,23 @@ async function simulateRead(
     .setTimeout(30)
     .build();
   const simulation = await rpc.simulateTransaction(tx);
-  if (!stellarRpc.Api.isSimulationSuccess(simulation)) return null;
-  return simulation.result?.retval ?? null;
+  if (stellarRpc.Api.isSimulationError(simulation) && isRefusal(simulation.error)) return null;
+  const answer = stellarRpc.Api.isSimulationSuccess(simulation) ? simulation.result : undefined;
+  if (!answer) throw new UpstreamError("unavailable", "rpc");
+  return answer.retval;
+}
+
+/** A returned value in native form; null for one the decoder cannot make sense of. */
+function decodeOrNull(val: xdr.ScVal | null): unknown {
+  try {
+    return val ? scValToNative(val) : null;
+  } catch {
+    return null;
+  }
 }
 
 const asBigInt = (val: xdr.ScVal | null): bigint | null => {
-  if (!val) return null;
-  const native: unknown = scValToNative(val);
+  const native = decodeOrNull(val);
   if (typeof native === "bigint") return native;
   if (typeof native === "number" && Number.isInteger(native)) return BigInt(native);
   return null;
@@ -532,7 +579,15 @@ const asBigInt = (val: xdr.ScVal | null): bigint | null => {
 type Probe =
   | { status: "held"; balance: bigint; symbol: string | null; decimals: number | null }
   | { status: "empty"; symbol: string | null; decimals: number | null }
-  | { status: "unreadable"; detail: string };
+  /** With an `outage` nobody answered. Without one the token itself gives no balance: it refused
+   *  the call, or what it returned is none. */
+  | { status: "unreadable"; detail: string; outage?: UpstreamError; refused?: true };
+
+const outageIn = (probe: Probe): UpstreamError | undefined =>
+  probe.status === "unreadable" ? probe.outage : undefined;
+
+const isRefused = (probe: Probe): boolean =>
+  probe.status === "unreadable" && probe.refused === true;
 
 /** A symbol is presentation: only plain printable text is shown, anything else reads as none. */
 function printableSymbol(value: unknown): string | null {
@@ -557,16 +612,19 @@ async function probe(
   // Each read gets its own timeout, never past the overall budget: a token that is never probed
   // because time ran out is unreadable for that reason, not silently absent.
   const readTimeout = (): number => Math.min(BALANCE_TIMEOUT_MS, deadline - now());
-  if (readTimeout() <= 0) return { status: "unreadable", detail: "time budget" };
+  if (readTimeout() <= 0) {
+    const outage = new UpstreamError("timeout", "rpc");
+    return { status: "unreadable", detail: "time budget", outage };
+  }
   try {
-    const balance = asBigInt(
-      await withTimeout(
-        simulateRead(rpc, network, account, token, "balance", who),
-        readTimeout(),
-        `balance(${token.slice(0, 4)}…)`
-      )
+    const answer = await withTimeout(
+      simulateRead(rpc, network, account, token, "balance", who),
+      readTimeout(),
+      `balance(${token.slice(0, 4)}…)`
     );
-    if (balance === null) return { status: "unreadable", detail: "balance() did not answer" };
+    if (!answer) return { status: "unreadable", detail: "balance() was refused", refused: true };
+    const balance = asBigInt(answer);
+    if (balance === null) return { status: "unreadable", detail: "balance() is not a number" };
     if (balance < 0n) return { status: "unreadable", detail: "balance() is negative" };
     if (balance === 0n && !describeEmpty) return { status: "empty", symbol: null, decimals: null };
     // Metadata is presentation: a token that hides or garbles its symbol is still held, and a
@@ -576,13 +634,6 @@ async function probe(
         ? { status: "empty", symbol: null, decimals: null }
         : { status: "held", balance, symbol: null, decimals: null };
     }
-    const decodeOr = (val: xdr.ScVal | null): unknown => {
-      try {
-        return val ? scValToNative(val) : null;
-      } catch {
-        return null;
-      }
-    };
     const [symbolVal, decimalsVal] = await Promise.all([
       withTimeout(
         simulateRead(rpc, network, account, token, "symbol"),
@@ -595,8 +646,8 @@ async function probe(
         "decimals"
       ).catch(() => null),
     ]);
-    const symbol = printableSymbol(decodeOr(symbolVal));
-    const decimalsNative = decodeOr(decimalsVal);
+    const symbol = printableSymbol(decodeOrNull(symbolVal));
+    const decimalsNative = decodeOrNull(decimalsVal);
     const decimals =
       typeof decimalsNative === "number" &&
       Number.isInteger(decimalsNative) &&
@@ -610,7 +661,7 @@ async function probe(
       ? { status: "empty", symbol, decimals }
       : { status: "held", balance, symbol, decimals };
   } catch (err) {
-    return { status: "unreadable", detail: reason(err) };
+    return { status: "unreadable", detail: reason(err), outage: outageOf(err) };
   }
 }
 
@@ -618,6 +669,15 @@ async function probe(
 
 function shortContract(contract: string): string {
   return `${contract.slice(0, 4)}…${contract.slice(-4)}`;
+}
+
+/** The balance of these tokens was not read, and no round is built without it: the merge would
+ *  leave them behind. */
+export class UnreadTokensError extends Error {
+  constructor(readonly contracts: string[]) {
+    super(`No balance was read for ${contracts.map(shortContract).join(", ")}.`);
+    this.name = "UnreadTokensError";
+  }
 }
 
 interface TokenEventScan {
@@ -764,9 +824,9 @@ export function startTokenReads(
 }
 
 /**
- * The account's Soroban token balances, best effort, with what was and was not consulted. Never
- * throws: a source that fails is reported in `coverage` and as a warning, and the ledger reads
- * that did succeed still count.
+ * The account's Soroban token balances, best effort, with what was and was not consulted. A source
+ * that fails is reported in `coverage` and as a warning, and the ledger reads that did succeed
+ * still count. Throws only with `mustFinish`.
  *
  * `reads` are the ones the caller started earlier; without them they start here. What the positions
  * and the scans add to them has the whole budget, counted from this call.
@@ -817,15 +877,14 @@ export async function discoverSorobanTokens(
   coverage.push(indexer.coverage);
 
   const ordered = candidates.ordered();
-  const kept = ordered.slice(0, MAX_CANDIDATES);
-  if (ordered.length > kept.length) {
+  const onlyFound = ordered.filter(([, sources]) => sources.every((s) => SEARCHES.has(s)));
+  const skipped = Math.max(0, onlyFound.length - MAX_CANDIDATES);
+  const kept = ordered.slice(0, ordered.length - skipped);
+  if (skipped > 0) {
     warnings.push(
       codedMessage(
         "soroban_tokens_capped",
-        text("account.tokens.capped", {
-          skipped: ordered.length - kept.length,
-          max: MAX_CANDIDATES,
-        })
+        text("account.tokens.capped", { skipped, max: MAX_CANDIDATES })
       )
     );
   }
@@ -849,6 +908,7 @@ export async function discoverSorobanTokens(
       ]);
       instances = new Map([...named, ...found]);
     } catch (err) {
+      if (deps.mustFinish && !kept.every(isNamed)) throw outageOf(err);
       // Without the instances nothing below can be trusted; say so rather than guess.
       warnings.push(
         codedMessage(
@@ -867,20 +927,51 @@ export async function discoverSorobanTokens(
         warnings,
       };
     }
-    // Absent: not a contract on this network (a candidate from a stale list). Stellar asset: its
-    // balance for an account is the trustline. Neither is a Soroban token balance to decide about.
-    const readable = kept.filter(([c]) => {
-      const instance = instances.get(c);
-      return instance !== undefined && !instance.isStellarAsset;
+    // The balance of a Stellar asset is the account's trustline, not one to decide about here.
+    const asked = kept.filter(([c]) => !instances.get(c)?.isStellarAsset);
+    // A round asks last for what the user named, in the order they are given: they may be leaving a
+    // token because it never answers, and it must take no time from the rest.
+    if (deps.mustFinish) asked.sort((a, b) => Number(isNamed(a)) - Number(isNamed(b)));
+    // Awaited before any other is asked, so BALANCE_CONCURRENCY bounds both together.
+    const named = await holdings.probes;
+    const ask = ([contract, sources]: Candidate): Promise<Probe> => {
+      const describeEmpty = sources.includes("positions");
+      return probe(contract, address, network, deps.rpc, deps.now, deadline, describeEmpty);
+    };
+    const probes = await mapConcurrent(asked, BALANCE_CONCURRENCY, async (candidate) => {
+      const [contract, sources] = candidate;
+      const known = named.get(contract);
+      const again =
+        !known || outageIn(known) || (known.status === "empty" && sources.includes("positions"));
+      return again ? ask(candidate) : known;
     });
+    if (deps.mustFinish) {
+      // One lost call is no reason to stop a close. It is made again only when every token had its
+      // turn, so that the second one takes no time from another.
+      const lost = asked.flatMap((_, i) => (outageIn(probes[i]!) ? [i] : []));
+      await mapConcurrent(lost, BALANCE_CONCURRENCY, async (i) => {
+        probes[i] = await ask(asked[i]!);
+      });
+    }
+    asked.forEach(([contract], i) => {
+      if (instances.has(contract) || probes[i]!.status === "unreadable") return;
+      // A contract that gives a balance exists, so the provider left its instance out.
+      const outage = new UpstreamError("unavailable", "rpc");
+      probes[i] = { status: "unreadable", detail: "no instance", outage };
+    });
+    // Not contracts on this network: a stale list, a typo.
+    const absent = new Set(
+      asked.flatMap(([c], i) => (!instances.has(c) && isRefused(probes[i]!) ? [c] : []))
+    );
     // A contract the user typed in that is not a Soroban token here is told back, not dropped:
     // a typo, the wrong network, or a classic asset's contract (that balance is the trustline).
-    const manualIgnored = kept
-      .filter(([c, sources]) => sources.includes("manual") && !readable.some(([r]) => r === c))
-      .map(([c]): IgnoredTokenContract => ({
-        contract: shortContract(c),
-        reason: instances.get(c) === undefined ? "not_a_contract" : "stellar_asset",
-      }));
+    const manualIgnored = kept.filter(isNamed).flatMap(([c]): IgnoredTokenContract[] => {
+      const isStellarAsset = instances.get(c)?.isStellarAsset;
+      if (!isStellarAsset && !absent.has(c)) return [];
+      return [
+        { contract: shortContract(c), reason: isStellarAsset ? "stellar_asset" : "not_a_contract" },
+      ];
+    });
     if (manualIgnored.length > 0) {
       warnings.push(
         codedMessage(
@@ -889,21 +980,14 @@ export async function discoverSorobanTokens(
         )
       );
     }
-    // Awaited before any other is asked, so BALANCE_CONCURRENCY bounds both together.
-    const named = await holdings.probes;
-    const probes = await mapConcurrent(
-      readable,
-      BALANCE_CONCURRENCY,
-      async ([contract, sources]) => {
-        const describeEmpty = sources.includes("positions");
-        const known = named.get(contract);
-        const again =
-          known?.status === "unreadable" || (describeEmpty && known?.status === "empty");
-        if (known && !again) return known;
-        return probe(contract, address, network, deps.rpc, deps.now, deadline, describeEmpty);
-      }
-    );
-    readable.forEach(([contract, sources], i) => {
+    const outages = probes.flatMap((p) => outageIn(p) ?? []);
+    const unanswered = asked.filter((candidate, i) => outageIn(probes[i]!) && !isNamed(candidate));
+    if (deps.mustFinish && unanswered.length > 0) {
+      // With no answer for any token it is an outage, and no one of them is what stops the close.
+      if (outages.length === asked.length) throw outages[0]!;
+      throw new UnreadTokensError(unanswered.map(([c]) => c));
+    }
+    asked.forEach(([contract, sources], i) => {
       const result = probes[i]!;
       if (result.status === "held") {
         tokens.push({
@@ -923,7 +1007,7 @@ export async function discoverSorobanTokens(
           decimals: result.decimals,
           sources,
         });
-      } else if (result.status === "unreadable") {
+      } else if (result.status === "unreadable" && !absent.has(contract)) {
         unreadable.push(contract);
       }
     });

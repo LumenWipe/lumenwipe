@@ -159,6 +159,17 @@ test("the token contracts an answer set names come back deduplicated and well-fo
   ).toEqual([TOKEN_A, TOKEN_B]);
 });
 
+test("the token contracts an answer set names come back in its order, but the ones being left last", () => {
+  const named = (...answers: Array<[contract: string, choice: string]>) =>
+    tokenContractsFromAnswers(
+      answers.map(([contract, choice]) => ({ id: tokenDecisionId(contract), choice }))
+    );
+  expect(
+    named([TOKEN_B, LEAVE_CHOICE], [TOKEN_C, TRANSFER_CHOICE], [TOKEN_A, "discovered"])
+  ).toEqual([TOKEN_C, TOKEN_A, TOKEN_B]);
+  expect(named([TOKEN_C, LEAVE_CHOICE], [TOKEN_A, LEAVE_CHOICE])).toEqual([TOKEN_C, TOKEN_A]);
+});
+
 test("tokenAssetsById lists the tokens the plan asks about: held, or paid out by a position's exit", () => {
   const account = withTokens([
     held(TOKEN_A, "3"),

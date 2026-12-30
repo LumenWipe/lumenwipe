@@ -8,9 +8,11 @@ import { CloseBuildError } from "@/lib/close-api/build-transactions";
 import {
   decisionIdFor,
   InvalidConversionFloorError,
+  LEAVE_CHOICE,
   MissingConversionFloorError,
   MissingTransferDestinationError,
   tokenDecisionId,
+  unreadTokensBlocker,
   UnrecognizedConversionProviderError,
   UnsupportedTransferDestinationError,
 } from "@/lib/close-api/decisions";
@@ -19,6 +21,7 @@ import { DestinationReadError, LedgerReadError } from "@/lib/close-api/merge-pre
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import { planBatch } from "@/lib/close-api/batch-plan";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
+import { UnreadTokensError } from "@/lib/stellar/soroban-tokens";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { PlanSupersededError } from "@/lib/close-api/plan-lanes";
 import {
@@ -193,6 +196,13 @@ const TRANSACTION_CASES: Case[] = [
     { addressType: "muxed_contract", decisionId: decisionIdFor(`USDC:${ADDRESS}`) },
   ],
   [
+    "token balance unread",
+    new UnreadTokensError([CONTRACT]),
+    422,
+    "soroban_token_unreadable",
+    { decisionIds: [tokenDecisionId(CONTRACT)], choice: LEAVE_CHOICE },
+  ],
+  [
     "missing transfer destination",
     new MissingTransferDestinationError(`USDC:${ADDRESS}`),
     422,
@@ -249,6 +259,18 @@ describe("the language of a domain error", () => {
       });
     }
   });
+
+  test("a message taken from a blocker is written in it too", async () => {
+    const filter = new TransactionErrorFilter();
+    const error = new UnreadTokensError([CONTRACT]);
+    expect(await respondIn("es", () => respondWith(filter, error).body)).toEqual({
+      error: {
+        code: "soroban_token_unreadable",
+        message: expect.stringContaining("No se pudo leer el saldo del token CA3D…GAXE"),
+        details: { decisionIds: [tokenDecisionId(CONTRACT)], choice: LEAVE_CHOICE },
+      },
+    });
+  });
 });
 
 describe("TransactionErrorFilter", () => {
@@ -264,9 +286,11 @@ describe("TransactionErrorFilter", () => {
 });
 
 function expectedMessage(error: Error): string {
-  return error instanceof AssetRouteLostError
-    ? "A conversion route is no longer available; re-plan and retry."
-    : error.message;
+  if (error instanceof AssetRouteLostError) {
+    return "A conversion route is no longer available; re-plan and retry.";
+  }
+  if (error instanceof UnreadTokensError) return unreadTokensBlocker(error.contracts).message;
+  return error.message;
 }
 
 describe("what each filter catches", () => {

@@ -1,6 +1,6 @@
 import type { DecisionAnswer } from "@lumenwipe/types";
 import { fail } from "@/common/fail";
-import { MAX_CANDIDATES } from "@/lib/stellar/soroban-tokens";
+import { MAX_NAMED_TOKENS } from "@/lib/stellar/soroban-tokens";
 import { isTokenContract, TOKEN_DECISION_PREFIX } from "./decisions";
 
 export const MAX_DECISIONS = 1000;
@@ -71,9 +71,9 @@ export function parseDecisions(value: unknown): DecisionAnswer[] {
       }
     }
   });
-  // An answer for a token no read looks up would be dropped, and its balance left behind.
-  if (tokens.size > MAX_CANDIDATES) {
-    invalid(`At most ${MAX_CANDIDATES} Soroban tokens can be named per request.`);
+  // Every token named is read, so their number has a limit.
+  if (tokens.size > MAX_NAMED_TOKENS) {
+    invalid(`At most ${MAX_NAMED_TOKENS} Soroban tokens can be named per request.`);
   }
   return value as DecisionAnswer[];
 }

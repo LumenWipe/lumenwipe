@@ -189,22 +189,28 @@ test("a token deps factory that throws while the snapshot read fails leaves only
   expect(unhandled).toEqual([]);
 });
 
-test("a token deps factory that throws on a read that succeeds ends in the partial-token warning", async () => {
+test("a token deps factory that throws on a read that succeeds ends in the partial-token warning, or in its error when the read is to build on", async () => {
   const detection = deferred<DefiPositionsResult>();
   spyOn(resolveModule, "resolveDefiPositions").mockImplementation(() => detection.promise);
-  let state: Awaited<ReturnType<typeof readAccountStateFrom>> | undefined;
-  const unhandled = await unhandledDuring(async () => {
-    const read = readAccountStateFrom(ADDRESS, "testnet", horizon, NO_DEFI, {
+  const noDeps = new Error("no deps today");
+  const reading = (buildsNothing: boolean) =>
+    readAccountStateFrom(ADDRESS, "testnet", horizon, NO_DEFI, {
+      buildsNothing,
       ledgerCloseTime: () => Promise.resolve(null),
       sorobanTokensDeps: () => {
-        throw new Error("no deps today");
+        throw noDeps;
       },
     });
+  let state: Awaited<ReturnType<typeof readAccountStateFrom>> | undefined;
+  let refusal: unknown;
+  const unhandled = await unhandledDuring(async () => {
+    const reads = [reading(true), reading(false).catch((e: unknown) => e)] as const;
     await settle();
     detection.resolve(emptyDefiPositionsResult(ADDRESS));
-    state = await read;
+    [state, refusal] = await Promise.all(reads);
   });
   expect(unhandled).toEqual([]);
+  expect(refusal).toBe(noDeps);
   expect(state?.sorobanTokens).toMatchObject({
     tokens: [],
     unreadable: [],
