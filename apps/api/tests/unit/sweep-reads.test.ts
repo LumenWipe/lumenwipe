@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { Contract, Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
-import { idsFor, withoutAccount } from "@/lib/defi-positions/sweep-reads";
+import { AnswerLedgers, idsFor, withoutAccount } from "@/lib/defi-positions/sweep-reads";
 import { addressVal, contractDataKey, variantVal } from "@/lib/defi-positions/testnet-direct-read";
+import { fakeRpcServer } from "../support/rpc-server";
 import { randomContract } from "./fixtures/amm-ledger";
+import { contractInstanceEntry } from "./fixtures/testnet-direct-read-helpers";
 
 const [TOKEN, POOL, STAKE, VAULT] = Array.from({ length: 4 }, randomContract);
 
@@ -53,4 +55,37 @@ test("what is kept of a sweep does not hold the account it read, seen or unseen"
     )
   );
   expect(memory.includes(Buffer.from(StrKey.decodeEd25519PublicKey(account)))).toBe(false);
+});
+
+test("answers are as recent as an entry only from the ledger that last changed it", async () => {
+  const entry = contractInstanceEntry(TOKEN!, "a".repeat(64));
+  const other = contractInstanceEntry(POOL!, "a".repeat(64));
+  type Given = { at: number; changedAt?: number; of?: typeof entry };
+  const allSince = async (...given: Given[]): Promise<boolean> => {
+    const answers = new AnswerLedgers();
+    for (const { at, changedAt, of = entry } of given) {
+      const rpc = fakeRpcServer({
+        getLedgerEntries: async () => ({
+          latestLedger: at,
+          entries: [{ ...of, ...(changedAt && { lastModifiedLedgerSeq: changedAt }) }],
+        }),
+      });
+      await answers.watch(rpc).getLedgerEntries(of.key);
+    }
+    return answers.allSince(entry.key);
+  };
+
+  expect(await allSince({ at: 12, changedAt: 12 })).toBe(true);
+  expect(await allSince({ at: 12, changedAt: 11 }, { at: 11, changedAt: 9, of: other })).toBe(true);
+  expect(await allSince({ at: 12, changedAt: 12 }, { at: 11, changedAt: 9, of: other })).toBe(
+    false
+  );
+  // The older answer of the same entry, whichever of the two arrives last.
+  expect(await allSince({ at: 12, changedAt: 12 }, { at: 11, changedAt: 9 })).toBe(false);
+  expect(await allSince({ at: 11, changedAt: 9 }, { at: 12, changedAt: 12 })).toBe(false);
+  // Nothing says when it changed.
+  expect(await allSince()).toBe(false);
+  expect(await allSince({ at: 12, changedAt: 9, of: other })).toBe(false);
+  expect(await allSince({ at: 12 })).toBe(false);
+  expect(await allSince({ at: 12 }, { at: 12, changedAt: 11 })).toBe(false);
 });

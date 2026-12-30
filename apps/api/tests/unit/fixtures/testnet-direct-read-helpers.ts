@@ -14,7 +14,12 @@ import type { getRpcServer } from "@/lib/stellar/rpc";
 import { fakeRpcServer } from "../../support/rpc-server";
 
 type RpcServer = ReturnType<typeof getRpcServer>;
-type LedgerEntry = { key: xdr.LedgerKey; val: xdr.LedgerEntryData };
+type LedgerEntry = {
+  key: xdr.LedgerKey;
+  val: xdr.LedgerEntryData;
+  /** The first ledger when absent. */
+  lastModifiedLedgerSeq?: number;
+};
 
 export function contractInstanceEntry(
   contractAddress: string,
@@ -145,12 +150,14 @@ export function poolUserVal(
 export const addressListVal = (addresses: string[]): xdr.ScVal =>
   xdr.ScVal.scvVec(addresses.map((a) => new Address(a).toScVal()));
 
-export function mockRpc(entries: LedgerEntry[]): RpcServer {
+export function mockRpc(entries: LedgerEntry[], latestLedger = 1): RpcServer {
   const getLedgerEntries = async (...keys: xdr.LedgerKey[]) => {
     const wanted = new Set(keys.map((k) => k.toXdr("base64")));
     return {
-      entries: entries.filter((e) => wanted.has(ledgerKeyId(e.key))),
-      latestLedger: 1,
+      entries: entries
+        .filter((e) => wanted.has(ledgerKeyId(e.key)))
+        .map((e) => ({ lastModifiedLedgerSeq: 1, ...e })),
+      latestLedger,
     };
   };
   return fakeRpcServer({ getLedgerEntries });
