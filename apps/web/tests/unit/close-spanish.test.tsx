@@ -414,7 +414,7 @@ test("the finished close and its receipt read in Spanish", async () => {
   const text = expectSpanish();
   expect(text).toContain("Cuenta cerrada");
   expect(text).toContain("NORT → devuelto al emisor");
-  expect(text).toContain("Se hizo el merge de la cuenta");
+  expect(text).toContain("Cuenta cerrada y XLM enviados");
   expect(text).toContain("Cancelar las órdenes abiertas");
   expect(text).toContain("Cerrar la cuenta y enviar los XLM");
 });
@@ -441,7 +441,7 @@ test("a receipt reopened from the history, and the history, read in Spanish", as
   spyOn(history, "getHistory").mockResolvedValue(record);
   spyOn(history, "listHistory").mockResolvedValue([record]);
   await show(<SavedReceipt network="testnet" id="r1" />, "es");
-  expect(expectSpanish()).toContain("Signers quitados");
+  expect(expectSpanish()).toContain("Otras llaves quitadas");
   cleanup();
 
   await show(<HistoryPanel onClose={() => {}} />, "es");
@@ -467,7 +467,7 @@ test("a receipt saved before groups carried a key shows the English it was saved
   spyOn(history, "getHistory").mockResolvedValue(old);
   await show(<SavedReceipt network="testnet" id="r1" />, "es");
   const text = shownText();
-  expect(text).toContain("Signers removed");
+  expect(text).toContain("Other keys removed");
   expect(text).toContain("NORT → returned to issuer");
   expect(text).toContain("Merge account into GDEST");
   expect(text).toContain("Cuenta cerrada");

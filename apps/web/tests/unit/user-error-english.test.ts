@@ -377,7 +377,7 @@ const EXPECTED: Record<string, string> = {
   "key.signerAddedNothing": "The signer did not add a signature.",
   "key.allowancesReadFailed": "Failed to read allowances for this account.",
   "key.cosignedMismatch": "The co-signed transaction does not match what you approved.",
-  "key.relayNoSignature": "The relay account did not add its signature.",
+  "key.relayNoSignature": "The intermediate account did not add its signature.",
   "key.sponsorNoFeeBump": "The sponsor did not return a fee-bump transaction.",
   "key.sponsoredMismatch": "The sponsored transaction does not match what you approved.",
   "key.sponsorDroppedSignature": "The sponsor dropped a signature already on this transaction.",

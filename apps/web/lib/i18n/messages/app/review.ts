@@ -64,11 +64,11 @@ const en = {
     explorer: "Explorer",
     explorerOf: (label: string): string => `: the ${label} on Stellar Expert`,
     exchangeRefused: (name: string): string =>
-      `Recognized exchange: ${name}. It needs LumenWipe's shared relay account, which the exchange list in this browser does not allow for it, so this close will not be signed.`,
+      `Recognized exchange: ${name}. It needs LumenWipe's shared intermediate account, which the exchange list in this browser does not allow for it, so this close will not be signed.`,
     exchange: (name: string): string => `Recognized exchange: ${name}`,
     memoRequired: "deposit memo required",
     noMemoRequired: "no deposit memo required",
-    viaRelay: "sent through LumenWipe's shared relay account within the same close.",
+    viaRelay: "sent through LumenWipe's shared intermediate account within the same close.",
     straight: "sent straight to the exchange.",
     confirmedWallet:
       "You confirmed this is a personal wallet, not an exchange or custodial account. If it is an exchange, the funds will be lost.",
@@ -87,7 +87,7 @@ const en = {
     listedAs: "How the plan is listed",
     destination: "Destination:",
     destinationAddress: "destination address",
-    viaRelay: " · routed through the shared relay account",
+    viaRelay: " · through the shared intermediate account",
     operations: (count: number): string => n(count, "operation", "operations"),
     feeUnavailable: "fee not available",
     feeAbout: (xlm: string): string => `fee about ${xlm} XLM`,
@@ -249,12 +249,11 @@ const es: ReviewCopy = {
     explorer: "Explorador",
     explorerOf: (label) => `: ${label} en Stellar Expert`,
     exchangeRefused: (name) =>
-      `Exchange reconocido: ${name}. Necesita la relay account (cuenta intermedia que reenvía el saldo) compartida de LumenWipe, que la lista de exchanges de este navegador no permite para él, así que este cierre no se firmará.`,
+      `Exchange reconocido: ${name}. Necesita la cuenta intermedia compartida de LumenWipe, que la lista de exchanges de este navegador no permite para él, así que este cierre no se firmará.`,
     exchange: (name) => `Exchange reconocido: ${name}`,
     memoRequired: "requiere memo de depósito",
     noMemoRequired: "no requiere memo de depósito",
-    viaRelay:
-      "se envía a través de la relay account (cuenta intermedia que reenvía el saldo) compartida de LumenWipe dentro del mismo cierre.",
+    viaRelay: "se envía por la cuenta intermedia compartida de LumenWipe dentro del mismo cierre.",
     straight: "se envía directo al exchange.",
     confirmedWallet:
       "Confirmaste que es una billetera personal, no un exchange ni una cuenta custodiada. Si es un exchange, los fondos se perderán.",
@@ -273,7 +272,7 @@ const es: ReviewCopy = {
     listedAs: "Cómo se muestra el plan",
     destination: "Destino:",
     destinationAddress: "dirección de destino",
-    viaRelay: " · a través de la relay account compartida",
+    viaRelay: " · por la cuenta intermedia compartida",
     operations: (count) => nEs(count, "operación", "operaciones"),
     feeUnavailable: "comisión no disponible",
     feeAbout: (xlm) => `comisión de unos ${xlm} XLM`,

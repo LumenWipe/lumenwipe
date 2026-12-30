@@ -41,7 +41,7 @@ describe("progressLine", () => {
       "Transaction 1 of 1: signing with your key"
     );
     expect(progressLine(at(1, 2, false, "relay"), "en")).toBe(
-      "Transaction 1 of 2: getting the relay account's signature"
+      "Transaction 1 of 2: getting the intermediate account's signature"
     );
     expect(progressLine(at(1, 2, false, "sponsor"), "en")).toBe(
       "Transaction 1 of 2: requesting a sponsored fee"

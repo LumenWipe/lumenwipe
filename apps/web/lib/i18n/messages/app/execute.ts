@@ -84,7 +84,7 @@ const en = {
     at: "at",
     permanent: "This action is permanent.",
     removed: "Your XLM will be sent to",
-    viaRelay: "It goes through the relay account that forwards it to the exchange.",
+    viaRelay: "It goes through the intermediate account that forwards it to the exchange.",
     verify: "Verify the address carefully.",
     viewDestination: "View on Stellar Expert",
     newTab: "(opens in a new tab)",
@@ -152,7 +152,7 @@ const en = {
       "wallet-app": "approve in your wallet app",
       key: "signing with your key",
       preimage: "signing with your preimage",
-      relay: "getting the relay account's signature",
+      relay: "getting the intermediate account's signature",
       sponsor: "requesting a sponsored fee",
       network: "confirming on Stellar (usually under 10 seconds)",
       confirmed: "confirmed",
@@ -183,7 +183,7 @@ const en = {
     explain:
       'This is a hash(x) signer - its key is the hash of a secret value (a "preimage"), not a wallet address, so no connected wallet or secret key can sign for it. If you know the preimage, enter it below to contribute this signer\'s weight.',
     published:
-      "Entering the preimage publishes it on the ledger, where anyone can read it. It is only used on a step that removes this signer.",
+      "Entering the preimage publishes it on the Stellar network, where anyone can read it. It is only used on a step that removes this signer.",
     placeholder: "hex-encoded preimage",
     apply: "Apply preimage",
     matches: "Preimage matches - contributing this signer's weight.",
@@ -375,7 +375,7 @@ const es: ExecuteCopy = {
     at: "en",
     permanent: "Esta acción es permanente.",
     removed: "Tu XLM se enviará a",
-    viaRelay: "Pasa por la relay account (cuenta intermedia), que lo reenvía al exchange.",
+    viaRelay: "Pasa por la cuenta intermedia, que lo reenvía al exchange.",
     verify: "Verifica la dirección con cuidado.",
     viewDestination: "Ver en Stellar Expert",
     newTab: "(se abre en una pestaña nueva)",
@@ -444,7 +444,7 @@ const es: ExecuteCopy = {
       "wallet-app": "apruébala en la app de tu billetera",
       key: "firmando con tu clave",
       preimage: "firmando con tu preimagen",
-      relay: "obteniendo la firma de la relay account",
+      relay: "obteniendo la firma de la cuenta intermedia",
       sponsor: "solicitando una comisión patrocinada",
       network: "confirmando en Stellar (suele tardar menos de 10 segundos)",
       confirmed: "confirmada",
@@ -474,7 +474,7 @@ const es: ExecuteCopy = {
     explain:
       'Este es un signer hash(x): su clave es el hash de un valor secreto (una "preimagen"), no una dirección de billetera, así que ninguna billetera conectada ni clave secreta puede firmar por él. Si conoces la preimagen, ingrésala abajo para aportar el peso de este signer.',
     published:
-      "Al ingresar la preimagen se publica en el ledger, donde cualquiera puede leerla. Solo se usa en un paso que quita este signer.",
+      "Al ingresar la preimagen se publica en la red de Stellar, donde cualquiera puede leerla. Solo se usa en un paso que quita este signer.",
     placeholder: "preimagen codificada en hex",
     apply: "Aplicar la preimagen",
     matches: "La preimagen coincide: se aporta el peso de este signer.",

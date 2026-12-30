@@ -104,7 +104,7 @@ test("a recognized exchange is named, with its memo rule, the relay account and 
   useDemolishStore.getState().setMediatorRequired(true);
   await show();
   expect(kindText()).toBe(
-    `Recognized exchange: ${EXCHANGE.name}, deposit memo required, sent through LumenWipe's shared relay account within the same close.`
+    `Recognized exchange: ${EXCHANGE.name}, deposit memo required, sent through LumenWipe's shared intermediate account within the same close.`
   );
   expect(screen.getByText(/Exchange list last checked/).textContent).toBe(
     `Exchange list last checked ${activeRegistry().lastVerified.slice(0, 10)}.`
@@ -174,15 +174,15 @@ test("the relay is said from the registry, not from the stored flag", async () =
   useDemolishStore.getState().setAddresses(SOURCE, EXCHANGE.address, "123");
   useDemolishStore.getState().setMediatorRequired(false);
   await show();
-  expect(kindText()).toContain("sent through LumenWipe's shared relay account");
-  expect(screen.getByText(/routed through the shared relay account/)).toBeDefined();
+  expect(kindText()).toContain("sent through LumenWipe's shared intermediate account");
+  expect(screen.getByText(/through the shared intermediate account/)).toBeDefined();
 });
 
 test("a stored relay flag does not make a wallet close go through the relay", async () => {
   useDemolishStore.getState().setAddresses(SOURCE, DEST);
   useDemolishStore.getState().setMediatorRequired(true);
   const container = await show();
-  expect(container.textContent).not.toContain("relay account");
+  expect(container.textContent).not.toContain("intermediate account");
 });
 
 test("an exchange the registry asks the relay for but cannot vouch for is not called direct", async () => {

@@ -172,7 +172,7 @@ describe("the finished screen says where the funds landed", () => {
     const links = within(screen.getByTestId("credited")).getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe(explorerTxUrl("testnet", MERGE_HASH));
-    expect(links[0].textContent).toContain("View the merge into the destination");
+    expect(links[0].textContent).toContain("View the close (account merge)");
     expect(screen.queryByText(/relay account's balance/)).toBeNull();
   });
 

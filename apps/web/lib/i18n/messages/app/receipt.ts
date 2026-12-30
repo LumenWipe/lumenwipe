@@ -15,18 +15,19 @@ const en = {
         `${n(positions, "position", "positions")} in ${n(pools, "pool", "pools")}, settled and withdrawn before the close`,
     },
     signers: {
-      title: "Signers removed",
-      summary: (count: number): string =>
-        `${n(count, "extra signer", "extra signers")}, thresholds reset`,
+      title: "Other keys removed",
+      summary: (count: number): string => `${n(count, "extra key", "extra keys")} with access`,
       weight: (weight: number): string => `weight ${weight}`,
     },
     data: {
-      title: "Data removed",
-      summary: (count: number): string => n(count, "data entry", "data entries"),
+      title: "Saved data deleted",
+      summary: (count: number): string =>
+        `${n(count, "data entry", "data entries")} saved on the account`,
     },
     offers: {
-      title: "Offers cancelled",
-      summary: (count: number): string => n(count, "open offer", "open offers"),
+      title: "Open orders cancelled",
+      summary: (count: number): string =>
+        n(count, "open buy or sell order", "open buy or sell orders"),
     },
     claims: {
       title: "Balances claimed",
@@ -43,19 +44,19 @@ const en = {
       resolved: "resolved",
     },
     trustlines: {
-      title: "Trustlines removed",
-      summary: (count: number): string => n(count, "trustline", "trustlines"),
+      title: "Assets removed from the account",
+      summary: (count: number): string => n(count, "asset", "assets"),
     },
     merge: {
-      title: "Account merged",
-      viaRelay: (destination: string): string => `via relay account to ${destination}`,
+      title: "Account closed and XLM sent",
+      viaRelay: (destination: string): string =>
+        `through the intermediate account to ${destination}`,
       direct: (destination: string): string => `to ${destination}`,
-      unknown: "merged to destination",
+      unknown: "sent to the destination",
       destination: "destination",
       relayNote:
-        "The merge was routed through a shared relay account, which passes your funds on to the exchange, as a co-signed transfer.",
-      directNote:
-        "The account was merged into the destination and removed from the Stellar ledger.",
+        "Your XLM went through a shared intermediate account, which passed it on to the exchange.",
+      directNote: "The account was removed from Stellar and its XLM went to the destination.",
     },
   },
   receipt: {
@@ -78,14 +79,14 @@ const en = {
   },
   headline: {
     sentTo: "Sent to",
-    viaRelay: "via relay account",
-    mergeLink: "View the merge into the destination on Stellar Expert",
+    viaRelay: "through the intermediate account",
+    mergeLink: "View the close (account merge) on Stellar Expert",
     paymentLink: (exchange: string): string => `View the payment to ${exchange} on Stellar Expert`,
     paymentLinkUnnamed: "View the payment to the exchange on Stellar Expert",
     relayNote: (exchange: string): string =>
-      `The funds went to ${exchange} in the same transaction that merged your account through LumenWipe's shared relay account. On the explorer, look for the payment to ${exchange}, not the relay account's balance.`,
+      `The funds went to ${exchange} in the same transaction that closed your account, through LumenWipe's shared intermediate account. On the explorer, look for the payment to ${exchange}, not the intermediate account's balance.`,
     relayNoteUnnamed:
-      "The funds went to the exchange in the same transaction that merged your account through LumenWipe's shared relay account. On the explorer, look for the payment to the exchange, not the relay account's balance.",
+      "The funds went to the exchange in the same transaction that closed your account, through LumenWipe's shared intermediate account. On the explorer, look for the payment to the exchange, not the intermediate account's balance.",
     reading: "Reading the amount received…",
     unavailable: "Amount not available - check the transaction on the explorer",
     newTab: "(opens in a new tab)",
@@ -97,8 +98,7 @@ const en = {
     titleClosed: "Account closed | LumenWipe",
     titleIncomplete: "Close incomplete | LumenWipe",
     closed: "Account closed",
-    closedBody:
-      "All assets have been transferred and the account has been removed from the Stellar ledger.",
+    closedBody: "All assets have been transferred and the account has been removed from Stellar.",
     notFinished: "Close not finished",
     resume: "Resume",
     incomplete: (confirmed: number, total: number): string =>
@@ -118,10 +118,9 @@ const en = {
     keptHere:
       "Kept in this browser only. Deleting it from the history removes it from this device.",
     print: "Print or save as PDF",
-    closedBody:
-      "The merge transaction confirmed and the account was removed from the Stellar ledger.",
+    closedBody: "The closing transaction confirmed and the account was removed from Stellar.",
     incompleteBody:
-      "This receipt was saved before the merge confirmed. The close may have been finished since: the explorer shows the account as it is now.",
+      "This receipt was saved before the closing transaction confirmed. The close may have been finished since: the explorer shows the account as it is now.",
     notFound: "Receipt not found in this browser",
     notFoundBody:
       "Receipts are stored only in the browser that made them, and are never uploaded. This one is not here: it may have been made on another device or browser, or deleted from the history.",
@@ -172,7 +171,7 @@ const en = {
     received: "Amount received:",
     notRecorded: "not recorded",
     fees: "Total fees:",
-    relay: " · used relay account",
+    relay: " · through the intermediate account",
     open: "Open receipt",
     of: (date: string): string => `of ${date}`,
     footer: "History is stored locally in your browser and never leaves your device.",
@@ -188,7 +187,7 @@ const en = {
     completed: "Completed (UTC)",
     source: "Source account",
     destination: "Destination account",
-    viaRelay: "Via relay account",
+    viaRelay: "Through the intermediate account",
     memo: "Memo",
     received: "XLM received",
     fees: "Fees",
@@ -211,18 +210,18 @@ const es: ReceiptCopy = {
         `${nEs(positions, "posición", "posiciones")} en ${nEs(pools, "pool", "pools")}, liquidadas y retiradas antes del cierre`,
     },
     signers: {
-      title: "Signers quitados",
-      summary: (count) =>
-        `${nEs(count, "signer adicional", "signers adicionales")}, umbrales restablecidos`,
+      title: "Otras llaves quitadas",
+      summary: (count) => `${nEs(count, "llave extra", "llaves extra")} con permiso`,
       weight: (weight) => `peso ${weight}`,
     },
     data: {
-      title: "Datos quitados",
-      summary: (count) => nEs(count, "dato guardado", "datos guardados"),
+      title: "Datos guardados borrados",
+      summary: (count) => `${nEs(count, "dato guardado", "datos guardados")} en la cuenta`,
     },
     offers: {
-      title: "Offers canceladas",
-      summary: (count) => nEs(count, "offer abierta", "offers abiertas"),
+      title: "Órdenes abiertas canceladas",
+      summary: (count) =>
+        nEs(count, "orden de compra o venta abierta", "órdenes de compra o venta abiertas"),
     },
     claims: {
       title: "Saldos reclamados",
@@ -239,18 +238,18 @@ const es: ReceiptCopy = {
       resolved: "resuelto",
     },
     trustlines: {
-      title: "Trustlines quitadas",
-      summary: (count) => nEs(count, "trustline", "trustlines"),
+      title: "Activos quitados de la cuenta",
+      summary: (count) => nEs(count, "activo", "activos"),
     },
     merge: {
-      title: "Se hizo el merge de la cuenta",
-      viaRelay: (destination) => `a través de la relay account hacia ${destination}`,
+      title: "Cuenta cerrada y XLM enviados",
+      viaRelay: (destination) => `por la cuenta intermedia hacia ${destination}`,
       direct: (destination) => `hacia ${destination}`,
       unknown: "hacia el destino",
       destination: "destino",
       relayNote:
-        "El merge pasó por una relay account (cuenta intermedia que reenvía el saldo) compartida, que entrega tus fondos al exchange como una transferencia firmada en conjunto.",
-      directNote: "Se hizo el merge de la cuenta hacia el destino y salió del ledger de Stellar.",
+        "Tus XLM pasaron por una cuenta intermedia compartida, que los entregó al exchange.",
+      directNote: "La cuenta se eliminó de Stellar y sus XLM llegaron al destino.",
     },
   },
   receipt: {
@@ -273,14 +272,14 @@ const es: ReceiptCopy = {
   },
   headline: {
     sentTo: "Enviado a",
-    viaRelay: "a través de la relay account",
-    mergeLink: "Ver el merge en el destino en Stellar Expert",
+    viaRelay: "por la cuenta intermedia",
+    mergeLink: "Ver el cierre (account merge) en Stellar Expert",
     paymentLink: (exchange) => `Ver el pago a ${exchange} en Stellar Expert`,
     paymentLinkUnnamed: "Ver el pago al exchange en Stellar Expert",
     relayNote: (exchange) =>
-      `Los fondos llegaron a ${exchange} en la misma transacción que hizo el merge de tu cuenta a través de la relay account compartida de LumenWipe. En el explorador, busca el pago a ${exchange}, no el saldo de la relay account.`,
+      `Los fondos llegaron a ${exchange} en la misma transacción que cerró tu cuenta, por la cuenta intermedia compartida de LumenWipe. En el explorador, busca el pago a ${exchange}, no el saldo de la cuenta intermedia.`,
     relayNoteUnnamed:
-      "Los fondos llegaron al exchange en la misma transacción que hizo el merge de tu cuenta a través de la relay account compartida de LumenWipe. En el explorador, busca el pago al exchange, no el saldo de la relay account.",
+      "Los fondos llegaron al exchange en la misma transacción que cerró tu cuenta, por la cuenta intermedia compartida de LumenWipe. En el explorador, busca el pago al exchange, no el saldo de la cuenta intermedia.",
     reading: "Leyendo el monto recibido…",
     unavailable: "Monto no disponible: revisa la transacción en el explorador",
     newTab: "(se abre en una pestaña nueva)",
@@ -292,7 +291,7 @@ const es: ReceiptCopy = {
     titleClosed: "Cuenta cerrada | LumenWipe",
     titleIncomplete: "Cierre incompleto | LumenWipe",
     closed: "Cuenta cerrada",
-    closedBody: "Todos los activos se transfirieron y la cuenta se eliminó del ledger de Stellar.",
+    closedBody: "Todos los activos se transfirieron y la cuenta se eliminó de Stellar.",
     notFinished: "El cierre no terminó",
     resume: "Reanudar",
     incomplete: (confirmed, total) =>
@@ -312,9 +311,9 @@ const es: ReceiptCopy = {
     keptHere:
       "Se guarda solo en este navegador. Si lo borras del historial, se elimina de este dispositivo.",
     print: "Imprimir o guardar como PDF",
-    closedBody: "La transacción de merge se confirmó y la cuenta se eliminó del ledger de Stellar.",
+    closedBody: "La transacción de cierre se confirmó y la cuenta se eliminó de Stellar.",
     incompleteBody:
-      "Este recibo se guardó antes de que se confirmara el merge. Puede que el cierre haya terminado desde entonces: el explorador muestra la cuenta tal como está ahora.",
+      "Este recibo se guardó antes de que se confirmara la transacción de cierre. Puede que el cierre haya terminado desde entonces: el explorador muestra la cuenta tal como está ahora.",
     notFound: "No se encontró el recibo en este navegador",
     notFoundBody:
       "Los recibos se guardan solo en el navegador que los creó y nunca se suben. Este no está aquí: puede que se haya creado en otro dispositivo o navegador, o que se haya borrado del historial.",
@@ -365,7 +364,7 @@ const es: ReceiptCopy = {
     received: "Monto recibido:",
     notRecorded: "no registrado",
     fees: "Comisiones en total:",
-    relay: " · usó la relay account",
+    relay: " · por la cuenta intermedia",
     open: "Abrir el recibo",
     of: (date) => `del ${date}`,
     footer: "El historial se guarda localmente en tu navegador y nunca sale de tu dispositivo.",
@@ -381,7 +380,7 @@ const es: ReceiptCopy = {
     completed: "Completado (UTC)",
     source: "Cuenta de origen",
     destination: "Cuenta de destino",
-    viaRelay: "A través de la relay account",
+    viaRelay: "Por la cuenta intermedia",
     memo: "Memo",
     received: "XLM recibido",
     fees: "Comisiones",

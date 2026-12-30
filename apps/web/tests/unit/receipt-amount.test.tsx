@@ -183,7 +183,7 @@ test("the headline names the full destination and an exchange close's relay", as
   expect(screen.getByText("Received 1.00 XLM")).toBeTruthy();
   expect(screen.getByText(DEST)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy destination address" })).toBeTruthy();
-  expect(screen.getByText("via relay account")).toBeTruthy();
+  expect(screen.getByText("through the intermediate account")).toBeTruthy();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 

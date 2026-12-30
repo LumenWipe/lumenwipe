@@ -29,7 +29,7 @@ const en = {
     updatingPlan: "Updating the plan",
     readOnlyTitle: "This account can be viewed, but not closed right now",
     readOnly:
-      "The service that lists claimable balances is not answering. What you see below was read from the ledger, but any claimable balances are missing from it, and a close could leave them behind. Try again in a few minutes.",
+      "The service that lists claimable balances is not answering. What you see below was read from the Stellar network, but any claimable balances are missing from it, and a close could leave them behind. Try again in a few minutes.",
   },
   view: {
     building: "Building your plan",
@@ -205,7 +205,7 @@ const es: AnalyzeCopy = {
     updatingPlan: "Actualizando el plan",
     readOnlyTitle: "Puedes ver esta cuenta, pero ahora mismo no cerrarla",
     readOnly:
-      "El servicio que lista los saldos reclamables no responde. Lo que ves abajo se leyó del ledger, pero faltan los saldos reclamables que pueda haber, y un cierre podría dejarlos atrás. Vuelve a intentarlo en unos minutos.",
+      "El servicio que lista los saldos reclamables no responde. Lo que ves abajo se leyó de la red de Stellar, pero faltan los saldos reclamables que pueda haber, y un cierre podría dejarlos atrás. Vuelve a intentarlo en unos minutos.",
   },
   view: {
     building: "Preparando tu plan",
