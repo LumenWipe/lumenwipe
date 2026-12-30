@@ -5,7 +5,8 @@ import type { PlannedStep } from "@/types/plan";
 import { StepTypeIcon } from "@/lib/utils/stepIcons";
 import { groupStepsByType } from "@/lib/plan/group-steps";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { STEP_LABELS } from "@/lib/i18n/messages/app/steps";
+import { STEP_LABELS, STEP_PLAIN } from "@/lib/i18n/messages/app/steps";
+import { plainStepText } from "@/lib/plan/step-text";
 import { REVIEW } from "@/lib/i18n/messages/app/review";
 import { stepFeeStroops } from "@/lib/plan/review-fees";
 import { formatStroops } from "@/lib/api/plan-adapters";
@@ -22,9 +23,9 @@ interface PlanStepListProps {
 type View = "order" | "type";
 
 /**
- * The plan the API built, every step on screen at once: nothing on the page the user consents
- * to is folded away. Steps keep the order the close runs them in; grouping them by type is a
- * second view, never the default.
+ * The plan the API built, every step on screen at once. A step that names no asset, amount or
+ * account reads in plain words, with the API's own wording in its details. Steps keep the order
+ * the close runs them in; grouping them by type is a second view, never the default.
  */
 export default function PlanStepList({ steps, destinationAddress, viaRelay }: PlanStepListProps) {
   const locale = useLocale();
@@ -40,6 +41,7 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
   const position = new Map(steps.map((s, i) => [s, i + 1]));
   const row = (s: PlannedStep): ReactNode => {
     const fee = stepFeeStroops(s);
+    const plain = plainStepText(s, steps, viaRelay, locale);
     return (
       <li key={position.get(s)} className="flex gap-3 py-3" data-testid="plan-step">
         <span translate="no" className="mkt-mono w-6 shrink-0 text-right text-xs text-fg-subtle">
@@ -47,10 +49,30 @@ export default function PlanStepList({ steps, destinationAddress, viaRelay }: Pl
         </span>
         <StepTypeIcon type={s.type} className="mt-0.5 h-4 w-4 shrink-0 text-accent/70" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/90">
-            {s.title || STEP_LABELS[locale][s.type]}
-          </p>
-          {s.description && <p className="text-xs text-fg-muted">{s.description}</p>}
+          {plain ? (
+            <>
+              <p className="text-sm font-medium text-white/90">{plain.title}</p>
+              <p className="text-xs text-fg-muted">{plain.line}</p>
+              {(s.title || s.description) && (
+                <details className="mt-1 text-xs" data-testid="plan-step-details">
+                  <summary className="cursor-pointer text-accent hover:underline">
+                    {STEP_PLAIN[locale].details}
+                  </summary>
+                  <p className="mt-1 text-fg-muted">
+                    {s.title && <span className="font-medium text-white/80">{s.title}. </span>}
+                    {s.description}
+                  </p>
+                </details>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-white/90">
+                {s.title || STEP_LABELS[locale][s.type]}
+              </p>
+              {s.description && <p className="text-xs text-fg-muted">{s.description}</p>}
+            </>
+          )}
           {s.type === "MERGE" && destinationAddress && (
             <p className="mt-1 text-xs text-fg-muted">
               {T.destination}{" "}

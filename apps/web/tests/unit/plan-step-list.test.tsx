@@ -15,7 +15,7 @@ import { fakeRouter } from "./fixtures/navigation";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
-const FOCUSABLE = "input, button, select, textarea, a[href], [tabindex], summary";
+const FOCUSABLE = "input, button, select, textarea, a[href], [tabindex]";
 
 function step(index: number, type: StepType, fee = "0.0000100", ops = 1): PlannedStep {
   return {
@@ -51,11 +51,11 @@ afterEach(() => mock.restore());
 test("every step is on screen in plan order, numbered, with its operations and fee", () => {
   render(<PlanStepList steps={STEPS} destinationAddress={DEST} viaRelay={false} />);
   const rows = screen.getAllByTestId("plan-step");
-  expect(rows.map((r) => within(r).getByText(/ title$/).textContent)).toEqual([
-    "CANCEL_OFFERS title",
-    "REMOVE_TRUSTLINES title",
-    "CANCEL_OFFERS title",
-    "MERGE title",
+  expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual([
+    "Cancel the open orders",
+    "Remove the assets from the account",
+    "Cancel the open orders",
+    "Close the account and send the XLM",
   ]);
   expect(rows.map((r) => r.textContent?.match(/^\d+\./)?.[0])).toEqual(["1.", "2.", "3.", "4."]);
   expect(rows[0].textContent).toContain("2 operations · fee about 0.00002 XLM");
@@ -63,18 +63,48 @@ test("every step is on screen in plan order, numbered, with its operations and f
   expect(rows[3].textContent).toContain("3 operations · fee about 0.00003 XLM");
 });
 
-test("nothing in the list is collapsed, hidden or inert", () => {
+test("a step in plain words keeps the API's own wording in its details", () => {
   const { container } = render(
     <PlanStepList steps={STEPS} destinationAddress={DEST} viaRelay={false} />
   );
+  const details = screen.getAllByTestId("plan-step-details");
+  expect(details).toHaveLength(STEPS.length);
+  STEPS.forEach((s, i) => {
+    expect(details[i].textContent).toContain(s.title);
+    expect(details[i].textContent).toContain(s.description);
+  });
   expect(container.querySelector("[inert]")).toBeNull();
   expect(container.querySelector("[aria-expanded]")).toBeNull();
-  expect(container.querySelector("[hidden], details")).toBeNull();
+  expect(container.querySelector("[hidden]")).toBeNull();
   expect(container.innerHTML).not.toContain("grid-rows-[0fr]");
-  for (const s of STEPS) expect(container.textContent).toContain(s.description);
 });
 
-test("the only focusable controls are the view tabs and the copy button", () => {
+test("a step that names an asset or an account shows the API's wording as it is", () => {
+  const convert = { ...step(0, "HANDLE_ASSETS"), title: "Convert USDC to XLM" };
+  render(<PlanStepList steps={[convert]} destinationAddress={DEST} viaRelay={false} />);
+  const row = screen.getByTestId("plan-step");
+  expect(row.querySelector("p")?.textContent).toBe("Convert USDC to XLM");
+  expect(row.textContent).toContain("HANDLE_ASSETS description");
+  expect(row.querySelector("details")).toBeNull();
+});
+
+test("an exchange close names its cleanup and its forward through the intermediate account", () => {
+  const steps = [step(0, "CLOSE_ACCOUNT"), step(1, "MERGE")];
+  render(<PlanStepList steps={steps} destinationAddress={DEST} viaRelay />);
+  const rows = screen.getAllByTestId("plan-step");
+  expect(rows[0].querySelector("p")?.textContent).toBe("Clean up the account");
+  expect(rows[1].textContent).toContain("shared intermediate account");
+});
+
+test("a split step keeps its batch in the plain title", () => {
+  const batch = { ...step(0, "REMOVE_TRUSTLINES"), title: "Remove trustlines (batch 1/2)" };
+  render(<PlanStepList steps={[batch]} destinationAddress={DEST} viaRelay={false} />);
+  expect(screen.getByTestId("plan-step").querySelector("p")?.textContent).toBe(
+    "Remove the assets from the account (batch 1/2)"
+  );
+});
+
+test("besides each step's details, the only focusable controls are the view tabs and the copy button", () => {
   const { container } = render(
     <PlanStepList steps={STEPS} destinationAddress={DEST} viaRelay={false} />
   );

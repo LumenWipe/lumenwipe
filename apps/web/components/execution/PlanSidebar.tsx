@@ -8,6 +8,7 @@ import { StepTypeIcon } from "@/lib/utils/stepIcons";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { EXECUTE, type StepStatusName } from "@/lib/i18n/messages/app/execute";
+import { plainStepText } from "@/lib/plan/step-text";
 
 interface PlanSidebarProps {
   steps: PlannedStep[];
@@ -98,7 +99,7 @@ export default function PlanSidebar({ steps, currentIndex, running, network }: P
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-xs flex items-center gap-1.5">
                 <StepTypeIcon type={step.type} className="h-3 w-3 shrink-0 opacity-60" />
-                {step.title}
+                {plainStepText(step, steps, false, locale)?.title ?? step.title}
               </span>
               <span className="text-caption text-fg-subtle">
                 {stepStatusText(step, running, locale)}
