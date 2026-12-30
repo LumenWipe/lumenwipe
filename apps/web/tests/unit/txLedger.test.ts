@@ -110,7 +110,7 @@ test("labelForTx › names the phases, not every step title", () => {
   ]);
 
   expect(labelForTx(ledger[0]!, "en")).toBe(
-    "Handle assets · Remove the assets from the account · Close the account and send everything"
+    "Handle assets · Remove the assets from the account · Close the account and send the XLM"
   );
 });
 
@@ -125,7 +125,7 @@ test("labelForTx › a type split across batches appears once", () => {
   ]);
 
   expect(labelForTx(ledger[0]!, "en")).toBe(
-    "Revoke sponsorships · Close the account and send everything"
+    "Revoke sponsorships · Close the account and send the XLM"
   );
 });
 
@@ -136,7 +136,7 @@ test("labelForTx › keeps first-occurrence order, not alphabetical", () => {
   ]);
 
   expect(labelForTx(ledger[0]!, "en")).toBe(
-    "Close the account and send everything · Cancel the open orders"
+    "Close the account and send the XLM · Cancel the open orders"
   );
 });
 

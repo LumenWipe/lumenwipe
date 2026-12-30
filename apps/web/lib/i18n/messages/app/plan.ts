@@ -56,9 +56,9 @@ const en = {
   destination: "Destination:",
   destinationAddress: "destination address",
   mergeRelay:
-    "Your destination is an exchange. Everything goes first to a shared intermediate account, which sends it on to the exchange. It is a second step on the Stellar network, after the cleanup.",
+    "Your destination is an exchange. Your XLM goes first to a shared intermediate account, which sends it on to the exchange. It is a second step on the Stellar network, after the cleanup.",
   mergeDirect:
-    "Your account closes and everything goes straight to the destination. After that, the account no longer exists on Stellar.",
+    "Your account closes and its XLM goes straight to the destination. After that, the account no longer exists on Stellar.",
   mergePending: "The destination is entered after every item above is decided.",
   positions: {
     kinds: {
@@ -137,9 +137,9 @@ const es: PlanCopy = {
   destination: "Destino:",
   destinationAddress: "dirección de destino",
   mergeRelay:
-    "Tu destino es un exchange. Todo pasa primero por una cuenta intermedia compartida, que lo envía al exchange. Es un segundo paso en la red de Stellar, después de la limpieza.",
+    "Tu destino es un exchange. Tus XLM pasan primero por una cuenta intermedia compartida, que los envía al exchange. Es un segundo paso en la red de Stellar, después de la limpieza.",
   mergeDirect:
-    "Tu cuenta se cierra y todo se envía directo al destino. Después de eso, la cuenta deja de existir en Stellar.",
+    "Tu cuenta se cierra y sus XLM se envían directo al destino. Después de eso, la cuenta deja de existir en Stellar.",
   mergePending: "El destino se ingresa cuando decidas cada elemento de arriba.",
   positions: {
     kinds: {

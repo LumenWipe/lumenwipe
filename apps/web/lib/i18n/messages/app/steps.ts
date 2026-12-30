@@ -13,7 +13,7 @@ const en: Record<StepType, string> = {
   HANDLE_ASSETS: "Handle assets",
   REMOVE_TRUSTLINES: "Remove the assets from the account",
   CLOSE_ACCOUNT: "Close account",
-  MERGE: "Close the account and send everything",
+  MERGE: "Close the account and send the XLM",
 };
 
 const es: Record<StepType, string> = {
@@ -28,7 +28,7 @@ const es: Record<StepType, string> = {
   HANDLE_ASSETS: "Resolver los activos",
   REMOVE_TRUSTLINES: "Quitar los activos de la cuenta",
   CLOSE_ACCOUNT: "Cerrar la cuenta",
-  MERGE: "Cerrar la cuenta y enviar todo",
+  MERGE: "Cerrar la cuenta y enviar los XLM",
 };
 
 // Saved receipts carry the English label of the version that wrote them.

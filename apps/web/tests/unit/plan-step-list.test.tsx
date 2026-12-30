@@ -94,7 +94,7 @@ test("grouping by type is a second view, with every step still shown", () => {
   expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
     "Cancel the open orders",
     "Remove the assets from the account",
-    "Close the account and send everything",
+    "Close the account and send the XLM",
   ]);
   expect(within(groups[0]).getAllByTestId("plan-step")).toHaveLength(2);
   expect(screen.getByText(/routed through the shared relay account/)).toBeDefined();

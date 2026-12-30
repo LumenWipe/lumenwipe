@@ -225,14 +225,14 @@ test("a group saved without a key, or with one this version cannot read, shows i
 test("a transaction label is worded again only when this version wrote it", () => {
   const tx = { txHash: "h", stepTypes: ["CANCEL_OFFERS", "MERGE"], stepTitles: [] };
   expect(transactionLabel({ ...tx, label: "Cancel offers · Merge account" }, "es")).toBe(
-    "Cancelar las órdenes abiertas · Cerrar la cuenta y enviar todo"
+    "Cancelar las órdenes abiertas · Cerrar la cuenta y enviar los XLM"
   );
   expect(
     transactionLabel(
-      { ...tx, label: "Cancel the open orders · Close the account and send everything" },
+      { ...tx, label: "Cancel the open orders · Close the account and send the XLM" },
       "es"
     )
-  ).toBe("Cancelar las órdenes abiertas · Cerrar la cuenta y enviar todo");
+  ).toBe("Cancelar las órdenes abiertas · Cerrar la cuenta y enviar los XLM");
   expect(transactionLabel({ ...tx, label: "Merge into GDEST" }, "es")).toBe("Merge into GDEST");
   expect(
     transactionLabel({ txHash: "h", label: "Old step", stepTypes: ["OLD"], stepTitles: [] }, "es")

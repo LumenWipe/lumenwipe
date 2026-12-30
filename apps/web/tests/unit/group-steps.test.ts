@@ -30,7 +30,7 @@ test("groups steps by type, preserving first-occurrence order", () => {
 
   expect(groups.map((g) => g.type)).toEqual(["NORMALIZE_SIGNERS", "MERGE"]);
   expect(groups[0].label).toBe("Remove the other keys");
-  expect(groups[1].label).toBe("Close the account and send everything");
+  expect(groups[1].label).toBe("Close the account and send the XLM");
 });
 
 test("collapses batched same-type steps into a single group", () => {
@@ -89,5 +89,5 @@ test.each(ALL_STEP_TYPES)("every StepType has a non-empty group label (%s)", (ty
 
 test("groups are labelled in the locale asked for", () => {
   const [group] = groupStepsByType([fakeStep(0, "MERGE")], "es");
-  expect(group?.label).toBe("Cerrar la cuenta y enviar todo");
+  expect(group?.label).toBe("Cerrar la cuenta y enviar los XLM");
 });

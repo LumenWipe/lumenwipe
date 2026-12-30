@@ -136,7 +136,7 @@ const en = {
       `I still want to exchange my ${balance} ${code} for at least ${least} XLM.`,
     transfer: (balance: string, code: string): string =>
       `Send my ${balance} ${code} to another account.`,
-    noTrustline: "You do not need to add it as an asset.",
+    noTrustline: "The receiving account does not need to add it as an asset.",
     transferPlaceholder: "G... (an account that exists)",
     transferHelper:
       "Not an exchange deposit address: a token transfer carries no deposit memo, so an exchange could not credit it.",
@@ -305,7 +305,7 @@ const es: DecisionsCopy = {
     confirm: (balance, code, least) =>
       `Igual quiero intercambiar mis ${balance} ${code} por al menos ${least} XLM.`,
     transfer: (balance, code) => `Enviar mis ${balance} ${code} a otra cuenta.`,
-    noTrustline: "No hace falta agregarlo como activo.",
+    noTrustline: "La cuenta que recibe no necesita agregarlo como activo.",
     transferPlaceholder: "G... (una cuenta que exista)",
     transferHelper:
       "No una dirección de depósito de un exchange: una transferencia de tokens no lleva memo de depósito, así que un exchange no podría acreditarla.",
