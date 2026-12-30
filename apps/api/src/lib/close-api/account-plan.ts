@@ -24,6 +24,12 @@ import {
   defaultXBullConversionDeps,
 } from "@/lib/xbull/conversion-quotes";
 import {
+  defaultXoxnoConversionDeps,
+  quoteTokenToXlmViaXoxnoOutcome,
+} from "@/lib/xoxno/conversion-quotes";
+import { confirmXoxnoSwap } from "@/lib/close-api/xoxno-conversion-round";
+import { xoxnoConversionContracts } from "@/lib/contract-registry";
+import {
   quoteTokens,
   tokenQuoteBudgetMs,
   type FanoutClock,
@@ -297,7 +303,7 @@ export async function buildAccountPlan(
     accountState.sponsorshipEnumerationIncomplete
       ? Promise.resolve({ revocable: [], unverifiedOwners: [], unaffordableOwners: new Map() })
       : assessSponsorshipAffordability(source, nonClaimableSponsoredEntries, network);
-  // Quoted across both providers (Soroswap and xBull), one quote per held token with readable
+  // Quoted across every provider (Soroswap, xBull and XOXNO), one quote per held token with readable
   // metadata, inside one time budget under the request deadline (token-quote-fanout.ts). A token
   // without a quote is offered transfer or leave, with the reason it has none: past the quote
   // limit, a provider that failed or ran out of time (analyze again), or no route at all.
@@ -317,6 +323,10 @@ export async function buildAccountPlan(
         switches.xbullConversion
           ? quoteTokenToXlmViaXBullOutcome(token, amountIn, network)
           : Promise.resolve({ kind: "disabled" }),
+      xoxno: (token, amountIn) =>
+        switches.xoxnoConversion
+          ? quoteTokenToXlmViaXoxnoOutcome(token, amountIn, network)
+          : Promise.resolve({ kind: "disabled" }),
     },
     // xBull's own route is confirmed live, once more, before it is ever offered: see
     // `resolveTokenQuote`'s docstring for why an unresolved route falls back rather than being
@@ -330,6 +340,15 @@ export async function buildAccountPlan(
         defaultXBullConversionDeps()
       ).then((contractArgsXDR) =>
         contractArgsXDR ? resolveXBullPath(getRpcServer(network), contractArgsXDR) : undefined
+      ),
+    confirmXoxnoSwap: (winner) =>
+      confirmXoxnoSwap(
+        winner.quote,
+        source,
+        network,
+        accountState.sequence,
+        xoxnoConversionContracts(network),
+        { rpc: getRpcServer(network), xoxno: defaultXoxnoConversionDeps() }
       ),
   };
   const tokenQuotePromise = quoteTokens(

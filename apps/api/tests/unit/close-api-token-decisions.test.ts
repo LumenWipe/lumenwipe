@@ -701,8 +701,10 @@ test("the plan gates a flagged conversion on its confirmation, and marks a token
             }
           : { kind: "unavailable" },
       xbull: async () => ({ kind: "disabled" }),
+      xoxno: async () => ({ kind: "disabled" }),
     },
     resolveXBullRoute: async () => undefined,
+    confirmXoxnoSwap: async () => false,
   };
   const everyOtherLeft = many
     .slice(1)

@@ -46,7 +46,11 @@ function providers(
   soroswap: FanoutProviders["quote"]["soroswap"],
   xbull: FanoutProviders["quote"]["xbull"] = async () => ({ kind: "disabled" })
 ): FanoutProviders {
-  return { quote: { soroswap, xbull }, resolveXBullRoute: async () => undefined };
+  return {
+    quote: { soroswap, xbull, xoxno: async () => ({ kind: "disabled" }) },
+    resolveXBullRoute: async () => undefined,
+    confirmXoxnoSwap: async () => false,
+  };
 }
 
 test("the budget is 20 s, capped at the request's remaining deadline less 10 s, never negative", () => {

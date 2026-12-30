@@ -19,6 +19,8 @@ import {
 } from "@/lib/exchange-registry/merge";
 import type { RegistrySignature } from "@/lib/exchange-registry/signature";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
+import { fromHex } from "@/lib/stellar/hex";
+import { readXoxnoRoute } from "@/lib/stellar/xoxno-route";
 import { toHex } from "@/lib/stellar/hex";
 import { VerificationError } from "@/lib/stellar/verification-error";
 import { xlmToStroops } from "@/lib/utils/amounts";
@@ -77,8 +79,9 @@ export interface CloseExpectation {
   positionTokenContracts: string[];
   /** Per contract an exit may invoke, the one function that leaves that protocol. */
   exitFunctions: Record<string, string[]>;
-  /** The bundled registry's Soroswap aggregator/router and xBull's router: the only contracts
-   *  a token conversion may be entered through. From the registry alone, never from the API. */
+  /** The bundled registry's Soroswap aggregator/router, xBull's router and XOXNO's
+   *  aggregator: the only contracts a token conversion may be entered through. From the registry
+   *  alone, never from the API. */
   conversionContracts: string[];
   /** Whether the destination requires a memo (from the client-bundled exchange registry). */
   memoRequired: boolean;
@@ -778,6 +781,29 @@ function readXBullSwapArgs(args: string[]): XBullSwapArgs | null {
   };
 }
 
+/** The function XOXNO's aggregator calls; must match the API's `XOXNO_SWAP_FUNCTION`. */
+const XOXNO_SWAP_FUNCTION = "execute_strategy";
+
+/**
+ * What XOXNO's `execute_strategy(sender, total_in, swap_xdr)` names. The contract pays the sender,
+ * and `swap_xdr`, rendered as hex, packs the tokens and the minimum it enforces. Null when the
+ * arguments are not this shape, which fails the swap closed.
+ */
+function readXoxnoSwapArgs(args: string[]): SwapArgs | null {
+  if (args.length !== 3) return null;
+  const [sender, totalIn, packed] = args as [string, string, string];
+  if (!/^\d+$/.test(totalIn) || !/^(?:[0-9a-f]{2})+$/.test(packed)) return null;
+  const route = readXoxnoRoute(fromHex(packed));
+  if (!route) return null;
+  return {
+    token: route.tokenIn,
+    assetOut: route.tokenOut,
+    amountIn: BigInt(totalIn),
+    destination: sender,
+    minAmountOut: route.minOut,
+  };
+}
+
 /** How far under the quoted XLM a swap's floor may sit, whatever floor the plan carried: twice
  *  the 0.5% slippage the API applies to every quote. */
 const MAX_SWAP_SLIPPAGE_BPS = BigInt(100);
@@ -866,6 +892,19 @@ function assertSwapAuthorizesOnlyItsInput(
     throw new VerificationError(
       "swap_auth_exceeds_amount",
       "A swap would authorize spending more than the balance it sells."
+    );
+  }
+}
+
+/** XOXNO's aggregator takes the whole input itself, so its signature authorizes one transfer, to it. */
+function assertPaysInToRouterOnly(
+  subInvocations: { function: string; args: string[] }[],
+  router: string
+): void {
+  if (subInvocations.length !== 1 || subInvocations[0]!.args[1] !== router) {
+    throw new VerificationError(
+      "swap_auth_unexpected_call",
+      "A swap would authorize something other than paying in the token you chose to convert."
     );
   }
 }
@@ -1183,7 +1222,7 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
         break;
       case "invoke_host_function": {
         // A conversion of a Soroban token the user chose to swap for XLM. The API built these
-        // bytes through the Soroswap API and asserted their shape server-side; this is the same
+        // bytes through the swap provider and asserted their shape server-side; this is the same
         // assertion made again from the user's own inputs, which is the only version that counts:
         // the contract comes from the bundled registry, the token and the floor from their
         // decision. What is checked here is that the swap spends the token they chose, pays the
@@ -1207,7 +1246,8 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
           expected.conversionContracts.includes(op.contract) &&
           (op.function === SWAP_FUNCTION ||
             op.function === AGGREGATOR_SWAP_FUNCTION ||
-            op.function === XBULL_SWAP_FUNCTION)
+            op.function === XBULL_SWAP_FUNCTION ||
+            op.function === XOXNO_SWAP_FUNCTION)
         ) {
           if (intent.operations.length !== 1) {
             throw new VerificationError(
@@ -1227,8 +1267,11 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
               "A swap would act for an account other than the one being closed."
             );
           }
-          if (op.function === SWAP_FUNCTION || op.function === AGGREGATOR_SWAP_FUNCTION) {
-            const swap = readSwapArgs(op.function, op.args);
+          if (op.function !== XBULL_SWAP_FUNCTION) {
+            const swap =
+              op.function === XOXNO_SWAP_FUNCTION
+                ? readXoxnoSwapArgs(op.args)
+                : readSwapArgs(op.function, op.args);
             if (!swap) {
               throw new VerificationError(
                 "swap_args_unreadable",
@@ -1273,6 +1316,9 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
               swap.amountIn,
               expected
             );
+            if (op.function === XOXNO_SWAP_FUNCTION) {
+              assertPaysInToRouterOnly(op.subInvocations, op.contract);
+            }
           } else {
             // xBull's shape names its route only by index tuples into the router's own asset
             // table, so the tokens it spends and buys are read through the bundled copy of it.

@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "lastVerified": "2026-11-17",
   "validUntil": "2027-02-15",
   "source": "manually verified per-entry against each protocol's official docs/GitHub (Blend: docs.blend.capital/mainnet-deployments + blend-capital/blend-utils mainnet.contracts.json; Soroswap: soroswap/core public/mainnet.contracts.json; Aquarius: docs.aqua.network addresses-and-networks + the router's own instance) and the live instance's executable hash over RPC on lastVerified; mainnet labels cross-checked against the stellar.expert directory where it names the contract",
@@ -513,6 +513,19 @@
       "verifiedBy": "2026-09-17: readLiveWasmHash over RPC (mainnet.sorobanrpc.com) against CCKXBE5GKJOCE7IKL64HLYKW3IJSUPVOLC4CS77GQT5QQHDZLDYV3DFT (xBullCorp/swap-kit SwapContract.MAINNET); 2026-10-10 (#581) and 2026-11-17 (#1008): live executable hash re-read over public RPC and matched wasmHash; 2026-11-17: re-pinned after its admin-signed upgrade at ledger 65514477 (#979): same interface and storage keys, same strict_send auth on chain and in a read-only simulation",
       "source": "xBullCorp/swap-kit SwapContract.MAINNET (swap-api.xbull.io)",
       "verifiedAt": "2026-11-17"
+    },
+    {
+      "network": "mainnet",
+      "protocol": "xoxno",
+      "kind": "aggregator",
+      "address": "CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR",
+      "wasmHash": "b8ec4f8d59e71f1a8a1140295d2974b5a7723cf1d7b4ac5183c8bbe8b52ffff1",
+      "version": "v1",
+      "label": "XOXNO swap aggregator (mainnet, stellar-swap.xoxno.com), execute_strategy only",
+      "verifiedLive": true,
+      "verifiedBy": "2026-12-30: live executable hash read over RPC and equal to the one published in XOXNO/rs-lending-xlm configs/networks.json; its public source (contracts/swap-aggregator) pays the sender, takes one transfer of total_in and reverts below the encoded minimum; the build was not reproduced",
+      "source": "XOXNO/rs-lending-xlm configs/networks.json",
+      "verifiedAt": "2026-12-30"
     },
     {
       "network": "mainnet",

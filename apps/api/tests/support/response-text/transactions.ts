@@ -682,6 +682,15 @@ function conversionDeps(world: World): TokenConversionRoundDeps {
       resolvePath: world.resolvePath ?? (async () => [TOKEN, XLM]),
     },
     xbullAllowed: () => ({ router: world.xbullRouters ?? [XBULL_ROUTER] }),
+    xoxno: {
+      rpc: {
+        async simulateTransaction() {
+          throw new Error("XOXNO is off in this suite");
+        },
+      },
+      xoxno: { fetch: null, baseUrl: "https://stellar-swap.xoxno.com", now: () => NOW_MS },
+    },
+    xoxnoAllowed: () => ({ router: [] }),
   };
 }
 

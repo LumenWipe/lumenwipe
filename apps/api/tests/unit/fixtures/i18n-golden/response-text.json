@@ -1333,7 +1333,7 @@
   "transactions.domain.conversionProviderUnrecognized": {
     "code": "conversion_provider_unrecognized",
     "status": 422,
-    "message": "Converting the CAFA…UTSM token named an unrecognized provider \"xbulll\": params.provider must be \"soroswap\" or \"xbull\".",
+    "message": "Converting the CAFA…UTSM token named an unrecognized provider \"xbulll\": params.provider must be \"soroswap\", \"xbull\" or \"xoxno\".",
     "details": {
       "decisionId": "token:CAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUTSM"
     }

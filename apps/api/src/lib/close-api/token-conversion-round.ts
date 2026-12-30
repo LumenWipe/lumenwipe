@@ -16,6 +16,7 @@ import {
   resolveCode,
   soroswapConversionContracts,
   xbullConversionContracts,
+  xoxnoConversionContracts,
 } from "@/lib/contract-registry";
 import { readLiveCodeIdentity } from "@/lib/stellar/contract-instance";
 import {
@@ -30,6 +31,9 @@ import {
   quoteTokenToXlm,
   xlmContractId,
   type ConversionDeps,
+  type TokenConversionQuote,
+  type XBullRawQuote,
+  type XoxnoRawQuote,
 } from "@/lib/soroswap/conversion-quotes";
 import { CONTRACT_ID, addressOf, bigOf, collectAccounts } from "@/lib/stellar/scval-read";
 import { formatTokenAmount } from "@/lib/utils/token-amounts";
@@ -40,7 +44,15 @@ import {
   buildXBullConversion,
   type XBullBuildDeps,
 } from "./xbull-conversion-round";
+import {
+  assertXoxnoConversionShape,
+  buildXoxnoConversion,
+  type ExpectedXoxnoConversion,
+  type XoxnoBuildDeps,
+} from "./xoxno-conversion-round";
 import { defaultXBullConversionDeps, quoteTokenToXlmViaXBull } from "@/lib/xbull/conversion-quotes";
+import { defaultXoxnoConversionDeps, quoteTokenToXlmViaXoxno } from "@/lib/xoxno/conversion-quotes";
+import type { ConversionProvider } from "@/lib/kill-switches/blockers";
 import { CheckFailed, checkReason } from "@/i18n/check-failed";
 import { messageOf, text } from "@/i18n/text";
 import { withSummary } from "@/lib/stellar/intent/summary";
@@ -74,10 +86,13 @@ export interface TokenConversionRoundDeps {
    *  resolver (`resolveXBullPath` below, by default). A sibling of `conversion` above - one
    *  provider's worth of build dependencies per field, never mixed. */
   xbull: XBullBuildDeps;
+  xoxno: XoxnoBuildDeps;
   /** Which contracts a conversion may invoke on this network; the registry's, by default. */
   allowed: (network: Network) => { aggregator: string[]; adapters: string[]; routers: string[] };
   /** Which router xBull may invoke on this network; the registry's, by default. */
   xbullAllowed: (network: Network) => { router: string[] };
+  /** Which aggregator a XOXNO swap may invoke on this network; the registry's, by default. */
+  xoxnoAllowed: (network: Network) => { router: string[] };
 }
 
 export interface TokenConversionRound {
@@ -104,8 +119,10 @@ export function defaultTokenConversionRoundDeps(
       xbull: defaultXBullConversionDeps(),
       resolvePath: (contractArgsXDR) => resolveXBullPath(rpc, contractArgsXDR),
     },
+    xoxno: { rpc, xoxno: defaultXoxnoConversionDeps() },
     allowed: soroswapConversionContracts,
     xbullAllowed: xbullConversionContracts,
+    xoxnoAllowed: xoxnoConversionContracts,
   };
 }
 
@@ -453,6 +470,92 @@ async function conversionInclusionFee(rpc: TokenConversionRoundDeps["rpc"]): Pro
   }
 }
 
+/** A provider whose swap LumenWipe assembles itself, as the round below drives it. */
+interface RouterSource {
+  label: string;
+  allowed: { router: string[] };
+  /** What the registry calls the contract its swaps enter through. */
+  kind: "router" | "aggregator";
+  now: () => number;
+  quote(token: string, balance: bigint): Promise<TokenConversionQuote | null>;
+  build(
+    quote: TokenConversionQuote,
+    account: string,
+    sequence: string,
+    inclusionFee: bigint
+  ): Promise<{
+    xdr: string;
+    assertShape: (tx: Transaction, expected: ExpectedXoxnoConversion) => Promise<void>;
+  } | null>;
+}
+
+function routerSource(
+  provider: Exclude<ConversionProvider, "soroswap">,
+  network: Network,
+  deps: TokenConversionRoundDeps
+): RouterSource {
+  if (provider === "xoxno") {
+    const allowed = deps.xoxnoAllowed(network);
+    return {
+      label: "XOXNO",
+      allowed,
+      kind: "aggregator",
+      now: deps.xoxno.xoxno.now,
+      quote: (token, balance) => quoteTokenToXlmViaXoxno(token, balance, network, deps.xoxno.xoxno),
+      async build(quote, account, sequence, inclusionFee) {
+        const built = await buildXoxnoConversion(
+          { routeXdr: (quote.raw as XoxnoRawQuote).routeXdr, amountIn: quote.amountIn },
+          allowed.router[0]!,
+          account,
+          network,
+          sequence,
+          inclusionFee,
+          deps.xoxno
+        );
+        return (
+          built && {
+            xdr: built.xdr,
+            assertShape: async (tx, expected) => assertXoxnoConversionShape(tx, expected),
+          }
+        );
+      },
+    };
+  }
+  return {
+    label: "xBull",
+    allowed: deps.xbullAllowed(network),
+    kind: "router",
+    now: deps.xbull.xbull.now,
+    quote: (token, balance) => quoteTokenToXlmViaXBull(token, balance, network, deps.xbull.xbull),
+    async build(quote, account, sequence, inclusionFee) {
+      const built = await buildXBullConversion(
+        {
+          token: quote.token,
+          route: (quote.raw as XBullRawQuote).route,
+          amountIn: quote.amountIn,
+          minAmountOut: quote.minAmountOut,
+        },
+        account,
+        network,
+        sequence,
+        inclusionFee,
+        deps.xbull
+      );
+      return (
+        built && {
+          xdr: built.xdr,
+          assertShape: async (tx, expected) => {
+            // resolvePath takes the raw contractArgsXDR xBull returned, never the assembled
+            // transaction: a smaller XDR structure that `resolveXBullPath` parses directly.
+            const resolvedPath = await deps.xbull.resolvePath(built.contractArgsXDR);
+            assertXBullConversionShape(tx, { ...expected, resolvedPath });
+          },
+        }
+      );
+    },
+  };
+}
+
 /**
  * Builds the next token conversion, or null when no held token is due to be converted. Every
  * refusal is a named 422 for the client to act on; `quote_drifted` asks for a fresh decision.
@@ -460,7 +563,7 @@ async function conversionInclusionFee(rpc: TokenConversionRoundDeps["rpc"]): Pro
 export async function buildTokenConversionRound(
   accountState: AccountState,
   dispositions: Record<string, AssetDisposition>,
-  floors: Record<string, { minAmountOut: string; provider: "soroswap" | "xbull" }>,
+  floors: Record<string, { minAmountOut: string; provider: ConversionProvider }>,
   network: Network,
   sequence: string,
   validUntilLedger: number,
@@ -490,7 +593,6 @@ export async function buildTokenConversionRound(
   const passphrase = NETWORK_PASSPHRASES[network];
   const account = accountState.address;
   const allowed = deps.allowed(network);
-  const allowedXBull = deps.xbullAllowed(network);
   const xlm = xlmContractId(network);
 
   for (let i = 0; i < due.length; i++) {
@@ -525,21 +627,23 @@ export async function buildTokenConversionRound(
     assertStillHeld(token, BigInt(meta.balance), balance);
     if (balance <= 0n) continue;
 
-    if (provider === "xbull") {
-      // The plan showed the user an xBull quote and they accepted it; this build never falls
-      // back to Soroswap even if it would now quote better - that would build a swap the user
-      // never saw priced.
-      if (allowedXBull.router.length === 0) {
+    if (provider !== "soroswap") {
+      // The plan showed the user this provider's quote and they accepted it; this build never
+      // falls back to another one, even if it would now quote better - that would build a swap
+      // the user never saw priced.
+      const source = routerSource(provider, network, deps);
+      const label = source.label;
+      if (source.allowed.router.length === 0) {
         throw new TokenTransferBlockedError(
           "soroban_token_conversion_unavailable",
-          text("conversion.xbullUnavailable", { name })
+          text("conversion.providerUnavailable", { name, provider: label })
         );
       }
-      const quote = await quoteTokenToXlmViaXBull(token, balance, network, deps.xbull.xbull);
+      const quote = await source.quote(token, balance);
       if (!quote) {
         throw new TokenTransferBlockedError(
           "soroban_token_route_lost",
-          text("conversion.xbullRouteLost", { name })
+          text("conversion.providerRouteLost", { name, provider: label })
         );
       }
       const freshFloor = BigInt(quote.minAmountOut);
@@ -554,44 +658,31 @@ export async function buildTokenConversionRound(
           })
         );
       }
-      const built = await buildXBullConversion(
-        {
-          token,
-          route: (quote.raw as { route: string }).route,
-          amountIn: balance.toString(),
-          minAmountOut: freshFloor.toString(),
-        },
+      const built = await source.build(
+        quote,
         account,
-        network,
         sequence,
-        await conversionInclusionFee(deps.rpc),
-        deps.xbull
+        await conversionInclusionFee(deps.rpc)
       );
       if (!built) {
         throw new TokenTransferBlockedError(
           "soroban_token_conversion_failed",
-          text("conversion.xbullBuildFailed", { name })
+          text("conversion.providerBuildFailed", { name, provider: label })
         );
       }
       const xdrBase64 = built.xdr;
-      let tx: Transaction;
       try {
-        tx = TransactionBuilder.fromXDR(xdrBase64, passphrase) as Transaction;
+        const tx = TransactionBuilder.fromXDR(xdrBase64, passphrase) as Transaction;
         if (!("operations" in tx)) throw new CheckFailed(text("check.notPlain"));
-        // resolvePath takes the raw contractArgsXDR buildXBullConversion fetched from xBull,
-        // never the assembled transaction XDR - a different, smaller XDR structure that
-        // resolvePath's own implementation (resolveXBullPath, above) parses directly.
-        const resolvedPath = await deps.xbull.resolvePath(built.contractArgsXDR);
-        assertXBullConversionShape(tx, {
+        await built.assertShape(tx, {
           token,
           account,
           xlm,
           amountIn: balance,
           minOut: freshFloor,
-          resolvedPath,
-          allowed: allowedXBull,
+          allowed: source.allowed,
           sequence,
-          nowSeconds: Math.floor(deps.xbull.xbull.now() / 1000),
+          nowSeconds: Math.floor(source.now() / 1000),
         });
         // The address is in the registry; the code behind it must be what the registry verified.
         const called = invokedContract(tx);
@@ -600,8 +691,8 @@ export async function buildTokenConversionRound(
         if (
           !resolved ||
           resolved.status !== "known" ||
-          resolved.protocol !== "xbull" ||
-          resolved.kind !== "router"
+          resolved.protocol !== provider ||
+          resolved.kind !== source.kind
         ) {
           throw new CheckFailed(text("check.liveCode"));
         }
@@ -628,7 +719,7 @@ export async function buildTokenConversionRound(
               amount: formatTokenAmount(balance.toString(), meta.decimals),
               name,
               xlm: stroopsToXlm(pinned.minAmountOut),
-              provider: "xBull",
+              provider: label,
             })
           ),
         },

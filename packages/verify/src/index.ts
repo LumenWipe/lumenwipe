@@ -91,8 +91,8 @@ export interface ExitExpectations {
   positionTokenContracts: string[];
   /** Per exit contract, the functions that leave that protocol. */
   exitFunctions: Record<string, string[]>;
-  /** The bundled registry's Soroswap aggregator and router and xBull's router: the only contracts
-   *  a token conversion may be entered through. */
+  /** The bundled registry's Soroswap aggregator and router, xBull's router and XOXNO's aggregator:
+   *  the only contracts a token conversion may be entered through. */
   conversionContracts: string[];
   /** XLM's contract on this network: the one asset a token conversion may buy. */
   xlmContract: string;

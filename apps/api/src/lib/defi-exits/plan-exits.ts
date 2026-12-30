@@ -25,6 +25,7 @@ export const PROTOCOL_LABEL: Record<DefiProtocol, string> = {
   // exists only so this Record stays exhaustive over DefiProtocol, exactly like PROTOCOLS in
   // contract-registry/index.ts.
   xbull: "xBull",
+  xoxno: "XOXNO",
 };
 
 export function shortContract(address: string): string {

@@ -81,6 +81,12 @@ const PROTOCOLS: Record<string, ProtocolFacts> = {
     exit: "A conversion to XLM through xBull's router, raced against Soroswap",
     limits: "Mainnet only, and only when the operator has enabled it",
   },
+  xoxno: {
+    name: "XOXNO",
+    position: "None (conversion quote source for Soroban tokens)",
+    exit: "A conversion to XLM through XOXNO's swap aggregator, raced against Soroswap",
+    limits: "Mainnet only, and only when the operator has enabled it",
+  },
 };
 
 const WALLETS: Record<string, string> = {
@@ -536,6 +542,16 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
     XBULL_SWAP_API_URL: optional("xBull swap API base URL", false, "`https://swap-api.xbull.io`"),
     XBULL_CONVERSION_ENABLED: optional(
       "`true` adds xBull's router as a mainnet quote source",
+      false,
+      "`false`"
+    ),
+    XOXNO_SWAP_API_URL: optional(
+      "XOXNO swap API base URL",
+      false,
+      "`https://stellar-swap.xoxno.com`"
+    ),
+    XOXNO_CONVERSION_ENABLED: optional(
+      "`true` adds XOXNO's swap aggregator as a mainnet quote source",
       false,
       "`false`"
     ),

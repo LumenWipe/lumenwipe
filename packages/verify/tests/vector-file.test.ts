@@ -109,11 +109,19 @@ describe("close-v1.json", () => {
     expect(mainnet).toEqual([
       "testnet-stand-in-is-a-wallet-on-mainnet",
       "token-conversion-aggregator-zero-fee-partner",
+      "token-conversion-xoxno",
       "testnet-stand-in-through-intermediary-on-mainnet",
       "token-conversion-aggregator-partner-1-bps",
       "token-conversion-aggregator-partner-25-bps",
       "token-conversion-aggregator-partner-100-bps",
       "token-conversion-aggregator-partner-third-key",
+      "token-conversion-xoxno-below-floor",
+      "token-conversion-xoxno-buys-another-token",
+      "token-conversion-xoxno-sells-another-token",
+      "token-conversion-xoxno-referral",
+      "token-conversion-xoxno-pays-another-account",
+      "token-conversion-xoxno-transfer-to-another-contract",
+      "token-conversion-xoxno-transfer-too-large",
     ]);
     expect(accepts.length).toBeGreaterThanOrEqual(9);
   });

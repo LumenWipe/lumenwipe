@@ -179,7 +179,7 @@ export class DecisionPointDto implements DecisionPoint {
       "when no route exists or the balance is one a position's exit has yet to pay in. A " +
       "convertible Soroban token's subject carries `quote` with `amountOut`, `minAmountOut`, " +
       "`provider`, `priceImpactBps` (null when it could not be measured), `flags` (`high_impact` " +
-      "above 5%, `impact_unknown`, `provider_disagreement` above 10%) and, when both providers " +
+      "above 5%, `impact_unknown`, `provider_disagreement` above 10%) and, when two or more providers " +
       "answered, `runnerUp`. A flagged conversion is offered but not recommended, and converting " +
       "needs the `conversion_impact:<contract>` confirmation, answered `acknowledged` with the " +
       "same `params.minAmountOut` as the convert answer. A token with no quote carries `reason`: " +

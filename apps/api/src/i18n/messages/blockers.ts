@@ -408,8 +408,8 @@ export const BLOCKER_MESSAGES = {
     () => "entrega mucho menos de lo que sugiere el precio de mercado actual"
   ),
   "impact.disagreement": message(
-    () => "the two swap providers' quotes differ by more than 10%",
-    () => "las cotizaciones de los dos proveedores de swap difieren en más del 10%"
+    () => "the two best quotes differ by more than 10%",
+    () => "las dos mejores cotizaciones difieren en más del 10%"
   ),
   "impact.unknown": message(
     () => "its price impact could not be measured",

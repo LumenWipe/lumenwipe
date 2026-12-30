@@ -318,7 +318,7 @@ test("convert for a Soroban token is refused by name while conversion is off, ne
   );
   const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
   const promise = buildCloseTransactions(
-    { ...ALL_ON, sorobanConversion: false, xbullConversion: false },
+    { ...ALL_ON, sorobanConversion: false, xbullConversion: false, xoxnoConversion: false },
     withToken("250"),
     DEST,
     { [TOKEN]: "convert" },
@@ -339,7 +339,7 @@ test("with conversion switched off a token's convert answer is refused; switched
   );
   const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
   const off = buildCloseTransactions(
-    { ...ALL_ON, sorobanConversion: false, xbullConversion: false },
+    { ...ALL_ON, sorobanConversion: false, xbullConversion: false, xoxnoConversion: false },
     withToken("250"),
     DEST,
     { [TOKEN]: "convert" },

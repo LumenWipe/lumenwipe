@@ -4,6 +4,7 @@ export type UpstreamKind = "rpc" | "horizon" | "defi";
 const FIXED_HOSTS: Record<string, string> = {
   "stellarview.acachete.xyz": "explorer",
   "swap-api.xbull.io": "quotes",
+  "stellar-swap.xoxno.com": "quotes",
 };
 
 const WORD = /^[a-z][a-z_-]*$/;

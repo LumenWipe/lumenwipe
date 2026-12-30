@@ -31,7 +31,7 @@ interface TokenDispositionCardProps {
   onConfirmImpact: (asset: string, confirmed: boolean) => void;
 }
 
-const PROVIDER_NAMES = { soroswap: "Soroswap", xbull: "xBull" } as const;
+const PROVIDER_NAMES = { soroswap: "Soroswap", xbull: "xBull", xoxno: "XOXNO" } as const;
 
 /** Basis points as a percentage, with no trailing zeros. */
 function formatImpact(bps: number): string {

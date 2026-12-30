@@ -24,7 +24,7 @@ What LumenWipe does have on the ledger is **two service accounts that hold a sig
 | Fee-bump sponsor (mainnet)         | `GCVVHPHNCI3UAFAZMU6JAXXEEH2YGCMSOB4ZCHS6O42YDRD7R6OLSD7H`  | Pays the network fee for accounts sitting at their minimum balance, via CAP-15. Funded with 100 XLM; the balance floor alerts below 50 XLM (§4) and the API sponsors at most 20 XLM of fees a day (`FEE_BUMP_DAILY_BUDGET_TOTAL_STROOPS`). |
 | Rotation operator (testnet)        | `GD7VZL7FUZP4MZY2ROW4L7TQ4D2N47NRWWO2B4TJJWOFUV74AZZGYAHQ`  | Holds no key the API uses. Funds a new service account in a key rotation and receives the old one's balance when the rotation drains it; the forward check reads that drain by this address (§4).                                          |
 | Rotation operator (mainnet)        | not yet deployed                                            | Set before the first mainnet rotation.                                                                                                                                                                                                     |
-| Protocol contracts read and exited | The entries in `apps/api/src/config/contract-registry.json` | Third-party contracts (Blend, Aquarius, Soroswap, Phoenix, FxDAO, and the xBull swap router), not ours. We do not control them; we verify their code hash before building anything against them.                                           |
+| Protocol contracts read and exited | The entries in `apps/api/src/config/contract-registry.json` | Third-party contracts (Blend, Aquarius, Soroswap, Phoenix, FxDAO, the xBull swap router and XOXNO's swap aggregator), not ours. We do not control them; we verify their code hash before building anything against them.                   |
 
 The registry carries a `validUntil` date and every entry's `wasmHash`. **Keeping that file current is the
 single most important piece of inventory hygiene here** - a stale entry is how a monitor, or an exit, quietly
@@ -103,6 +103,7 @@ run). What each protocol's mainnet rows contribute today, from `contract-registr
 | Soroswap | factory, pair, router and aggregator                           | Active for the registry hash comparison. No deployer check.                                                                                                          |
 | Phoenix  | pool and stake contracts, versions v1, v2 and blended          | Active for the registry hash comparison. No deployer check. Phoenix's exit also calls a stake contract, so a stake upgrade is covered by this row.                   |
 | xBull    | the swap router (conversion quotes, not an exit)               | Active for the registry hash comparison. The router is the contract the browser's `verify()` allows a conversion through, so drift here is a conversion-path signal. |
+| XOXNO    | the swap aggregator (conversion quotes, not an exit)           | Active for the registry hash comparison, for the same reason as xBull's router.                                                                                      |
 | FxDAO    | the mainnet vault (wind-down code, `evict` and `upgrade` only) | Active for the registry hash comparison. No exit is built against it.                                                                                                |
 
 Nothing in this table is a new monitor: it records what the existing scheduled comparison covers, and where it
@@ -399,7 +400,7 @@ Soroswap. A failure reaches the same issue and channel as the provider lines, as
 ### Upstream metrics and dependency health
 
 The API counts `requests`, `rate_limited`, `timeouts`, `server_errors`, `failovers` and `unavailable` for each
-upstream (`rpc`, `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull`) on each network. Every HTTP attempt
+upstream (`rpc`, `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull`, `xoxno`) on each network. Every HTTP attempt
 counts, retries included, because each one spends quota. Soroswap is reached through its SDK, so only its
 `requests` and `rate_limited` are counted, one per quote or build. Over RPC,
 `unavailable` is counted per attempt and again when a whole provider list is exhausted, so it is not comparable
@@ -427,7 +428,7 @@ the cheap RPC check.
 
 Every access log line carries `upstreamCalls`, the attempts that request made per upstream, so the cost of an
 analyze and of each build round can be read from the logs. It also carries `upstreamMs`, the milliseconds the
-request waited on each of `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull` and `rpc.<method>` (a fixed list of JSON-RPC methods, any
+request waited on each of `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull`, `xoxno` and `rpc.<method>` (a fixed list of JSON-RPC methods, any
 other as `rpc.other`), and in `rpc.paced` the milliseconds its RPC calls waited for their turn before they were sent. Each value is the summed wall-clock time of that key's calls, so concurrent calls can add up
 to more than the request's `latencyMs`.
 

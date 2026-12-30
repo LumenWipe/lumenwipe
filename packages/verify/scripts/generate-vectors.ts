@@ -1335,6 +1335,158 @@ reject(
   "A swap's arguments could not be read."
 );
 
+// --- A Soroban token conversion through XOXNO's swap aggregator ------------------------------
+
+/** The bundled registry's mainnet XOXNO aggregator. */
+const XOXNO = "CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR";
+if (!swapExpected.conversionContracts.includes(XOXNO)) {
+  throw new Error("the bundled registry no longer lists XOXNO's mainnet aggregator");
+}
+const OTHER_TOKEN = StrKey.encodeContract(hash(Buffer.from("lumenwipe close-v1 other token")));
+
+interface XoxnoSwap {
+  sender?: string;
+  tokenIn?: string;
+  tokenOut?: string;
+  minOut?: bigint;
+  /** The referral id in the route, which pays that referral a fee when it is not 0. */
+  referral?: number;
+  /** Who the authorized transfer pays. */
+  payee?: string;
+  /** What the authorized transfer moves. */
+  moved?: bigint;
+}
+
+/** `execute_strategy(sender, total_in, swap_xdr)` with a one-swap route, as the API builds it. */
+function xoxnoSwap(edit: XoxnoSwap = {}): string {
+  const route = struct([
+    ["amounts", xdr.ScVal.scvVec([i128(edit.minOut ?? BigInt(SWAP_FLOOR))])],
+    [
+      "assets",
+      xdr.ScVal.scvVec([
+        address(edit.tokenIn ?? SWAP_TOKEN),
+        address(edit.tokenOut ?? swapExpected.xlmContract),
+        address(SWAP_PAIR),
+      ]),
+    ],
+    [
+      "ops",
+      xdr.ScVal.scvBytes(
+        Uint8Array.from([1, 0, 1, 0, 0, 0, 0, edit.referral ?? 0, 1, 0, 0, 0, 2, 0, 1])
+      ),
+    ],
+  ]);
+  const args = [
+    address(edit.sender ?? SOURCE),
+    i128(SWAP_AMOUNT),
+    xdr.ScVal.scvBytes(route.toXdr()),
+  ];
+  const call = (contract: string, functionName: string, callArgs: xdr.ScVal[]) =>
+    xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: new Address(contract).toScAddress(),
+        functionName,
+        args: callArgs,
+      })
+    );
+  const auth = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: call(XOXNO, "execute_strategy", args),
+      subInvocations: [
+        new xdr.SorobanAuthorizedInvocation({
+          function: call(SWAP_TOKEN, "transfer", [
+            address(SOURCE),
+            address(edit.payee ?? XOXNO),
+            i128(edit.moved ?? SWAP_AMOUNT),
+          ]),
+          subInvocations: [],
+        }),
+      ],
+    }),
+  });
+  return build(
+    [
+      Operation.invokeContractFunction({
+        contract: XOXNO,
+        function: "execute_strategy",
+        args,
+        auth: [auth],
+      }),
+    ],
+    { network: "mainnet", feePerOperation: 500_000 }
+  );
+}
+
+const xoxnoConversion = accept(
+  "token-conversion-xoxno",
+  "Swaps the token the user chose to convert into XLM for the account through XOXNO's swap aggregator. The tokens and the minimum are read from the route packed in the call's bytes argument.",
+  xoxnoSwap(),
+  swapExpected,
+  { network: "mainnet" }
+);
+const xoxnoRejections: [string, string, XoxnoSwap, VerificationErrorCode, string][] = [
+  [
+    "below-floor",
+    "Lowers the minimum inside the packed route to 7 XLM, under the one shown.",
+    { minOut: BigInt(70_000_000) },
+    "conversion_min_out_below_floor",
+    "A swap would accept less XLM than the minimum you were shown.",
+  ],
+  [
+    "buys-another-token",
+    "The packed route buys a token that is not XLM.",
+    { tokenOut: OTHER_TOKEN },
+    "conversion_not_to_xlm",
+    "A swap would buy something other than XLM.",
+  ],
+  [
+    "sells-another-token",
+    "The packed route sells a token the user did not choose to convert.",
+    { tokenIn: OTHER_TOKEN },
+    "conversion_asset_not_chosen",
+    "A swap would exchange a token you did not choose to convert.",
+  ],
+  [
+    "referral",
+    "The packed route names a referral, which takes a fee out of the swap.",
+    { referral: 1 },
+    "swap_args_unreadable",
+    "A swap's arguments could not be read.",
+  ],
+  [
+    "pays-another-account",
+    "Names another account as the sender, which is who the aggregator pays.",
+    { sender: ATTACKER },
+    "conversion_recipient_mismatch",
+    "A swap would pay the proceeds to an address other than the account being closed.",
+  ],
+  [
+    "transfer-to-another-contract",
+    "The authorized transfer pays a contract other than the aggregator.",
+    { payee: SWAP_PAIR },
+    "swap_auth_unexpected_call",
+    "A swap would authorize something other than paying in the token you chose to convert.",
+  ],
+  [
+    "transfer-too-large",
+    "The authorized transfer moves one unit more than the swap sells.",
+    { moved: SWAP_AMOUNT + BigInt(1) },
+    "swap_auth_exceeds_amount",
+    "A swap would authorize spending more than the balance it sells.",
+  ],
+];
+for (const [name, mutation, edit, code, message] of xoxnoRejections) {
+  reject(
+    xoxnoConversion,
+    `token-conversion-xoxno-${name}`,
+    mutation,
+    xoxnoSwap(edit),
+    code,
+    message
+  );
+}
+
 // --- Real DeFi exits, built by the API's adapters on testnet --------------------------------
 
 /** The real Phoenix withdrawal with its contract call's arguments, and its authorization's, replaced

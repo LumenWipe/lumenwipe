@@ -1,16 +1,6 @@
-import {
-  Account,
-  Address,
-  Operation,
-  TransactionBuilder,
-  rpc as stellarRpc,
-  xdr,
-  type Transaction,
-} from "@stellar/stellar-sdk";
-import { envelopeOps } from "@/lib/stellar/envelope-ops";
+import { Address, xdr, type rpc as stellarRpc, type Transaction } from "@stellar/stellar-sdk";
 import type { Network } from "@lumenwipe/types";
-import { maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
-import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { assembleSwap, readSwapCall } from "@/lib/close-api/swap-envelope";
 import { addressOf, bigOf, collectAccounts, CONTRACT_ID } from "@/lib/stellar/scval-read";
 import {
   fetchXBullSwapArgs,
@@ -30,7 +20,6 @@ import { text } from "@/i18n/text";
  * inferred, per the hard invariant against building or verifying from stale data.
  */
 export const XBULL_SWAP_FUNCTION = "strict_send";
-const SIGNING_BUFFER_SECONDS = 60n;
 
 export interface ExpectedXBullConversion {
   token: string;
@@ -49,42 +38,7 @@ export function assertXBullConversionShape(
   tx: Transaction,
   expected: ExpectedXBullConversion
 ): void {
-  if (tx.source !== expected.account) throw new CheckFailed(text("check.notThisAccount"));
-  if (tx.sequence !== (BigInt(expected.sequence) + 1n).toString()) {
-    throw new CheckFailed(text("check.notNextTransaction"));
-  }
-  if (tx.memo.type !== "none") throw new CheckFailed(text("check.swapMemo"));
-  if (BigInt(tx.fee) > maxSorobanExitFeeStroops(tx.networkPassphrase)) {
-    throw new CheckFailed(text("check.swapFee"));
-  }
-  const maxTime = tx.timeBounds ? BigInt(tx.timeBounds.maxTime) : 0n;
-  if (maxTime === 0n || maxTime < BigInt(expected.nowSeconds) + SIGNING_BUFFER_SECONDS) {
-    throw new CheckFailed(text("check.swapExpiry"));
-  }
-  if (maxTime > BigInt(expected.nowSeconds) + BigInt(TX_TIMEOUT_SECONDS) + SIGNING_BUFFER_SECONDS) {
-    throw new CheckFailed(text("check.swapTooLong"));
-  }
-  const ops = envelopeOps(tx);
-  if (ops.length !== 1) throw new CheckFailed(text("check.operationCount", { found: ops.length }));
-  const op = ops[0]!;
-  const src = op.sourceAccount;
-  if (src) {
-    if (
-      src.type !== "keyTypeEd25519" ||
-      Address.account(src.ed25519.toBytes()).toString() !== expected.account
-    ) {
-      throw new CheckFailed(text("check.operationSource"));
-    }
-  }
-  if (op.body.type !== "invokeHostFunction") {
-    throw new CheckFailed(text("check.notInvocation"));
-  }
-  const host = op.body.invokeHostFunctionOp;
-  const fn = host.hostFunction;
-  if (fn.type !== "hostFunctionTypeInvokeContract") {
-    throw new CheckFailed(text("check.notContractCall"));
-  }
-  const call = fn.invokeContract;
+  const { host, call } = readSwapCall(tx, expected);
   const contract = Address.fromScAddress(call.contractAddress).toString();
   if (!expected.allowed.router.includes(contract)) {
     throw new CheckFailed(text("check.xbullRouter", { contract }));
@@ -244,24 +198,11 @@ export async function buildXBullConversion(
   if (!contractArgsXDR) return null;
   try {
     const contractArgs = xdr.InvokeContractArgs.fromXdr(contractArgsXDR, "base64");
-    const account = new Account(from, sequence);
-    // `assembleTransaction` below adds the simulation's resource fee on top of the inclusion fee,
-    // and `assertXBullConversionShape`'s per-network Soroban fee ceiling caps that assembled total.
-    const tx = new TransactionBuilder(account, {
-      fee: inclusionFee.toString(),
-      networkPassphrase: NETWORK_PASSPHRASES[network],
-    })
-      .addOperation(
-        Operation.invokeHostFunction({
-          func: xdr.HostFunction.hostFunctionTypeInvokeContract(contractArgs),
-        })
-      )
-      .setTimebounds(0, Math.floor(deps.xbull.now() / 1000) + TX_TIMEOUT_SECONDS)
-      .build();
-    const sim = await deps.rpc.simulateTransaction(tx);
-    if (stellarRpc.Api.isSimulationError(sim)) return null;
-    const assembled = stellarRpc.assembleTransaction(tx, sim).build();
-    return { xdr: assembled.toXDR(), contractArgsXDR };
+    const built = await assembleSwap(contractArgs, from, network, sequence, inclusionFee, {
+      rpc: deps.rpc,
+      now: deps.xbull.now,
+    });
+    return built && { xdr: built.xdr, contractArgsXDR };
   } catch {
     return null;
   }
