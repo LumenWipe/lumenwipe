@@ -16,8 +16,7 @@ const en = {
     },
     signers: {
       title: "Other keys removed",
-      summary: (count: number): string =>
-        `${n(count, "extra key", "extra keys")} with access; only yours remained`,
+      summary: (count: number): string => `${n(count, "extra key", "extra keys")} with access`,
       weight: (weight: number): string => `weight ${weight}`,
     },
     data: {
@@ -46,7 +45,7 @@ const en = {
     },
     trustlines: {
       title: "Assets removed from the account",
-      summary: (count: number): string => `${n(count, "asset", "assets")} added to the account`,
+      summary: (count: number): string => n(count, "asset", "assets"),
     },
     merge: {
       title: "Account closed and XLM sent",
@@ -212,8 +211,7 @@ const es: ReceiptCopy = {
     },
     signers: {
       title: "Otras llaves quitadas",
-      summary: (count) =>
-        `${nEs(count, "llave extra", "llaves extra")} con permiso; quedó solo la tuya`,
+      summary: (count) => `${nEs(count, "llave extra", "llaves extra")} con permiso`,
       weight: (weight) => `peso ${weight}`,
     },
     data: {
@@ -241,7 +239,7 @@ const es: ReceiptCopy = {
     },
     trustlines: {
       title: "Activos quitados de la cuenta",
-      summary: (count) => `${nEs(count, "activo agregado", "activos agregados")} a la cuenta`,
+      summary: (count) => nEs(count, "activo", "activos"),
     },
     merge: {
       title: "Cuenta cerrada y XLM enviados",

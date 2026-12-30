@@ -198,7 +198,7 @@ test("the groups say what was done, as plain data", () => {
     "USDC → sent to GTHIRDPA…00000000",
     "BURN → returned to issuer",
   ]);
-  expect(byType.REMOVE_TRUSTLINES.summary).toBe("3 assets added to the account");
+  expect(byType.REMOVE_TRUSTLINES.summary).toBe("3 assets");
   expect(byType.MERGE.note).toContain("removed from Stellar");
   expect(JSON.parse(JSON.stringify(groups))).toEqual(groups);
 });
