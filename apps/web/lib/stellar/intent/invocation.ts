@@ -1,4 +1,5 @@
 import { Address, scValToNative, xdr, type Operation } from "@stellar/stellar-sdk";
+import { toHex } from "@/lib/stellar/hex";
 import type { IntentOperationBody, SubInvocationCall } from "@/types/close-api";
 
 type Invocation = Extract<IntentOperationBody, { type: "invoke_host_function" }>;
@@ -105,6 +106,8 @@ function invocationDepth(node: xdr.SorobanAuthorizedInvocation): number {
 
 function render(value: xdr.ScVal): string {
   try {
+    // Bytes as hex, so a verifier that knows what an argument packs can read it back.
+    if (value.type === "scvBytes") return toHex(value.bytes.toBytes());
     const native: unknown = scValToNative(value);
     // Plain text for the two shapes a verifier compares on: an address, and an integer amount.
     if (typeof native === "string") return native;

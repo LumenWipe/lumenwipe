@@ -52,6 +52,7 @@ test("the conversion switches keep their opt-in meaning: off unless set to true"
   expect(readKillSwitches("testnet", {}, configured)).toMatchObject({
     sorobanConversion: false,
     xbullConversion: false,
+    xoxnoConversion: false,
   });
   expect(
     readKillSwitches(
@@ -60,10 +61,11 @@ test("the conversion switches keep their opt-in meaning: off unless set to true"
         SOROBAN_CONVERSION_ENABLED: "true",
         SOROSWAP_API_KEY: "sk_test",
         XBULL_CONVERSION_ENABLED: "true",
+        XOXNO_CONVERSION_ENABLED: "true",
       },
       configured
     )
-  ).toMatchObject({ sorobanConversion: true, xbullConversion: true });
+  ).toMatchObject({ sorobanConversion: true, xbullConversion: true, xoxnoConversion: true });
   expect(
     readKillSwitches("testnet", { SOROBAN_CONVERSION_ENABLED: "true" }, configured)
       .sorobanConversion

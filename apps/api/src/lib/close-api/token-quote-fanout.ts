@@ -74,13 +74,14 @@ export interface FanoutProviders {
     (token: string, amountIn: bigint) => Promise<ProviderQuoteOutcome>
   >;
   resolveXBullRoute: (winner: ConversionProviderQuote) => Promise<string[] | undefined>;
+  confirmXoxnoSwap: (winner: ConversionProviderQuote) => Promise<boolean>;
 }
 
 const UNAVAILABLE: ProviderQuoteOutcome = { kind: "unavailable" };
 
 /**
  * Quotes every job, at most `TOKEN_QUOTE_CONCURRENCY` at a time, inside `budgetMs`. Never throws.
- * Every call (a quote, the xBull probe, the xBull route resolution) waits at most
+ * Every call (a quote, a probe, the check of a winning quote) waits at most
  * `min(PROVIDER_QUOTE_TIMEOUT_MS, budget left)`; one that cannot start for lack of budget is a
  * failure of that provider, not an answer from it.
  */
@@ -126,7 +127,8 @@ export async function quoteTokens(
       {
         resolveXBullRoute: (winner) =>
           bounded(() => providers.resolveXBullRoute(winner), undefined),
-        probeXBull: (probeIn) => call(() => providers.quote.xbull(job.contract, probeIn)),
+        confirmXoxnoSwap: (winner) => bounded(() => providers.confirmXoxnoSwap(winner), false),
+        probe: (provider, probeIn) => call(() => providers.quote[provider](job.contract, probeIn)),
       },
       job.contract,
       job.amountIn,

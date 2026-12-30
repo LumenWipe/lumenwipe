@@ -32,6 +32,7 @@ import {
 } from "@/lib/utils/validation";
 import type { IssuanceSummary } from "@/lib/close-api/issuance-preflight";
 import type { Network } from "@/config/networks";
+import type { ConversionProvider } from "@/lib/kill-switches/blockers";
 import { lookupExchange } from "@/lib/exchange-registry";
 import { assetsArrivingFromExits } from "@/lib/close-api/exit-payouts";
 import { addAmounts, poolProceedsPerAsset } from "@/lib/stellar/tx-builder/pool-withdrawal";
@@ -296,7 +297,7 @@ export class MissingConversionFloorError extends Error {
 }
 
 /** The provider names a convert answer's `params.provider` may name. */
-const KNOWN_PROVIDERS = new Set(["soroswap", "xbull"]);
+const KNOWN_PROVIDERS = new Set<string>(["soroswap", "xbull", "xoxno"]);
 
 /**
  * Raised when a token's convert answer names a `params.provider` that is present but not one of
@@ -313,7 +314,7 @@ export class UnrecognizedConversionProviderError extends Error {
   ) {
     super(
       `Converting the ${contract.slice(0, 4)}…${contract.slice(-4)} token named an unrecognized ` +
-        `provider "${provider}": params.provider must be "soroswap" or "xbull".`
+        `provider "${provider}": params.provider must be "soroswap", "xbull" or "xoxno".`
     );
     this.name = "UnrecognizedConversionProviderError";
   }
@@ -328,10 +329,10 @@ export class UnrecognizedConversionProviderError extends Error {
 export function tokenConversionFloors(
   answers: DecisionAnswer[],
   assetsById: { id: string; asset: string }[]
-): Record<string, { minAmountOut: string; provider: "soroswap" | "xbull" }> {
+): Record<string, { minAmountOut: string; provider: ConversionProvider }> {
   const assetForId = new Map(assetsById.map((a) => [a.id, a.asset]));
   const dispositions = resolveDispositions(answers, assetsById);
-  const floors: Record<string, { minAmountOut: string; provider: "soroswap" | "xbull" }> = {};
+  const floors: Record<string, { minAmountOut: string; provider: ConversionProvider }> = {};
   // Answers are last-wins everywhere else, so a first attempt without a floor must not refuse a
   // request whose later answer carries one.
   const latest = new Map<string, DecisionAnswer>();
@@ -365,15 +366,16 @@ export function tokenConversionFloors(
 export function tokenConversionProviders(
   answers: DecisionAnswer[],
   assetsById: { id: string; asset: string }[]
-): Record<string, "soroswap" | "xbull"> {
+): Record<string, ConversionProvider> {
   const assetForId = new Map(assetsById.map((a) => [a.id, a.asset]));
-  const providers: Record<string, "soroswap" | "xbull"> = {};
+  const providers: Record<string, ConversionProvider> = {};
   for (const answer of answers) {
     const asset = assetForId.get(answer.id);
     if (answer.choice !== "convert_to_xlm" || asset === undefined || !isTokenContract(asset)) {
       continue;
     }
-    providers[asset] = answer.params?.provider === "xbull" ? "xbull" : "soroswap";
+    const named = answer.params?.provider;
+    providers[asset] = named === "xbull" || named === "xoxno" ? named : "soroswap";
   }
   return providers;
 }
@@ -483,7 +485,7 @@ export interface TokenQuoteSummary {
   minAmountOut: string;
   platform: "aggregator" | "router";
   /** Which provider's quote this is: which one the plan-time race picked. */
-  provider: "soroswap" | "xbull";
+  provider: ConversionProvider;
   route: string[];
   /** Only for an `xbull` win: the live route (token addresses, in call order, ending at XLM)
    *  resolved once more at plan time via `resolveXBullPath`, purely so the browser's trust
@@ -493,13 +495,13 @@ export interface TokenQuoteSummary {
    *  offering an unresolved route). */
   resolvedPath?: string[];
   /** The winning quote's price impact in basis points, null when none could be measured: read
-   *  from Soroswap's own `priceImpactPct`, derived from a probe quote for xBull, which reports
-   *  none. */
+   *  from Soroswap's own `priceImpactPct`, derived from a probe quote for xBull and
+   *  XOXNO. */
   priceImpactBps: number | null;
   /** Why this conversion is offered but not recommended; empty for an unremarkable quote. */
   flags: TokenQuoteFlag[];
   /** The other provider's usable quote, when both answered: what the winner is compared to. */
-  runnerUp?: { provider: "soroswap" | "xbull"; amountOut: string; minAmountOut: string };
+  runnerUp?: { provider: ConversionProvider; amountOut: string; minAmountOut: string };
 }
 
 /** The convert option's note on a flagged token: why it is not the recommended choice. */

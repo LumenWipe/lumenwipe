@@ -15,6 +15,7 @@ import type {
 import type { ExecutionTxBreakdown } from "@/types/close-api";
 import type { CompletedStepRecord, SavedDecisions } from "@/types/session";
 import type { ExpectedReceive } from "@/lib/plan/expected-receive";
+import type { ConversionProvider } from "@/lib/api/plan-adapters";
 import type { PlanSignature } from "@/lib/plan/plan-freshness";
 import type { Notice } from "@/lib/i18n/notice";
 
@@ -25,7 +26,7 @@ export interface TokenConversionFloor {
   minAmountOut: string;
   /** The quoted XLM the plan showed beside the floor. */
   amountOut?: string;
-  provider: "soroswap" | "xbull";
+  provider: ConversionProvider;
   resolvedPath?: string[];
 }
 

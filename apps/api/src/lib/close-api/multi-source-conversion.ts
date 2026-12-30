@@ -2,10 +2,11 @@ import type { QuoteResponse } from "@soroswap/sdk";
 import type { TokenQuoteFlag, TokenUnquotedReason } from "@lumenwipe/types";
 import type { ProviderQuoteOutcome, TokenConversionQuote } from "@/lib/soroswap/conversion-quotes";
 import type { TokenQuoteSummary } from "@/lib/close-api/decisions";
+import type { ConversionProvider } from "@/lib/kill-switches/blockers";
 
 /**
  * What plan time makes of every configured conversion-quote provider's answer for one token: the
- * best quote, how far it moves the price, whether the other provider agrees with it, and, when
+ * best quote, how far it moves the price, whether the next provider agrees with it, and, when
  * there is no quote, why. No provider is ever a hard dependency for another. The scheduling
  * (time budget, concurrency, the retry on a rate limit) lives in `token-quote-fanout.ts`.
  */
@@ -19,17 +20,17 @@ export const PRICE_IMPACT_FLAG_BPS = 500;
 /** A winning quote more than this above the other provider's, in basis points (10%), flags it. */
 export const PROVIDER_DISAGREEMENT_FLAG_BPS = 1_000;
 
-/** xBull's impact is derived from a probe quote at this fraction of the balance. */
-export const XBULL_PROBE_DIVISOR = 1_000n;
+/** The impact of an xBull or XOXNO quote is derived from a probe quote at this fraction of the balance. */
+export const PROBE_DIVISOR = 1_000n;
 
 /** A probe delivering less than this many stroops is too coarse to measure impact against: one
  *  stroop of rounding would already move the figure by more than 0.01%. */
-export const XBULL_PROBE_MIN_OUT_STROOPS = 10_000n;
+export const PROBE_MIN_OUT_STROOPS = 10_000n;
 
 const FULL_BPS = 10_000;
 
-export type ConversionProvider = "soroswap" | "xbull";
-export const CONVERSION_PROVIDERS: readonly ConversionProvider[] = ["soroswap", "xbull"];
+export type { ConversionProvider };
+export const CONVERSION_PROVIDERS: readonly ConversionProvider[] = ["soroswap", "xbull", "xoxno"];
 
 export interface ConversionProviderQuote {
   provider: ConversionProvider;
@@ -68,7 +69,7 @@ export function parsePriceImpactPct(value: unknown): number | null {
 
 /** The probe amount for a balance: a thousandth of it, at least one base unit. */
 export function probeAmountFor(amountIn: bigint): bigint {
-  const probe = amountIn / XBULL_PROBE_DIVISOR;
+  const probe = amountIn / PROBE_DIVISOR;
   return probe > 0n ? probe : 1n;
 }
 
@@ -84,7 +85,7 @@ export function derivedImpactBps(
   probeIn: bigint,
   probeOut: bigint
 ): number | null {
-  if (probeIn <= 0n || probeIn >= amountIn || probeOut < XBULL_PROBE_MIN_OUT_STROOPS) return null;
+  if (probeIn <= 0n || probeIn >= amountIn || probeOut < PROBE_MIN_OUT_STROOPS) return null;
   // Full-size output per unit, relative to the probe's, in basis points, rounded down.
   const relative = (amountOut * probeIn * BigInt(FULL_BPS)) / (probeOut * amountIn);
   const impact = BigInt(FULL_BPS) - relative;
@@ -110,8 +111,10 @@ export function quoteFlags(priceImpactBps: number | null, disagreement: boolean)
 export interface TokenQuoteDeps {
   /** Confirms an xBull win's live route (token addresses ending at XLM); undefined when not. */
   resolveXBullRoute: (winner: ConversionProviderQuote) => Promise<string[] | undefined>;
-  /** Quotes the same token through xBull at the probe amount. */
-  probeXBull: (probeIn: bigint) => Promise<ProviderQuoteOutcome>;
+  /** Whether a XOXNO win runs right now for this account and delivers at least its minimum. */
+  confirmXoxnoSwap: (winner: ConversionProviderQuote) => Promise<boolean>;
+  /** Quotes the same token through the winning provider at the probe amount. */
+  probe: (provider: ConversionProvider, probeIn: bigint) => Promise<ProviderQuoteOutcome>;
 }
 
 function failed(outcome: ProviderQuoteOutcome): boolean {
@@ -123,11 +126,13 @@ function failed(outcome: ProviderQuoteOutcome): boolean {
  * browser's trust anchor will need before it can hold a later `strict_send` call to anything -
  * unlike Soroswap's shape, xBull's call carries no asset-identity argument the browser can read
  * on its own, so a route that plan time cannot confirm right now must never be offered as
- * "convert via xBull". Such a route falls back to the next-best quote, or to none. The winner is
- * then measured: its price impact, and whether the other provider's quote is materially lower.
+ * "convert via xBull". A XOXNO win is confirmed too, by simulating its swap: its quotes come from
+ * a snapshot of the pools that can trail the ledger. A quote that is not confirmed falls back to
+ * the next-best one, or to none. The winner is then measured: its price impact, and whether the
+ * runner-up's quote is materially lower.
  *
- * Without a quote, the token is `provider_unavailable` when any provider failed (or an xBull
- * route could not be confirmed), so analyzing again may find one, and `no_route` only when every
+ * Without a quote, the token is `provider_unavailable` when any provider failed (or a
+ * quote could not be confirmed), so analyzing again may find one, and `no_route` only when every
  * provider consulted answered that it has none.
  */
 export async function resolveTokenQuote(
@@ -143,26 +148,28 @@ export async function resolveTokenQuote(
   });
   let winner = pickBestQuote(usable);
   let resolvedPath: string[] | undefined;
-  let routeUnconfirmed = false;
-  if (winner?.provider === "xbull") {
-    resolvedPath = await deps.resolveXBullRoute(winner).catch(() => undefined);
-    // A resolved path that doesn't actually start at this token and end at XLM is exactly as
-    // unusable as no path at all - the whole point of resolving it is so the browser can later
-    // confirm those two endpoints itself; offering one it would refuse anyway helps nobody.
-    if (
-      !resolvedPath ||
-      resolvedPath.length === 0 ||
-      resolvedPath[0] !== token ||
-      resolvedPath.at(-1) !== xlmContract
-    ) {
-      routeUnconfirmed = true;
-      usable = usable.filter((r) => r !== winner);
-      winner = pickBestQuote(usable);
-      resolvedPath = undefined;
+  let unconfirmed = false;
+  while (winner) {
+    const candidate = winner;
+    if (candidate.provider === "soroswap") break;
+    if (candidate.provider === "xbull") {
+      const path = await deps.resolveXBullRoute(candidate).catch(() => undefined);
+      // A resolved path that doesn't actually start at this token and end at XLM is exactly as
+      // unusable as no path at all - the whole point of resolving it is so the browser can later
+      // confirm those two endpoints itself; offering one it would refuse anyway helps nobody.
+      if (path && path.length > 0 && path[0] === token && path.at(-1) === xlmContract) {
+        resolvedPath = path;
+        break;
+      }
+    } else if (await deps.confirmXoxnoSwap(candidate).catch(() => false)) {
+      break;
     }
+    unconfirmed = true;
+    usable = usable.filter((r) => r !== candidate);
+    winner = pickBestQuote(usable);
   }
   if (!winner) {
-    const unavailable = routeUnconfirmed || CONVERSION_PROVIDERS.some((p) => failed(outcomes[p]));
+    const unavailable = unconfirmed || CONVERSION_PROVIDERS.some((p) => failed(outcomes[p]));
     return { kind: "unquoted", reason: unavailable ? "provider_unavailable" : "no_route" };
   }
 
@@ -173,7 +180,7 @@ export async function resolveTokenQuote(
   } else {
     const probeIn = probeAmountFor(amountIn);
     const probe = await deps
-      .probeXBull(probeIn)
+      .probe(winner.provider, probeIn)
       .catch((): ProviderQuoteOutcome => ({ kind: "unavailable" }));
     priceImpactBps =
       probe.kind === "quote"

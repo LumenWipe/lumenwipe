@@ -56,6 +56,19 @@ export const CHECK_MESSAGES = {
       `the swap is not a call on xBull's registered router (${contract})`,
     ({ contract }) => `el swap no es una llamada al router registrado de xBull (${contract})`
   ),
+  "check.xoxnoRouter": message(
+    ({ contract }: { contract: string }) =>
+      `the swap is not a call on XOXNO's registered aggregator (${contract})`,
+    ({ contract }) => `el swap no es una llamada al agregador registrado de XOXNO (${contract})`
+  ),
+  "check.executeStrategyArgs": message(
+    ({ found }: { found: number }) => `execute_strategy takes 3 arguments, found ${found}`,
+    ({ found }) => `execute_strategy recibe 3 argumentos y hay ${found}`
+  ),
+  "check.routeUnreadable": message(
+    () => "the route could not be read as a plain swap",
+    () => "la ruta no se pudo leer como un swap simple"
+  ),
   "check.soroswapContract": message(
     ({ contract }: { contract: string }) =>
       `the swap is not a call on Soroswap's aggregator or router (${contract})`,
@@ -204,6 +217,10 @@ export const CHECK_MESSAGES = {
   "check.transferToAccountNotRouter": message(
     () => "a token transfer would pay a Stellar account, not the router",
     () => "una transferencia de token le pagaría a una cuenta de Stellar, no al router"
+  ),
+  "check.transferNotToRouter": message(
+    () => "a token transfer would pay an address other than the router",
+    () => "una transferencia de token le pagaría a una dirección que no es el router"
   ),
   "check.transferToAccountNotPool": message(
     () => "a token transfer would pay a Stellar account, not a pool",

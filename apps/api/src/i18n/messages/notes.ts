@@ -66,10 +66,9 @@ export const NOTE_MESSAGES = {
       `Este swap entrega mucho menos de lo que sugiere el precio de mercado actual. ${CONFIRM_ES}`
   ),
   "note.convertDisagreement": message(
+    () => `The two best quotes differ by more than 10%, so this one may not hold. ${CONFIRM_EN}`,
     () =>
-      `The two swap providers' quotes differ by more than 10%, so this one may not hold. ${CONFIRM_EN}`,
-    () =>
-      `Las cotizaciones de los dos proveedores de swap difieren en más del 10%, así que esta puede no mantenerse. ${CONFIRM_ES}`
+      `Las dos mejores cotizaciones difieren en más del 10%, así que esta puede no mantenerse. ${CONFIRM_ES}`
   ),
   "note.convertImpactUnknown": message(
     () => `The price impact of this swap could not be measured. ${CONFIRM_EN}`,

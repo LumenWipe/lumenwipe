@@ -481,7 +481,7 @@ export interface DecisionAnswer {
     params?: {
         maxSlippageBps?: number;
         minAmountOut?: string;
-        provider?: "soroswap" | "xbull";
+        provider?: "soroswap" | "xbull" | "xoxno";
         destination?: string;
     };
 }
@@ -562,7 +562,7 @@ export interface DefiPositionsResult {
 export type DefiPositionType = "supply" | "borrow" | "lp" | "cdp" | "stake";
 
 // @public
-export type DefiProtocol = "blend" | "aquarius" | "soroswap" | "phoenix" | "fxdao" | "xbull";
+export type DefiProtocol = "blend" | "aquarius" | "soroswap" | "phoenix" | "fxdao" | "xbull" | "xoxno";
 
 // @public (undocumented)
 export interface DefiQueryKeys {

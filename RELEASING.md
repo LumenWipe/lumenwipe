@@ -167,6 +167,7 @@ it builds any transaction, so a close is never left half done by a switch.
 | `MEDIATOR_FORWARD_ENABLED`   | Exchange closes through the relay account (mediator co-sign) | On                 |
 | `SOROBAN_CONVERSION_ENABLED` | Soroban token conversion through Soroswap                    | Off (opt-in)       |
 | `XBULL_CONVERSION_ENABLED`   | Soroban token conversion through xBull                       | Off (opt-in)       |
+| `XOXNO_CONVERSION_ENABLED`   | Soroban token conversion through XOXNO                       | Off (opt-in)       |
 | `AQUARIUS_EXIT_ENABLED`      | Aquarius position exits                                      | On                 |
 | `BLEND_EXIT_ENABLED`         | Blend position exits                                         | On                 |
 | `FXDAO_EXIT_ENABLED`         | FxDAO position exits                                         | On                 |

@@ -31,12 +31,12 @@ The maintainer who acts says so in the team channel at once, with what they chan
 1. **Decide the severity** from the table above, and post it with the alert or report that triggered it.
 2. **Stop the harm.** For a SEV1 or SEV2, turn off the affected path with its kill switch, or roll back. A switch is read on every request, refuses the path before it builds anything, and so never leaves a close half done:
 
-   | Problem in                          | Switch to turn off                                       |
-   | ----------------------------------- | -------------------------------------------------------- |
-   | The relay account (exchange closes) | `MEDIATOR_FORWARD_ENABLED`                               |
-   | The fee sponsor                     | `FEE_SPONSORSHIP_ENABLED`                                |
-   | One protocol's exits                | `<PROTOCOL>_EXIT_ENABLED`                                |
-   | Soroban token conversion            | `SOROBAN_CONVERSION_ENABLED`, `XBULL_CONVERSION_ENABLED` |
+   | Problem in                          | Switch to turn off                                                                   |
+   | ----------------------------------- | ------------------------------------------------------------------------------------ |
+   | The relay account (exchange closes) | `MEDIATOR_FORWARD_ENABLED`                                                           |
+   | The fee sponsor                     | `FEE_SPONSORSHIP_ENABLED`                                                            |
+   | One protocol's exits                | `<PROTOCOL>_EXIT_ENABLED`                                                            |
+   | Soroban token conversion            | `SOROBAN_CONVERSION_ENABLED`, `XBULL_CONVERSION_ENABLED`, `XOXNO_CONVERSION_ENABLED` |
 
    ```bash
    gcloud run services update lumenwipe-api --region us-central1 --update-env-vars=MEDIATOR_FORWARD_ENABLED=false

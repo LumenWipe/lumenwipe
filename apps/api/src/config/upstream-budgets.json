@@ -51,9 +51,15 @@
     "monthlyRequests": 1000
   },
   {
+    "provider": "XOXNO swap API",
+    "networks": ["mainnet"],
+    "upstreams": ["xoxno"],
+    "monthlyRequests": 100000
+  },
+  {
     "provider": "not called on testnet",
     "networks": ["testnet"],
-    "upstreams": ["defi", "xbull"],
+    "upstreams": ["defi", "xbull", "xoxno"],
     "monthlyRequests": 0
   }
 ]

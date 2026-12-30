@@ -4,6 +4,7 @@ import { getMediatorKeypair, relayKey } from "@/lib/stellar/mediator-server";
 import { getFeeAccountKeypair } from "@/lib/stellar/fee-account";
 import { isConversionEnabled, readSoroswapEnv } from "@/lib/soroswap/conversion-quotes";
 import { isXBullEnabled, readXBullEnv } from "@/lib/xbull/conversion-quotes";
+import { readXoxnoEnv } from "@/lib/xoxno/conversion-quotes";
 
 /**
  * Paths an operator can turn off with a revision environment update, no code deploy. Read once
@@ -19,6 +20,7 @@ export interface KillSwitches {
   feeSponsorConfigured: boolean;
   sorobanConversion: boolean;
   xbullConversion: boolean;
+  xoxnoConversion: boolean;
   pausedExits: ReadonlySet<DefiProtocol>;
 }
 
@@ -47,6 +49,7 @@ export const ALL_ON: KillSwitches = {
   feeSponsorConfigured: true,
   sorobanConversion: true,
   xbullConversion: true,
+  xoxnoConversion: true,
   pausedExits: new Set(),
 };
 
@@ -86,6 +89,7 @@ export function readKillSwitches(
     feeSponsorConfigured: feeSponsorConfigured(network),
     sorobanConversion: isConversionEnabled(readSoroswapEnv(env)),
     xbullConversion: isXBullEnabled(readXBullEnv(env)),
+    xoxnoConversion: readXoxnoEnv(env).enabled,
     pausedExits: new Set(
       EXIT_FLAGS.filter(({ name }) => !flagOn(env[name])).map(({ protocol }) => protocol)
     ),

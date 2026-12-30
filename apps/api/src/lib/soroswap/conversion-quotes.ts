@@ -58,6 +58,18 @@ export interface XBullRawQuote {
   fee: { platformFee: string; referralsFee: string };
 }
 
+/** What `xoxno/conversion-quotes.ts` reads of XOXNO's quote. `routeXdr` is the route the contract
+ *  takes, base64, with its minimum inside. */
+export interface XoxnoRawQuote {
+  mode: string;
+  platform: string;
+  from: string;
+  to: string;
+  amountIn: string;
+  amountOut: string;
+  routeXdr: string;
+}
+
 export interface TokenConversionQuote {
   token: string;
   /** Base units of the token the quote is for. */
@@ -73,7 +85,7 @@ export interface TokenConversionQuote {
   /** The route, as protocol names, for display. */
   route: string[];
   /** The provider's quote, echoed back to it verbatim to build the transaction. */
-  raw: QuoteResponse | XBullRawQuote;
+  raw: QuoteResponse | XBullRawQuote | XoxnoRawQuote;
 }
 
 /** What the module needs from the SDK; a test hands in a stand-in. */
@@ -293,7 +305,7 @@ export async function quoteTokenToXlm(
  *  it's really the API's own - the shape the Soroswap SDK's `build` call requires - so a quote
  *  built from xBull's raw response (which this module never produces) is refused rather than
  *  handed to an SDK that would reject its fields silently. */
-function isSoroswapRawQuote(raw: QuoteResponse | XBullRawQuote): raw is QuoteResponse {
+function isSoroswapRawQuote(raw: TokenConversionQuote["raw"]): raw is QuoteResponse {
   return "assetIn" in raw && "assetOut" in raw;
 }
 

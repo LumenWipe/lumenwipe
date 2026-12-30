@@ -33,6 +33,9 @@ import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import type { IntentOperation, TxIntent } from "@/types/close-api";
 import type { AccountSigner } from "@/types/account";
 import { fromHex, toHex } from "@/lib/stellar/hex";
+import { readXoxnoRoute } from "@/lib/stellar/xoxno-route";
+import { encodeXoxnoRoute } from "./fixtures/xoxno-route";
+import xoxnoSample from "./fixtures/xoxno-swap.json";
 import { activeRegistry, bundledRegistry, setRegistry } from "@/lib/exchange-registry";
 import { MAX_EXTENSION_DAYS } from "@/lib/exchange-registry/merge";
 import { registryBody, signBody, TEST_NOW, type RegistryBody } from "./fixtures/signed-registry";
@@ -3038,6 +3041,110 @@ test("a strict_send swap floor also sits no more than 1% under the quote the use
     "conversion_min_out_below_floor",
     /less XLM than the minimum/
   );
+});
+
+// ─── XOXNO's execute_strategy swap shape ─────────────────────────────────────
+
+const XOXNO_ROUTER = "CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR";
+const XOXNO_TOKEN = xoxnoSample.token;
+const XOXNO_AMOUNT = xoxnoSample.quote.amountIn;
+const XOXNO_ROUTE = Buffer.from(xoxnoSample.quote.routeXdr, "base64").toString("hex");
+const XOXNO_MIN = String(readXoxnoRoute(Buffer.from(XOXNO_ROUTE, "hex"))!.minOut);
+
+const xoxnoRoute = (minOut: string, assets = [XOXNO_TOKEN, XLM_CONTRACT, XOXNO_ROUTER]): string =>
+  Buffer.from(encodeXoxnoRoute(BigInt(minOut), assets)).toString("hex");
+
+const payIn = (
+  args = [SRC, XOXNO_ROUTER, XOXNO_AMOUNT],
+  over: Partial<ExitOp["subInvocations"][number]> = {}
+) => ({ contract: XOXNO_TOKEN, function: "transfer", args, ...over });
+
+const xoxnoSwap = (args = [SRC, XOXNO_AMOUNT, XOXNO_ROUTE], over: Partial<ExitOp> = {}) =>
+  exitOnly(
+    exit({
+      contract: XOXNO_ROUTER,
+      function: "execute_strategy",
+      args,
+      contractsReferenced: [XOXNO_ROUTER, XOXNO_TOKEN],
+      subInvocations: [payIn()],
+      authDepth: 1,
+      ...over,
+    })
+  );
+
+const xoxnoChosen = (over: Partial<CloseExpectation> = {}): CloseExpectation =>
+  expectation({
+    conversionContracts: [XOXNO_ROUTER],
+    tokenConversions: {
+      [XOXNO_TOKEN]: {
+        minAmountOut: XOXNO_MIN,
+        amountOut: xoxnoSample.quote.amountOut,
+        amountIn: XOXNO_AMOUNT,
+      },
+    },
+    xlmContract: XLM_CONTRACT,
+    ...over,
+  });
+
+test("an execute_strategy swap is read from the bytes it signs and passes when it is the chosen one", () => {
+  expect(() => assertCloseIntent(xoxnoSwap(), xoxnoChosen())).not.toThrow();
+  const better = xoxnoRoute(String(BigInt(XOXNO_MIN) + BigInt(1)));
+  expect(() =>
+    assertCloseIntent(xoxnoSwap([SRC, XOXNO_AMOUNT, better]), xoxnoChosen())
+  ).not.toThrow();
+});
+
+test("a real execute_strategy transaction built by the API passes, decoded from its own XDR", () => {
+  const real = intentFromXdr(xoxnoSample.xdr, Networks.PUBLIC);
+  const account = xoxnoSample.account;
+  const chosen = xoxnoChosen({
+    source: account,
+    accountSigners: [{ key: account, weight: 1, type: "ed25519_public_key" }],
+    nowSeconds: xoxnoSample.capturedAt,
+  });
+  expect(() => assertCloseIntent(real, chosen)).not.toThrow();
+});
+
+test("rejects an execute_strategy swap that is not the one the user chose", () => {
+  const short = String(BigInt(XOXNO_AMOUNT) - BigInt(1));
+  const below = xoxnoRoute(String(BigInt(XOXNO_MIN) - BigInt(1)));
+  const sellsOther = xoxnoRoute(XOXNO_MIN, [OTHER_TOKEN, XLM_CONTRACT, XOXNO_ROUTER]);
+  const buysOther = xoxnoRoute(XOXNO_MIN, [XOXNO_TOKEN, OTHER_TOKEN, XOXNO_ROUTER]);
+  for (const [args, code] of [
+    [[SRC, XOXNO_AMOUNT, sellsOther], "conversion_asset_not_chosen"],
+    [[SRC, XOXNO_AMOUNT, buysOther], "conversion_not_to_xlm"],
+    [[SRC, short, XOXNO_ROUTE], "conversion_amount_short"],
+    [[ATTACKER, XOXNO_AMOUNT, XOXNO_ROUTE], "conversion_recipient_mismatch"],
+    [[SRC, XOXNO_AMOUNT, below], "conversion_min_out_below_floor"],
+    [[SRC, XOXNO_AMOUNT], "swap_args_unreadable"],
+    [[SRC, "x", XOXNO_ROUTE], "swap_args_unreadable"],
+    [[SRC, XOXNO_AMOUNT, "zz"], "swap_args_unreadable"],
+    [[SRC, XOXNO_AMOUNT, XOXNO_ROUTE.slice(1)], "swap_args_unreadable"],
+    [[SRC, XOXNO_AMOUNT, `${XOXNO_ROUTE}00000000`], "swap_args_unreadable"],
+  ] as [string[], VerificationErrorCode][]) {
+    expectRefusal(() => assertCloseIntent(xoxnoSwap(args), xoxnoChosen()), code);
+  }
+});
+
+test("rejects an execute_strategy swap that authorizes anything but one payment to the aggregator", () => {
+  const more = String(BigInt(XOXNO_AMOUNT) + BigInt(1));
+  for (const [subInvocations, code] of [
+    [[], "swap_auth_unexpected_call"],
+    [[payIn([SRC, OTHER_TOKEN, XOXNO_AMOUNT])], "swap_auth_unexpected_call"],
+    [[payIn([SRC, ATTACKER, XOXNO_AMOUNT])], "swap_auth_unexpected_call"],
+    [[payIn(undefined, { function: "approve" })], "swap_auth_unexpected_call"],
+    [
+      [payIn(), payIn(undefined, { contract: OTHER_TOKEN, function: "swap" })],
+      "swap_auth_unexpected_call",
+    ],
+    [[payIn(undefined, { contract: OTHER_TOKEN, function: "swap" })], "swap_auth_unexpected_call"],
+    [[payIn([SRC, XOXNO_ROUTER, more])], "swap_auth_exceeds_amount"],
+  ] as [ExitOp["subInvocations"], VerificationErrorCode][]) {
+    expectRefusal(
+      () => assertCloseIntent(xoxnoSwap(undefined, { subInvocations }), xoxnoChosen()),
+      code
+    );
+  }
 });
 
 // ─── Classic conversions follow the user's choice and the plan's quote ───────

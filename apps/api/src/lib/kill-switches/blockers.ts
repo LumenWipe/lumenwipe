@@ -15,7 +15,7 @@ import { isTokenContract } from "@/lib/close-api/decisions";
 import { projectClassicFees } from "@/lib/close-api/sponsored-fees";
 import { english, localized, text, type Text } from "@/i18n/text";
 
-export type ConversionProvider = "soroswap" | "xbull";
+export type ConversionProvider = "soroswap" | "xbull" | "xoxno";
 
 export interface KillSwitchBlocker {
   code: ErrorCode;
@@ -70,6 +70,7 @@ function conversionBlockers(
   const on: Record<ConversionProvider, boolean> = {
     soroswap: switches.sorobanConversion,
     xbull: switches.xbullConversion,
+    xoxno: switches.xoxnoConversion,
   };
   return Object.entries(ctx.dispositions)
     .filter(

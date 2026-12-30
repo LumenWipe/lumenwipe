@@ -115,7 +115,7 @@ import {
 } from "@/lib/stellar/tx-builder/pool-withdrawal";
 import { assessIssuance, type IssuanceDeps } from "@/lib/close-api/issuance-preflight";
 import type { KillSwitches } from "@/config/kill-switches";
-import { killSwitchBlockers } from "@/lib/kill-switches/blockers";
+import { killSwitchBlockers, type ConversionProvider } from "@/lib/kill-switches/blockers";
 import { packFees, projectClassicFees } from "@/lib/close-api/sponsored-fees";
 
 // Raised when a close cannot be expressed as the minimal set of transactions.
@@ -288,7 +288,7 @@ export async function buildCloseTransactions(
   conversion: {
     /** Per token contract, the least XLM (stroops) the caller agreed to and which provider's
      *  quote they saw it through; from the answers. */
-    floors?: Record<string, { minAmountOut: string; provider: "soroswap" | "xbull" }>;
+    floors?: Record<string, { minAmountOut: string; provider: ConversionProvider }>;
     /** Per classic asset, the least XLM (stroops) the plan showed its conversion delivering. */
     classicFloors?: Record<string, bigint>;
     deps?: Partial<TokenConversionRoundDeps>;
@@ -562,7 +562,8 @@ export async function buildCloseTransactions(
     }
     // A convert answer through a provider that is off was refused by the gate above; the
     // per-provider checks inside the round decide which specific route a token gets.
-    const conversionOn = switches.sorobanConversion || switches.xbullConversion;
+    const conversionOn =
+      switches.sorobanConversion || switches.xbullConversion || switches.xoxnoConversion;
     const tokenRound = await buildTokenTransferRound(
       accountState,
       dispositions,

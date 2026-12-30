@@ -144,8 +144,8 @@ describe("use", () => {
   });
 
   describe("the status probe", () => {
-    const probed = parseBudgets(
-      ENTRIES.map((e) => (e.provider === "rpc main" ? { ...e, monthlyProbeRequests: 3000 } : e))
+    const probed = ENTRIES.map((e) =>
+      e.provider === "rpc main" ? { ...e, monthlyProbeRequests: 3000 } : e
     );
     const rpcMain = (requests: number, now: string) => {
       const { uses } = budgetUse(

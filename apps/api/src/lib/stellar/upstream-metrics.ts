@@ -8,7 +8,8 @@
 import { currentUpstreamCalls, currentUpstreamMs } from "@/common/request-context";
 import type { Network } from "@/config/networks";
 
-export type Upstream = "rpc" | "horizon" | "defi" | "indexer" | "paths" | "soroswap" | "xbull";
+export type Upstream =
+  "rpc" | "horizon" | "defi" | "indexer" | "paths" | "soroswap" | "xbull" | "xoxno";
 
 export type UpstreamMetric =
   "requests" | "rate_limited" | "timeouts" | "server_errors" | "failovers" | "unavailable";

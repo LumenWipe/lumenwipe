@@ -52,13 +52,19 @@ export interface AssetConvertibility {
 /** A Soroban contract id, the same shape `verify.ts`'s own `CONTRACT_ID` checks. */
 const CONTRACT_ID = /^C[A-Z2-7]{55}$/;
 
+export type ConversionProvider = "soroswap" | "xbull" | "xoxno";
+
+function isConversionProvider(value: unknown): value is ConversionProvider {
+  return value === "soroswap" || value === "xbull" || value === "xoxno";
+}
+
 export interface TokenQuote {
   amountOut: string;
   minAmountOut: string;
   platform: string;
   route: string[];
   /** Which provider's quote this is: which one the plan-time race picked. */
-  provider: "soroswap" | "xbull";
+  provider: ConversionProvider;
   /** Only for an `xbull` win: the live route (token addresses, in order, ending at XLM) the API
    *  resolved once more at plan time - the same route `verify.ts`'s trust anchor needs to hold a
    *  later `strict_send` call to before it is ever signed. Absent for a Soroswap win, or when
@@ -69,7 +75,7 @@ export interface TokenQuote {
   /** Why converting is not recommended and needs the user's confirmation; empty when it is. */
   flags: TokenQuoteFlag[];
   /** The other provider's quote, when both answered. */
-  runnerUp?: { provider: "soroswap" | "xbull"; amountOut: string; minAmountOut: string };
+  runnerUp?: { provider: ConversionProvider; amountOut: string; minAmountOut: string };
 }
 
 const TOKEN_QUOTE_FLAGS: readonly TokenQuoteFlag[] = [
@@ -96,7 +102,7 @@ function flagsOf(raw: unknown): TokenQuoteFlag[] {
 function runnerUpOf(raw: unknown): TokenQuote["runnerUp"] {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
-  if (r.provider !== "soroswap" && r.provider !== "xbull") return undefined;
+  if (!isConversionProvider(r.provider)) return undefined;
   if (typeof r.amountOut !== "string" || !/^\d+$/.test(r.amountOut)) return undefined;
   if (typeof r.minAmountOut !== "string" || !/^\d+$/.test(r.minAmountOut)) return undefined;
   return { provider: r.provider, amountOut: r.amountOut, minAmountOut: r.minAmountOut };
@@ -118,7 +124,7 @@ function tokenQuoteOf(raw: unknown): TokenQuote | undefined {
   const q = raw as Record<string, unknown>;
   if (typeof q.amountOut !== "string" || typeof q.minAmountOut !== "string") return undefined;
   if (!/^\d+$/.test(q.amountOut) || !/^[1-9]\d*$/.test(q.minAmountOut)) return undefined;
-  if (q.provider !== "soroswap" && q.provider !== "xbull") return undefined;
+  if (!isConversionProvider(q.provider)) return undefined;
   const resolvedPath = Array.isArray(q.resolvedPath)
     ? q.resolvedPath.filter((r): r is string => typeof r === "string" && CONTRACT_ID.test(r))
     : undefined;

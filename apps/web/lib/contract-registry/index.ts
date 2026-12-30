@@ -95,7 +95,7 @@ export function isContractRegistryUsable(now: Date = new Date()): boolean {
  */
 /**
  * The contracts a Soroban token conversion may be entered through on `network`: Soroswap's
- * aggregator and router, and xBull's router. Bundled, never served, for the same reason the exit
+ * aggregator and router, xBull's router and XOXNO's aggregator. Bundled, never served, for the same reason the exit
  * contracts are - an API that could add an address here could name its own. Empty when the
  * registry has expired, so a conversion through an unverified contract fails verification rather
  * than slipping through.
@@ -106,7 +106,7 @@ export function conversionContractsFor(network: Network, now: Date = new Date())
     .filter(
       (e) =>
         e.network === network &&
-        (e.protocol === "soroswap" || e.protocol === "xbull") &&
+        (e.protocol === "soroswap" || e.protocol === "xbull" || e.protocol === "xoxno") &&
         // A hash-less entry is one nobody resolved on-chain; the API refuses those too.
         isExitCapable(e) &&
         (e.kind === "aggregator" || e.kind === "router")

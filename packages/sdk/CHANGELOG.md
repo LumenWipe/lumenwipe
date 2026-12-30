@@ -17,6 +17,13 @@ version number before 0.4.0. Neither has a git tag.
   no provider that lists claimable balances answered: `claimableBalances` is then empty because it
   could not be read. Until one answers, `closePlan` and the close calls answer
   `service_unavailable`.
+- A conversion quote's `provider`, and the `provider` a `convert_to_xlm` answer names, can be
+  `"xoxno"`, XOXNO's mainnet swap aggregator. `DefiProtocol` gains the same value. Only a
+  `@lumenwipe/verify` release that knows the aggregator accepts such a conversion.
+
+### Changed
+
+- In a decoded intent, a contract argument of type bytes is written as hex.
 
 ## [0.14.0] - 2026-12-26
 

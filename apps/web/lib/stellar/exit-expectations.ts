@@ -32,7 +32,7 @@ import type { AccountState } from "@/types/account";
  *   themselves come from the API's read, so this is what stops a hostile read from turning a
  *   whitelisted contract into an arbitrary call.
  *
- * - `conversionContracts`: the bundled registry's Soroswap aggregator/router and xBull's router -
+ * - `conversionContracts`: the bundled registry's Soroswap aggregator/router, xBull's router and XOXNO's aggregator -
  *   the only contracts a token conversion may be entered through. From the registry alone, never the API.
  *
  * Empty inputs fail closed: with no account read, every exit is refused rather than trusted.

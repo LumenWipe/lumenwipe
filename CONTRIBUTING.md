@@ -167,7 +167,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org):
 
 **Scopes** (optional, use when it helps): `builder`, `mediator`, `blend`, `aquarius`, `soroswap`, `phoenix`, `fxdao`, `registry`, `api`, `web`, `ui`, `backend`, `tests`, `deps`
 
-A protocol name is the scope for that protocol's exit adapter and its tests. `xbull` is not a scope: xBull is a swap router used for token conversion, with no exit of its own, so a change to it uses `api`, `registry` or `web`.
+A protocol name is the scope for that protocol's exit adapter and its tests. `xbull` and `xoxno` are not scopes: xBull and XOXNO are swap routers used for token conversion, with no exit of their own, so a change to them uses `api`, `registry` or `web`.
 
 **Examples:**
 

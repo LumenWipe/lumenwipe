@@ -47,12 +47,20 @@ import {
   tokenConversionFloors,
   tokenDecisionId,
 } from "@/lib/close-api/decisions";
-import { xlmContractId, type ConversionSdk } from "@/lib/soroswap/conversion-quotes";
+import {
+  xlmContractId,
+  type ConversionSdk,
+  type TokenConversionQuote,
+} from "@/lib/soroswap/conversion-quotes";
 import { soroswapConversionContracts } from "@/lib/contract-registry";
 import realSwap from "./fixtures/soroswap-aggregator-v2-swap.json";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { contractSimulation } from "./fixtures/fake-exit-adapter";
 import xbullFixture from "../fixtures/xbull-strict-send-sample.json";
+import xoxnoFixture from "../fixtures/xoxno-execute-strategy-sample.json";
+import { confirmXoxnoSwap } from "@/lib/close-api/xoxno-conversion-round";
+import { readXoxnoRoute } from "@/lib/xoxno/route";
+import type { ConversionProvider } from "@/lib/kill-switches/blockers";
 import { fakeFetch } from "../support/fetch";
 import { registryHash } from "../support/registry-hash";
 import { getFeeStatsAt } from "../support/rpc-fixtures";
@@ -558,6 +566,8 @@ function quoteFor(amountIn: bigint, amountOut: bigint): QuoteResponse {
   return soroswapQuote(TOKEN, XLM, { amountIn, amountOut });
 }
 
+const XOXNO_ROUTER = "CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR";
+
 interface RoundWorld {
   balance: bigint | null;
   getFeeStats?: rpc.Server["getFeeStats"];
@@ -588,6 +598,12 @@ interface RoundWorld {
   /** Resolves xBull's opaque path indices to asset addresses; throws by default so a test that
    *  reaches it without configuring one fails loudly instead of silently returning nonsense. */
   xbullResolvePath?: (contractArgsXDR: string) => Promise<string[]>;
+  /** XOXNO's own fetch stub; unreachable unless set. */
+  xoxnoFetch?: typeof fetch;
+  xoxnoAuth?: string[];
+  xoxnoReverts?: boolean;
+  xoxnoRouterAllowed?: string[];
+  xoxnoLiveHash?: string;
 }
 
 function roundDeps(world: RoundWorld) {
@@ -624,6 +640,10 @@ function roundDeps(world: RoundWorld) {
         const key0 = keys[0]!;
         if (key0.type !== "contractData") throw new Error("not stubbed");
         const contract = Address.fromScAddress(key0.contractData.contract).toString();
+        if (contract === XOXNO_ROUTER) {
+          const live = world.xoxnoLiveHash ?? registryHash("mainnet", XOXNO_ROUTER);
+          return { latestLedger: 1, entries: [instanceEntry(contract, live)] };
+        }
         const defaultHash = contract === XBULL_ROUTER ? XBULL_ROUTER_HASH_LIVE : ROUTER_HASH_LIVE;
         const hash =
           contract === XBULL_ROUTER
@@ -655,12 +675,31 @@ function roundDeps(world: RoundWorld) {
         }),
     },
     xbullAllowed: () => ({ router: world.xbullRouterAllowed ?? [XBULL_ROUTER] }),
+    xoxno: {
+      rpc: {
+        async simulateTransaction() {
+          if (world.xoxnoReverts) return contractSimulation("error", [], "0");
+          return contractSimulation(
+            "ok",
+            world.xoxnoAuth ?? [],
+            "0",
+            nativeToScVal(1n, { type: "i128" })
+          );
+        },
+      },
+      xoxno: {
+        fetch: world.xoxnoFetch ?? null,
+        baseUrl: "https://stellar-swap.xoxno.com",
+        now: () => NOW * 1000,
+      },
+    },
+    xoxnoAllowed: () => ({ router: world.xoxnoRouterAllowed ?? [XOXNO_ROUTER] }),
   };
 }
 
 const run = (
   state: AccountState,
-  floors: Record<string, string | { minAmountOut: string; provider: "soroswap" | "xbull" }>,
+  floors: Record<string, string | { minAmountOut: string; provider: ConversionProvider }>,
   world: RoundWorld
 ) =>
   buildTokenConversionRound(
@@ -971,6 +1010,112 @@ describe("the token conversion round", () => {
       }
     );
     await expect(promise).rejects.toMatchObject({ code: "quote_drifted" });
+  });
+});
+
+// ─── a token pinned to XOXNO ─────────────────────────────────────────────────
+
+describe("a conversion pinned to XOXNO", () => {
+  const { token, account: holder, quote } = xoxnoFixture;
+  const floor = readXoxnoRoute(Buffer.from(quote.routeXdr, "base64"))!.minOut;
+  const envelope = (
+    TransactionBuilder.fromXDR(xoxnoFixture.xdr, Networks.PUBLIC) as Transaction
+  ).toEnvelope();
+  if (envelope.type !== "envelopeTypeTx") throw new Error("the fixture is not a v1 envelope");
+  const body = envelope.v1.tx.operations[0]!.body;
+  if (body.type !== "invokeHostFunction") throw new Error("the fixture is not a contract call");
+  const auth = body.invokeHostFunctionOp.auth.map((entry) => entry.toXdr("base64"));
+
+  const convert = (world: Partial<RoundWorld> = {}, minAmountOut = floor.toString()) => {
+    const state = account(quote.amountIn, { address: holder });
+    state.sorobanTokens!.tokens[0]!.contract = token;
+    return buildTokenConversionRound(
+      state,
+      { [token]: "convert" },
+      { [token]: { minAmountOut, provider: "xoxno" } },
+      "mainnet",
+      SEQUENCE,
+      5_000,
+      roundDeps({
+        balance: BigInt(quote.amountIn),
+        quotedOut: null,
+        forbidSoroswap: true,
+        xoxnoFetch: fakeFetch(async () => new Response(JSON.stringify(quote))),
+        xoxnoAuth: auth,
+        ...world,
+      })
+    );
+  };
+
+  test("is quoted, built and checked through XOXNO alone", async () => {
+    const round = await convert({ getFeeStats: getFeeStatsAt("200") });
+    expect(round!.transaction.coversTargets).toEqual([token]);
+    expect(round!.transaction.intent.summary).toContain("through XOXNO");
+    expect(TransactionBuilder.fromXDR(round!.transaction.xdr, Networks.PUBLIC).fee).toBe("400");
+    const op = round!.transaction.intent.operations[0]!;
+    if (op.type !== "invoke_host_function") throw new Error("not an invocation");
+    expect([op.contract, op.function]).toEqual([XOXNO_ROUTER, "execute_strategy"]);
+    expect(op.args).toEqual([
+      holder,
+      quote.amountIn,
+      Buffer.from(quote.routeXdr, "base64").toString("hex"),
+    ]);
+  });
+
+  test("is refused by name when the registry, the route, the rate, the simulation or the code is not there", async () => {
+    await expect(convert({ xoxnoRouterAllowed: [] })).rejects.toMatchObject({
+      code: "soroban_token_conversion_unavailable",
+      message: expect.stringContaining("through XOXNO"),
+    });
+    const noRoute = fakeFetch(
+      async () => new Response(JSON.stringify({ code: "no_route" }), { status: 404 })
+    );
+    await expect(convert({ xoxnoFetch: noRoute })).rejects.toMatchObject({
+      code: "soroban_token_route_lost",
+    });
+    await expect(convert({}, (floor + 1n).toString())).rejects.toMatchObject({
+      code: "quote_drifted",
+    });
+    await expect(convert({ xoxnoReverts: true })).rejects.toMatchObject({
+      code: "soroban_token_conversion_failed",
+    });
+    await expect(convert({ xoxnoAuth: [] })).rejects.toMatchObject({
+      code: "soroban_token_conversion_unsafe",
+    });
+    await expect(convert({ xoxnoLiveHash: "00".repeat(32) })).rejects.toThrow(
+      /not the code the registry verified/
+    );
+  });
+
+  test("is confirmed at plan time only when the simulated swap runs, pays the minimum and has the right shape", async () => {
+    const planned: TokenConversionQuote = {
+      token,
+      amountIn: quote.amountIn,
+      amountOut: quote.amountOut,
+      minAmountOut: floor.toString(),
+      platform: "aggregator",
+      route: ["xoxno"],
+      raw: quote,
+    };
+    const confirm = (delivers: bigint, entries = auth, router = [XOXNO_ROUTER]) =>
+      confirmXoxnoSwap(
+        planned,
+        holder,
+        "mainnet",
+        SEQUENCE,
+        { router },
+        {
+          rpc: {
+            simulateTransaction: async () =>
+              contractSimulation("ok", entries, "0", nativeToScVal(delivers, { type: "i128" })),
+          },
+          xoxno: { fetch: null, baseUrl: "https://unset.test", now: () => NOW * 1000 },
+        }
+      );
+    expect(await confirm(floor)).toBe(true);
+    expect(await confirm(floor - 1n)).toBe(false);
+    expect(await confirm(floor, [])).toBe(false);
+    expect(await confirm(floor, auth, [])).toBe(false);
   });
 });
 
