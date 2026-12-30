@@ -271,7 +271,7 @@ test("claimable balance: Claim after leaving it writes claim", async () => {
 
 test("balance without a trustline: Add a trustline writes add_trustline_then_claim", async () => {
   await mount([], [NO_TRUSTLINE]);
-  await choose(/^Add a CLMT trustline and claim it/);
+  await choose(/^Add CLMT as an asset and claim it/);
   expect(stored().claimableBalanceSelections).toEqual({
     [NO_TRUSTLINE.balanceId]: "add_trustline_then_claim",
   });
@@ -285,7 +285,7 @@ test("balance without a trustline: Leave it unclaimed writes forfeit", async () 
   expect(stored().assetDispositions).toEqual({});
 });
 
-const TRUSTLINE_NOTICE = /must already hold a (SWAP|NORT) trustline/;
+const TRUSTLINE_NOTICE = /must already have (SWAP|NORT) added as an asset/;
 
 for (const [item, away] of [
   [SWAPPABLE, /^Swap my 5 SWAP to XLM/],

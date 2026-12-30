@@ -47,10 +47,10 @@ const en = {
       `The issuer of ${code} can reclaim this balance at any time, including before the close completes.`,
     transfer: (h: Holding): string => `Send ${enHolding(h)} to another account instead.`,
     transferNotice: (code: string): string =>
-      `The receiving account must already hold a ${code} trustline. LumenWipe cannot add one for it, and the whole close fails if it cannot receive the balance.`,
+      `The receiving account must already have ${code} added as an asset (a trustline). LumenWipe cannot add it there, and the whole close fails if it cannot receive the balance.`,
     transferField: (code: string): string => `Destination account for ${code}`,
     transferPlaceholder: (code: string): string => `G... (an account that already holds ${code})`,
-    sameAccount: "Use the same account I'm merging into",
+    sameAccount: "Use my destination account",
     issuer: (h: Holding): string => `Return ${enHolding(h)} to the issuer.`,
     swap: (h: Holding): string => `Swap ${enHolding(h)} to XLM on the DEX.`,
     noQuote: "no swap quote",
@@ -74,29 +74,28 @@ const en = {
       dust: "Too small to convert. Choose what to do with it.",
       issuer: "Goes back to its issuer. You give up these tokens.",
       transfer: (code: string): string => `Goes to another account as ${code}.`,
-      transferMerge: (code: string): string =>
-        `Goes to the account you are merging into, as ${code}.`,
+      transferMerge: (code: string): string => `Goes to your destination account, as ${code}.`,
       transferOpen: "Choose the account to send it to.",
       checking: (code: string): string =>
-        `Checking that the account you are merging into can receive ${code}.`,
+        `Checking that your destination account can receive ${code}.`,
     },
     refused: {
       destination_lacks_trustline: (code: string): string =>
-        `The account you are merging into has no ${code} trustline, so it cannot receive this balance.`,
+        `Your destination account does not have ${code} added as an asset (trustline), so it cannot receive this balance.`,
       destination_not_authorized: (code: string): string =>
-        `The account you are merging into is not authorized by the issuer to hold ${code}.`,
+        `Your destination account is not authorized by the issuer to hold ${code}.`,
       destination_limit_too_low: (code: string): string =>
-        `The ${code} trustline of the account you are merging into has no room for this balance.`,
+        `Your destination account's limit for ${code} has no room for this balance.`,
       transfer_destination_missing: (_code: string): string =>
-        "The account you are merging into does not exist on the network yet.",
+        "Your destination account does not exist on the network yet.",
       destination_requires_memo: (_code: string): string =>
-        "The account you are merging into needs a memo on every payment, which a transfer in a close cannot carry.",
-      generic: (code: string): string => `The account you are merging into cannot receive ${code}.`,
+        "Your destination account needs a memo on every payment, which a transfer in a close cannot carry.",
+      generic: (code: string): string => `Your destination account cannot receive ${code}.`,
       failed: (code: string): string =>
-        `LumenWipe could not check whether the account you are merging into can receive ${code}.`,
+        `LumenWipe could not check whether your destination account can receive ${code}.`,
     },
     waysOut: (code: string): string =>
-      `Add a ${code} trustline in the receiving wallet and check again, return the balance to the issuer, or send it to another account.`,
+      `Add ${code} as an asset in the receiving wallet and check again, return the balance to the issuer, or send it to another account.`,
     checkAgain: "Check again",
     dust: "too small to swap",
     noRoute: "no swap route on the DEX",
@@ -104,7 +103,7 @@ const en = {
       `${h.fromExit ? h.code : `${h.balance} ${h.code}`} is below the smallest amount the market will swap to XLM.`,
     noRouteBody: (h: Holding): string => `There is no way to swap ${enHolding(h)} to XLM.`,
     stuck:
-      "A trustline with a balance cannot be removed, so the account cannot be closed while this balance remains. You can send these tokens to another account that holds them, or return them to the issuer and give them up.",
+      "An asset with a balance cannot be removed from the account, so the account cannot be closed while this balance remains. You can send these tokens to another account that holds them, or return them to the issuer and give them up.",
   },
   token: {
     highImpact: (pct: string): string =>
@@ -137,7 +136,7 @@ const en = {
       `I still want to exchange my ${balance} ${code} for at least ${least} XLM.`,
     transfer: (balance: string, code: string): string =>
       `Send my ${balance} ${code} to another account.`,
-    noTrustline: "No trustline is needed.",
+    noTrustline: "The receiving account does not need to add it as an asset.",
     transferPlaceholder: "G... (an account that exists)",
     transferHelper:
       "Not an exchange deposit address: a token transfer carries no deposit memo, so an exchange could not credit it.",
@@ -158,21 +157,21 @@ const en = {
     claim: "Claim it.",
     claimDetail: (amount: string, code: string): string =>
       `Adds the ${amount} ${code} to your account.`,
-    addTrustline: (code: string): string => `Add a ${code} trustline and claim it.`,
+    addTrustline: (code: string): string => `Add ${code} as an asset and claim it.`,
     addTrustlineDetail: (amount: string, code: string): string => `Recovers the ${amount} ${code}.`,
     forfeit: "Leave it unclaimed.",
-    forfeitDetail: "Inaccessible to this account once it is merged.",
-    forfeitWarning: "This balance will be unreachable once the account is merged.",
+    forfeitDetail: "Inaccessible to this account after it closes.",
+    forfeitWarning: "This balance will be unreachable after the account closes.",
     unreadable: (amount: string, code: string): string =>
       `${amount} ${code}: the choices for this claimable balance could not be read. Refresh the plan to answer it.`,
     willForfeit: "This claimable balance will be left unclaimed.",
     willClaim: "This claimable balance will be claimed and added to your account.",
-    noTrustline: "no trustline for this asset",
+    noTrustline: "asset not added to the account",
     unclaimable: "cannot be claimed in this close",
     noTrustlineBody: (code: string): string =>
-      `This account is a claimant for this balance but holds no ${code} trustline. Add one to claim it, or leave it behind - it becomes permanently inaccessible once the account is merged.`,
+      `This account is a claimant for this balance but does not have ${code} added as an asset (trustline). Add it to claim the balance, or leave it behind - it becomes permanently inaccessible after the account closes.`,
     unclaimableBody:
-      "This account cannot claim this balance in this close. Leaving it behind is the only answer, and it becomes permanently inaccessible once the account is merged.",
+      "This account cannot claim this balance in this close. Leaving it behind is the only answer, and it becomes permanently inaccessible after the account closes.",
     condition: {
       until: (date: string): string => `Claimable until ${date}.`,
       and: " and ",
@@ -220,10 +219,10 @@ const es: DecisionsCopy = {
       `El emisor de ${code} puede recuperar este saldo en cualquier momento, incluso antes de que termine el cierre.`,
     transfer: (h) => `Enviar ${esHolding(h)} a otra cuenta.`,
     transferNotice: (code) =>
-      `La cuenta que recibe ya debe tener una trustline de ${code}. LumenWipe no puede agregarla por ella, y todo el cierre falla si no puede recibir el saldo.`,
+      `La cuenta que recibe ya debe tener ${code} agregado como activo (una trustline). LumenWipe no puede agregarlo allá, y todo el cierre falla si no puede recibir el saldo.`,
     transferField: (code) => `Cuenta de destino para ${code}`,
     transferPlaceholder: (code) => `G... (una cuenta que ya tiene ${code})`,
-    sameAccount: "Usar la misma cuenta con la que hago el merge",
+    sameAccount: "Usar mi cuenta de destino",
     issuer: (h) => `Devolver ${esHolding(h)} al emisor.`,
     swap: (h) => `Cambiar ${esHolding(h)} a XLM en el DEX.`,
     noQuote: "sin cotización",
@@ -247,28 +246,26 @@ const es: DecisionsCopy = {
       dust: "Es demasiado poco para convertirlo. Elige qué hacer con él.",
       issuer: "Vuelve a su emisor. Renuncias a estos tokens.",
       transfer: (code) => `Va a otra cuenta como ${code}.`,
-      transferMerge: (code) => `Va a la cuenta en la que haces el merge, como ${code}.`,
+      transferMerge: (code) => `Va a tu cuenta de destino, como ${code}.`,
       transferOpen: "Elige la cuenta a la que enviarlo.",
-      checking: (code) =>
-        `Comprobando que la cuenta en la que haces el merge puede recibir ${code}.`,
+      checking: (code) => `Comprobando que tu cuenta de destino puede recibir ${code}.`,
     },
     refused: {
       destination_lacks_trustline: (code) =>
-        `La cuenta en la que haces el merge no tiene una trustline de ${code}, así que no puede recibir este saldo.`,
+        `Tu cuenta de destino no tiene ${code} agregado como activo (trustline), así que no puede recibir este saldo.`,
       destination_not_authorized: (code) =>
-        `El emisor no autorizó a la cuenta en la que haces el merge a tener ${code}.`,
+        `El emisor no autorizó a tu cuenta de destino a tener ${code}.`,
       destination_limit_too_low: (code) =>
-        `La trustline de ${code} de la cuenta en la que haces el merge no tiene espacio para este saldo.`,
-      transfer_destination_missing: () =>
-        "La cuenta en la que haces el merge todavía no existe en la red.",
+        `El límite de ${code} en tu cuenta de destino no tiene espacio para este saldo.`,
+      transfer_destination_missing: () => "Tu cuenta de destino todavía no existe en la red.",
       destination_requires_memo: () =>
-        "La cuenta en la que haces el merge pide un memo en cada pago, y una transferencia dentro de un cierre no puede llevarlo.",
-      generic: (code) => `La cuenta en la que haces el merge no puede recibir ${code}.`,
+        "Tu cuenta de destino pide un memo en cada pago, y una transferencia dentro de un cierre no puede llevarlo.",
+      generic: (code) => `Tu cuenta de destino no puede recibir ${code}.`,
       failed: (code) =>
-        `LumenWipe no pudo comprobar si la cuenta en la que haces el merge puede recibir ${code}.`,
+        `LumenWipe no pudo comprobar si tu cuenta de destino puede recibir ${code}.`,
     },
     waysOut: (code) =>
-      `Agrega una trustline de ${code} en la billetera que recibe y vuelve a comprobar, devuelve el saldo al emisor o envíalo a otra cuenta.`,
+      `Agrega ${code} como activo en la billetera que recibe y vuelve a comprobar, devuelve el saldo al emisor o envíalo a otra cuenta.`,
     checkAgain: "Comprobar de nuevo",
     dust: "demasiado poco para cambiar",
     noRoute: "sin ruta de cambio en el DEX",
@@ -276,7 +273,7 @@ const es: DecisionsCopy = {
       `${h.fromExit ? h.code : `${h.balance} ${h.code}`} está por debajo del monto mínimo que el mercado cambia a XLM.`,
     noRouteBody: (h) => `No hay forma de cambiar ${esHolding(h)} a XLM.`,
     stuck:
-      "Una trustline con saldo no se puede quitar, así que la cuenta no se puede cerrar mientras quede este saldo. Puedes enviar estos tokens a otra cuenta que los tenga, o devolverlos al emisor y renunciar a ellos.",
+      "Un activo con saldo no se puede quitar de la cuenta, así que la cuenta no se puede cerrar mientras quede este saldo. Puedes enviar estos tokens a otra cuenta que los tenga, o devolverlos al emisor y renunciar a ellos.",
   },
   token: {
     highImpact: (pct) =>
@@ -308,7 +305,7 @@ const es: DecisionsCopy = {
     confirm: (balance, code, least) =>
       `Igual quiero intercambiar mis ${balance} ${code} por al menos ${least} XLM.`,
     transfer: (balance, code) => `Enviar mis ${balance} ${code} a otra cuenta.`,
-    noTrustline: "No hace falta una trustline.",
+    noTrustline: "La cuenta que recibe no necesita agregarlo como activo.",
     transferPlaceholder: "G... (una cuenta que exista)",
     transferHelper:
       "No una dirección de depósito de un exchange: una transferencia de tokens no lleva memo de depósito, así que un exchange no podría acreditarla.",
@@ -327,22 +324,21 @@ const es: DecisionsCopy = {
       `Qué pasa con el saldo reclamable de ${amount} ${code}${issuer ? ` emitido por ${issuer}` : ""}`,
     claim: "Reclamarlo.",
     claimDetail: (amount, code) => `Suma los ${amount} ${code} a tu cuenta.`,
-    addTrustline: (code) => `Agregar una trustline de ${code} y reclamarlo.`,
+    addTrustline: (code) => `Agregar ${code} como activo y reclamarlo.`,
     addTrustlineDetail: (amount, code) => `Recupera los ${amount} ${code}.`,
     forfeit: "Dejarlo sin reclamar.",
-    forfeitDetail: "Inaccesible para esta cuenta una vez que se haga el merge.",
-    forfeitWarning:
-      "Este saldo quedará fuera de alcance una vez que se haga el merge de la cuenta.",
+    forfeitDetail: "Inaccesible para esta cuenta cuando se cierre.",
+    forfeitWarning: "Este saldo quedará fuera de alcance cuando la cuenta se cierre.",
     unreadable: (amount, code) =>
       `${amount} ${code}: no se pudieron leer las opciones de este saldo reclamable. Actualiza el plan para responderlo.`,
     willForfeit: "Este saldo reclamable quedará sin reclamar.",
     willClaim: "Este saldo reclamable se reclamará y se sumará a tu cuenta.",
-    noTrustline: "sin trustline para este activo",
+    noTrustline: "activo no agregado a la cuenta",
     unclaimable: "no se puede reclamar en este cierre",
     noTrustlineBody: (code) =>
-      `Esta cuenta puede reclamar este saldo, pero no tiene una trustline de ${code}. Agrega una para reclamarlo o déjalo atrás: queda inaccesible para siempre una vez que se haga el merge de la cuenta.`,
+      `Esta cuenta puede reclamar este saldo, pero no tiene ${code} agregado como activo (trustline). Agrégalo para reclamar el saldo o déjalo atrás: queda inaccesible para siempre cuando la cuenta se cierre.`,
     unclaimableBody:
-      "Esta cuenta no puede reclamar este saldo en este cierre. Dejarlo atrás es la única respuesta, y queda inaccesible para siempre una vez que se haga el merge de la cuenta.",
+      "Esta cuenta no puede reclamar este saldo en este cierre. Dejarlo atrás es la única respuesta, y queda inaccesible para siempre cuando la cuenta se cierre.",
     condition: {
       until: (date) => `Reclamable hasta el ${date}.`,
       and: " y ",

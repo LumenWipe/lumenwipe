@@ -130,7 +130,7 @@ test("a detected position next to a trustline is asked on this page, gated only 
   expect(reviewButton().disabled).toBe(true);
 
   await act(async () => {
-    fireEvent.click(screen.getByLabelText(/I checked this account's trustlines myself/));
+    fireEvent.click(screen.getByLabelText(/I checked the assets added to this account myself/));
   });
   expect(useDemolishStore.getState().defiPositionsAcknowledgedFor).toBe(SOURCE);
   expect(reasons()).toEqual([]);

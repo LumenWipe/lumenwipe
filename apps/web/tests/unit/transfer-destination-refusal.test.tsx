@@ -97,7 +97,7 @@ describe("the disposition cards", () => {
   test.each(cards)(
     "the %s card offers the merge account as a shortcut only when it is not an exchange",
     (_, card) => {
-      const shortcut = "Use the same account I'm merging into";
+      const shortcut = "Use my destination account";
       render(card(undefined, EXCHANGE.address));
       expect(screen.queryByText(shortcut)).toBeNull();
       cleanup();

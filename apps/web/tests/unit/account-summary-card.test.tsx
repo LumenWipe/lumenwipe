@@ -197,12 +197,12 @@ test("an exit that spends more than it pays in shows as a subtraction", () => {
 test("without a plan estimate the counts still render and no figure is shown", () => {
   renderCard(baseAccount(), null);
   expect(screen.queryByTestId("expected-receive")).toBeNull();
-  expect(screen.getByText("Trustlines")).toBeTruthy();
+  expect(screen.getByText("Assets added (trustlines)")).toBeTruthy();
 });
 
 test("the counts sit in two columns below 640px and cannot overflow at 320px", () => {
   renderCard(baseAccount());
-  const list = screen.getByText("Trustlines").closest("ul")!;
+  const list = screen.getByText("Assets added (trustlines)").closest("ul")!;
   expect(list.className).toMatch(/(^| )grid-cols-2( |$)/);
   expect(list.className).toContain("sm:grid-cols-3");
   for (const item of Array.from(list.children)) {

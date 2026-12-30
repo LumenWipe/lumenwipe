@@ -322,8 +322,10 @@ describe("a receipt's step titles", () => {
         />
       );
     });
-    expect(screen.getByText("Merge account").getAttribute("title")).toBe("Merge the account");
+    expect(screen.getByText("Close the account and send the XLM").getAttribute("title")).toBe(
+      "Merge the account"
+    );
     await switchTo("Español");
-    expect(screen.getByText("Hacer el merge de la cuenta").getAttribute("title")).toBeNull();
+    expect(screen.getByText("Cerrar la cuenta y enviar los XLM").getAttribute("title")).toBeNull();
   });
 });

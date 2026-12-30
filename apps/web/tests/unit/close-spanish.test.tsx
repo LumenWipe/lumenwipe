@@ -415,8 +415,8 @@ test("the finished close and its receipt read in Spanish", async () => {
   expect(text).toContain("Cuenta cerrada");
   expect(text).toContain("NORT → devuelto al emisor");
   expect(text).toContain("Se hizo el merge de la cuenta");
-  expect(text).toContain("Cancelar las offers");
-  expect(text).toContain("Hacer el merge de la cuenta");
+  expect(text).toContain("Cancelar las órdenes abiertas");
+  expect(text).toContain("Cerrar la cuenta y enviar los XLM");
 });
 
 test("a close that did not finish reads in Spanish", async () => {
@@ -491,7 +491,7 @@ test("the downloaded files are the same whatever language the receipt is shown i
   const [json, csv] = await Promise.all(files.map((file) => file.text()));
   expect(json).toBe(receiptJson(record));
   expect(csv).toBe(receiptCsv(record));
-  expect(json).toContain('"phase": "Merge account"');
+  expect(json).toContain('"phase": "Close the account and send the XLM"');
   // The blob URLs are released after a moment: that happens here, not in a later test.
   await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2_000 });
 });

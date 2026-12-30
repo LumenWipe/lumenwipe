@@ -218,7 +218,7 @@ test("a close interrupted after its first round is resumed with its answers", as
   await expect(page.getByRole("radio", { name: RETURN_TO_ISSUER })).toBeChecked({
     timeout: TESTNET_ANALYZE_TIMEOUT,
   });
-  await expect(page.getByRole("radio", { name: copy(/trustline and claim it/) })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: copy(/as an asset and claim it/) })).toHaveCount(0);
   await expect(page.getByPlaceholder(copy(/G\.\.\. \(where to send your XLM\)/))).toHaveValue(
     destination.publicKey()
   );

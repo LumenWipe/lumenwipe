@@ -120,7 +120,7 @@ test("an entry from before this record opens a reduced receipt", async () => {
   const consoleSpy = spyOn(console, "error").mockImplementation(() => {});
   await openReceipt("old");
 
-  expect(screen.getByText("Merge account")).toBeTruthy();
+  expect(screen.getByText("Close the account and send the XLM")).toBeTruthy();
   expect(screen.getByText(/this receipt was saved before the details of each step/)).toBeTruthy();
   // The memo was not recorded then; the amount is asked of the ledger, here without an answer.
   expect(screen.getAllByText("Not recorded").length).toBe(1);
