@@ -1,6 +1,7 @@
 import type { Network } from "@/config/networks";
-import type { AccountState } from "@lumenwipe/types";
+import type { AccountState, SorobanTokensResult } from "@lumenwipe/types";
 import { getAccountState, type AccountReadOptions } from "@/lib/stellar/account-state";
+import { defaultSorobanTokensDeps, discoverSorobanTokens } from "@/lib/stellar/soroban-tokens";
 
 // Reads account state for the close API from the single Horizon-compatible provider.
 //
@@ -34,4 +35,22 @@ export async function readAccountState(
     useTokenIndexer: false,
     buildsNothing,
   });
+}
+
+/** The token balances of an account a round has read, read again the way it read them, without those
+ *  the close leaves behind. One that nobody answers for is `unreadable`, whoever named it. */
+export function readTokensAgain(
+  { address, network, defiPositions }: AccountState,
+  manualTokenCandidates: string[],
+  stays: ReadonlySet<string>
+): Promise<SorobanTokensResult> {
+  const matters = (contract: string): boolean => !stays.has(contract);
+  const deps = defaultSorobanTokensDeps(
+    network,
+    defiPositions.positions,
+    manualTokenCandidates.filter(matters),
+    { budgetMs: CLOSE_ROUND_TOKENS_BUDGET_MS, useIndexer: false }
+  );
+  const listCandidates = deps.listCandidates.filter(matters);
+  return discoverSorobanTokens(address, network, { ...deps, listCandidates });
 }

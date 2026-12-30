@@ -270,6 +270,16 @@ export function tokenContractsFromAnswers(answers: DecisionAnswer[]): string[] {
   return [...new Set([...needed, ...left])];
 }
 
+/** The tokens the answers leave with the closed address, whether it holds any or not. */
+export function tokensLeftBehind(answers: DecisionAnswer[]): Set<string> {
+  const named = tokenContractsFromAnswers(answers);
+  const dispositions = resolveDispositions(
+    answers,
+    named.map((c) => ({ id: tokenDecisionId(c), asset: c }))
+  );
+  return new Set(named.filter((c) => dispositions[c] === "leave"));
+}
+
 /** The choice of an answer that only names a token the analysis discovered, so the read looks for
  *  it. It decides nothing, so it never counts as answering the token's disposition. */
 export const TOKEN_DISCOVERED_CHOICE = "discovered";
@@ -438,14 +448,10 @@ export function unreadTokens(
   answers: DecisionAnswer[],
   account: Pick<AccountState, "sorobanTokens">
 ): string[] {
-  const named = tokenContractsFromAnswers(answers);
-  const dispositions = resolveDispositions(
-    answers,
-    named.map((c) => ({ id: tokenDecisionId(c), asset: c }))
-  );
+  const left = tokensLeftBehind(answers);
   const read = account.sorobanTokens;
-  return named.filter(
-    (c) => dispositions[c] !== "leave" && (read === undefined || read.unreadable.includes(c))
+  return tokenContractsFromAnswers(answers).filter(
+    (c) => !left.has(c) && (read === undefined || read.unreadable.includes(c))
   );
 }
 

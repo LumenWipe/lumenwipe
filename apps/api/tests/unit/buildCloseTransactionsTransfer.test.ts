@@ -12,6 +12,7 @@ import {
 } from "./fixtures/ledger-trustlines";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { DestinationReadError } from "@/lib/close-api/merge-preflight";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
@@ -247,10 +248,16 @@ test("a failed live balance read is refused, never replaced by the snapshot bala
   await expect(buildTransfer()).rejects.toBeInstanceOf(LiveReadError);
 });
 
-test("a trustline the ledger no longer holds is skipped, not paid from the snapshot", async () => {
-  useLedger(null, { balance: 0n });
-  const result = await buildTransfer();
-  expect(opsOf(result.transactions[0]!.xdr).some((o) => o.type === "payment")).toBe(false);
+test("a trustline read as empty is skipped, and one that holds less than was read is a change", async () => {
+  for (const live of [null, 0n]) {
+    useLedger(live, { balance: 0n });
+    const result = await buildTransfer("0");
+    expect(opsOf(result.transactions[0]!.xdr).some((o) => o.type === "payment")).toBe(false);
+    await expect(buildTransfer("0.0000001")).rejects.toBeInstanceOf(AccountStateChangedError);
+    mock.restore();
+  }
+  useLedger(100n * XLM - STROOP, { balance: 0n });
+  await expect(buildTransfer("100")).rejects.toBeInstanceOf(AccountStateChangedError);
 });
 
 test("a balance that changed between plan and build is paid from the live value", async () => {
@@ -280,12 +287,12 @@ test("buying liabilities reduce destination headroom and an exact fit still pass
 test("headroom is exact beyond double precision", async () => {
   const limit = 922337203685_4775807n;
   useLedger(2n, { balance: limit - 1n, buying: 0n, limit });
-  await expect(buildTransfer("100")).rejects.toMatchObject({
+  await expect(buildTransfer("0.0000002")).rejects.toMatchObject({
     code: "transfer_destination_unusable",
   });
   mock.restore();
   useLedger(2n, { balance: limit - 2n, buying: 0n, limit });
-  const result = await buildTransfer("100");
+  const result = await buildTransfer("0.0000002");
   expect(result.transactions).toHaveLength(1);
 });
 

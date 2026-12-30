@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { Account, Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import type {
   AccountState,
   BlendSupplyPosition,
@@ -12,9 +12,12 @@ import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import {
   DESTINATION_ACK_CHOICE,
   destinationDecisionId,
+  LEAVE_CHOICE,
   LEAVE_POSITION_CHOICE,
   leavePositionDecisionId,
   positionsLeftBehind,
+  tokenDecisionId,
+  TRANSFER_CHOICE,
 } from "@/lib/close-api/decisions";
 import { CloseService } from "@/close/close.service";
 import {
@@ -32,7 +35,7 @@ import * as accountStateModule from "@/lib/stellar/account-state";
 import * as rpcModule from "@/lib/stellar/rpc";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
-import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { readsNoToken, stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { ALL_ON } from "@/config/kill-switches";
 import { inertStats } from "../support/close-controller";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -294,7 +297,8 @@ describe("building a close past a position the user left behind", () => {
       null,
       {},
       {},
-      { runExitAdapter: failingExit, leaveBehind: new Set([POOL]) }
+      { runExitAdapter: failingExit, leaveBehind: new Set([POOL]) },
+      { readAgain: readsNoToken }
     );
     const merges = result.transactions.flatMap((t) =>
       TransactionBuilder.fromXDR(t.xdr, Networks.TESTNET).operations.filter(
@@ -304,14 +308,51 @@ describe("building a close past a position the user left behind", () => {
     expect(merges).toHaveLength(1);
   });
 
+  test("the second look at the token balances leaves out those the close goes on without", async () => {
+    stubRpc();
+    const [left, unread, sent] = [1, 2, 3].map((n) => StrKey.encodeContract(Buffer.alloc(32, n)));
+    const stays = new Set([left!]);
+    const unreadable = { ...(await readsNoToken()), unreadable: [unread!] };
+    const account: AccountState = { ...state([supply(POOL)]), sorobanTokens: unreadable };
+    const readAgain = mock(async () => ({
+      ...unreadable,
+      tokens: [
+        { contract: left!, balance: "5", symbol: null, decimals: null, sources: ["list" as const] },
+      ],
+    }));
+    const named = [left!, sent!];
+    // The account held none of the one it leaves, so no disposition says it does.
+    await buildCloseTransactions(
+      ALL_ON,
+      account,
+      DEST,
+      { [sent!]: "transfer" },
+      "testnet",
+      null,
+      {},
+      {},
+      { runExitAdapter: failingExit, leaveBehind: new Set([POOL]) },
+      { named, left: stays, readAgain }
+    );
+    expect(readAgain.mock.calls as unknown[][]).toEqual([[account, named, stays]]);
+  });
+
   test("POST close/transactions hands the user's leave answers to the builder", async () => {
-    spyOn(readAccountModule, "readAccountState").mockResolvedValue(state([supply(POOL)]));
+    const [stays, sent] = [1, 2].map((n) => StrKey.encodeContract(Buffer.alloc(32, n))) as [
+      string,
+      string,
+    ];
+    const holdsNone = { contract: sent, balance: "0", symbol: null, decimals: null };
+    spyOn(readAccountModule, "readAccountState").mockResolvedValue({
+      ...state([supply(POOL)]),
+      sorobanTokens: { ...(await readsNoToken()), tokens: [{ ...holdsNone, sources: ["list"] }] },
+    });
     spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
       fakeRpcServer({
         getLedgerEntries: () => Promise.resolve({ entries: [], latestLedger: 1000 }),
       })
     );
-    let seen: ReadonlySet<string> | undefined;
+    let seen: unknown;
     const service = new CloseService(
       inertStats(),
       defaultCloseReader,
@@ -319,7 +360,7 @@ describe("building a close past a position the user left behind", () => {
         ...defaultCloseBuilder,
         assessMergePreflight: async () => [],
         buildCloseTransactions: async (...args) => {
-          seen = args[8]?.leaveBehind;
+          seen = { positions: args[8]?.leaveBehind, tokens: args[9] };
           return { transactions: [], requiresAnotherCall: false, remainingSteps: 0 };
         },
       },
@@ -333,9 +374,14 @@ describe("building a close past a position the user left behind", () => {
       decisions: [
         leave(POOL),
         leave(POOL_2, OTHER_ACCOUNT),
+        { id: tokenDecisionId(stays), choice: LEAVE_CHOICE },
+        { id: tokenDecisionId(sent), choice: TRANSFER_CHOICE, params: { destination: DEST } },
         { id: destinationDecisionId(DEST), choice: DESTINATION_ACK_CHOICE },
       ],
     });
-    expect(seen ? [...seen] : null).toEqual([POOL]);
+    expect(seen).toEqual({
+      positions: new Set([POOL]),
+      tokens: { named: [sent, stays], left: new Set([stays]) },
+    });
   });
 });

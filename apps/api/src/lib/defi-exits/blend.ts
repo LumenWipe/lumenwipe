@@ -11,6 +11,7 @@ import {
   Positions,
   PositionsEstimate,
   RequestType,
+  UserBalance,
   Version,
   type Pool,
   type PoolUser,
@@ -24,11 +25,13 @@ import type {
 import { xdr } from "@stellar/stellar-sdk";
 import { codedMessage, text, type Text } from "@/i18n/text";
 import { blendSdkVersion, loadBlendPool, readWithBlendSdk } from "@/lib/blend-sdk";
+import { batchReaderOf, ledgerKeyId } from "@/lib/stellar/contract-instance";
 import {
   EXIT_POSITION_GONE,
   type BuiltExitStep,
   type ExitAdapter,
   type ExitPlan,
+  type ExitRpc,
   type ExitStep,
   describedStep,
 } from "./adapter";
@@ -72,10 +75,11 @@ import { REWARD_RATE_SCALE, rewardIsWorthClaiming } from "./reward-dust";
  * too: the backstop's own claim re-deposits them on V2 rather than paying them out.
  *
  * Reads go through the SDK for the version the registry resolved (V1 and V2 ship separate
- * clients), against the API's own RPC endpoint and headers; the runner's injected `rpc` is not
- * consulted here because the SDK builds its own server. Tests inject a stand-in pool through
- * `BlendDeps`. Anything the SDK cannot read or price surfaces as a named blocker for manual
- * review, not as a retry hint, because a pool the SDK cannot parse does not fix itself.
+ * clients), against the API's own RPC endpoint and headers, over a server the SDK builds itself.
+ * The runner's injected `rpc` is asked only when the SDK finds nothing left to exit. Tests inject a
+ * stand-in pool through `BlendDeps`. Anything the SDK cannot read or price surfaces as a named
+ * blocker for manual review, not as a retry hint, because a pool the SDK cannot parse does not fix
+ * itself.
  */
 
 export type BlendPosition = BlendSupplyPosition | BlendBorrowPosition;
@@ -386,6 +390,59 @@ function manualReview(code: string, message: Text): ExitPlan {
   return { steps: [], blockers: [codedMessage(code, message)] };
 }
 
+/** What `positions` holds, reserve by reserve, at the pool's current rates. */
+function heldIn(pool: BlendPoolView, positions: Positions): BlendReservePosition[] {
+  const byIndex = new Map<number, BlendReserveView>();
+  for (const reserve of pool.reserves.values()) byIndex.set(reserve.config.index, reserve);
+  const indices = new Set<number>([
+    ...positions.supply.keys(),
+    ...positions.collateral.keys(),
+    ...positions.liabilities.keys(),
+  ]);
+  return [...indices]
+    .sort((a, b) => a - b)
+    .map((index) => {
+      const reserve = byIndex.get(index);
+      if (!reserve) throw new Error(`position in a reserve the pool does not list: ${index}`);
+      return {
+        assetId: reserve.assetId,
+        index,
+        supply: reserve.toAssetFromBToken(positions.supply.get(index)),
+        collateral: reserve.toAssetFromBToken(positions.collateral.get(index)),
+        liabilities: reserve.toAssetFromDToken(positions.liabilities.get(index)),
+      };
+    });
+}
+
+type BlendLoaded = Extract<BlendLive, { status: "loaded" }>;
+
+const hasNothing = (held: BlendReservePosition[]): boolean =>
+  held.every((h) => h.supply === 0n && h.collateral === 0n && h.liabilities === 0n);
+
+// Blend ships its own copy of the Stellar SDK, so its XDR objects only cross over as bytes.
+const keyFrom = (blendKey: { toXDR(format: "base64"): string }): xdr.LedgerKey =>
+  xdr.LedgerKey.fromXdr(blendKey.toXDR("base64"), "base64");
+
+/** Whether the ledger holds something of the account's in this pool or its backstop. */
+async function isHeldOnLedger(
+  rpc: ExitRpc,
+  { poolView, pool, backstop }: BlendLoaded,
+  account: string,
+  now: number
+): Promise<boolean> {
+  const inPool = keyFrom(Positions.ledgerKey(pool, account));
+  const inBackstop = keyFrom(UserBalance.ledgerKey(backstop.contract, pool, account));
+  const entries = await batchReaderOf(rpc)([inPool, inBackstop]);
+  const positions = entries.get(ledgerKeyId(inPool))?.toXdr("base64");
+  if (positions && !hasNothing(heldIn(poolView, Positions.fromLedgerEntryData(positions)))) {
+    return true;
+  }
+  const deposit = entries.get(ledgerKeyId(inBackstop))?.toXdr("base64");
+  if (!deposit) return false;
+  const { shares, totalQ4W } = UserBalance.fromLedgerEntryData(deposit, now);
+  return shares + totalQ4W > 0n;
+}
+
 /** Whole days, rounded up, for a message; never "0 days" while any time is left. */
 function daysLeft(seconds: number): number {
   return Math.max(1, Math.ceil(seconds / 86_400));
@@ -403,13 +460,14 @@ export function blendExitAdapter(
       return position.positionType === "supply" || position.positionType === "borrow";
     },
 
-    async readLive(position, code, ctx): Promise<BlendLive> {
+    async readLive(position, code, ctx, rpc): Promise<BlendLive> {
       if (code.kind !== "pool") return { status: "not_pool", kind: code.kind };
       const version = blendSdkVersion(code.version);
       if (version === null) return { status: "unsupported_version", version: code.version };
 
+      const now = Math.floor(ctx.now.getTime() / 1000);
+      let live: BlendLoaded;
       try {
-        const now = Math.floor(ctx.now.getTime() / 1000);
         const pool = await deps.loadPool(ctx.network, position.contractAddress, version);
         const [user, backstop] = await Promise.all([
           readWithBlendSdk(ctx.network, () => pool.loadUser(ctx.account)),
@@ -423,27 +481,7 @@ export function blendExitAdapter(
           ),
         ]);
         const { positions } = user;
-
-        const byIndex = new Map<number, BlendReserveView>();
-        for (const reserve of pool.reserves.values()) byIndex.set(reserve.config.index, reserve);
-
-        const indices = new Set<number>([
-          ...positions.supply.keys(),
-          ...positions.collateral.keys(),
-          ...positions.liabilities.keys(),
-        ]);
-        const held: BlendReservePosition[] = [];
-        for (const index of [...indices].sort((a, b) => a - b)) {
-          const reserve = byIndex.get(index);
-          if (!reserve) throw new Error(`position in a reserve the pool does not list: ${index}`);
-          held.push({
-            assetId: reserve.assetId,
-            index,
-            supply: reserve.toAssetFromBToken(positions.supply.get(index)),
-            collateral: reserve.toAssetFromBToken(positions.collateral.get(index)),
-            liabilities: reserve.toAssetFromDToken(positions.liabilities.get(index)),
-          });
-        }
+        const held = heldIn(pool, positions);
 
         // Price every held reserve now: an oracle gap there is a reason to stop, not something to
         // find out about in health() after a plan has been drawn up.
@@ -460,7 +498,7 @@ export function blendExitAdapter(
         let total = 0n;
         for (const amount of emissions.claimable.values()) total += amount;
 
-        return {
+        live = {
           status: "loaded",
           version: pool.version,
           pool: position.contractAddress,
@@ -474,6 +512,17 @@ export function blendExitAdapter(
       } catch {
         return { status: "unreadable" };
       }
+
+      // The round takes a position that is gone as done and goes on to the merge, and a node that
+      // has not reached the account's last deposit shows none. The SDK does not say which ledger
+      // answered it. `rpc` answers from no earlier than the account was read.
+      const { shares, queued, unlocked } = live.backstop;
+      const isGone =
+        hasNothing(live.positions) && shares === 0n && queued.length === 0 && unlocked === 0n;
+      if (isGone && (await isHeldOnLedger(rpc, live, ctx.account, now))) {
+        throw new Error("Blend: the ledger holds a position its SDK did not find");
+      }
+      return live;
     },
 
     plan(position, live, code, ctx): ExitPlan {

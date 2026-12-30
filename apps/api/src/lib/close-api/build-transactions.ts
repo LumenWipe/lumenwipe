@@ -99,7 +99,12 @@ import {
   type TokenConversionRoundDeps,
 } from "@/lib/close-api/token-conversion-round";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
-import { confirmLedgerState } from "@/lib/close-api/state-drift";
+import { readTokensAgain } from "@/lib/close-api/read-account";
+import {
+  assertNothingTaken,
+  confirmLedgerState,
+  confirmTokenBalances,
+} from "@/lib/close-api/state-drift";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import {
@@ -273,7 +278,13 @@ export async function buildCloseTransactions(
   claimableBalanceSelections: Record<string, ClaimableBalanceSelection> = {},
   transferDestinations: TransferDestinations = {},
   exitDeps: Partial<ExitRoundDeps> = {},
-  tokenDeps: Partial<TokenTransferRoundDeps> = {},
+  tokenDeps: Partial<TokenTransferRoundDeps> & {
+    /** The contracts the caller's answers name, which the account's tokens were read with. */
+    named?: string[];
+    /** Those of them the answers leave behind, held or not. */
+    left?: ReadonlySet<string>;
+    readAgain?: typeof readTokensAgain;
+  } = {},
   conversion: {
     /** Per token contract, the least XLM (stroops) the caller agreed to and which provider's
      *  quote they saw it through; from the answers. */
@@ -526,6 +537,12 @@ export async function buildCloseTransactions(
   } catch (e) {
     if (e instanceof ExitRoundBlockedError) throw new CloseBuildError(e.code, messageOf(e), 422);
     throw e;
+  }
+  // Positions were read and there is no exit to build: they are gone, or stay by choice. One that
+  // somebody else took out after the balances were read has paid into none of them.
+  if (accountState.defiPositions.positions.length > 0) {
+    const { named = [], left = new Set<string>(), readAgain = readTokensAgain } = tokenDeps;
+    await confirmTokenBalances(accountState, left, () => readAgain(accountState, named, left));
   }
 
   // Soroban token balances the user chose to transfer as-is: one transaction per token, built
@@ -801,7 +818,9 @@ export async function buildCloseTransactions(
   const withActions = await Promise.all(
     accountState.trustlines.map(async (tl): Promise<AssetAction | null> => {
       const liveBalance = await fetchLiveTrustlineBalance(tl, accountState.address, server);
-      if (BigInt(xlmToStroops(liveBalance)) <= 0n) return null;
+      const live = BigInt(xlmToStroops(liveBalance));
+      assertNothingTaken(tl.asset, BigInt(xlmToStroops(tl.balance)), live);
+      if (live <= 0n) return null;
       const effectiveTl = { ...tl, balance: liveBalance };
       const disposition = dispositions[tl.asset] ?? "convert";
       // Only a Soroban token can be left behind; a trustline holding a balance stops the merge.

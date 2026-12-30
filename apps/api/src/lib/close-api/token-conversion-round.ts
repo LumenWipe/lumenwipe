@@ -11,6 +11,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { assertStillHeld } from "@/lib/close-api/state-drift";
 import {
   resolveCode,
   soroswapConversionContracts,
@@ -521,6 +522,7 @@ export async function buildTokenConversionRound(
         text("conversion.balanceUnreadable", { name })
       );
     }
+    assertStillHeld(token, BigInt(meta.balance), balance);
     if (balance <= 0n) continue;
 
     if (provider === "xbull") {

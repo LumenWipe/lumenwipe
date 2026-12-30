@@ -47,6 +47,11 @@ export const RPC_REFUSED_RETRY_MS = 1_000;
 // behind gets there in that time.
 export const RPC_BEHIND_WAIT_MS = 5_000;
 export const RPC_BEHIND_RETRY_MS = 500;
+// How long a round waits before it reads an account again because its lists came from before it.
+export const HORIZON_BEHIND_RETRY_MS = 1_000;
+// How far apart Horizon and the RPC may say the network is, about a minute. A round takes seconds, so
+// beyond this one of the two is wrong about it.
+export const MAX_PROVIDER_GAP_LEDGERS = 12;
 // OctoPos is an optional enhancement - fail fast into degraded mode rather than stall the
 // analyze call waiting on a third-party DeFi position provider. An answer's headers and its body
 // get this long each, so with the 1-retry budget in octopos-http.ts the worst case is

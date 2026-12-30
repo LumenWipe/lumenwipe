@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { RequestType, Version } from "@blend-capital/blend-sdk";
-import { Address, scValToNative } from "@stellar/stellar-sdk";
+import { describe, expect, spyOn, test } from "bun:test";
+import { RequestType, UserBalance, Version } from "@blend-capital/blend-sdk";
+import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { BlendBorrowPosition, BlendSupplyPosition } from "@lumenwipe/types";
 import { assessRepayPlanned, runExitAdapter } from "@/lib/defi-exits";
 import {
@@ -25,7 +25,17 @@ import {
   fakeBlendDeps,
   type FakePoolState,
 } from "./fixtures/fake-blend-pool";
+import {
+  contractDataEntry,
+  i128Val,
+  structVal,
+  u32MapVal,
+  type LedgerEntry,
+} from "./fixtures/testnet-direct-read-helpers";
 import { REWARD_DUST_WINDOW_SECONDS } from "@/lib/defi-exits/reward-dust";
+import { addressVal, variantVal } from "@/lib/defi-positions/testnet-direct-read";
+import { contractDataKey } from "@/lib/stellar/contract-data";
+import { ledgerKeyId } from "@/lib/stellar/contract-instance";
 import {
   createContractRegistryLookup,
   validateContractRegistry,
@@ -335,6 +345,124 @@ describe("blend exit adapter", () => {
     const { result } = await run({});
     expect(result.next).toBeNull();
     expect(result.blockers.map((b) => b.code)).toEqual(["exit_position_gone"]);
+  });
+
+  describe("a position the SDK does not find", () => {
+    type Sides = Partial<Record<"supply" | "collateral" | "liabilities", bigint>>;
+    /** The account's entry in the pool as the ledger holds it, all in one reserve. */
+    const inPool = (amounts: Sides, reserve = 0): LedgerEntry => {
+      const side = (amount?: bigint): xdr.ScVal =>
+        u32MapVal(amount === undefined ? [] : [[reserve, amount]]);
+      return contractDataEntry(
+        POOL,
+        variantVal("Positions", addressVal(ctx.account)),
+        structVal({
+          supply: side(amounts.supply),
+          collateral: side(amounts.collateral),
+          liabilities: side(amounts.liabilities),
+        })
+      );
+    };
+    /** Its deposit in the backstop: shares not queued, and each queued amount with its unlock. */
+    const inBackstop = (shares: bigint, queue: Array<[bigint, number]> = []): LedgerEntry => {
+      const key = UserBalance.ledgerKey(BACKSTOP, POOL, ctx.account).toXDR("base64");
+      const q4w = queue.map(([amount, exp]) =>
+        structVal({ amount: i128Val(amount), exp: nativeToScVal(exp, { type: "u64" }) })
+      );
+      return contractDataEntry(
+        BACKSTOP,
+        contractDataKey(xdr.LedgerKey.fromXdr(key, "base64")).key,
+        structVal({ shares: i128Val(shares), q4w: xdr.ScVal.scvVec(q4w) })
+      );
+    };
+    /** One bToken or dToken is worth nothing here, and ten are worth one unit. */
+    const poorDeps = (state: FakePoolState) => {
+      const deps = fakeBlendDeps(state);
+      const loadPool: typeof deps.loadPool = async (...args) => {
+        const pool = await deps.loadPool(...args);
+        const tenth = (tokens: bigint | undefined): bigint => (tokens ?? 0n) / 10n;
+        for (const [asset, reserve] of pool.reserves) {
+          pool.reserves.set(asset, {
+            ...reserve,
+            toAssetFromBToken: tenth,
+            toAssetFromDToken: tenth,
+          });
+        }
+        return pool;
+      };
+      return { ...deps, loadPool };
+    };
+    const runOver = (entries: LedgerEntry[], state: FakePoolState = {}) =>
+      runExitAdapter(blendExitAdapter(poorDeps(state)), supplyPosition(), ctx, {
+        rpc: fakeExitRpc({ liveWasmHash: WASM_HASH, liveBalance: "0", entries }),
+        resolveCode: registry.resolveCode,
+        isRegistryFresh: () => true,
+      });
+
+    test("is one to read again, never one that is gone, while the ledger holds it", async () => {
+      const held: Record<string, LedgerEntry[]> = {
+        supply: [inPool({ supply: 10n })],
+        collateral: [inPool({ collateral: 10n })],
+        debt: [inPool({ liabilities: 10n })],
+        "a reserve the pool does not list": [inPool({ supply: 10n }, 9)],
+        "backstop shares": [inBackstop(1n)],
+        "a locked withdrawal": [inBackstop(0n, [[1n, NOW + DAY]])],
+        "an unlocked withdrawal": [inBackstop(0n, [[1n, NOW - DAY]])],
+        "backstop shares, and an empty entry in the pool": [inPool({}), inBackstop(1n)],
+      };
+      const read: Record<string, unknown> = {};
+      for (const [what, entries] of Object.entries(held)) {
+        const { blockers, leaveEligible } = await runOver(entries);
+        read[what] = { codes: blockers.map((b) => b.code), leaveEligible };
+      }
+      const again = { codes: ["exit_read_failed"], leaveEligible: false };
+      expect(read).toEqual(Object.fromEntries(Object.keys(held).map((what) => [what, again])));
+    });
+
+    test("is gone once the ledger holds nothing worth taking out", async () => {
+      const empty: Array<[LedgerEntry[], FakePoolState?]> = [
+        [[]],
+        [[inPool({}), inBackstop(0n)]],
+        [[inPool({ supply: 0n, collateral: 0n, liabilities: 0n })]],
+        [[inPool({ supply: 9n })], { supply: { [USDC]: 9n } }],
+      ];
+      for (const [entries, state] of empty) {
+        const { blockers } = await runOver(entries, state);
+        expect(blockers.map((b) => b.code)).toEqual(["exit_position_gone"]);
+      }
+    });
+
+    test("is one to read again when the SDK finds only dust and the ledger more", async () => {
+      const { blockers } = await runOver([inPool({ supply: 10n })], { supply: { [USDC]: 9n } });
+      expect(blockers.map((b) => b.code)).toEqual(["exit_read_failed"]);
+    });
+
+    test("is looked for on the ledger, and one the SDK does find is not", async () => {
+      const kinds: Record<string, FakePoolState> = {
+        supply: { supply: { [USDC]: 100n } },
+        collateral: { collateral: { [USDC]: 100n } },
+        debt: { liabilities: { [USDC]: 100n } },
+        "backstop shares": { backstop: { shares: 1n } },
+        "a locked withdrawal": { backstop: { queued: [{ amount: 1n, unlocksAt: NOW + DAY }] } },
+        "an unlocked withdrawal": { backstop: { unlocked: 1n } },
+        nothing: {},
+      };
+      const askedFor: string[] = [];
+      for (const [what, state] of Object.entries(kinds)) {
+        const server = rpc();
+        const ask = spyOn(server, "getLedgerEntries");
+        await runExitAdapter(blendExitAdapter(fakeBlendDeps(state)), supplyPosition(), ctx, {
+          rpc: server,
+          resolveCode: registry.resolveCode,
+          isRegistryFresh: () => true,
+        });
+        const wanted = ledgerKeyId(inPool({}).key);
+        if (ask.mock.calls.some((keys) => keys.some((k) => ledgerKeyId(k) === wanted))) {
+          askedFor.push(what);
+        }
+      }
+      expect(askedFor).toEqual(["nothing"]);
+    });
   });
 
   test("every Blend pool position is this adapter's, the backstop deposit included", () => {

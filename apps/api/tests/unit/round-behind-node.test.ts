@@ -24,6 +24,7 @@ import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext } from "../support/request-context";
 import {
+  asksForTheToken,
   HOLDER,
   horizonAnswer,
   PAID_TOKEN,
@@ -36,12 +37,24 @@ const RPC = "https://rpc-a.test";
 const DEST = Keypair.random().publicKey();
 const WALLET = Keypair.random().publicKey();
 
+/** What the last ledger brought, and how the one before it still shows the account. */
 const IN_THE_POOL = { number: 199, sequence: 100, shares: 7n, tokens: 0n };
-const PAID_OUT = { number: 200, shares: 0n, tokens: 500n };
-/** The account has just left its pool, and what that paid out has to move before the merge. */
-const EXITS: Record<string, LedgerState> = {
-  "in a transaction of its own": { ...PAID_OUT, sequence: 101 },
-  "in a transaction somebody else sent": { ...PAID_OUT, sequence: 100 },
+const IN_NONE = { number: 199, sequence: 100, shares: 0n, tokens: 0n };
+const TAKEN_OUT = {
+  before: IN_THE_POOL,
+  now: { number: 200, sequence: 100, shares: 0n, tokens: 500n },
+};
+/** By a call the account signed and somebody else sent, so its sequence stays where it was. */
+const PUT_IN = {
+  before: { ...IN_NONE, tokens: 500n },
+  now: { number: 200, sequence: 100, shares: 7n, tokens: 0n },
+};
+const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
+  "it left its pool": { ...TAKEN_OUT, now: { ...TAKEN_OUT.now, sequence: 101 } },
+  "somebody else took it out of its pool": TAKEN_OUT,
+  "it entered a pool": { ...PUT_IN, now: { ...PUT_IN.now, sequence: 101 } },
+  "somebody else put its tokens into a pool": PUT_IN,
+  "somebody else put their own into a pool for it": { ...PUT_IN, before: IN_NONE },
 };
 
 const saved = {
@@ -67,19 +80,31 @@ afterAll(() => {
   RPC_FALLBACKS.testnet = saved.fallbacks;
 });
 
-/** One whole round, with RPC request number `late` answered by a node still at the ledger before. */
-async function play(
-  now: LedgerState,
-  late: number | null,
-  deadlineMs?: number
-): Promise<{ requests: number; merge: Transaction | undefined; built: boolean }> {
+interface Views {
+  horizon: LedgerState;
+  /** The ledger that answers an RPC request, by its place in the round. */
+  rpc: (request: number) => LedgerState;
+}
+
+interface Played {
+  requests: number;
+  /** The RPC request that first asks how much of the token the account holds. */
+  tokenAskedAt: number;
+  merge: Transaction | undefined;
+  built: boolean;
+}
+
+/** One whole round. */
+async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Played> {
   resetRpcProviders();
   let requests = 0;
-  globalThis.fetch = fakeFetch((url, init) =>
-    new URL(url).origin === HORIZON
-      ? horizonAnswer(url.slice(HORIZON.length), now)
-      : rpcAnswer(String(init?.body), requests++ === late ? IN_THE_POOL : now)
-  );
+  let tokenAskedAt = Infinity;
+  globalThis.fetch = fakeFetch((url, init) => {
+    if (new URL(url).origin === HORIZON) return horizonAnswer(url.slice(HORIZON.length), horizon);
+    const body = String(init?.body);
+    if (asksForTheToken(body)) tokenAskedAt = Math.min(tokenAskedAt, requests);
+    return rpcAnswer(body, rpc(requests++));
+  });
   const service = new CloseService(
     inertStats(),
     defaultCloseReader,
@@ -107,34 +132,76 @@ async function play(
   const merge = (round?.transactions ?? [])
     .map(({ xdr }) => TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction)
     .find((tx) => tx.operations.some(({ type }) => type === "accountMerge"));
-  return { requests, merge, built: round !== null };
+  return { requests, tokenAskedAt, merge, built: round !== null };
 }
 
-test("one answer from a node a ledger behind never leads to a merge that leaves something there", async () => {
-  for (const [exit, now] of Object.entries(EXITS)) {
-    // The second sweep of a process asks at once for what the first one learned to ask for.
-    await play(now, null);
-    const { requests, built } = await play(now, null);
-    expect({ exit, built, asksEnough: requests > 10 }).toEqual({
-      exit,
-      built: true,
-      asksEnough: true,
-    });
-    const leaving: number[] = [];
-    for (let late = 0; late < requests; late++) {
-      // With so little time a read is not asked again, so each round either ends or goes on with it.
-      const { merge } = await play(now, late, RPC_BEHIND_RETRY_MS);
-      if (merge?.sequence === String(now.sequence + 1)) leaving.push(late);
-    }
-    expect({ exit, leaving }).toEqual({ exit, leaving: [] });
+/** Plays the round once for each place `viewsAt` can put a change at, as long as it falls inside the
+ *  round, and gives those that led to a merge which goes through and leaves something behind. */
+async function leavingAt(
+  now: LedgerState,
+  viewsAt: (request: number) => Views
+): Promise<{ played: number; leaving: number[] }> {
+  const leaving: number[] = [];
+  for (let request = 0; ; request++) {
+    // With so little time a read is not asked again, so each round either ends or goes on with it.
+    const { requests, merge } = await play(viewsAt(request), RPC_BEHIND_RETRY_MS);
+    if (merge?.sequence === String(now.sequence + 1)) leaving.push(request);
+    if (request >= requests) return { played: request, leaving };
+  }
+}
+
+const NOTHING_LEFT = { played: expect.any(Number), leaving: [] };
+
+test("answers from a node a ledger behind never lead to a merge that leaves something there", async () => {
+  for (const [change, { before, now }] of Object.entries(CHANGES)) {
+    const one = await leavingAt(now, (late) => ({
+      horizon: now,
+      rpc: (request) => (request === late ? before : now),
+    }));
+    const first = await leavingAt(now, (last) => ({
+      horizon: now,
+      rpc: (request) => (request <= last ? before : now),
+    }));
+    expect({ change, one, first }).toEqual({ change, one: NOTHING_LEFT, first: NOTHING_LEFT });
+    expect(one.played).toBeGreaterThan(10);
   }
 });
 
+test("a position somebody else takes out before Horizon shows it leaves nothing behind", async () => {
+  const { before, now } = TAKEN_OUT;
+  const whileBuilding = await leavingAt(now, (landsAt) => ({
+    horizon: before,
+    rpc: (request) => (request < landsAt ? before : now),
+  }));
+  const one = await leavingAt(now, (late) => ({
+    horizon: before,
+    rpc: (request) => (request === late ? before : now),
+  }));
+  expect({ whileBuilding, one }).toEqual({ whileBuilding: NOTHING_LEFT, one: NOTHING_LEFT });
+  expect(whileBuilding.played).toBeGreaterThan(10);
+});
+
+test("tokens a round has seen never go into a pool behind its back", async () => {
+  const { before, now } = PUT_IN;
+  const { played, leaving } = await leavingAt(now, (landsAt) => ({
+    horizon: before,
+    rpc: (request) => (request < landsAt ? before : now),
+  }));
+  const { tokenAskedAt } = await play({ horizon: before, rpc: () => before });
+  expect(leaving.filter((landsAt) => landsAt > tokenAskedAt)).toEqual([]);
+  expect(played).toBeGreaterThan(tokenAskedAt + 5);
+});
+
 test("a round goes on once the node that was behind has caught up", async () => {
-  const now = EXITS["in a transaction of its own"]!;
-  await play(now, null);
-  const { requests } = await play(now, null);
-  const last = await play(now, requests - 1);
+  const { before, now } = CHANGES["it left its pool"]!;
+  const upToDate = { horizon: now, rpc: () => now };
+  // The second sweep of a process asks at once for what the first one learned to ask for.
+  await play(upToDate);
+  const { requests } = await play(upToDate);
+  const last = await play({
+    horizon: now,
+    rpc: (request) => (request === requests - 1 ? before : now),
+  });
   expect(last.built).toBe(true);
   expect(last.requests).toBe(requests + 1);
 });

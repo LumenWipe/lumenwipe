@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import {
   Account,
   Address,
@@ -14,6 +14,7 @@ import type {
   BlendBorrowPosition,
   BlendSupplyPosition,
   DefiPosition,
+  FxdaoCdpPosition,
 } from "@lumenwipe/types";
 import type { ExitRunResult, ExitStep } from "@/lib/defi-exits";
 import {
@@ -62,6 +63,19 @@ function borrow(contract: string): BlendBorrowPosition {
     contractAddress: contract,
     assetAddress: USDC,
     dTokenAmount: "1",
+    usdValue: null,
+  };
+}
+
+/** One FxDAO vault of the account at `POOL`. */
+function vault(denomination: string): FxdaoCdpPosition {
+  return {
+    protocol: "fxdao",
+    positionType: "cdp",
+    contractAddress: POOL,
+    denomination,
+    collateralAmount: "10",
+    debtAmount: "1",
     usdValue: null,
   };
 }
@@ -271,6 +285,70 @@ describe("buildExitRound", () => {
     expect(round).toBeNull();
   });
 
+  test("of positions that are exited apart, the first exit that builds is next, and all must be gone", async () => {
+    const gone = blocked(POOL, "exit_position_gone");
+    const there = built([step("repay", POOL)], POOL);
+    const stuck = blocked(POOL, "fxdao_repay_asset_missing");
+    const silent = { ...gone, blockers: [] };
+    const leavable = { ...stuck, leaveEligible: true };
+    /** The vaults asked about, in order, and what the round then is when the user leaves the contract. */
+    const roundWith = async (usd: ExitRunResult, eur: ExitRunResult) => {
+      const asked: string[] = [];
+      const outcome: unknown = await buildExitRound(
+        account([vault("USD"), vault("EUR")]),
+        "testnet",
+        "100",
+        1000,
+        {
+          rpc,
+          leaveBehind: new Set([POOL]),
+          runExitAdapter: async (_adapter, position) => {
+            if (position.protocol !== "fxdao") throw new Error("expected a vault");
+            asked.push(position.denomination);
+            return position.denomination === "USD" ? usd : eur;
+          },
+        }
+      ).then(
+        (round) => round?.transaction.covers ?? "nothing to exit",
+        (e: unknown) => (e as ExitRoundBlockedError).code
+      );
+      return { asked, outcome };
+    };
+    const [both, first] = [["USD", "EUR"], ["USD"]];
+    const [exits, refused, none] = [["EXIT_POSITIONS"], "defi_exit_blocked", "nothing to exit"];
+    expect(await roundWith(there, gone)).toEqual({ asked: first, outcome: exits });
+    for (const [usd, eur, outcome] of [
+      [gone, there, exits],
+      [stuck, there, exits],
+      [silent, there, exits],
+      [leavable, there, exits],
+      [gone, gone, none],
+      [gone, stuck, refused],
+      [silent, gone, refused],
+      // Leaving the contract would leave both, so a vault that may not be left holds the other.
+      [leavable, stuck, refused],
+      [stuck, leavable, refused],
+      [leavable, leavable, none],
+      [leavable, gone, none],
+    ] as const) {
+      expect(await roundWith(usd, eur)).toEqual({ asked: both, outcome });
+    }
+  });
+
+  test("a pool whose exit covers all its positions is asked about once, there or gone", async () => {
+    for (const result of [
+      built([step("repay", POOL)], POOL),
+      blocked(POOL, "exit_position_gone"),
+    ]) {
+      const run = mock(async () => result);
+      await buildExitRound(account([borrow(POOL), borrow(POOL)]), "testnet", "100", 1000, {
+        rpc,
+        runExitAdapter: run,
+      });
+      expect(run).toHaveBeenCalledTimes(1);
+    }
+  });
+
   test("any other blocker refuses the build with the adapter's own code", async () => {
     await expect(
       buildExitRound(account([borrow(POOL)]), "testnet", "100", 1000, {
@@ -476,6 +554,37 @@ describe("preflightExitTargets", () => {
     // The exitable target's fee is its assembled envelope's own, read from the simulated bytes.
     expect([...simulatedFeeStroops.entries()]).toEqual([[POOL, 100n]]);
     expect([...plannedSteps.entries()]).toEqual([[POOL, [step("withdraw", POOL)]]]);
+  });
+
+  test("of positions that are exited apart, one that cannot be exited speaks for the contract in the plan", async () => {
+    const reportOf = async (usd: ExitRunResult, eur: ExitRunResult) => {
+      const { blocked: blockedTargets, plannedSteps } = await preflightExitTargets(
+        account([vault("USD"), vault("EUR")]),
+        "testnet",
+        {
+          rpc,
+          runExitAdapter: async (_adapter, position) =>
+            position.protocol === "fxdao" && position.denomination === "USD" ? usd : eur,
+        }
+      );
+      return { blockedBy: blockedTargets.get(POOL)?.code, steps: plannedSteps.get(POOL) };
+    };
+    const [repay, borrowed] = [step("repay", POOL), { ...step("repay", POOL), amount: "7" }];
+    const [usdExits, eurExits] = [built([repay], POOL), built([borrowed], POOL)];
+    const gone = blocked(POOL, "exit_position_gone");
+    const stuck = blocked(POOL, "exit_simulation_failed", true);
+    type Case = [usd: ExitRunResult, eur: ExitRunResult, blockedBy?: string, steps?: ExitStep[]];
+    const cases: Case[] = [
+      [usdExits, eurExits, undefined, [repay]],
+      [gone, eurExits, undefined, [borrowed]],
+      [usdExits, gone, undefined, [repay]],
+      [stuck, eurExits, "exit_simulation_failed"],
+      [usdExits, stuck, "exit_simulation_failed"],
+      [gone, gone],
+    ];
+    for (const [usd, eur, blockedBy, steps] of cases) {
+      expect(await reportOf(usd, eur)).toEqual({ blockedBy, steps });
+    }
   });
 
   test("an exitable target whose envelope does not parse reports no simulated fee", async () => {

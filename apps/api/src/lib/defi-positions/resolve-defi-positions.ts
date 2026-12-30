@@ -10,11 +10,16 @@
  * analysis or plan this function never throws or rejects, so a DeFi-detection failure never blocks
  * the rest of it.
  *
- * On mainnet the direct read starts beside OctoPos, not after it, and is dropped when OctoPos turns
- * out to track the account. OctoPos keeps data only for the addresses subscribed to it, and the API
- * subscribes none, so an analysis or a plan drops the request and goes on as soon as the direct read
- * has finished. OctoPos is waited for when there is a key, which may have subscriptions of its own,
- * when the caller builds a round, when the direct read failed and when the registry is out of date.
+ * On mainnet the direct read starts beside OctoPos, not after it. OctoPos keeps data only for the
+ * addresses subscribed to it, and the API subscribes none, so an analysis or a plan drops the request
+ * and goes on as soon as the direct read has finished. OctoPos is waited for when there is a key,
+ * which may have subscriptions of its own, when the caller builds a round, when the direct read
+ * failed and when the registry is out of date.
+ *
+ * When OctoPos turns out to track the account, both count. The snapshot can be two minutes old, so
+ * the ledger has the last word on every contract it shows a position at, and OctoPos adds the
+ * contracts where it shows none. An analysis or a plan whose direct read fails goes on with the
+ * snapshot alone.
  *
  * The degraded path still attempts the direct-contract-read fallback (best-effort, not a static
  * placeholder) rather than a separate stub, so the exact code every testnet CI run already
@@ -35,7 +40,7 @@
  */
 
 import { Logger } from "@nestjs/common";
-import type { DefiPositionsResult, Network } from "@lumenwipe/types";
+import type { DefiPosition, DefiPositionsResult, Network } from "@lumenwipe/types";
 import { isRegistryFresh } from "@/lib/contract-registry";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ahead } from "@/lib/utils/ahead";
@@ -188,7 +193,23 @@ async function ledgerResult(
   }
 }
 
-/** What OctoPos answers, or `dropped` when it was cut before it did: the direct read decides then. */
+/** The ledger's word for every contract it shows a position at, and the snapshot's for the others. */
+function withLedgerPositions(
+  snapshot: DefiPositionsResult,
+  ledger: DefiPositionsResult
+): DefiPositionsResult {
+  const target = (p: DefiPosition): string => `${p.protocol}:${p.contractAddress}`;
+  const shown = new Set(ledger.positions.map(target));
+  return {
+    ...snapshot,
+    positions: [...ledger.positions, ...snapshot.positions.filter((p) => !shown.has(target(p)))],
+    unrecognizedPositions: [...ledger.unrecognizedPositions, ...snapshot.unrecognizedPositions],
+  };
+}
+
+/** What OctoPos answers, or `dropped` when it was cut before it did: the direct read decides then.
+ *  A round is never without the answer, so it can refuse for a position that only OctoPos reports and
+ *  that a plan did not show. With an API key a plan waits for it too. */
 function octoPosAnswer(
   address: string,
   directRead: Promise<DefiPositionsResult>,
@@ -269,7 +290,8 @@ export async function resolveDefiPositions(
   if (normalized.source === DEGRADED_SOURCE || normalized.source === DEGRADED_SOURCE_CONFIRMED) {
     return degrade("OctoPos claimed a reserved internal source");
   }
+  const reported = withLedgerPositions(normalized, await fromLedger());
   // The indexer names an LP position by pool and shares only; the exit's verifier needs the
   // pool's tokens (and share token) too, read from the pool itself. Never throws.
-  return completePositionsFromLedger(normalized, network, deps.complete);
+  return completePositionsFromLedger(reported, network, deps.complete);
 }

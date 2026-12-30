@@ -17,6 +17,7 @@ import {
   tokenContractsFromAnswers,
   tokenDecisionId,
   tokenConversionFloors,
+  tokensLeftBehind,
   unreadTokens,
   unreadTokensBlocker,
   MissingConversionFloorError,
@@ -168,6 +169,42 @@ test("the token contracts an answer set names come back in its order, but the on
     named([TOKEN_B, LEAVE_CHOICE], [TOKEN_C, TRANSFER_CHOICE], [TOKEN_A, "discovered"])
   ).toEqual([TOKEN_C, TOKEN_A, TOKEN_B]);
   expect(named([TOKEN_C, LEAVE_CHOICE], [TOKEN_A, LEAVE_CHOICE])).toEqual([TOKEN_C, TOKEN_A]);
+});
+
+test("the tokens left behind are those the answers leave, and an answer that decides nothing does not count", () => {
+  const leftBy = (...answers: Array<[contract: string, choice: string]>) =>
+    [
+      ...tokensLeftBehind(
+        answers.map(([contract, choice]) => ({ id: tokenDecisionId(contract), choice }))
+      ),
+    ].sort();
+  expect(leftBy()).toEqual([]);
+  expect(
+    leftBy([TOKEN_A, LEAVE_CHOICE], [TOKEN_B, TRANSFER_CHOICE], [TOKEN_C, TOKEN_DISCOVERED_CHOICE])
+  ).toEqual([TOKEN_A]);
+  expect(
+    leftBy(
+      [TOKEN_A, TOKEN_DISCOVERED_CHOICE],
+      [TOKEN_A, LEAVE_CHOICE],
+      [TOKEN_B, LEAVE_CHOICE],
+      [TOKEN_B, TOKEN_DISCOVERED_CHOICE]
+    )
+  ).toEqual([TOKEN_A, TOKEN_B].sort());
+  // Of two answers for one token the last counts, as it does for what the close then does with it.
+  expect(
+    leftBy(
+      [TOKEN_A, LEAVE_CHOICE],
+      [TOKEN_A, TRANSFER_CHOICE],
+      [TOKEN_B, TRANSFER_CHOICE],
+      [TOKEN_B, LEAVE_CHOICE]
+    )
+  ).toEqual([TOKEN_B]);
+  expect([
+    ...tokensLeftBehind([
+      { id: `asset:${USDC.replace(":", "-")}`, choice: LEAVE_CHOICE },
+      { id: "token:not-a-contract", choice: LEAVE_CHOICE },
+    ]),
+  ]).toEqual([]);
 });
 
 test("tokenAssetsById lists the tokens the plan asks about: held, or paid out by a position's exit", () => {

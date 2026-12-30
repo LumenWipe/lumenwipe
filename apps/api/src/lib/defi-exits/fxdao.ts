@@ -448,6 +448,7 @@ export function fxdaoExitAdapter(
 ): ExitAdapter<FxdaoCdpPosition, FxdaoLive> {
   return {
     protocol: "fxdao",
+    exitsApart: true,
 
     supports(position: DefiPosition): position is FxdaoCdpPosition {
       return position.protocol === "fxdao" && position.positionType === "cdp";

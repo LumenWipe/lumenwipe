@@ -12,6 +12,7 @@ import {
   classicConversionFloors,
   tokenAssetsById,
   tokenContractsFromAnswers,
+  tokensLeftBehind,
   unreadTokens,
   destinationDecisionId,
   isDestinationAcknowledged,
@@ -224,11 +225,8 @@ export class CloseService {
     }
 
     try {
-      const accountState = await this.reader.readAccountState(
-        source,
-        network,
-        tokenContractsFromAnswers(decisions)
-      );
+      const namedTokens = tokenContractsFromAnswers(decisions);
+      const accountState = await this.reader.readAccountState(source, network, namedTokens);
       const planHash = computePlanHash({
         source,
         destination,
@@ -346,7 +344,7 @@ export class CloseService {
         claimableBalanceSelections,
         transferDestinations,
         { leaveBehind: positionsLeftBehind(decisions, source) },
-        {},
+        { named: namedTokens, left: tokensLeftBehind(decisions) },
         { floors: conversionFloors, classicFloors },
         isDefiPositionsAcknowledged(decisions, source),
         { acknowledged: isIssuerSupplyAcknowledged(decisions, source) },

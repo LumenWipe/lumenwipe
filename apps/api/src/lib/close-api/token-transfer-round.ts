@@ -19,6 +19,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { BASE_FEE_STROOPS, maxSorobanExitFeeStroops, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
+import { assertStillHeld } from "@/lib/close-api/state-drift";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { withSummary } from "@/lib/stellar/intent/summary";
 import { SorobanFeeSurgeError, sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
@@ -234,15 +235,14 @@ export async function buildTokenTransferRound(
     );
   }
   const due = (read?.tokens ?? [])
-    .map((t) => t.contract)
-    .filter((c) => answered.includes(c))
-    .sort();
+    .filter((t) => answered.includes(t.contract))
+    .sort((a, b) => (a.contract < b.contract ? -1 : 1));
   if (due.length === 0) return null;
   const passphrase = NETWORK_PASSPHRASES[network];
   const account = accountState.address;
 
   for (let i = 0; i < due.length; i++) {
-    const token = due[i]!;
+    const { contract: token, balance: before } = due[i]!;
     const name = describeToken(accountState, token);
     const destination = assertTokenDestination(accountState, token, transferDestinations);
     const balance = await liveTokenBalance(deps.rpc, network, account, token);
@@ -252,7 +252,7 @@ export async function buildTokenTransferRound(
         text("token.transferBalanceUnreadable", { name, contract: shortContract(token) })
       );
     }
-    // Already moved (a previous round confirmed): nothing left here, look at the next token.
+    assertStillHeld(token, BigInt(before), balance);
     if (balance <= 0n) continue;
     // `transfer` takes an i128; a token reporting more than that cannot be moved by this call.
     if (balance > I128_MAX) {
