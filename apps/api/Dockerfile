@@ -70,5 +70,8 @@ USER nonroot
 # Node runs as PID 1 with no init: app.enableShutdownHooks() (main.ts) installs the SIGTERM handler
 # that runs Nest's shutdown hooks when Cloud Run stops the instance, and the API starts no child
 # processes to reap. Cloud Run injects PORT (default 8080); main.ts binds 0.0.0.0.
-ENTRYPOINT ["/nodejs/bin/node"]
+# --heap-growing-percent=100 lets the heap double before V8 collects all of it again. By default a
+# single visit is enough to start a full collection, and the container has one CPU for both
+# (docs/architecture.md, Section 15). It does not raise the largest heap.
+ENTRYPOINT ["/nodejs/bin/node", "--heap-growing-percent=100"]
 CMD ["dist/main.js"]
