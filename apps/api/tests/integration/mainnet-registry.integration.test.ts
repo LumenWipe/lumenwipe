@@ -11,8 +11,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { codeMatchesEntry, entriesForNetwork, entriesForProtocol } from "@/lib/contract-registry";
-import { readLiveCodeIdentity, type CodeIdentity } from "@/lib/stellar/contract-instance";
-import { contractDataEntry } from "@/lib/stellar/contract-data";
+import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
@@ -25,6 +24,7 @@ import {
   phoenixUnbondToken,
   phoenixWithdrawArgs,
 } from "@/lib/defi-exits/phoenix";
+import { readLiveCodes } from "../support/live-codes";
 import { ReadStatusRecorder } from "../support/read-status";
 
 // Read-only against live mainnet RPC: no account, no transaction, no funds. Every verifiedLive
@@ -40,45 +40,41 @@ afterAll(() => readStatus.write(process.env.REGISTRY_STATUS_FILE));
 
 test.skipIf(!RUN_INTEGRATION)(
   "every verifiedLive mainnet registry entry still resolves on live mainnet with its recorded wasmHash",
-  async () => {
+  readStatus.watch(async () => {
     const rpc = getRpcServer("mainnet");
     const entries = entriesForNetwork("mainnet").filter((e) => e.verifiedLive);
     expect(entries.length).toBeGreaterThan(0);
+    const codes = await onceMoreIfRateLimited(() =>
+      readLiveCodes(
+        rpc,
+        entries.map((e) => e.address)
+      )
+    );
     const mismatches: string[] = [];
     for (const entry of entries) {
-      let live: CodeIdentity | null | string;
-      try {
-        live = await readLiveCodeIdentity(rpc, entry.address);
-      } catch (err) {
-        readStatus.record(err);
-        live = `error: ${err instanceof Error ? err.message : String(err)}`;
-      }
-      if (live === null || typeof live === "string" || !codeMatchesEntry(entry, live)) {
-        if (typeof live !== "string") readStatus.finding();
+      const live = codes.get(entry.address) ?? null;
+      if (live === null || !codeMatchesEntry(entry, live)) {
         mismatches.push(
           `${entry.protocol} ${entry.kind} ${entry.address}: live ${JSON.stringify(live)}, registry ${entry.wasmHash}`
         );
       }
     }
     expect(mismatches).toEqual([]);
-  },
+  }),
   120_000
 );
 
-/** A contract's instance storage by the JSON form of each key. */
-async function instanceStorage(contract: string): Promise<Map<string, unknown>> {
-  const rpc = getRpcServer("mainnet");
-  const response = await rpc.getLedgerEntries(new Contract(contract).getFootprint());
-  const storage = new Map<string, unknown>();
-  const data = response.entries[0]?.val;
-  const instance =
-    data?.type === "contractData" && data.contractData.val.type === "scvContractInstance"
-      ? data.contractData.val.instance
-      : null;
-  for (const entry of instance?.storage ?? []) {
-    storage.set(JSON.stringify(scValToNative(entry.key)), scValToNative(entry.val));
-  }
-  return storage;
+/** Each contract's instance storage, by the JSON form of each key, all read in one request. */
+async function instanceStorages(contracts: string[]): Promise<Array<Map<string, unknown>>> {
+  const keys = contracts.map((contract) => new Contract(contract).getFootprint());
+  const entries = await entriesByKey(keys);
+  return keys.map((key) => {
+    const data = entries.get(key.toXdr("base64"));
+    const storage = data ? instanceOfEntry(data).storage : null;
+    return new Map(
+      (storage ?? []).map((e) => [JSON.stringify(scValToNative(e.key)), scValToNative(e.val)])
+    );
+  });
 }
 
 const hex = (value: unknown): string =>
@@ -93,7 +89,17 @@ test.skipIf(!RUN_INTEGRATION)(
     const aquariusRouter = entriesForProtocol("mainnet", "aquarius").find(
       (e) => e.kind === "router"
     )!;
-    const router = await instanceStorage(aquariusRouter.address);
+    const blend = ["v1", "v2"].map((version) => {
+      const entries = entriesForProtocol("mainnet", "blend").filter((e) => e.version === version);
+      return {
+        factory: entries.find((e) => e.kind === "factory")!,
+        pool: entries.find((e) => e.kind === "pool")!,
+      };
+    });
+    const [router, ...factories] = await instanceStorages([
+      aquariusRouter.address,
+      ...blend.map(({ factory }) => factory.address),
+    ]);
     const aquariusPools = entriesForProtocol("mainnet", "aquarius").filter(
       (e) => e.kind === "pool"
     );
@@ -101,17 +107,12 @@ test.skipIf(!RUN_INTEGRATION)(
       aquariusPools
         .filter((e) => e.version === version)
         .flatMap((e) => [e.wasmHash ?? "missing", e.announcedWasmHash ?? "missing"]);
-    expect(byType("constant_product")).toContain(hex(router.get('["ConstantPoolHash"]')));
-    expect(byType("stable")).toContain(hex(router.get('["StableSwapPoolHash"]')));
-    expect(byType("concentrated")).toContain(hex(router.get('["ConcentratedPoolHash"]')));
+    expect(byType("constant_product")).toContain(hex(router!.get('["ConstantPoolHash"]')));
+    expect(byType("stable")).toContain(hex(router!.get('["StableSwapPoolHash"]')));
+    expect(byType("concentrated")).toContain(hex(router!.get('["ConcentratedPoolHash"]')));
 
-    for (const version of ["v1", "v2"]) {
-      const blend = entriesForProtocol("mainnet", "blend").filter((e) => e.version === version);
-      const factory = blend.find((e) => e.kind === "factory")!;
-      const pool = blend.find((e) => e.kind === "pool")!;
-      const meta = (await instanceStorage(factory.address)).get('"PoolMeta"') as {
-        pool_hash: unknown;
-      };
+    for (const [i, { pool }] of blend.entries()) {
+      const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown };
       expect(hex(meta.pool_hash)).toBe(pool.wasmHash ?? "missing");
     }
   }),
