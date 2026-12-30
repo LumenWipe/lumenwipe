@@ -209,6 +209,12 @@ export function isRateLimitRejection(reason: unknown): boolean {
   return typeof body.message === "string" && /rate limit/i.test(body.message);
 }
 
+/** Soroswap's answer for a token it has no route for: a rejection with this body and no status. */
+export function isNoRouteRejection(reason: unknown): boolean {
+  if (!reason || typeof reason !== "object" || reason instanceof Error) return false;
+  return (reason as { title?: unknown }).title === "No path found";
+}
+
 /**
  * Quotes the whole balance of a token into XLM and says why when it cannot. Never throws.
  */
@@ -236,7 +242,8 @@ export async function quoteTokenToXlmOutcome(
       toSdkNetwork(network)
     );
   } catch (reason) {
-    return { kind: isRateLimitRejection(reason) ? "rate_limited" : "unavailable" };
+    if (isRateLimitRejection(reason)) return { kind: "rate_limited" };
+    return { kind: isNoRouteRejection(reason) ? "no_route" : "unavailable" };
   }
   const amountOut = asBigInt(raw.amountOut);
   const quotedIn = asBigInt(raw.amountIn);

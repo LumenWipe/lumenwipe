@@ -164,6 +164,18 @@ test("the SDK's rate-limit rejection (its body, without the status) reads as rat
   expect(isRateLimitRejection("Rate limit exceeded")).toBe(false);
 });
 
+test("Soroswap's own no-path rejection, as observed live, is no_route rather than a failure", async () => {
+  const body = {
+    title: "No path found",
+    detail: "No path found",
+    extra: {},
+    error: "Quote Failed",
+  };
+  expect((await outcomeOf(body)).kind).toBe("no_route");
+  expect((await outcomeOf({ ...body, title: "Internal error" })).kind).toBe("unavailable");
+  expect((await outcomeOf(new Error("No path found"))).kind).toBe("unavailable");
+});
+
 test("any other rejection, or an answer that does not add up, is unavailable", async () => {
   expect((await outcomeOf({ statusCode: 500, message: "Internal" })).kind).toBe("unavailable");
   expect((await outcomeOf(new Error("socket hang up"))).kind).toBe("unavailable");
