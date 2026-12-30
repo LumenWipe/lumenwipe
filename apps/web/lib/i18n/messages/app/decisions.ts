@@ -111,7 +111,7 @@ const en = {
     unknownImpact:
       "The price impact of this swap could not be measured, so it may deliver much less than the current market price suggests.",
     disagreement: (provider: string, amount: string, runnerUp: string, other: string): string =>
-      `The two swap providers disagree by more than 10%: ${provider} quotes about ${amount} XLM, ${runnerUp} about ${other} XLM, so the better quote may not hold.`,
+      `The two best quotes differ by more than 10%: ${provider} quotes about ${amount} XLM, ${runnerUp} about ${other} XLM, so the better quote may not hold.`,
     unconvertible: {
       metadata:
         "This token does not report its symbol or decimals, so the balance is shown in raw units and cannot be exchanged for XLM.",
@@ -281,7 +281,7 @@ const es: DecisionsCopy = {
     unknownImpact:
       "No se pudo medir el impacto en el precio de este cambio, así que puede entregar mucho menos de lo que sugiere el precio actual del mercado.",
     disagreement: (provider, amount, runnerUp, other) =>
-      `Los dos proveedores de cambio difieren en más del 10%: ${provider} cotiza alrededor de ${amount} XLM y ${runnerUp} alrededor de ${other} XLM, así que la mejor cotización puede no mantenerse.`,
+      `Las dos mejores cotizaciones difieren en más del 10%: ${provider} cotiza alrededor de ${amount} XLM y ${runnerUp} alrededor de ${other} XLM, así que la mejor cotización puede no mantenerse.`,
     unconvertible: {
       metadata:
         "Este token no indica su símbolo ni sus decimales, así que el saldo se muestra en unidades sin procesar y no se puede intercambiar por XLM.",

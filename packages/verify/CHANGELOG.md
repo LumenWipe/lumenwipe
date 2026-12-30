@@ -11,10 +11,16 @@ release is cut.
 
 - `AccountState` gains an optional `claimableBalancesUnknown`: `claimableBalances` is empty because
   no provider could list them, not because there are none. `verify()` does not read it.
+- `verify()` accepts a token conversion through XOXNO's mainnet swap aggregator
+  (`CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR`, new in the bundled contract registry).
+  It reads the tokens and the minimum from the route packed in the call's `swap_xdr` bytes, requires
+  no referral, and allows one transfer only, of the amount sold, to the aggregator. The refusal codes
+  are the ones the other swaps use. `close-v1` gains one accepted and seven rejected vectors.
+- `DefiProtocol` gains `"xoxno"`, and a `provider` of a conversion quote can be `"xoxno"`.
 
 ### Changed
 
-- The bundled contract registry (version `2026-12-29`) also records the code that the mainnet
+- The bundled contract registry (version `2026-12-30`) also records the code that the mainnet
   Aquarius router (`CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK`) and its three pool codes
   have announced and can apply from 2027-01-01, in the new entry fields `announcedWasmHash` and
   `announcedVerifiedBy`. The current codes stay recognized. The addresses are unchanged, and so is

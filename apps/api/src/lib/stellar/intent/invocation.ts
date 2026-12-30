@@ -96,8 +96,12 @@ function invocationDepth(node: xdr.SorobanAuthorizedInvocation): number {
   return deepest;
 }
 
+const hexByte = (byte: number): string => byte.toString(16).padStart(2, "0");
+
 function render(value: xdr.ScVal): string {
   try {
+    // Bytes as hex, so a verifier that knows what an argument packs can read it back.
+    if (value.type === "scvBytes") return Array.from(value.bytes.toBytes(), hexByte).join("");
     const native: unknown = scValToNative(value);
     // Plain text for the two shapes a verifier compares on: an address, and an integer amount.
     if (typeof native === "string") return native;

@@ -18,6 +18,7 @@ export const UPSTREAMS = [
   "indexer",
   "soroswap",
   "xbull",
+  "xoxno",
 ] as const satisfies readonly Upstream[];
 
 /**

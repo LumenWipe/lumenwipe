@@ -13,6 +13,7 @@ export const PROTOCOL_LABELS: Record<DefiProtocol, string> = {
   phoenix: "Phoenix",
   fxdao: "FxDAO",
   xbull: "xBull",
+  xoxno: "XOXNO",
 };
 
 function shortAddr(addr: string): string {

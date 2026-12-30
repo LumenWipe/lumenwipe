@@ -39,6 +39,7 @@ const PROTOCOLS: Record<DefiProtocol, true> = {
   phoenix: true,
   fxdao: true,
   xbull: true,
+  xoxno: true,
 };
 const NETWORKS: Record<Network, true> = { mainnet: true, testnet: true };
 
@@ -596,6 +597,20 @@ export function xbullConversionContracts(
     router: shipped
       .entriesForProtocol(network, "xbull")
       .filter((e) => shipped.isExitCapable(e) && e.kind === "router")
+      .map((e) => e.address),
+  };
+}
+
+/** XOXNO's swap aggregator, mainnet only. Fails closed exactly as the xBull lookup does. */
+export function xoxnoConversionContracts(
+  network: Network,
+  now: Date = new Date()
+): { router: string[] } {
+  if (!shipped.isRegistryFresh(now)) return { router: [] };
+  return {
+    router: shipped
+      .entriesForProtocol(network, "xoxno")
+      .filter((e) => shipped.isExitCapable(e) && e.kind === "aggregator")
       .map((e) => e.address),
   };
 }

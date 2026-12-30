@@ -93,7 +93,7 @@ export interface DecisionAnswer {
      * might look better right now but that the user never saw priced (architecture.md, this
      * feature's spec §5.2).
      */
-    provider?: "soroswap" | "xbull";
+    provider?: "soroswap" | "xbull" | "xoxno";
     /**
      * Required by the `transfer_to_account` choice: the `G...` address the balance is paid to.
      *

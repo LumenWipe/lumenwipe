@@ -41,10 +41,15 @@ function xbull(amountIn: bigint, amountOut: bigint): ProviderQuoteOutcome {
 test("a far-too-large xBull quote with no impact field is flagged and never recommended", async () => {
   // The observed shape: 10^10 USDC fetches about 0.1 XLM each against about 6.44 at small size.
   const result = await resolveTokenQuote(
-    { soroswap: { kind: "unavailable" }, xbull: xbull(BALANCE, 101_360_465_772_360n) },
+    {
+      soroswap: { kind: "unavailable" },
+      xbull: xbull(BALANCE, 101_360_465_772_360n),
+      xoxno: { kind: "disabled" },
+    },
     {
       resolveXBullRoute: async () => [TOKEN, XLM],
-      probeXBull: async (probeIn) => xbull(probeIn, (probeIn * 644n) / 100n),
+      confirmXoxnoSwap: async () => false,
+      probe: async (_provider, probeIn) => xbull(probeIn, (probeIn * 644n) / 100n),
     },
     TOKEN,
     BALANCE,
@@ -82,10 +87,15 @@ test("a far-too-large xBull quote with no impact field is flagged and never reco
 
 test("an xBull quote whose impact cannot be measured is never recommended either", async () => {
   const result = await resolveTokenQuote(
-    { soroswap: { kind: "no_route" }, xbull: xbull(BALANCE, 5_000_000n) },
+    {
+      soroswap: { kind: "no_route" },
+      xbull: xbull(BALANCE, 5_000_000n),
+      xoxno: { kind: "disabled" },
+    },
     {
       resolveXBullRoute: async () => [TOKEN, XLM],
-      probeXBull: async () => ({ kind: "rate_limited" }),
+      confirmXoxnoSwap: async () => false,
+      probe: async () => ({ kind: "rate_limited" }),
     },
     TOKEN,
     BALANCE,

@@ -3001,7 +3001,7 @@
     },
     {
       "code": "conversion_impact_not_acknowledged",
-      "message": "Converting BBB needs your confirmation: the two swap providers' quotes differ by more than 10%. Confirm it on the token's card, or choose another option."
+      "message": "Converting BBB needs your confirmation: the two best quotes differ by more than 10%. Confirm it on the token's card, or choose another option."
     },
     {
       "code": "conversion_impact_not_acknowledged",
@@ -3173,7 +3173,7 @@
       "options": [
         {
           "id": "convert_to_xlm",
-          "note": "The two swap providers' quotes differ by more than 10%, so this one may not hold. Converting needs your confirmation."
+          "note": "The two best quotes differ by more than 10%, so this one may not hold. Converting needs your confirmation."
         },
         {
           "id": "transfer_to_account",

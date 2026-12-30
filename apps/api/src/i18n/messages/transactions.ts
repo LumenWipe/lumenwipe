@@ -257,20 +257,20 @@ export const TRANSACTION_MESSAGES = {
       `El token ${name} no informó el saldo de esta cuenta, así que no se puede armar su ` +
       "conversión. Vuelve a hacer el análisis."
   ),
-  "conversion.xbullUnavailable": message(
-    ({ name }: Name) =>
-      `Converting ${name} through xBull is not available right now: the contract registry ` +
-      `has no verified xBull entry for this network. ${ELSEWHERE_EN}`,
-    ({ name }) =>
-      `Convertir ${name} a través de xBull no está disponible ahora: el registro de contratos ` +
-      `no tiene una entrada verificada de xBull para esta red. ${ELSEWHERE_ES}`
+  "conversion.providerUnavailable": message(
+    ({ name, provider }: { provider: string } & Name) =>
+      `Converting ${name} through ${provider} is not available right now: the contract registry ` +
+      `has no verified ${provider} entry for this network. ${ELSEWHERE_EN}`,
+    ({ name, provider }) =>
+      `Convertir ${name} a través de ${provider} no está disponible ahora: el registro de contratos ` +
+      `no tiene una entrada verificada de ${provider} para esta red. ${ELSEWHERE_ES}`
   ),
-  "conversion.xbullRouteLost": message(
-    ({ name }: Name) =>
-      `There is no longer a route through xBull to exchange ${name} for XLM. Send it to ` +
+  "conversion.providerRouteLost": message(
+    ({ name, provider }: { provider: string } & Name) =>
+      `There is no longer a route through ${provider} to exchange ${name} for XLM. Send it to ` +
       "another account, or leave it on record.",
-    ({ name }) =>
-      `Ya no hay una ruta a través de xBull para cambiar ${name} por XLM. ${ELSEWHERE_ES}`
+    ({ name, provider }) =>
+      `Ya no hay una ruta a través de ${provider} para cambiar ${name} por XLM. ${ELSEWHERE_ES}`
   ),
   "conversion.drifted": message(
     ({ amount, name, fresh, agreed }: { amount: string; fresh: string; agreed: string } & Name) =>
@@ -282,12 +282,12 @@ export const TRANSACTION_MESSAGES = {
       `menos que los ${agreed} XLM que aceptaste. Revisa el plan de nuevo para aceptar la ` +
       "nueva tasa."
   ),
-  "conversion.xbullBuildFailed": message(
-    ({ name }: Name) =>
-      `The swap for ${name} could not be built through xBull right now. Retry, send the ` +
+  "conversion.providerBuildFailed": message(
+    ({ name, provider }: { provider: string } & Name) =>
+      `The swap for ${name} could not be built through ${provider} right now. Retry, send the ` +
       "balance to another account, or leave it on record.",
-    ({ name }) =>
-      `El swap de ${name} no se pudo armar a través de xBull ahora. Reintenta, envía el saldo ` +
+    ({ name, provider }) =>
+      `El swap de ${name} no se pudo armar a través de ${provider} ahora. Reintenta, envía el saldo ` +
       "a otra cuenta, o déjalo registrado."
   ),
   "conversion.unsafe": message(

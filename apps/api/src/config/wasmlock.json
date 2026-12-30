@@ -6768,6 +6768,312 @@
       "wasmHash": "0245bac3d0ada657e247346273316c22b106c113f2085dbbc2c46faa0c28d498"
     },
     {
+      "codeLedgerHint": 65684650,
+      "id": "CCVENFSVCBYDHVOACFZXMNNYVOZ3LKXPZYU5LUI4N7KTXOKRVYD7F3TR",
+      "imports": [
+        {
+          "module": "a",
+          "name": "0"
+        },
+        {
+          "module": "a",
+          "name": "3"
+        },
+        {
+          "module": "a",
+          "name": "6"
+        },
+        {
+          "module": "b",
+          "name": "0"
+        },
+        {
+          "module": "b",
+          "name": "1"
+        },
+        {
+          "module": "b",
+          "name": "3"
+        },
+        {
+          "module": "b",
+          "name": "8"
+        },
+        {
+          "module": "b",
+          "name": "j"
+        },
+        {
+          "module": "b",
+          "name": "m"
+        },
+        {
+          "module": "d",
+          "name": "0"
+        },
+        {
+          "module": "d",
+          "name": "_"
+        },
+        {
+          "module": "i",
+          "name": "0"
+        },
+        {
+          "module": "i",
+          "name": "3"
+        },
+        {
+          "module": "i",
+          "name": "4"
+        },
+        {
+          "module": "i",
+          "name": "5"
+        },
+        {
+          "module": "i",
+          "name": "6"
+        },
+        {
+          "module": "i",
+          "name": "7"
+        },
+        {
+          "module": "i",
+          "name": "8"
+        },
+        {
+          "module": "i",
+          "name": "9"
+        },
+        {
+          "module": "i",
+          "name": "_"
+        },
+        {
+          "module": "i",
+          "name": "a"
+        },
+        {
+          "module": "i",
+          "name": "c"
+        },
+        {
+          "module": "i",
+          "name": "d"
+        },
+        {
+          "module": "i",
+          "name": "e"
+        },
+        {
+          "module": "i",
+          "name": "f"
+        },
+        {
+          "module": "i",
+          "name": "g"
+        },
+        {
+          "module": "i",
+          "name": "j"
+        },
+        {
+          "module": "i",
+          "name": "k"
+        },
+        {
+          "module": "i",
+          "name": "l"
+        },
+        {
+          "module": "i",
+          "name": "m"
+        },
+        {
+          "module": "i",
+          "name": "p"
+        },
+        {
+          "module": "i",
+          "name": "q"
+        },
+        {
+          "module": "i",
+          "name": "v"
+        },
+        {
+          "module": "i",
+          "name": "w"
+        },
+        {
+          "module": "i",
+          "name": "x"
+        },
+        {
+          "module": "i",
+          "name": "y"
+        },
+        {
+          "module": "i",
+          "name": "z"
+        },
+        {
+          "module": "l",
+          "name": "0"
+        },
+        {
+          "module": "l",
+          "name": "1"
+        },
+        {
+          "module": "l",
+          "name": "2"
+        },
+        {
+          "module": "l",
+          "name": "6"
+        },
+        {
+          "module": "l",
+          "name": "7"
+        },
+        {
+          "module": "l",
+          "name": "8"
+        },
+        {
+          "module": "l",
+          "name": "_"
+        },
+        {
+          "module": "m",
+          "name": "0"
+        },
+        {
+          "module": "m",
+          "name": "1"
+        },
+        {
+          "module": "m",
+          "name": "4"
+        },
+        {
+          "module": "m",
+          "name": "7"
+        },
+        {
+          "module": "m",
+          "name": "9"
+        },
+        {
+          "module": "m",
+          "name": "_"
+        },
+        {
+          "module": "m",
+          "name": "b"
+        },
+        {
+          "module": "m",
+          "name": "c"
+        },
+        {
+          "module": "v",
+          "name": "1"
+        },
+        {
+          "module": "v",
+          "name": "2"
+        },
+        {
+          "module": "v",
+          "name": "3"
+        },
+        {
+          "module": "v",
+          "name": "6"
+        },
+        {
+          "module": "v",
+          "name": "7"
+        },
+        {
+          "module": "v",
+          "name": "9"
+        },
+        {
+          "module": "v",
+          "name": "_"
+        },
+        {
+          "module": "v",
+          "name": "d"
+        },
+        {
+          "module": "v",
+          "name": "g"
+        },
+        {
+          "module": "v",
+          "name": "h"
+        },
+        {
+          "module": "x",
+          "name": "0"
+        },
+        {
+          "module": "x",
+          "name": "1"
+        },
+        {
+          "module": "x",
+          "name": "3"
+        },
+        {
+          "module": "x",
+          "name": "5"
+        },
+        {
+          "module": "x",
+          "name": "7"
+        },
+        {
+          "module": "x",
+          "name": "8"
+        }
+      ],
+      "instanceLedgerHint": 65684675,
+      "interface": {
+        "digest": "sha256:c9b61435992cd6d25b44e6ae1ca388cf7e732358c98370825a48f3fb2b41f424"
+      },
+      "label": "xoxno-aggregator",
+      "meta": [
+        {
+          "key": "cliver",
+          "value": "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+        },
+        {
+          "key": "rssdk_spec_shaking",
+          "value": "2"
+        },
+        {
+          "key": "rssdkver",
+          "value": "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+        },
+        {
+          "key": "rsver",
+          "value": "1.99.1"
+        }
+      ],
+      "pinnedAt": 66272037,
+      "reach": {
+        "kind": "wasm"
+      },
+      "wasmHash": "b8ec4f8d59e71f1a8a1140295d2974b5a7723cf1d7b4ac5183c8bbe8b52ffff1"
+    },
+    {
       "archivedWhenPinned": true,
       "codeLedgerHint": 52314718,
       "id": "CCZD6ESMOGMPWH2KRO4O7RGTAPGTUPFWFQBELQSS7ZUK63V3TZWETGAG",
@@ -19802,6 +20108,414 @@
         }
       ],
       "types": []
+    },
+    "sha256:c9b61435992cd6d25b44e6ae1ca388cf7e732358c98370825a48f3fb2b41f424": {
+      "errors": [],
+      "events": [
+        {
+          "dataFormat": "map",
+          "name": "OwnershipTransfer",
+          "params": [
+            {
+              "location": "data",
+              "name": "old_owner",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "new_owner",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "live_until_ledger",
+              "type": "u32"
+            }
+          ],
+          "prefixTopics": [
+            "ownership_transfer"
+          ]
+        },
+        {
+          "dataFormat": "map",
+          "name": "OwnershipTransferCompleted",
+          "params": [
+            {
+              "location": "data",
+              "name": "new_owner",
+              "type": "address"
+            }
+          ],
+          "prefixTopics": [
+            "ownership_transfer_completed"
+          ]
+        },
+        {
+          "dataFormat": "map",
+          "name": "SwapEvent",
+          "params": [
+            {
+              "location": "data",
+              "name": "sender",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "token_in",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "token_out",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "amount_in",
+              "type": "i128"
+            },
+            {
+              "location": "data",
+              "name": "amount_out",
+              "type": "i128"
+            },
+            {
+              "location": "data",
+              "name": "referral_id",
+              "type": "u64"
+            },
+            {
+              "location": "data",
+              "name": "fee_token",
+              "type": "address"
+            },
+            {
+              "location": "data",
+              "name": "static_fee",
+              "type": "i128"
+            },
+            {
+              "location": "data",
+              "name": "referral_fee",
+              "type": "i128"
+            }
+          ],
+          "prefixTopics": [
+            "router",
+            "swap"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            }
+          ],
+          "name": "__constructor",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "accept_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "name": "fee_bps",
+              "type": "u32"
+            },
+            {
+              "name": "protocol_fee_bps",
+              "type": "Option<u32>"
+            }
+          ],
+          "name": "add_referral",
+          "outputs": [
+            "u64"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "add_to_whitelist",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "admin",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "admin_fee_balance",
+          "outputs": [
+            "i128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "recipient",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "claim_admin_fees",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "claim_referral_fees",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "sender",
+              "type": "address"
+            },
+            {
+              "name": "total_in",
+              "type": "i128"
+            },
+            {
+              "name": "swap_xdr",
+              "type": "bytes"
+            }
+          ],
+          "name": "execute_strategy",
+          "outputs": [
+            "i128"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_owner",
+          "outputs": [
+            "Option<address>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "is_whitelisted",
+          "outputs": [
+            "bool"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            }
+          ],
+          "name": "referral",
+          "outputs": [
+            "Option<ReferralConfig>"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "referral_counter",
+          "outputs": [
+            "u64"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "referral_fee_balance",
+          "outputs": [
+            "i128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "token",
+              "type": "address"
+            }
+          ],
+          "name": "remove_from_whitelist",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "active",
+              "type": "bool"
+            }
+          ],
+          "name": "set_referral_active",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "fee_bps",
+              "type": "u32"
+            },
+            {
+              "name": "protocol_fee_bps",
+              "type": "Option<u32>"
+            }
+          ],
+          "name": "set_referral_fee",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "new_owner",
+              "type": "address"
+            }
+          ],
+          "name": "set_referral_owner",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "fee_bps",
+              "type": "u32"
+            }
+          ],
+          "name": "set_static_fee",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "static_fee_bps",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "recipient",
+              "type": "address"
+            },
+            {
+              "name": "tokens",
+              "type": "Vec<address>"
+            }
+          ],
+          "name": "sweep_balance",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "new_owner",
+              "type": "address"
+            },
+            {
+              "name": "live_until_ledger",
+              "type": "u32"
+            }
+          ],
+          "name": "transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "new_wasm_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "whitelisted_tokens",
+          "outputs": [
+            "Vec<address>"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "fields": [
+            {
+              "name": "active",
+              "type": "bool"
+            },
+            {
+              "name": "fee_bps",
+              "type": "u32"
+            },
+            {
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "name": "protocol_fee_bps",
+              "type": "Option<u32>"
+            }
+          ],
+          "kind": "struct",
+          "name": "ReferralConfig"
+        }
+      ]
     },
     "sha256:d80b866e74a7de55be2cb474d092160b23aec3ccaf30818edc133a6c552c2e8f": {
       "errors": [

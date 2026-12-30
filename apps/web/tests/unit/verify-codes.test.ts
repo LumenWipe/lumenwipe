@@ -13,7 +13,7 @@ const read = (path: string): string =>
 
 /** Each file that constructs a VerificationError, with how many refusal sites it holds. */
 const SOURCES: [string, number][] = [
-  ["verify.ts", 117],
+  ["verify.ts", 118],
   ["intent/serialize.ts", 1],
 ];
 

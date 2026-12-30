@@ -10,6 +10,7 @@ import {
   providersDisagree,
   quoteFlags,
   resolveTokenQuote,
+  type ConversionProvider,
   type ConversionProviderQuote,
   type ProviderOutcomes,
   type TokenQuoteDeps,
@@ -20,7 +21,7 @@ const AMOUNT_IN = 100_000_000n;
 const ABSENT = Symbol("absent");
 
 function q(
-  provider: "soroswap" | "xbull",
+  provider: ConversionProvider,
   amountOut: string,
   priceImpactPct: unknown = "0.5"
 ): ConversionProviderQuote {
@@ -48,14 +49,15 @@ function quoted(c: ConversionProviderQuote): ProviderQuoteOutcome {
 
 function outcomes(
   soroswap: ProviderQuoteOutcome,
-  xbull: ProviderQuoteOutcome = { kind: "disabled" }
+  xbull: ProviderQuoteOutcome = { kind: "disabled" },
+  xoxno: ProviderQuoteOutcome = { kind: "disabled" }
 ): ProviderOutcomes {
-  return { soroswap, xbull };
+  return { soroswap, xbull, xoxno };
 }
 
 /** A probe answering proportionally to the full quote's own rate, scaled by `ratio`. */
-function probeAt(fullOut: bigint, ratio = 1): TokenQuoteDeps["probeXBull"] {
-  return async (probeIn) => ({
+function probeAt(fullOut: bigint, ratio = 1): TokenQuoteDeps["probe"] {
+  return async (_provider, probeIn) => ({
     kind: "quote",
     quote: {
       ...q("xbull", "1").quote,
@@ -70,7 +72,8 @@ function probeAt(fullOut: bigint, ratio = 1): TokenQuoteDeps["probeXBull"] {
 }
 
 const routeOk: TokenQuoteDeps["resolveXBullRoute"] = async () => ["T", "XLM"];
-const noProbe: TokenQuoteDeps["probeXBull"] = async () => ({ kind: "unavailable" });
+const neverXoxno: TokenQuoteDeps["confirmXoxnoSwap"] = async () => false;
+const noProbe: TokenQuoteDeps["probe"] = async () => ({ kind: "unavailable" });
 
 test("pickBestQuote returns the higher amountOut, null on an empty list", () => {
   expect(pickBestQuote([])).toBeNull();
@@ -102,7 +105,7 @@ test("Soroswap's priceImpactPct is a percentage: the SDK's own fixture shape rea
   const read = async (priceImpactPct: string) => {
     const result = await resolveTokenQuote(
       outcomes(quoted(q("soroswap", "100", priceImpactPct))),
-      { resolveXBullRoute: routeOk, probeXBull: noProbe },
+      { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe },
       "T",
       AMOUNT_IN,
       "XLM"
@@ -155,7 +158,7 @@ test("derived impact measures the full trade's rate against the probe's, clamped
 test("a Soroswap win carries its own impact; at or below the threshold it is unchanged and unflagged", async () => {
   const result = await resolveTokenQuote(
     outcomes(quoted(q("soroswap", "100", "4.99"))),
-    { resolveXBullRoute: routeOk, probeXBull: noProbe },
+    { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe },
     "T",
     AMOUNT_IN,
     "XLM"
@@ -182,7 +185,7 @@ test("a Soroswap win above the impact threshold, or with a missing or malformed 
   ] as const) {
     const result = await resolveTokenQuote(
       outcomes(quoted(q("soroswap", "100", impact))),
-      { resolveXBullRoute: routeOk, probeXBull: noProbe },
+      { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe },
       "T",
       AMOUNT_IN,
       "XLM"
@@ -197,7 +200,8 @@ test("an xBull win derives its impact from a probe quote at a thousandth of the 
     outcomes(quoted(q("soroswap", "50000000")), quoted(q("xbull", "52000000"))),
     {
       resolveXBullRoute: routeOk,
-      probeXBull: async (probeIn) => {
+      confirmXoxnoSwap: neverXoxno,
+      probe: async (_provider, probeIn) => {
         probed.push(probeIn);
         // The probe fetches 2x per unit: the full trade loses half the price.
         return { kind: "quote", quote: { ...q("xbull", "104000").quote } };
@@ -221,7 +225,7 @@ test("an xBull probe that fails or returns 0 leaves the impact unknown, which is
   for (const probe of [noProbe, probeAt(52_000_000n, 0)]) {
     const result = await resolveTokenQuote(
       outcomes({ kind: "no_route" }, quoted(q("xbull", "52000000"))),
-      { resolveXBullRoute: routeOk, probeXBull: probe },
+      { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: probe },
       "T",
       AMOUNT_IN,
       "XLM"
@@ -235,7 +239,11 @@ test("an xBull probe that answers more than its proportional share reads as impa
   const run = (ratio: number) =>
     resolveTokenQuote(
       outcomes({ kind: "no_route" }, quoted(q("xbull", "52000000"))),
-      { resolveXBullRoute: routeOk, probeXBull: probeAt(52_000_000n, ratio) },
+      {
+        resolveXBullRoute: routeOk,
+        confirmXoxnoSwap: neverXoxno,
+        probe: probeAt(52_000_000n, ratio),
+      },
       "T",
       AMOUNT_IN,
       "XLM"
@@ -250,7 +258,7 @@ test("an xBull probe that answers more than its proportional share reads as impa
 test("when both providers answer and the winner is materially better, both are carried and the winner is flagged", async () => {
   const result = await resolveTokenQuote(
     outcomes(quoted(q("soroswap", "1200", "0.1")), quoted(q("xbull", "1000"))),
-    { resolveXBullRoute: routeOk, probeXBull: noProbe },
+    { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe },
     "T",
     AMOUNT_IN,
     "XLM"
@@ -263,7 +271,7 @@ test("when both providers answer and the winner is materially better, both are c
   });
   const close = await resolveTokenQuote(
     outcomes(quoted(q("soroswap", "1100", "0.1")), quoted(q("xbull", "1000"))),
-    { resolveXBullRoute: routeOk, probeXBull: noProbe },
+    { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe },
     "T",
     AMOUNT_IN,
     "XLM"
@@ -283,7 +291,7 @@ test("an xBull win whose route cannot be confirmed falls back to the next-best q
   ] as TokenQuoteDeps["resolveXBullRoute"][]) {
     const result = await resolveTokenQuote(
       outcomes(quoted(q("soroswap", "100", "0.1")), quoted(q("xbull", "110"))),
-      { resolveXBullRoute: resolve, probeXBull: noProbe },
+      { resolveXBullRoute: resolve, confirmXoxnoSwap: neverXoxno, probe: noProbe },
       "T",
       AMOUNT_IN,
       "XLM"
@@ -303,7 +311,8 @@ test("the xBull resolver is never called for a Soroswap win", async () => {
         called = true;
         return ["T", "XLM"];
       },
-      probeXBull: noProbe,
+      confirmXoxnoSwap: neverXoxno,
+      probe: noProbe,
     },
     "T",
     AMOUNT_IN,
@@ -314,7 +323,7 @@ test("the xBull resolver is never called for a Soroswap win", async () => {
 });
 
 test("without a quote, a provider failure is provider_unavailable and only answers of no route are no_route", async () => {
-  const deps = { resolveXBullRoute: routeOk, probeXBull: noProbe };
+  const deps = { resolveXBullRoute: routeOk, confirmXoxnoSwap: neverXoxno, probe: noProbe };
   const reason = async (o: ProviderOutcomes) => {
     const r = await resolveTokenQuote(o, deps, "T", AMOUNT_IN, "XLM");
     return r.kind === "unquoted" ? r.reason : r.kind;
@@ -331,10 +340,65 @@ test("without a quote, a provider failure is provider_unavailable and only answe
   // xBull's quote stands alone and its route cannot be confirmed: a failure, not a market fact.
   const unconfirmed = await resolveTokenQuote(
     outcomes({ kind: "no_route" }, quoted(q("xbull", "110"))),
-    { resolveXBullRoute: async () => undefined, probeXBull: noProbe },
+    { resolveXBullRoute: async () => undefined, confirmXoxnoSwap: neverXoxno, probe: noProbe },
     "T",
     AMOUNT_IN,
     "XLM"
   );
   expect(unconfirmed).toEqual({ kind: "unquoted", reason: "provider_unavailable" });
+});
+
+test("a XOXNO win is offered once its swap is confirmed, with the impact measured by its own probe", async () => {
+  const probed: [ConversionProvider, bigint][] = [];
+  const result = await resolveTokenQuote(
+    outcomes(quoted(q("soroswap", "50000000")), undefined, quoted(q("xoxno", "52000000"))),
+    {
+      resolveXBullRoute: routeOk,
+      confirmXoxnoSwap: async (winner) => winner.quote.amountOut === "52000000",
+      probe: async (provider, probeIn) => {
+        probed.push([provider, probeIn]);
+        return { kind: "quote", quote: q("xoxno", "52000").quote };
+      },
+    },
+    "T",
+    AMOUNT_IN,
+    "XLM"
+  );
+  expect(probed).toEqual([["xoxno", AMOUNT_IN / 1000n]]);
+  expect(result.kind === "quoted" && result.summary).toMatchObject({
+    provider: "xoxno",
+    route: ["xoxno"],
+    priceImpactBps: 0,
+    flags: [],
+    runnerUp: { provider: "soroswap", amountOut: "50000000" },
+  });
+  expect(result.kind === "quoted" && result.summary).not.toHaveProperty("resolvedPath");
+});
+
+test("quotes that cannot be confirmed are passed over one by one, down to none", async () => {
+  const refuse = {
+    resolveXBullRoute: async () => undefined,
+    confirmXoxnoSwap: async () => {
+      throw new Error("simulation failed");
+    },
+    probe: noProbe,
+  };
+  const both = [quoted(q("xbull", "110")), quoted(q("xoxno", "120"))] as const;
+  const fallsBack = await resolveTokenQuote(
+    outcomes(quoted(q("soroswap", "100", "0.1")), ...both),
+    refuse,
+    "T",
+    AMOUNT_IN,
+    "XLM"
+  );
+  expect(fallsBack.kind === "quoted" && fallsBack.summary.provider).toBe("soroswap");
+  expect(fallsBack.kind === "quoted" && fallsBack.summary).not.toHaveProperty("runnerUp");
+  const none = await resolveTokenQuote(
+    outcomes({ kind: "no_route" }, ...both),
+    refuse,
+    "T",
+    AMOUNT_IN,
+    "XLM"
+  );
+  expect(none).toEqual({ kind: "unquoted", reason: "provider_unavailable" });
 });
