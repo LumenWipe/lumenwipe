@@ -491,7 +491,7 @@ test("the downloaded files are the same whatever language the receipt is shown i
   const [json, csv] = await Promise.all(files.map((file) => file.text()));
   expect(json).toBe(receiptJson(record));
   expect(csv).toBe(receiptCsv(record));
-  expect(json).toContain('"phase": "Merge account"');
+  expect(json).toContain('"phase": "Close the account and send everything"');
   // The blob URLs are released after a moment: that happens here, not in a later test.
   await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2_000 });
 });

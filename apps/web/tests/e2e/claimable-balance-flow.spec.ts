@@ -184,7 +184,7 @@ test("redesigned flow: add a trustline and claim an otherwise-unreachable balanc
   await expect(page.getByText(copy("Claim balances"), { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText(copy(/no trustline for this asset/))).toBeVisible();
+  await expect(page.getByText(copy(/asset not added to the account/))).toBeVisible();
 
   // Until a remediation is chosen, the destination step is gated.
   await expect(page.getByRole("button", { name: copy(/Review the full plan/i) })).toBeDisabled();
@@ -192,7 +192,7 @@ test("redesigned flow: add a trustline and claim an otherwise-unreachable balanc
     page.getByRole("button", { name: openReason((kinds) => kinds.claim(1)) })
   ).toBeVisible();
 
-  // Choose "add a trustline and claim it".
+  // Choose "add it as an asset and claim it".
   const addTrustlineOption = page.getByRole("radio", {
     name: phrase(DECISIONS, (d) => d.claim.addTrustline, "USDC"),
   });

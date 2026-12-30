@@ -283,7 +283,7 @@ test("a claimable-now balance offers two radios, claim by default, and a note on
     fireEvent.click(leave);
   });
   expect(selections()).toEqual({ "ONE-1": "forfeit" });
-  const note = screen.getByText(/This balance will be unreachable once the account is merged/);
+  const note = screen.getByText(/This balance will be unreachable after the account closes/);
   expect(note.className).toContain("text-fg");
   expect(note.closest('[role="status"]')).toBeNull();
 });

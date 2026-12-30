@@ -317,13 +317,13 @@ describe("each card opens with the outcome, and a refused default says why", () 
       defaultTransfer: { destination: WALLET, check: "ok" },
     });
     expect(screen.getByTestId("asset-card-outcome").textContent).toBe(
-      "Goes to the account you are merging into, as NORT."
+      "Goes to your destination account, as NORT."
     );
     expect(screen.queryByTestId("default-refused")).toBeNull();
   });
 
   for (const [code, says] of [
-    ["destination_lacks_trustline", "has no NORT trustline"],
+    ["destination_lacks_trustline", "does not have NORT added as an asset"],
     ["destination_not_authorized", "not authorized by the issuer"],
     ["destination_limit_too_low", "has no room for this balance"],
     ["transfer_destination_missing", "does not exist on the network yet"],
@@ -421,9 +421,9 @@ describe("the plan page sets the defaults and the page's plan settles them", () 
     expect(store().transferDefaults[NORT.asset]?.check).toBe("ok");
     expect(store().assetDispositions[AQUA.asset]).toBeUndefined();
     const notice = screen.getByTestId("default-refused");
-    expect(notice.textContent).toContain("has no AQUA trustline");
+    expect(notice.textContent).toContain("does not have AQUA added as an asset");
     expect(screen.getAllByTestId("asset-card-outcome").map((p) => p.textContent)).toContain(
-      "Goes to the account you are merging into, as NORT."
+      "Goes to your destination account, as NORT."
     );
   });
 

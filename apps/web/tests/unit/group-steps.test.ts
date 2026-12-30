@@ -30,7 +30,7 @@ test("groups steps by type, preserving first-occurrence order", () => {
 
   expect(groups.map((g) => g.type)).toEqual(["NORMALIZE_SIGNERS", "MERGE"]);
   expect(groups[0].label).toBe("Remove the other keys");
-  expect(groups[1].label).toBe("Merge account");
+  expect(groups[1].label).toBe("Close the account and send everything");
 });
 
 test("collapses batched same-type steps into a single group", () => {

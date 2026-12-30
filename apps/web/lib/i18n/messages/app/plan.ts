@@ -15,10 +15,11 @@ const en = {
   defiTitle: "DeFi positions",
   summaries: {
     signers: (count: number): string =>
-      `${n(count, "other key", "other keys")} with access to the account; only yours stays`,
+      `${n(count, "extra key", "extra keys")} with access; only yours will remain`,
     sponsorships: (count: number): string =>
       `${n(count, "sponsored entry", "sponsored entries")} on other accounts`,
-    data: (count: number): string => `${n(count, "note", "notes")} saved on the account`,
+    data: (count: number): string =>
+      `${n(count, "data entry", "data entries")} saved on the account`,
     offers: (count: number): string =>
       n(count, "open buy or sell order", "open buy or sell orders"),
     claims: (count: number): string => n(count, "claimable balance", "claimable balances"),
@@ -26,7 +27,7 @@ const en = {
     positionsUnconfirmed: "Could not be confirmed - verify manually",
     pools: (count: number): string => `${n(count, "pool", "pools")}, withdrawn before the close`,
     assets: (count: number): string => `${n(count, "asset", "assets")} with a balance`,
-    trustlines: (count: number): string => `${n(count, "token", "tokens")} added to your account`,
+    trustlines: (count: number): string => `${n(count, "asset", "assets")} added to your account`,
     mergeRelay: "through an intermediate account, in 2 steps",
     mergeDirect: "directly to your destination",
     mergePending: "Destination: to be entered",
@@ -79,10 +80,10 @@ const en = {
       `${protocol} vault · ${denomination} · collateral ${collateral}, debt ${debt}`,
   },
   contents: {
-    trustlines: "Tokens added",
-    offers: "Open buy or sell orders",
-    data: "Notes saved on the account",
-    signers: "Other keys with access",
+    trustlines: "Assets added (trustlines)",
+    offers: "Open orders (offers)",
+    data: "Saved data (data entries)",
+    signers: "Other keys with access (signers)",
     positions: "DeFi positions",
     octopos: "Verified with OctoPos",
     lumenwipe: "Verified by LumenWipe",
@@ -95,10 +96,10 @@ const es: PlanCopy = {
   defiTitle: "Posiciones de DeFi",
   summaries: {
     signers: (count) =>
-      `${nEs(count, "otra llave", "otras llaves")} con permiso sobre la cuenta; solo queda la tuya`,
+      `${nEs(count, "llave extra", "llaves extra")} con permiso; quedará solo la tuya`,
     sponsorships: (count) =>
       `${nEs(count, "entrada patrocinada", "entradas patrocinadas")} en otras cuentas`,
-    data: (count) => `${nEs(count, "nota guardada", "notas guardadas")} en la cuenta`,
+    data: (count) => `${nEs(count, "dato guardado", "datos guardados")} en la cuenta`,
     offers: (count) =>
       nEs(count, "orden de compra o venta abierta", "órdenes de compra o venta abiertas"),
     claims: (count) => nEs(count, "saldo reclamable", "saldos reclamables"),
@@ -107,7 +108,7 @@ const es: PlanCopy = {
     positionsUnconfirmed: "No se pudo confirmar: verifícalo a mano",
     pools: (count) => `${nEs(count, "pool", "pools")}, retirados antes del cierre`,
     assets: (count) => `${nEs(count, "activo", "activos")} con saldo`,
-    trustlines: (count) => `${nEs(count, "token agregado", "tokens agregados")} a tu cuenta`,
+    trustlines: (count) => `${nEs(count, "activo agregado", "activos agregados")} a tu cuenta`,
     mergeRelay: "por una cuenta intermedia, en 2 pasos",
     mergeDirect: "directo a tu destino",
     mergePending: "Destino: por ingresar",
@@ -160,10 +161,10 @@ const es: PlanCopy = {
       `Vault de ${protocol} · ${denomination} · colateral ${collateral}, deuda ${debt}`,
   },
   contents: {
-    trustlines: "Tokens agregados",
-    offers: "Órdenes de compra o venta abiertas",
-    data: "Notas guardadas en la cuenta",
-    signers: "Otras llaves con permiso",
+    trustlines: "Activos agregados (trustlines)",
+    offers: "Órdenes abiertas (offers)",
+    data: "Datos guardados (data entries)",
+    signers: "Otras llaves con permiso (signers)",
     positions: "Posiciones de DeFi",
     octopos: "Verificado con OctoPos",
     lumenwipe: "Verificado por LumenWipe",

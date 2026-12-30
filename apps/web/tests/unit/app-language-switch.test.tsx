@@ -322,7 +322,9 @@ describe("a receipt's step titles", () => {
         />
       );
     });
-    expect(screen.getByText("Merge account").getAttribute("title")).toBe("Merge the account");
+    expect(screen.getByText("Close the account and send everything").getAttribute("title")).toBe(
+      "Merge the account"
+    );
     await switchTo("Español");
     expect(screen.getByText("Cerrar la cuenta y enviar todo").getAttribute("title")).toBeNull();
   });

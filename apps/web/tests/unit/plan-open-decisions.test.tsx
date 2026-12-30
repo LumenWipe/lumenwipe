@@ -141,7 +141,7 @@ test("the button is always there, and says exactly what is missing until it enab
 test("group chips follow the answers and say informational for groups with nothing to decide", async () => {
   await mount([NO_ROUTE]);
   expect(header("Handle assets").textContent).toContain("Needs your answer (1)");
-  expect(header("Delete the saved notes").textContent).toContain("Informational");
+  expect(header("Delete the saved data").textContent).toContain("Informational");
 
   await click(screen.getByLabelText(/^Return my 5 NORT to the issuer/));
   expect(header("Handle assets").textContent).toContain("Done");
@@ -168,7 +168,7 @@ test("the jump opens the group and moves focus into the next open decision", asy
   await click(screen.getByRole("button", { name: "1 decision left, jump to it" }));
 
   expect(header("Claim balances").getAttribute("aria-expanded")).toBe("true");
-  await expectFocused(screen.getByRole("radio", { name: /^Add a CLMT trustline and claim it/ }));
+  await expectFocused(screen.getByRole("radio", { name: /^Add CLMT as an asset and claim it/ }));
 });
 
 test("a destination reason moves focus to the field it names", async () => {

@@ -148,15 +148,15 @@ const en = {
     stop: "Stop waiting",
   },
   defiAck: {
-    titleSweep: "Confirm what the tokens added to this account are for.",
+    titleSweep: "Confirm what the assets added to this account are for.",
     titleUnconfirmed: "DeFi position data for this account could not be confirmed.",
     found:
-      "A direct on-chain check found the DeFi positions shown below, but it cannot rule out a position in a protocol LumenWipe does not recognize. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
-    none: "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes today, but it cannot rule out one it does not recognize. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
+      "A direct on-chain check found the DeFi positions shown below, but it cannot rule out a position in a protocol LumenWipe does not recognize. Check the assets added to this account (its trustlines) yourself, for example on an explorer, before continuing.",
+    none: "A direct on-chain check found no open DeFi positions in the protocols LumenWipe recognizes today, but it cannot rule out one it does not recognize. Check the assets added to this account (its trustlines) yourself, for example on an explorer, before continuing.",
     incomplete:
-      "The on-chain check of this account's DeFi positions could not be completed, so it may hold open positions that were not detected. Check this account's trustlines yourself (e.g. on an explorer) before continuing.",
+      "The on-chain check of this account's DeFi positions could not be completed, so it may hold open positions that were not detected. Check the assets added to this account (its trustlines) yourself, for example on an explorer, before continuing.",
     confirm:
-      "I checked the tokens added to this account myself and confirmed they are for other assets, not open DeFi positions.",
+      "I checked the assets added to this account myself and confirmed none of them is an open DeFi position.",
   },
   issuerAck: {
     title: "This account issued assets that other accounts still hold.",
@@ -325,16 +325,16 @@ const es: AnalyzeCopy = {
     stop: "Dejar de esperar",
   },
   defiAck: {
-    titleSweep: "Confirma para qué son los tokens agregados a esta cuenta.",
+    titleSweep: "Confirma para qué son los activos agregados a esta cuenta.",
     titleUnconfirmed:
       "No se pudieron confirmar los datos de las posiciones de DeFi de esta cuenta.",
     found:
-      "Una comprobación directa on-chain encontró las posiciones de DeFi que se muestran abajo, pero no puede descartar una posición en un protocolo que LumenWipe no reconoce. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
-    none: "Una comprobación directa on-chain no encontró posiciones de DeFi abiertas en los protocolos que LumenWipe reconoce hoy, pero no puede descartar una en un protocolo que no reconoce. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
+      "Una comprobación directa on-chain encontró las posiciones de DeFi que se muestran abajo, pero no puede descartar una posición en un protocolo que LumenWipe no reconoce. Revisa tú mismo, por ejemplo en un explorador, los activos agregados a esta cuenta (sus trustlines) antes de continuar.",
+    none: "Una comprobación directa on-chain no encontró posiciones de DeFi abiertas en los protocolos que LumenWipe reconoce hoy, pero no puede descartar una en un protocolo que no reconoce. Revisa tú mismo, por ejemplo en un explorador, los activos agregados a esta cuenta (sus trustlines) antes de continuar.",
     incomplete:
-      "No se pudo completar la comprobación on-chain de las posiciones de DeFi de esta cuenta, así que puede tener posiciones abiertas que no se detectaron. Revisa tú mismo las trustlines de esta cuenta (por ejemplo, en un explorador) antes de continuar.",
+      "No se pudo completar la comprobación on-chain de las posiciones de DeFi de esta cuenta, así que puede tener posiciones abiertas que no se detectaron. Revisa tú mismo, por ejemplo en un explorador, los activos agregados a esta cuenta (sus trustlines) antes de continuar.",
     confirm:
-      "Revisé yo mismo los tokens agregados a esta cuenta y confirmé que son de otros activos, no posiciones de DeFi abiertas.",
+      "Revisé yo mismo los activos agregados a esta cuenta y confirmé que ninguno es una posición de DeFi abierta.",
   },
   issuerAck: {
     title: "Esta cuenta emitió activos que otras cuentas todavía tienen.",
