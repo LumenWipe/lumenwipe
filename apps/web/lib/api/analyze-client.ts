@@ -30,20 +30,23 @@ export interface Analysis {
 }
 
 /** The one account read of an analysis. A rejection is shown through `toUserMessage`. With
- *  `busy`, a busy answer is waited out and the read made once more. */
+ *  `busy`, a busy answer is waited out and the read made once more. `ahead` gives the answer to
+ *  this same read when it was already asked for, else null. */
 export async function readAccount(
   network: Network,
   source: string,
   signal?: AbortSignal,
-  busy?: BusyRetryOptions
+  busy?: BusyRetryOptions,
+  ahead?: () => Promise<Response | null>
 ): Promise<AccountState> {
   const once = async (): Promise<AccountState> => {
-    const res = await fetch(`/api/${network}/account/${source}`, {
-      signal,
-      headers: appLocaleHeaders(),
-    }).catch(() => {
-      throw new UserFacingError({ key: "networkConnectFailed" });
-    });
+    const ask = (): Promise<Response> =>
+      fetch(`/api/${network}/account/${source}`, { signal, headers: appLocaleHeaders() });
+    const res = await Promise.resolve(ahead?.())
+      .then((answer) => answer ?? ask())
+      .catch(() => {
+        throw new UserFacingError({ key: "networkConnectFailed" });
+      });
     if (!res.ok) throw await readApiError(res);
     return (await res.json()) as AccountState;
   };

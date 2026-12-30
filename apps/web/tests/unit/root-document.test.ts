@@ -10,9 +10,9 @@ test("the root document loads no third-party script", () => {
     ["app", "root-document.tsx"],
     ["components", "analytics", "RedactedAnalytics.tsx"],
   ]) {
-    // The one script it renders is the app's own constant language boot, inline and nonce'd.
+    // The one script it renders is the app's own constant boot, inline and nonce'd.
     const source = readFileSync(join(WEB, ...file), "utf8").replace(
-      "<script nonce={app.nonce} dangerouslySetInnerHTML={{ __html: APP_LOCALE_BOOT_SCRIPT }} />",
+      /<script\s+nonce=\{app\.nonce\}\s+dangerouslySetInnerHTML=\{\{ __html: APP_LOCALE_BOOT_SCRIPT \+ ASK_AHEAD_BOOT_SCRIPT \}\}\s+\/>/,
       ""
     );
     expect(source, file.join("/")).not.toMatch(/<script\b|next\/script/i);

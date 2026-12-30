@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 import RedactedAnalytics from "@/components/analytics/RedactedAnalytics";
 import StatusBannerSlot from "@/components/layout/StatusBannerSlot";
 import { LOCALE_TAGS, type Locale } from "@/lib/i18n/locale";
+import { ASK_AHEAD_BOOT_SCRIPT } from "@/lib/api/ask-ahead";
 import { APP_LOCALE_BOOT_SCRIPT } from "@/lib/i18n/app-locale-boot";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { siteFontVars } from "./fonts";
@@ -13,8 +14,9 @@ import "./globals.css";
  * so Next gives their scripts the request's nonce; marketing pages are prerendered without one,
  * and the build hashes their inline scripts instead (scripts/marketing-csp.mjs).
  *
- * `app` is the close app's: its language follows the one stored in this browser, and its boot
- * script, run with the request's nonce, keeps the app hidden until it has switched.
+ * `app` is the close app's: its language follows the one stored in this browser. Its boot scripts
+ * run with the request's nonce: one keeps the app hidden until it has switched, the next asks for
+ * the account an analysis page was opened with.
  */
 export default function RootDocument({
   locale,
@@ -34,7 +36,10 @@ export default function RootDocument({
     >
       <body className="font-body">
         {app && (
-          <script nonce={app.nonce} dangerouslySetInnerHTML={{ __html: APP_LOCALE_BOOT_SCRIPT }} />
+          <script
+            nonce={app.nonce}
+            dangerouslySetInnerHTML={{ __html: APP_LOCALE_BOOT_SCRIPT + ASK_AHEAD_BOOT_SCRIPT }}
+          />
         )}
         <LocaleProvider locale={locale} follow={!!app}>
           <StatusBannerSlot />

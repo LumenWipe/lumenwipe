@@ -13,21 +13,25 @@ import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
 /** Builds the deterministic close plan (decision points, estimate) via the proxy. Planning
  *  changes nothing, so with `busy` a busy answer is waited out and the plan asked for once more.
  *  The plan's text is asked for in `locale`, read once for the whole call, so a switch during a
- *  busy wait never changes the language the answer is in from the one the caller recorded. */
+ *  busy wait never changes the language the answer is in from the one the caller recorded.
+ *  `ahead` gives the answer to this same request when it was already asked for, else null. */
 export async function fetchClosePlan(
   body: ClosePlanRequest,
   network: Network,
   signal?: AbortSignal,
   busy?: BusyRetryOptions,
-  locale: Locale = appLocale()
+  locale: Locale = appLocale(),
+  ahead?: () => Promise<Response | null>
 ): Promise<PlanResponse> {
   const once = async (): Promise<PlanResponse> => {
-    const res = await fetch(`/api/v1/${network}/close/plan`, {
-      signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...appLocaleHeaders(locale) },
-      body: JSON.stringify(body),
-    });
+    const res =
+      (await ahead?.()) ??
+      (await fetch(`/api/v1/${network}/close/plan`, {
+        signal,
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...appLocaleHeaders(locale) },
+        body: JSON.stringify(body),
+      }));
     if (!res.ok) throw await readApiError(res);
     return (await res.json()) as PlanResponse;
   };

@@ -14,6 +14,7 @@ import { activeRegistry } from "@/lib/exchange-registry";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AssetConvertibility } from "@/lib/api/plan-adapters";
+import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const VALID = Keypair.random().publicKey();
@@ -25,7 +26,7 @@ let push: ReturnType<typeof mock>;
 beforeEach(() => {
   stubSavedCloses();
   push = mock(() => {});
-  spyOn(navigation, "useRouter").mockReturnValue({ push } as never);
+  spyOn(navigation, "useRouter").mockReturnValue(fakeRouter({ push }));
   useDemolishStore.getState().reset();
 });
 
