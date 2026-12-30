@@ -151,7 +151,9 @@ test("begin execution lands on the review gate, not directly on execute", async 
   await expect(planSteps.nth(0)).toContainText(
     apiCopy({ en: "Remove data entries", es: "Quitar las data entries" })
   );
-  await expect(planSteps.nth(1)).toContainText(copy("Close the account and send everything"));
+  await expect(planSteps.nth(1)).toContainText(
+    apiCopy({ en: "Merge account", es: "Hacer el merge de la cuenta" })
+  );
 
   // Execution must not be reachable before the explicit acknowledgment is checked.
   await expect(proceedButton).toBeDisabled();
