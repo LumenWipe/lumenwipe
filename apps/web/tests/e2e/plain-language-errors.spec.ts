@@ -26,7 +26,7 @@ import { confirmDestinationControl } from "./helpers/destination";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 import { ERRORS } from "../../lib/i18n/messages/app/errors";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // Every failure here is injected at the proxy boundary, so nothing is ever submitted and one
 // funded account serves every case. What is asserted is the copy the user reads: it must be the
@@ -337,7 +337,7 @@ test.describe("execute with a wallet", () => {
     for (const request of wallet.signRequests) {
       expect(request.networkPassphrase).toBe(Networks.TESTNET);
     }
-    expect((await fetch(`${HORIZON}/accounts/${owner.publicKey()}`)).status).toBe(404);
+    await expectAccountGone(owner.publicKey());
   });
 
   test("a wallet that never answers is given up on with plain copy, and Retry and Change wallet or key", async ({

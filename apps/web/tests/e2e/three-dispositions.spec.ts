@@ -19,7 +19,7 @@ import {
 } from "./helpers/flow";
 import { copy, ANY_VALUE, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // E2E coverage for issue #113: one close where all three per-asset dispositions run together -
 // one asset swapped to XLM, one transferred intact to another account, one returned to its
@@ -259,7 +259,7 @@ test("one close swaps one asset, transfers another, and returns a third to its i
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
 
   // ── Assert on-chain, not on the UI ──────────────────────────────────────────
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 
   // Transferred: KEEP arrived intact, as KEEP, at the account the user named.
   const received = await trustlineBalance(transferTo.publicKey(), "KEEP");

@@ -9,7 +9,7 @@ import {
 } from "./helpers/flow";
 import { askAboutMerges, confirmMerge, mergeDialog } from "./helpers/merge";
 import { copy } from "./helpers/copy";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 const FRIENDBOT = "https://friendbot.stellar.org";
 /** The registry's testnet stand-in exchange: relay route, id memo. */
@@ -87,7 +87,7 @@ test("wallet variant: cancelling the merge confirmation sends nothing, and the c
   await pressSign(page, source, false);
   await confirmMerge(page);
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 90_000 });
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 
   const ops = await operationsOf(await creditedHash(page));
   expect(ops).toContainEqual(
@@ -132,6 +132,7 @@ test("exchange variant: the finished screen links to the payment that credited t
 
   const shown = await page.getByText(copy(/Received [\d.,]+ XLM/)).textContent();
   const amount = /([\d.,]+) XLM/.exec(shown ?? "")?.[1]?.replace(/,/g, "");
+  await expectAccountGone(source.publicKey());
   const ops = await operationsOf(await creditedHash(page));
   const payment = ops.find((op) => op.type === "payment" && op.to === TESTNET_EXCHANGE);
   expect(payment, "a payment to the exchange in the linked transaction").toBeTruthy();

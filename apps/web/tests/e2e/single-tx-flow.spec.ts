@@ -17,7 +17,7 @@ import {
 } from "./helpers/flow";
 import { copy, ANY_VALUE, copyText, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // E2E coverage for the REDESIGNED single-transaction flow, exercised end-to-end
 // against TESTNET through the real secret-key UI.
@@ -217,7 +217,7 @@ test("redesigned flow: convertible asset shows a swap label and merges in one tx
   await signSingleCloseOnce(page, source);
 
   // On-chain truth: the source account is gone (merged into the destination).
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 });
 
 // ── Test 2: mixed / return-to-issuer - non-convertible asset returned to issuer ───
@@ -295,7 +295,7 @@ test("redesigned flow: non-convertible asset is returned to issuer, then merged 
   await signSingleCloseOnce(page, source);
 
   // On-chain truth: the source account is gone (merged into the destination).
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
 
   // The receipt is saved in this browser at its own address, and a reload reopens it from there.
   await expect(page).toHaveURL(/\/testnet\/receipt\/[^/?#]+$/, { timeout: 15_000 });

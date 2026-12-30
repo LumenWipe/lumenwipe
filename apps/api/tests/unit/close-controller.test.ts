@@ -61,6 +61,7 @@ import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helper
 import { authorizationOf } from "./fixtures/trustline";
 import { readKillSwitches, type KillSwitches } from "@/config/kill-switches";
 import { fakeFetch } from "../support/fetch";
+import { successfulTransaction } from "../support/rpc-fixtures";
 import { fakeRpcServer } from "../support/rpc-server";
 import { C_ADDRESS, W_ADDRESS, tampered } from "./fixtures/contract-addresses";
 import { UNSUPPORTED_ADDRESS_MESSAGES } from "@/lib/utils/validation";
@@ -1533,6 +1534,12 @@ describe("submit", () => {
     return tx.toXDR();
   }
 
+  const CONFIRMED = {
+    txHash: HASH,
+    ledger: 9,
+    confirmed: successfulTransaction({ ledger: 9, txHash: HASH }),
+  };
+
   const submitFailing = async (error: unknown) =>
     (
       await makeController({
@@ -1552,7 +1559,7 @@ describe("submit", () => {
 
   test("U2 a confirmed submission returns its hash and ledger", async () => {
     const { controller } = await makeController({
-      submitAndWait: async () => ({ txHash: HASH, ledger: 9 }),
+      submitAndWait: async () => CONFIRMED,
     });
     expect(await controller.submit("testnet", { signedXdr: signed() })).toEqual({
       status: "success",
@@ -1631,7 +1638,7 @@ describe("submit", () => {
   test("U9 a merge is counted after it confirms and a counter failure never fails the close", async () => {
     const counted: Array<[string, string]> = [];
     const { controller } = await makeController({
-      submitAndWait: async () => ({ txHash: HASH, ledger: 9 }),
+      submitAndWait: async () => CONFIRMED,
       record: async (network, hash) => {
         counted.push([network, hash]);
         throw new Error("store down");

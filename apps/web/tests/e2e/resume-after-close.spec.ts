@@ -33,7 +33,7 @@ import { confirmMergeIfShown } from "./helpers/merge";
 import { ANALYZE } from "../../lib/i18n/messages/app/analyze";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
 import { ENTRY } from "../../lib/i18n/messages/app/entry";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // A close interrupted partway, then picked up again with the tab gone.
 //
@@ -90,10 +90,6 @@ async function trustlineBalance(id: string): Promise<string | null> {
   if (!res.ok) return null;
   const body = (await res.json()) as { balances: Array<{ asset_code?: string; balance: string }> };
   return body.balances.find((b) => b.asset_code === CODE)?.balance ?? null;
-}
-
-async function accountExists(id: string): Promise<boolean> {
-  return (await fetch(`${HORIZON}/accounts/${id}`)).status !== 404;
 }
 
 /** The confirmed transactions the saved close of this browser records. */
@@ -229,7 +225,7 @@ test("a close interrupted after its first round is resumed with its answers", as
   await enterSecretKey(page, source.secret());
   await page.getByRole("button", { name: copy(/Sign & execute close/i) }).click();
   await expect(page).toHaveURL(CLOSE_FINISHED_URL, { timeout: 150_000 });
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
   await context.close();
 });
 

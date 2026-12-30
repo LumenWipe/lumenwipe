@@ -18,7 +18,7 @@ import {
 } from "./helpers/flow";
 import { copy, openReason, phrase } from "./helpers/copy";
 import { DECISIONS } from "../../lib/i18n/messages/app/decisions";
-import { HORIZON } from "./helpers/horizon";
+import { expectAccountGone, HORIZON } from "./helpers/horizon";
 
 // E2E coverage for issue #70: a claimable balance for an asset the account holds no trustline
 // for is no longer an unconditional blocker. The guided flow offers "add a trustline and
@@ -207,6 +207,6 @@ test("redesigned flow: add a trustline and claim an otherwise-unreachable balanc
   // On-chain truth: the source account is gone, and the claimed USDC's converted proceeds
   // landed in the destination's XLM balance (funded with 10000 XLM by friendbot, plus
   // whatever the conversion + merge delivered).
-  expect(await accountExists(source.publicKey())).toBe(false);
+  await expectAccountGone(source.publicKey());
   expect(await nativeBalance(destination.publicKey())).toBeGreaterThan(10_000);
 });
