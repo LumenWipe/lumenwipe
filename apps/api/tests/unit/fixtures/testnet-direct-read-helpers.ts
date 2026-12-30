@@ -14,7 +14,7 @@ import type { getRpcServer } from "@/lib/stellar/rpc";
 import { fakeRpcServer } from "../../support/rpc-server";
 
 type RpcServer = ReturnType<typeof getRpcServer>;
-type LedgerEntry = {
+export type LedgerEntry = {
   key: xdr.LedgerKey;
   val: xdr.LedgerEntryData;
   /** The first ledger when absent. */

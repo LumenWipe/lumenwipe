@@ -33,10 +33,12 @@ import type {
 } from "@/lib/defi-exits";
 import { MIN_RECEIVED_REQUIRED, clampToBalance, minReceivedFromQuote } from "@/lib/defi-exits";
 import { contractDataEntry } from "@/lib/stellar/contract-data";
+import { ledgerKeyId } from "@/lib/stellar/contract-instance";
 import { contractDataKey, symbolVal } from "@/lib/defi-positions/testnet-direct-read";
 import { v1Transaction } from "../../support/v1-transaction";
 import { getFeeStatsAt, simulation } from "../../support/rpc-fixtures";
 import { archivedAnswer, autoRestoring, type EntryArchival } from "./entry-archival";
+import type { LedgerEntry } from "./testnet-direct-read-helpers";
 
 export const POSITION_CONTRACT = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 export const OTHER_CONTRACT = "CAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRDB3V";
@@ -307,6 +309,8 @@ export interface FakeRpcOptions {
   hashesByContract?: Record<string, string | null>;
   /** Live balance the fake adapter reads, base units. */
   liveBalance: string;
+  /** Whatever else the ledger holds. */
+  entries?: LedgerEntry[];
   /** How the ledger serves the entries it holds. */
   archival?: EntryArchival;
   simulation?: SimulationMode;
@@ -397,7 +401,10 @@ export function fakeExitRpc(options: FakeRpcOptions): ExitRpc & {
         const data = key.contractData;
         const contract = Address.fromScAddress(data.contract).toString();
         let val: xdr.LedgerEntryData | null = null;
-        if (data.key.type === "scvLedgerKeyContractInstance") {
+        const other = options.entries?.find((e) => ledgerKeyId(e.key) === ledgerKeyId(key));
+        if (other) {
+          val = other.val;
+        } else if (data.key.type === "scvLedgerKeyContractInstance") {
           const hash = hashFor(contract);
           val = hash === null ? null : instanceEntry(contract, hash);
         } else if (data.key.toXdr("base64") === BALANCE_KEY_XDR) {

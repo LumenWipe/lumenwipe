@@ -170,6 +170,9 @@ export type ExitRpc = Pick<rpc.Server, "getFeeStats" | "getLedgerEntries" | "sim
 
 export interface ExitAdapter<P extends DefiPosition, L> {
   protocol: DefiProtocol;
+  /** Set when the account's positions at one contract are exited each on its own, as an FxDAO vault per
+   *  currency is. Without it, a run from any of them plans all there is at the contract. */
+  exitsApart?: true;
   supports(position: DefiPosition): position is P;
   readLive(position: P, code: ContractVersion, ctx: ExitContext, rpc: ExitRpc): Promise<L>;
   plan(position: P, live: L, code: ContractVersion, ctx: ExitContext): ExitPlan;

@@ -12,6 +12,7 @@ import {
 import type { Response as ExpressResponse } from "express";
 import { inRequestContext, requestPair } from "../support/request-context";
 import {
+  MAX_PROVIDER_GAP_LEDGERS,
   REQUEST_DEADLINE_MS,
   RPC_BEHIND_RETRY_MS,
   RPC_BEHIND_WAIT_MS,
@@ -31,7 +32,12 @@ import {
 } from "@/common/request-context";
 import { readWithBlendSdk } from "@/lib/blend-sdk";
 import { mapDomainError, PLAN_ERRORS, UPSTREAM_ERRORS } from "@/lib/close-api/domain-errors";
-import { getRpcServer, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
+import {
+  getRpcServer,
+  noteAccountLedger,
+  readLatestLedger,
+  resetRpcProviders,
+} from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
 import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { submitAndWait } from "@/lib/stellar/submit";
@@ -716,6 +722,100 @@ test("what the ledger holds is not read from before what the provider had alread
       });
     }
   }
+});
+
+test("what the ledger holds is not read from before the account the round builds on", async () => {
+  type Note = Parameters<typeof noteAccountLedger>;
+  const [older, same, newer] = [99, 100, 101].map((ledger): Note => ["testnet", ledger]) as [
+    Note,
+    Note,
+    Note,
+  ];
+  const cases: Array<{
+    account: Note[];
+    read: () => Promise<unknown>;
+    answered: 100 | "refused";
+  }> = [
+    { account: [], read: entries, answered: 100 },
+    { account: [same], read: entries, answered: 100 },
+    { account: [newer], read: entries, answered: "refused" },
+    { account: [newer], read: simulation, answered: "refused" },
+    // The round builds on the body it read last.
+    { account: [newer, older], read: entries, answered: 100 },
+    { account: [older, newer], read: entries, answered: "refused" },
+    { account: [["mainnet", 101]], read: entries, answered: 100 },
+    { account: [newer], read: byHash, answered: 100 },
+    { account: [newer], read: () => runBuildingNothing(entries), answered: 100 },
+  ];
+  const answers = {
+    getLedgerEntries: [entriesAt(100)],
+    simulateTransaction: [simulatedAt(100)],
+    getTransaction: [transactionAt(100)],
+  };
+  for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {
+    for (const [index, { account, read, answered }] of cases.entries()) {
+      resetRpcProviders();
+      const host = setup();
+      fakeRpc({ [host]: scriptedByMethod(answers), [B]: provider(EMPTY_ENTRIES) });
+      const outcome = await inRequestContext(async () => {
+        for (const note of account) noteAccountLedger(...note);
+        return read();
+      }, RPC_REFUSED_RETRY_MS / 2).catch((e: unknown) => e);
+      const { kind, latestLedger } = outcome as { kind?: string; latestLedger?: number };
+      expect([index, kind === "unavailable" ? "refused" : latestLedger]).toEqual([index, answered]);
+    }
+  }
+});
+
+test("an account far ahead of all the RPC has shown is an outage of Horizon, at once and at no cost to the RPC", async () => {
+  const furthest = 100 + MAX_PROVIDER_GAP_LEDGERS;
+  const cases = [
+    { account: furthest, shown: 100, blamed: "rpc", tries: 2 },
+    { account: furthest, shown: 99, blamed: "rpc", tries: 2 },
+    { account: furthest + 1, shown: 100, blamed: "horizon", tries: 1 },
+    { account: furthest + 1, shown: 101, blamed: "rpc", tries: 2 },
+  ];
+  for (const { account, shown, blamed, tries } of cases) {
+    const waitedInVain = blamed === "rpc";
+    const outcomeOn = async (host: string): Promise<unknown> => {
+      let asked = 0;
+      fakeRpc({
+        [host]: (method) => {
+          if (method === "getTransaction") return transactionAt(shown);
+          if (method !== "getLedgerEntries") return provider(EMPTY_ENTRIES)(method);
+          if (asked++ === 1) setSystemTime(Date.now() + RPC_BEHIND_WAIT_MS);
+          return entriesAt(100);
+        },
+      });
+      const failure = await inRequestContext(async () => {
+        await byHash();
+        noteAccountLedger("testnet", account);
+        return entries();
+      }).catch((e: unknown) => e);
+      return { target: (failure as UpstreamError).target, tries: asked };
+    };
+
+    resetRpcProviders();
+    const lone = useLoneProvider();
+    expect(await outcomeOn(lone)).toEqual({ target: blamed, tries });
+    // One waited for in vain is not waited for again.
+    expect(await triesOf(lone, 99, 100)).toBe(waitedInVain ? 1 : 2);
+
+    resetRpcProviders();
+    useProviders(A, B);
+    expect(await outcomeOn(A)).toEqual({ target: blamed, tries });
+    const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+    await readEntries();
+    expect(hostsOf(calls, "getHealth")).toEqual([waitedInVain ? B : A]);
+  }
+});
+
+test("the account of one request holds no other request's reads", async () => {
+  const lone = useLoneProvider();
+  fakeRpc({ [lone]: provider(EMPTY_ENTRIES) });
+  noteAccountLedger("testnet", 101);
+  await inRequestContext(async () => noteAccountLedger("testnet", 101));
+  expect(await readEntries()).toMatchObject({ latestLedger: 100 });
 });
 
 test("the probe of a provider shows the request a ledger too", async () => {

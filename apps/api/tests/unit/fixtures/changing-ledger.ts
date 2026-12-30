@@ -16,7 +16,12 @@ import {
 import * as contractRegistry from "@/lib/contract-registry";
 import { variantVal } from "@/lib/defi-positions/testnet-direct-read";
 import { accountLedgerEntry } from "./live-ledger";
-import { contractInstanceEntry, i128Val, phoenixLpEntries } from "./testnet-direct-read-helpers";
+import {
+  contractDataEntry,
+  contractInstanceEntry,
+  i128Val,
+  phoenixLpEntries,
+} from "./testnet-direct-read-helpers";
 
 export interface LedgerState {
   number: number;
@@ -57,14 +62,18 @@ function emptyStorageOf({
 const CONTRACTS = [
   ...REGISTRY.map((e) => contractInstanceEntry(e.address, e.wasmHash!, emptyStorageOf(e))),
   contractInstanceEntry(PAID_TOKEN, "07".repeat(32)),
+  contractInstanceEntry(SHARE, "08".repeat(32)),
+  // The pool's total shares and its two reserves, which the exit reads before the account's part.
+  ...[1_000n, 5_000n, 5_000n].map((amount, slot) =>
+    contractDataEntry(POOL.address, xdr.ScVal.scvU32(slot), i128Val(amount))
+  ),
 ];
 
 function entriesOf({ sequence, shares }: LedgerState): Map<string, xdr.LedgerEntryData> {
-  const pool = phoenixLpEntries(POOL.address, POOL.wasmHash!, SHARE, HOLDER, shares);
   const entries = [
     ...CONTRACTS,
-    // The last one is the share balance, which an account that never entered the pool does not have.
-    ...(shares > 0n ? pool : pool.slice(0, -1)),
+    // Leaving a pool whole leaves a share balance of zero on the ledger, not none.
+    ...phoenixLpEntries(POOL.address, POOL.wasmHash!, SHARE, HOLDER, shares),
     accountLedgerEntry(HOLDER, { sequence: String(sequence), numSubEntries: 0 }),
   ];
   return new Map(entries.map((e) => [e.key.toXDR("base64"), e.val]));
@@ -138,6 +147,17 @@ interface RpcRequest {
   id: number;
   method: string;
   params?: { keys?: string[]; transaction?: string };
+}
+
+/** Whether an RPC request asks how much of the token the account holds. */
+export function asksForTheToken(body: string): boolean {
+  const { method, params = {} } = JSON.parse(body) as RpcRequest;
+  if (method !== "simulateTransaction") return false;
+  const { contractAddress, functionName } = calledIn(params.transaction!);
+  return (
+    functionName.toString() === "balance" &&
+    Address.fromScAddress(contractAddress).toString() === PAID_TOKEN
+  );
 }
 
 const FEES = Object.fromEntries(

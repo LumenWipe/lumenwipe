@@ -3,6 +3,7 @@ import { rpc } from "@stellar/stellar-sdk";
 import type { Network } from "@/config/networks";
 import { rpcProviders, RPC_URLS, RPC_HEADERS, type ProviderEndpoint } from "@/config/networks";
 import {
+  MAX_PROVIDER_GAP_LEDGERS,
   RPC_BEHIND_RETRY_MS,
   RPC_BEHIND_WAIT_MS,
   RPC_MAX_LEDGER_AGE_SECONDS,
@@ -25,6 +26,7 @@ import { recordProviderFailover } from "./provider-failover";
 import {
   againIfCut,
   parseRetryAfter,
+  pause,
   UpstreamError,
   type UpstreamErrorKind,
 } from "./upstream-client";
@@ -112,10 +114,8 @@ function serversFor(network: Network, provider: ProviderEndpoint): ProviderServe
   let servers = providerServers.get(key);
   if (!servers) {
     servers = {
-      reads: paceRequests(buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS, provider })),
-      simulation: paceRequests(
-        buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS, provider })
-      ),
+      reads: pacedServer(network, { timeout: RPC_READ_TIMEOUT_MS, provider }),
+      simulation: pacedServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS, provider }),
     };
     providerServers.set(key, servers);
   }
@@ -318,6 +318,18 @@ export async function requestLedger(network: Network): Promise<LatestLedger> {
   return read;
 }
 
+const accountLedgerKey = (network: Network): string => `account-ledger:${network}`;
+
+/**
+ * Tells the request which ledger its account was read at, each time it reads it. From then on a round
+ * that builds takes no answer about the ledger from before it. What the account had done by then shows
+ * in its body, so an RPC node that has not got there yet would miss a deposit the account just made,
+ * and nothing after would tell.
+ */
+export function noteAccountLedger(network: Network, ledger: number): void {
+  currentProviderPins()?.set(accountLedgerKey(network), ledger);
+}
+
 /** The ledger a Horizon-compatible snapshot is judged against. */
 export async function rpcReferenceLedger(network: Network): Promise<number> {
   try {
@@ -391,10 +403,10 @@ class MalformedRpcAnswer extends Error {
   }
 }
 
-/** An answer from a ledger older than one its provider had already shown the request. */
+/** An answer from a ledger older than one the request had already been shown. */
 class OlderRpcAnswer extends Error {
   constructor() {
-    super("The data provider went back to an older ledger.");
+    super("The data provider answered from an older ledger.");
     this.name = "OlderRpcAnswer";
   }
 }
@@ -530,18 +542,6 @@ function retryAfterMsOf(error: unknown): number | null {
   return parseRetryAfter(headers.get("Retry-After"), Date.now(), RPC_MAX_RETRY_AFTER_MS);
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
-}
-
 /**
  * True when the provider turned the call away without running it: a 429, or a full simulation
  * queue. The Blend SDK's own client rejects with the JSON-RPC error itself.
@@ -656,8 +656,8 @@ function callPinned(network: Network, prop: PropertyKey, args: unknown[]): Promi
  * its callers.
  */
 function withRequestDeadline(network: Network): rpc.Server {
-  const reads = paceRequests(buildRpcServer(network, { timeout: RPC_READ_TIMEOUT_MS }));
-  const simulation = paceRequests(buildRpcServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS }));
+  const reads = pacedServer(network, { timeout: RPC_READ_TIMEOUT_MS });
+  const simulation = pacedServer(network, { timeout: RPC_SIMULATE_TIMEOUT_MS });
   return new Proxy(reads, {
     get(target, prop) {
       const owner = SIMULATION_METHODS.has(prop) ? simulation : target;
@@ -781,9 +781,10 @@ async function noOlderThan(
  * The provider may answer each call from another node, and one can be a ledger behind. What a
  * transaction is built on must not go back in time: after a position is seen gone, a balance from
  * before the exit would leave out what it paid. So an answer about the ledger counts only if it is
- * no older than any the request had from this provider when it asked.
+ * no older than any the request had from this provider when it asked, nor than its account.
  */
-function paceRequests(server: rpc.Server): rpc.Server {
+function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1]): rpc.Server {
+  const server = buildRpcServer(network, opts);
   const client = server.httpClient;
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
   const url = String(server.serverURL);
@@ -792,8 +793,9 @@ function paceRequests(server: rpc.Server): rpc.Server {
     const method = methodOf(args[1]);
     if (method === "sendTransaction") return post(...args);
     const readSoFar = currentProviderPins();
-    const newest = (): number => (readSoFar?.get(newestKey) as number | undefined) ?? 0;
-    const oldest = isBuildingNothing() ? 0 : newest();
+    const shown = (key: string): number => (readSoFar?.get(key) as number | undefined) ?? 0;
+    const accountLedger = shown(accountLedgerKey(network));
+    const oldest = isBuildingNothing() ? 0 : Math.max(shown(newestKey), accountLedger);
     const send = (leaves?: () => void): Promise<RpcResponse> =>
       inTurn(pacerFor(server.serverURL), 1, () => {
         leaves?.();
@@ -801,11 +803,18 @@ function paceRequests(server: rpc.Server): rpc.Server {
       });
     const isRepeatable = typeof method === "string" && isRead(method);
     const ask = (): Promise<RpcResponse> => (isRepeatable ? againIfCut(send, wasCut) : send());
-    const warn = (behind: number): void =>
+    const onOlder = (behind: number): void => {
       logger.warn({ message: "older rpc answer", from: server.serverURL.hostname, method, behind });
-    const answer = STATE_METHODS.has(method) ? noOlderThan(oldest, url, ask, warn) : ask();
+      // This far apart there is nothing to wait for. An RPC with others to take its place has passed
+      // its health check, so it is Horizon that is wrong about the network.
+      const newest = Math.max(shown(newestKey), oldest - behind);
+      if (accountLedger - newest > MAX_PROVIDER_GAP_LEDGERS) {
+        throw new UpstreamError("unavailable", "horizon");
+      }
+    };
+    const answer = STATE_METHODS.has(method) ? noOlderThan(oldest, url, ask, onOlder) : ask();
     return answer.then((response) => {
-      readSoFar?.set(newestKey, Math.max(newest(), ledgerOfResponse(response) ?? 0));
+      readSoFar?.set(newestKey, Math.max(shown(newestKey), ledgerOfResponse(response) ?? 0));
       return response;
     });
   }) as typeof client.post;

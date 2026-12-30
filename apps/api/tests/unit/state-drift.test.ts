@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Asset, Keypair, LiquidityPoolId, rpc, type xdr } from "@stellar/stellar-sdk";
-import type { AccountState } from "@lumenwipe/types";
+import type { AccountState, SorobanTokensResult } from "@lumenwipe/types";
 import { inRequestContext } from "../support/request-context";
 import { healthAnswer, latestLedger } from "../support/rpc-fixtures";
 import * as rpcModule from "@/lib/stellar/rpc";
@@ -9,10 +9,17 @@ import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import * as issuance from "@/lib/close-api/issuance-preflight";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { confirmLedgerState, findStateDrift } from "@/lib/close-api/state-drift";
+import {
+  assertNothingTaken,
+  assertStillHeld,
+  confirmLedgerState,
+  confirmTokenBalances,
+  findStateDrift,
+} from "@/lib/close-api/state-drift";
 import { RPC_FALLBACKS, RPC_URLS } from "@/config/networks";
 import { readLiveLedger, RPC_LEDGER_KEY_LIMIT } from "@/lib/stellar/live-ledger";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AccountStateChangedError } from "@/lib/utils/errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
@@ -238,6 +245,134 @@ describe("findStateDrift", () => {
       "thresholds changed"
     );
   });
+});
+
+describe("a snapshot from before the ledger it is compared with", () => {
+  // `ledgerServer` answers from ledger 1,000.
+  const confirmedFrom = (snapshotLedger: number | undefined, spec: AccountEntrySpec = agreeing) =>
+    confirmLedgerState(
+      state({ snapshotLedger }),
+      ledgerServer(() => [accountLedgerEntry(SOURCE, spec)])
+    );
+  const outage = { name: "UpstreamError", kind: "unavailable", target: "horizon" };
+
+  test("twelve ledgers are a slow round, thirteen a late provider", async () => {
+    expect(await confirmedFrom(1_000 - 12)).toBe(SEQUENCE);
+    await expect(confirmedFrom(1_000 - 13)).rejects.toMatchObject(outage);
+  });
+
+  test("a provider that is behind is an outage, not a change of the account", async () => {
+    const changed = { ...agreeing, sequence: String(BigInt(SEQUENCE) + 1n) };
+    await expect(confirmedFrom(1_000 - 12, changed)).rejects.toBeInstanceOf(
+      AccountStateChangedError
+    );
+    await expect(confirmedFrom(1_000 - 13, changed)).rejects.toMatchObject(outage);
+  });
+
+  test("a snapshot that does not say its ledger is judged by its entries alone", async () => {
+    expect(await confirmedFrom(undefined)).toBe(SEQUENCE);
+  });
+});
+
+describe("confirmTokenBalances", () => {
+  const [TOKEN, OTHER] = ["first", "second"];
+  const read = (balances: Record<string, string>, unreadable: string[] = []) =>
+    ({
+      tokens: Object.entries(balances).map(([contract, balance]) => ({
+        contract,
+        balance,
+        symbol: null,
+        decimals: null,
+        sources: ["list"],
+      })),
+      unreadable,
+      coverage: [],
+      eventsScanned: null,
+      warnings: [],
+    }) satisfies SorobanTokensResult;
+  const confirm = (
+    before: SorobanTokensResult | undefined,
+    again: SorobanTokensResult,
+    ...left: string[]
+  ) => confirmTokenBalances({ sorobanTokens: before }, new Set(left), async () => again);
+
+  test("the same tokens are confirmed, whatever there is of each by then", async () => {
+    await confirm(read({ [TOKEN]: "5", [OTHER]: "7" }), read({ [OTHER]: "7", [TOKEN]: "5" }));
+    await confirm(read({ [TOKEN]: "5" }), read({ [TOKEN]: "6" }));
+    await confirm(read({ [TOKEN]: "5" }), read({}));
+    await confirm(read({ [TOKEN]: "0" }), read({}));
+    await confirm(undefined, read({ [TOKEN]: "0" }));
+  });
+
+  test("a token that arrived is a change of state", async () => {
+    for (const [before, again] of [
+      [undefined, { [TOKEN]: "5" }],
+      [{ [TOKEN]: "0" }, { [TOKEN]: "5" }],
+      [{ [OTHER]: "7" }, { [OTHER]: "7", [TOKEN]: "5" }],
+    ] satisfies Array<[Record<string, string> | undefined, Record<string, string>]>) {
+      await expect(confirm(before && read(before), read(again))).rejects.toBeInstanceOf(
+        AccountStateChangedError
+      );
+    }
+  });
+
+  test("a token nobody could read before may be silent again, but not hold anything", async () => {
+    const before = read({ [OTHER]: "7" }, [TOKEN]);
+    await confirm(before, read({ [OTHER]: "7" }, [TOKEN]));
+    await confirm(before, read({ [OTHER]: "7", [TOKEN]: "0" }));
+    await expect(confirm(before, read({ [TOKEN]: "5" }))).rejects.toBeInstanceOf(
+      AccountStateChangedError
+    );
+    await expect(confirm(before, read({}, [TOKEN, OTHER]))).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  test("a token that can no longer be read is an outage", async () => {
+    for (const before of [undefined, read({}), read({ [TOKEN]: "5" })]) {
+      await expect(confirm(before, read({}, [TOKEN]))).rejects.toMatchObject({
+        name: "UpstreamError",
+        kind: "unavailable",
+        target: "rpc",
+      });
+    }
+  });
+
+  test("a token that stays behind holds nothing up, and speaks for no other", async () => {
+    await confirm(read({}), read({ [TOKEN]: "5" }), TOKEN);
+    await confirm(read({ [TOKEN]: "0" }), read({}, [TOKEN]), TOKEN);
+    await expect(confirm(read({}), read({ [OTHER]: "5" }), TOKEN)).rejects.toBeInstanceOf(
+      AccountStateChangedError
+    );
+    await expect(confirm(read({}), read({}, [TOKEN, OTHER]), TOKEN)).rejects.toBeInstanceOf(
+      UpstreamError
+    );
+  });
+});
+
+test("a token that is gone, or any part of a classic asset, is a change of state", () => {
+  for (const [before, now, tokenGoesOn, classicGoesOn] of [
+    [0n, 0n, true, true],
+    [0n, 5n, true, true],
+    [5n, 5n, true, true],
+    [1n, 5n, true, true],
+    [5n, 4n, true, false],
+    [5n, 1n, true, false],
+    [1n, 0n, false, false],
+    [5n, 0n, false, false],
+  ] as const) {
+    const goesOn = (check: typeof assertStillHeld): boolean => {
+      try {
+        check("it", before, now);
+        return true;
+      } catch (e) {
+        expect(e).toBeInstanceOf(AccountStateChangedError);
+        return false;
+      }
+    };
+    expect([goesOn(assertStillHeld), goesOn(assertNothingTaken)]).toEqual([
+      tokenGoesOn,
+      classicGoesOn,
+    ]);
+  }
 });
 
 describe("readLiveLedger", () => {

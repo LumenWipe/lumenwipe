@@ -71,11 +71,23 @@ function unsupportedBlock(target: ExitTarget): ExitTargetBlock {
   );
 }
 
+/** Nothing of the position is left on the ledger. Detection can lag it by a snapshot, so a position
+ *  exited in a previous round may still be reported. */
+const isGone = ({ next, blockers }: ExitRunResult): boolean =>
+  next === null && blockers.length > 0 && blockers.every((b) => b.code === EXIT_POSITION_GONE);
+
+/**
+ * The next step out of a target, or why there is none. Of positions that are exited apart, a round
+ * takes the first exit that can be built and asks about no other. The plan asks about all of them:
+ * one that cannot be exited speaks for the contract there, so the user hears of it before signing
+ * anything.
+ */
 async function assessTarget(
   target: ExitTarget,
   ctx: ExitContext,
   run: typeof runExitAdapter,
-  rpc: ExitRpc
+  rpc: ExitRpc,
+  asksAboutAll: boolean
 ): Promise<TargetOutcome> {
   const adapter = exitAdapterFor(target.protocol);
   const exitable = exitablePositions(target);
@@ -84,13 +96,18 @@ async function assessTarget(
     return carryTexts(block, { kind: "blocked", ...block });
   }
   // Whole-position adapters (Blend) plan the entire pool from any one of its positions.
-  const result = await run(adapter, exitable[0]!, ctx, { rpc });
-  if (result.next !== null) return { kind: "exitable", result: { ...result, next: result.next } };
-  // Detection can lag the ledger by a snapshot: a position already exited on a previous round may
-  // still be reported. "Gone" means nothing is left there - move on.
-  const gone =
-    result.blockers.length > 0 && result.blockers.every((b) => b.code === EXIT_POSITION_GONE);
-  if (gone) return { kind: "gone" };
+  let exit: TargetOutcome | undefined;
+  const stuck: ExitRunResult[] = [];
+  for (const position of adapter.exitsApart ? exitable : exitable.slice(0, 1)) {
+    const result = await run(adapter, position, ctx, { rpc });
+    if (result.next !== null) {
+      exit ??= { kind: "exitable", result: { ...result, next: result.next } };
+      if (!asksAboutAll) return exit;
+    } else if (!isGone(result)) stuck.push(result);
+  }
+  // The contract is left behind as a whole, so one position that may not be speaks for all of them.
+  const result = stuck.find(({ leaveEligible }) => !leaveEligible) ?? stuck[0];
+  if (!result) return exit ?? { kind: "gone" };
   const first = result.blockers[0];
   const fallback = text("exit.round.fallback");
   const outcome: TargetOutcome = {
@@ -142,7 +159,7 @@ export async function buildExitRound(
 
   for (let i = 0; i < targets.length; i++) {
     const target = targets[i]!;
-    const outcome = await assessTarget(target, ctx, run, deps.rpc);
+    const outcome = await assessTarget(target, ctx, run, deps.rpc, false);
     if (outcome.kind === "gone") continue;
     if (outcome.kind === "blocked") {
       if (outcome.leaveEligible && leaveBehind.has(target.contract)) continue;
@@ -219,7 +236,7 @@ export async function preflightExitTargets(
   const ctx = exitContext(accountState, network, accountState.sequence, deps.now);
   const run = deps.runExitAdapter ?? runExitAdapter;
   const outcomes = await mapConcurrent(targets, EXIT_PREFLIGHT_CONCURRENCY, (t) =>
-    assessTarget(t, ctx, run, deps.rpc)
+    assessTarget(t, ctx, run, deps.rpc, true)
   );
   outcomes.forEach((outcome, i) => {
     const contract = targets[i]!.contract;

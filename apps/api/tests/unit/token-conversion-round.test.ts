@@ -28,6 +28,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { AccountState } from "@lumenwipe/types";
 import type { QuoteResponse } from "@soroswap/sdk";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import { soroswapQuote } from "../support/quotes";
 import {
   AGGREGATOR_SWAP_FUNCTION,
@@ -678,7 +679,7 @@ const run = (
   );
 
 describe("the token conversion round", () => {
-  test("nothing due: no token answered convert, or the answered one has moved", async () => {
+  test("nothing due: no token answered convert, or the answered one was read as empty", async () => {
     expect(
       await buildTokenConversionRound(
         account("5"),
@@ -690,7 +691,13 @@ describe("the token conversion round", () => {
         roundDeps({ balance: 5n, quotedOut: 1n })
       )
     ).toBeNull();
-    expect(await run(account("5"), { [TOKEN]: "1" }, { balance: 0n, quotedOut: 1n })).toBeNull();
+    expect(await run(account("0"), { [TOKEN]: "1" }, { balance: 0n, quotedOut: 1n })).toBeNull();
+  });
+
+  test("a token that was held when the account was read and is gone now is a change of state", async () => {
+    await expect(
+      run(account("5"), { [TOKEN]: "1" }, { balance: 0n, quotedOut: 1n })
+    ).rejects.toBeInstanceOf(AccountStateChangedError);
   });
 
   test("a missing floor, an unreadable balance, and a lost route are each named", async () => {

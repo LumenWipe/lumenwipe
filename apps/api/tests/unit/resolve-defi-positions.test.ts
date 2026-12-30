@@ -1,6 +1,6 @@
 import { afterEach, test, expect, mock, spyOn } from "bun:test";
 import { Logger } from "@nestjs/common";
-import { Contract, Keypair, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, xdr } from "@stellar/stellar-sdk";
 import { ReadMemo } from "@/common/read-memo";
 import { runInOwnContext } from "@/common/request-context";
 import {
@@ -195,24 +195,39 @@ test("the direct read starts while OctoPos is still thinking, and answers when O
   expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
 });
 
-test("an account OctoPos tracks never waits for the direct read, nor hears of its failure", async () => {
+test("what builds nothing goes on with OctoPos's snapshot alone when the ledger cannot be read", async () => {
   const answers = [
-    () => new Promise<never>(() => undefined),
-    () => Promise.reject(new Error("ECONNRESET")),
-    () => {
-      throw new Error("no reader today");
+    { waited: 0, getLedgerEntries: () => Promise.reject(new Error("ECONNRESET")) },
+    {
+      waited: 0,
+      getLedgerEntries: () => {
+        throw new Error("no reader today");
+      },
+    },
+    {
+      waited: DIRECT_READ_FALLBACK_TIMEOUT_MS,
+      getLedgerEntries: () => new Promise<never>(() => undefined),
     },
   ];
-  for (const getLedgerEntries of answers) {
-    const unhandled = await unhandledDuring(async () => {
-      const result = await resolveDefiPositions(ADDRESS, "mainnet", {
-        octopos: { baseUrl: OCTOPOS_BASE, fetch: fakeFetch(() => jsonResponse(TRACKED)) },
-        directRead: { rpc: fakeRpcServer({ getLedgerEntries }), registryEntries: [PHOENIX_ENTRY] },
-        complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
+  for (const { waited, getLedgerEntries } of answers) {
+    const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
+    try {
+      const unhandled = await unhandledDuring(async () => {
+        const result = await resolveDefiPositions(ADDRESS, "mainnet", {
+          octopos: { baseUrl: OCTOPOS_BASE, fetch: fakeFetch(() => jsonResponse(TRACKED)) },
+          directRead: {
+            rpc: fakeRpcServer({ getLedgerEntries }),
+            registryEntries: [PHOENIX_ENTRY],
+          },
+          complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
+        });
+        expect(result.source).toBe("empty");
+        expect(clock.elapsed()).toBe(waited);
       });
-      expect(result.source).toBe("empty");
-    });
-    expect(unhandled).toEqual([]);
+      expect(unhandled).toEqual([]);
+    } finally {
+      clock.restore();
+    }
   }
 });
 
@@ -650,7 +665,7 @@ test("a position OctoPos names without a snapshot time is kept, for the gate to 
   const unreadable = { protocol: "phoenix", type: "LP" };
   const kept = async (position: object) => {
     const answer = () => jsonResponse({ ...TRACKED, positions: [position], timestamp: null });
-    const result = await detect(answer, mockRpc([]), true);
+    const result = await detect(answer, holding(0n), true);
     expect(result.source).toBe("empty");
     return assessDefiPositionsGate(result, new Date(), 0, true).map((b) => b.code);
   };
@@ -761,11 +776,57 @@ test("a round that builds takes a check that finished, even against a registry p
   expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
 });
 
-test("a round that builds goes on without a direct read when OctoPos tracks the account", async () => {
-  const result = await detect(
-    () => jsonResponse(TRACKED),
-    failingWith(new Error("ECONNRESET")),
-    true
+/** OctoPos's answer for an account it tracks, as it stood up to two minutes ago. */
+const tracked =
+  (...positions: object[]) =>
+  () =>
+    jsonResponse({ ...TRACKED, source: "snapshot", positions });
+const sharesIn = (poolAddress: string, shareAmount: string) => ({
+  protocol: "phoenix",
+  type: "LP",
+  poolAddress,
+  shareAmount,
+});
+const OTHER_POOL = Address.contract(Buffer.alloc(32, 9)).toString();
+
+/** A plan must show what the round after it will find, so both read an account the same way. */
+const PLAN_AND_ROUND = [false, true];
+
+test("the ledger has the last word on a contract it shows, and a snapshot adds the others", async () => {
+  // A second position in the first pool, which the account has left since.
+  const octopos = tracked(
+    sharesIn(PHOENIX_POOL, "7"),
+    sharesIn(PHOENIX_POOL, "3"),
+    sharesIn(OTHER_POOL, "5")
   );
-  expect(result.source).toBe("empty");
+  for (const mustFinish of PLAN_AND_ROUND) {
+    const { source, timestamp, positions } = await detect(octopos, HELD, mustFinish);
+    expect([source, timestamp]).toEqual(["snapshot", TRACKED.timestamp]);
+    expect(positions.map((p) => [p.contractAddress, "shareAmount" in p && p.shareAmount])).toEqual([
+      [PHOENIX_POOL, "420000000"],
+      [OTHER_POOL, "5"],
+    ]);
+  }
+});
+
+test("a deposit made after the snapshot is seen", async () => {
+  for (const mustFinish of PLAN_AND_ROUND) {
+    const { positions } = await detect(tracked(), HELD, mustFinish);
+    expect(positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
+  }
+});
+
+test("what either of them could not recognize is reported", async () => {
+  const withoutConfig = mockRpc([contractInstanceEntry(PHOENIX_POOL, PHOENIX_WASM_HASH)]);
+  const octopos = tracked({ protocol: "phoenix", type: "LP" });
+  for (const mustFinish of PLAN_AND_ROUND) {
+    const { unrecognizedPositions } = await detect(octopos, withoutConfig, mustFinish);
+    expect(unrecognizedPositions.map((p) => p.rawType)).toEqual(["pool-config-unreadable", "LP"]);
+  }
+});
+
+test("a round that builds does not rest on a snapshot alone when the ledger cannot be read", async () => {
+  const busy = new UpstreamError("rate_limited", "rpc");
+  await expect(detect(tracked(), failingWith(busy), true)).rejects.toBe(busy);
+  expect((await detect(tracked(), failingWith(busy), false)).source).toBe("snapshot");
 });

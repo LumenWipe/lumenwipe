@@ -184,7 +184,8 @@ export function parseRetryAfter(header: string | null, now: number, maxMs: numbe
   return Math.min(ms, maxMs);
 }
 
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
+/** Ends after `ms`, or as soon as the signal fires. */
+export const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal.aborted) return resolve();
     const done = (): void => {
@@ -268,7 +269,7 @@ export async function upstreamGetJson<T>(
   const doFetch = countedFetch(upstream, network ?? "unknown", options.fetch ?? globalThis.fetch);
   const deadline = resolveDeadline(options.deadline);
   const random = options.random ?? Math.random;
-  const sleep = options.sleep ?? defaultSleep;
+  const sleep = options.sleep ?? pause;
   const now = options.now ?? Date.now;
   const fail: (kind: UpstreamErrorKind) => never = (kind) =>
     failWith(new UpstreamError(kind, target), upstream, network);

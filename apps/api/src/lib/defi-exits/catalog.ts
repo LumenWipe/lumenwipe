@@ -17,8 +17,9 @@ import { soroswapExitAdapter } from "./soroswap";
  * The plug-in contract an adapter must honor beyond the interface itself: it is run ONCE per
  * (protocol, contract) target, handed the first position it supports, and is expected to plan the
  * whole position at that contract from it (a Blend pool exits as one unit; an LP pair has one
- * balance); and it must report a position that no longer exists with `EXIT_POSITION_GONE`, the
- * one code the round builder reads as "done here" rather than "refuse".
+ * balance), unless it declares `exitsApart` and is run for each; and it must report a position that
+ * no longer exists with `EXIT_POSITION_GONE`, the one code the round builder reads as "done here"
+ * rather than "refuse".
  */
 export type AnyExitAdapter = ExitAdapter<DefiPosition, unknown>;
 

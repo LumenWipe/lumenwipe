@@ -10,7 +10,7 @@ import type {
 import { mirrorSnapshot } from "./fixtures/ledger-trustlines";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
-import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { readsNoToken, stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import * as rpcModule from "@/lib/stellar/rpc";
 import { ALL_ON } from "@/config/kill-switches";
 import { buildCloseTransactions, planRefusal } from "@/lib/close-api/build-transactions";
@@ -216,7 +216,18 @@ describe("close/transactions and a position with no exit", () => {
     stubRpc();
     const runExitAdapter = mock(() => Promise.reject(new Error("an exit was asked for")));
     const deps = { runExitAdapter, leaveBehind };
-    const result = buildCloseTransactions(ALL_ON, account, DEST, {}, "testnet", null, {}, {}, deps);
+    const result = buildCloseTransactions(
+      ALL_ON,
+      account,
+      DEST,
+      {},
+      "testnet",
+      null,
+      {},
+      {},
+      deps,
+      { readAgain: readsNoToken }
+    );
     return { result, runExitAdapter };
   }
 

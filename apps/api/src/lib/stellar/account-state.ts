@@ -1,3 +1,4 @@
+import { HORIZON_BEHIND_RETRY_MS, MAX_PROVIDER_GAP_LEDGERS } from "@/config/constants";
 import {
   type Network,
   OCTOPOS_API_URL_MAINNET,
@@ -26,7 +27,7 @@ import {
 import { createDeadline, type Deadline } from "@/common/deadline";
 import { runBuildingNothing } from "@/common/request-context";
 import { ACCOUNT_INDEX_RESERVE_MS, readIndexedAccount, type AccountIndex } from "./indexed-account";
-import { resolveDeadline, UpstreamError } from "./upstream-client";
+import { pause, resolveDeadline, UpstreamError } from "./upstream-client";
 import {
   defaultSorobanTokensDeps,
   discoverSorobanTokens,
@@ -41,7 +42,13 @@ import {
 import { enrichDefiPositions, knownTokensFor } from "@/lib/defi-positions/enrich";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { parseLedgerCloseTime } from "./claim-predicates";
-import { getRpcServer, pinRpcProvider, requestLedger, rpcReferenceLedger } from "./rpc";
+import {
+  getRpcServer,
+  noteAccountLedger,
+  pinRpcProvider,
+  requestLedger,
+  rpcReferenceLedger,
+} from "./rpc";
 import { MEMO_REQUIRED_DATA_NAME } from "./memo-required";
 import { readLiquidityPools } from "./liquidity-pools";
 import { Logger } from "@nestjs/common";
@@ -350,12 +357,30 @@ interface ReadOrder {
 /** The body is asked for first: later reads wait for it, and over new connections the first request
  *  is answered soonest. It is also judged first: when it says there is no such account, that is the
  *  answer, whatever happened to the collections. */
-async function readAccount(address: string, deps: HorizonDeps, { atOnce, positions }: ReadOrder) {
-  const body = readAccountBody(address, deps);
+async function readAccount(
+  address: string,
+  network: Network,
+  deps: HorizonDeps,
+  { atOnce, positions }: ReadOrder
+) {
+  let accountLedger = null as number | null;
+  const body = readAccountBody(address, {
+    ...deps,
+    onLedger: (ledger) => {
+      accountLedger = ledger;
+      if (!atOnce) noteAccountLedger(network, ledger);
+      deps.onLedger?.(ledger);
+    },
+  });
   const early = atOnce ? ahead(readCollections(address, deps)) : null;
   const account = await body;
   const detection = positions();
-  return { account, detection, ...(await (early ?? readCollections(address, deps))) };
+  return {
+    account,
+    accountLedger,
+    detection,
+    ...(await (early ?? readCollections(address, deps))),
+  };
 }
 
 interface LedgerRecord {
@@ -380,30 +405,44 @@ function recordLedgers(deps: HorizonDeps): LedgerRecord {
   };
 }
 
-/** Judged on the oldest read. */
-function keepsUp(read: LedgerRecord, reference: number | null): boolean {
+/** Whether the lists asked for after the account's body come from no earlier than it. A provider's
+ *  nodes are not all on one ledger, and one that is behind misses what the account did last. */
+function inOrder(
+  { atOnce }: ReadOrder,
+  { ledgers }: LedgerRecord,
+  accountLedger: number | null
+): boolean {
+  return atOnce || accountLedger === null || Math.min(...ledgers) >= accountLedger;
+}
+
+/** Judged on the oldest read. For a round that builds, on the newest too: no answer of the RPC would
+ *  count for an account far ahead of it, and the next provider may be right about the network. */
+function keepsUp({ atOnce }: ReadOrder, read: LedgerRecord, reference: number | null): boolean {
   if (reference === null) return true;
+  if (read.isMissing() || read.ledgers.length === 0) return false;
+  const isFarAhead = Math.max(...read.ledgers) - reference > MAX_PROVIDER_GAP_LEDGERS;
   return (
-    !read.isMissing() &&
-    read.ledgers.length > 0 &&
-    reference - Math.min(...read.ledgers) <= MAX_SNAPSHOT_LEDGER_SPAN
+    (atOnce || !isFarAhead) && reference - Math.min(...read.ledgers) <= MAX_SNAPSHOT_LEDGER_SPAN
   );
 }
 
 /**
  * Reads the Horizon part once more, and refuses when it still does not settle on one ledger. A
- * provider behind the network is judged first and ends as an outage: left to the span check, its
- * old state would read as the account having changed.
+ * provider behind the network, or whose lists are behind the account it gave, is judged first and
+ * ends as an outage: left to the span check, its old state would read as the account having changed.
  */
 async function rereadSnapshot(
   address: string,
+  network: Network,
   deps: HorizonDeps,
   reference: number | null,
   order: ReadOrder
 ) {
   const recorded = recordLedgers(deps);
-  const read = await readAccount(address, recorded.deps, order);
-  if (!keepsUp(recorded, reference)) throw new UpstreamError("unavailable", "horizon");
+  const read = await readAccount(address, network, recorded.deps, order);
+  if (!keepsUp(order, recorded, reference) || !inOrder(order, recorded, read.accountLedger)) {
+    throw new UpstreamError("unavailable", "horizon");
+  }
   const { ledgers } = recorded;
   if (!withinLedgerSpan(ledgers)) {
     throw new AccountStateChangedError(
@@ -439,20 +478,27 @@ async function readIndexedSnapshot(address: string, index: AccountIndex, detecti
  *  providers would mean nothing. */
 async function readSnapshot(
   address: string,
+  network: Network,
   deps: HorizonDeps,
   referenceRead: Promise<number | null>,
   order: ReadOrder
 ) {
   const first = recordLedgers(deps);
-  const read = await readAccount(address, first.deps, order);
+  const read = await readAccount(address, network, first.deps, order);
   const reference = await referenceRead;
+  const ordered = inOrder(order, first, read.accountLedger);
+  if (ordered && keepsUp(order, first, reference) && withinLedgerSpan(first.ledgers)) {
+    return { ...read, ledgers: first.ledgers, source: deps };
+  }
+  // A list from before the account is one its node gets past in a moment. At once, the second read
+  // could meet the two nodes the same way.
+  if (!ordered) {
+    const sleep = deps.client?.sleep ?? pause;
+    await sleep(HORIZON_BEHIND_RETRY_MS, resolveDeadline(deps.deadline).signal);
+  }
   // The reference can be newer than reads that did not wait for it, so a provider that looks late
   // is asked again before it counts as one.
-  const settled = keepsUp(first, reference) && withinLedgerSpan(first.ledgers);
-  const snapshot = settled
-    ? { ...read, ledgers: first.ledgers }
-    : await rereadSnapshot(address, deps, reference, order);
-  return { ...snapshot, source: deps };
+  return { ...(await rereadSnapshot(address, network, deps, reference, order)), source: deps };
 }
 
 /** Async, so that dependencies which cannot even be built fail the token read and nothing else. */
@@ -558,7 +604,7 @@ export async function readAccountStateFrom(
   // A reference that failed is the RPC's outage, reported below. It is no verdict on Horizon.
   const judgedAgainst = reference.catch(() => null);
   const snapshot = await withHorizonFailover(network, deps, fallbacks, (attempt) =>
-    readSnapshot(address, attempt, judgedAgainst, order)
+    readSnapshot(address, network, attempt, judgedAgainst, order)
   ).catch((error: unknown) => {
     if (!index || !isRetryableProviderFailure(error)) throw error;
     const last = fallbacks.at(-1) ?? deps;

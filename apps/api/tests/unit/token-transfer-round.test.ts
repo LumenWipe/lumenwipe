@@ -20,6 +20,7 @@ import {
   TokenTransferBlockedError,
   buildTokenTransferRound,
 } from "@/lib/close-api/token-transfer-round";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { contractSimulation } from "./fixtures/fake-exit-adapter";
 import { getFeeStatsAt } from "../support/rpc-fixtures";
@@ -243,13 +244,14 @@ describe("the Soroban token transfer round", () => {
     expect(rpc.simulated.map((c) => c.fn)).toEqual(["balance"]);
   });
 
-  test("one token per round, in a stable order, and a balance already moved is skipped for the next", async () => {
-    const state = account([
-      { contract: TOKEN_B, balance: "5" },
-      { contract: TOKEN_A, balance: "5" },
-    ]);
+  test("one token per round, in a stable order, and one read as empty is skipped for the next", async () => {
+    const holding = (a: string, b: string) =>
+      account([
+        { contract: TOKEN_B, balance: b },
+        { contract: TOKEN_A, balance: a },
+      ]);
     const first = await build(
-      state,
+      holding("5", "5"),
       { [TOKEN_A]: "transfer", [TOKEN_B]: "transfer" },
       { [TOKEN_A]: DEST, [TOKEN_B]: DEST },
       { balances: { [TOKEN_A]: 5n, [TOKEN_B]: 5n } }
@@ -261,10 +263,10 @@ describe("the Soroban token transfer round", () => {
     ).toBe([TOKEN_A, TOKEN_B].sort()[0]);
     expect(first!.remainingSteps).toBe(1);
 
-    // The next round finds the first token gone and moves straight to the second.
+    // The next round reads the first token as empty and moves straight to the second.
     const [moved, next] = [TOKEN_A, TOKEN_B].sort();
     const second = await build(
-      state,
+      moved === TOKEN_A ? holding("0", "5") : holding("5", "0"),
       { [TOKEN_A]: "transfer", [TOKEN_B]: "transfer" },
       { [TOKEN_A]: DEST, [TOKEN_B]: DEST },
       { balances: { [moved!]: 0n, [next!]: 5n } }
@@ -278,12 +280,28 @@ describe("the Soroban token transfer round", () => {
 
     // Both gone: nothing left for this round.
     const done = await build(
-      state,
+      holding("0", "0"),
       { [TOKEN_A]: "transfer", [TOKEN_B]: "transfer" },
       { [TOKEN_A]: DEST, [TOKEN_B]: DEST },
       { balances: { [TOKEN_A]: 0n, [TOKEN_B]: 0n } }
     );
     expect(done).toBeNull();
+  });
+
+  test("a token that was held when the account was read and is gone now is a change of state", async () => {
+    const [first, second] = [TOKEN_A, TOKEN_B].sort() as [string, string];
+    for (const other of [0n, 5n]) {
+      const attempt = build(
+        account([
+          { contract: first, balance: "5" },
+          { contract: second, balance: "5" },
+        ]),
+        { [first]: "transfer", [second]: "transfer" },
+        { [first]: DEST, [second]: DEST },
+        { balances: { [first]: 0n, [second]: other } }
+      );
+      await expect(attempt).rejects.toBeInstanceOf(AccountStateChangedError);
+    }
   });
 
   test("tokens left on record, or chosen for conversion, are not this round's business", async () => {

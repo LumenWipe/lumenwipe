@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { Address, Keypair } from "@stellar/stellar-sdk";
+import { MAX_PROVIDER_GAP_LEDGERS } from "@/config/constants";
 import { inRequestContext } from "../support/request-context";
 import { unhandledDuring } from "../support/unhandled-rejections";
 import {
@@ -182,6 +183,25 @@ test("lag at the tolerance passes and one ledger past it does not", async () => 
   expect((await read(chain(atTolerance.fetch, "a", "b"))).snapshotLedger).toBe(REFERENCE - 2);
   const past = fakeProviders({ a: healthy(REFERENCE - 3), b: healthy(REFERENCE) });
   expect((await read(chain(past.fetch, "a", "b"))).snapshotLedger).toBe(REFERENCE);
+});
+
+test("a round that builds leaves a provider far ahead of the RPC for the next one, and an analysis does not", async () => {
+  const most = REFERENCE + MAX_PROVIDER_GAP_LEDGERS;
+  const listsAt =
+    (ledger: number) =>
+    (path: string): FakeAnswer =>
+      healthy(path.includes("/offers") ? ledger : REFERENCE)(path);
+  for (const [first, buildsNothing, used] of [
+    [healthy(most), false, most],
+    [healthy(most + 1), false, REFERENCE],
+    [listsAt(most + 1), false, REFERENCE],
+    [healthy(most + 1), true, most + 1],
+  ] as const) {
+    const fake = fakeProviders({ a: first, b: healthy(REFERENCE) });
+    const state = await read(chain(fake.fetch, "a", "b"), { buildsNothing });
+    expect(state.snapshotLedger).toBe(used);
+    expect(fake.callsOn("b").length > 0).toBe(used === REFERENCE);
+  }
 });
 
 test("lag across every provider is unavailable, never state_changed", async () => {
