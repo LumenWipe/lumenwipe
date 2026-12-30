@@ -27,7 +27,7 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { concept: "clearing key material from memory", preferred: "clear", banned: ["wipe"] },
   {
     concept: "the shared account an exchange close passes through",
-    preferred: "relay account",
+    preferred: "intermediate account",
     banned: ["mediator", "intermediary", "mediador", "intermediario"],
   },
   { concept: "what the wallet asks the user to approve", preferred: "transaction", banned: [] },

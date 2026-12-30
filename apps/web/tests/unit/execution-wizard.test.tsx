@@ -289,7 +289,7 @@ test("execution-wizard › a hash(x) signer among remainingSigners renders its e
 
   expect(await screen.findByText(/hash\(x\) signer/i)).toBeDefined();
   expect(screen.getByPlaceholderText(/hex-encoded preimage/i)).toBeDefined();
-  expect(screen.getByText(/publishes it on the ledger/i)).toBeDefined();
+  expect(screen.getByText(/publishes it on the Stellar network/i)).toBeDefined();
   // Not lumped into the generic "can't yet contribute automatically" line.
   expect(screen.queryByText(/can't yet contribute automatically/i)).toBeNull();
 });
@@ -1008,7 +1008,7 @@ test("execution-wizard › one summary names the account, the review's figure an
   );
   expect(summary.textContent).toContain(`at${destination}`);
   expect(summary.textContent).toContain("This action is permanent. Verify the address carefully.");
-  expect(summary.textContent).not.toContain("relay account");
+  expect(summary.textContent).not.toContain("intermediate account");
 });
 
 test("execution-wizard › without the review's figure the summary says where the XLM goes, and names the relay", () => {
@@ -1018,7 +1018,7 @@ test("execution-wizard › without the review's figure the summary says where th
   expect(screen.queryByTestId("summary-receive")).toBeNull();
   expect(summary.textContent).toContain("Your XLM will be sent to");
   expect(summary.textContent).toContain(
-    "It goes through the relay account that forwards it to the exchange."
+    "It goes through the intermediate account that forwards it to the exchange."
   );
 });
 

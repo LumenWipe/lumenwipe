@@ -198,8 +198,8 @@ test("the groups say what was done, as plain data", () => {
     "USDC → sent to GTHIRDPA…00000000",
     "BURN → returned to issuer",
   ]);
-  expect(byType.REMOVE_TRUSTLINES.summary).toBe("3 trustlines");
-  expect(byType.MERGE.note).toContain("removed from the Stellar ledger");
+  expect(byType.REMOVE_TRUSTLINES.summary).toBe("3 assets added to the account");
+  expect(byType.MERGE.note).toContain("removed from Stellar");
   expect(JSON.parse(JSON.stringify(groups))).toEqual(groups);
 });
 
@@ -213,6 +213,6 @@ test("an incomplete close has no merge group", () => {
 
 test("a relay merge says so", () => {
   const [merge] = buildReceiptGroups(source({ mediatorRequired: true }), "closed");
-  expect(merge.summary).toBe("via relay account to GDESTINA…00000000");
-  expect(merge.note).toContain("relay account");
+  expect(merge.summary).toBe("through the intermediate account to GDESTINA…00000000");
+  expect(merge.note).toContain("intermediate account");
 });

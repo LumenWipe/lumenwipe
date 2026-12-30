@@ -136,7 +136,7 @@ test("grouping by type is a second view, with every step still shown", () => {
     "Close the account and send the XLM",
   ]);
   expect(within(groups[0]).getAllByTestId("plan-step")).toHaveLength(2);
-  expect(screen.getByText(/routed through the shared relay account/)).toBeDefined();
+  expect(screen.getByText(/through the shared intermediate account/)).toBeDefined();
 });
 
 async function review(): Promise<void> {

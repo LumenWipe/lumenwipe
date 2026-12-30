@@ -23,7 +23,7 @@ const en = {
   exchangeHelper: "Copy the address and the memo from your exchange's XLM deposit screen.",
   recognized: (exchange: string): string => `We recognize this address: ${exchange}.`,
   viaRelay: (exchange: string): string =>
-    `It goes through a relay account that forwards it to ${exchange} with your memo.`,
+    `It goes through an intermediate account that forwards it to ${exchange} with your memo.`,
   unknownExchange: "We don't know this exchange, so we can't send to it directly.",
   unknownExchangeSteps: [
     "Close the account into your wallet.",

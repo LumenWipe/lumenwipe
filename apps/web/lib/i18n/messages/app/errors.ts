@@ -310,7 +310,7 @@ const en = {
   preimageMismatch:
     "This preimage does not hash to the signer's key. Double-check what you entered.",
   cosignedMismatch: "The co-signed transaction does not match what you approved.",
-  relayNoSignature: "The relay account did not add its signature.",
+  relayNoSignature: "The intermediate account did not add its signature.",
   sponsorNoFeeBump: "The sponsor did not return a fee-bump transaction.",
   sponsoredMismatch: "The sponsored transaction does not match what you approved.",
   sponsorDroppedSignature: "The sponsor dropped a signature already on this transaction.",
@@ -643,7 +643,7 @@ const es: ErrorCopy = {
   preimageMismatch:
     "El hash de esta preimagen no coincide con la clave del signer (firmante adicional de la cuenta). Revisa lo que ingresaste.",
   cosignedMismatch: "La transacción con la firma conjunta no coincide con lo que aprobaste.",
-  relayNoSignature: "La relay account (cuenta intermedia que reenvía el saldo) no agregó su firma.",
+  relayNoSignature: "La cuenta intermedia no agregó su firma.",
   sponsorNoFeeBump:
     "El patrocinador no devolvió una transacción fee bump (sobre que paga la comisión de otra transacción).",
   sponsoredMismatch: "La transacción patrocinada no coincide con lo que aprobaste.",

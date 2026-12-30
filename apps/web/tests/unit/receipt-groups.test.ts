@@ -206,7 +206,7 @@ test("a group is worded in the reader's language when it has a key", () => {
   const byType = Object.fromEntries(groups().map((g) => [g.type, receiptGroupView(g, "es")]));
   expect(byType.HANDLE_ASSETS!.items).toEqual([{ text: "USDC → enviado a GTHIRDPA…00000000" }]);
   expect(byType.NORMALIZE_SIGNERS!.items[0]!.detail).toBe("peso 2");
-  expect(byType.MERGE!.summary).toBe("a través de la relay account hacia GDESTINA…00000000");
+  expect(byType.MERGE!.summary).toBe("por la cuenta intermedia hacia GDESTINA…00000000");
   expect(byType.EXIT_POSITIONS!.items[0]!.text).toBe(
     "Blend · Comet · Suministro · 10.00 XLM (2.00 como colateral) · 3.99% APY"
   );

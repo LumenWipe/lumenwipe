@@ -60,7 +60,7 @@ test("a partial close shows the incomplete banner with a resume link and no succ
   const { container } = await show();
 
   expect(screen.queryByText("Account closed")).toBeNull();
-  expect(container.textContent).not.toContain("removed from the Stellar ledger");
+  expect(container.textContent).not.toContain("removed from Stellar");
   expect(container.textContent).not.toContain("Account merged");
   // The banner is the status that holds the heading; each copy button has one of its own.
   const banner = screen
