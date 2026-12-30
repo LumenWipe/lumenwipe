@@ -11,33 +11,55 @@ import {
 } from "@/lib/monitors/upstream-budget";
 
 const ENTRIES: BudgetEntry[] = [
-  { provider: "rpc main", networks: ["mainnet"], upstreams: ["rpc"], monthlyRequests: 1000 },
-  { provider: "rpc test", networks: ["testnet"], upstreams: ["rpc"], monthlyRequests: 1000 },
+  {
+    provider: "rpc main",
+    networks: ["mainnet"],
+    upstreams: ["rpc"],
+    monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
+  },
+  {
+    provider: "rpc test",
+    networks: ["testnet"],
+    upstreams: ["rpc"],
+    monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
+  },
   {
     provider: "horizon main",
     networks: ["mainnet"],
     upstreams: ["horizon", "paths"],
     monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
   },
   {
     provider: "horizon test",
     networks: ["testnet"],
     upstreams: ["horizon", "paths"],
     monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
   },
   {
     provider: "shared keys",
     networks: ["mainnet", "testnet"],
     upstreams: ["indexer", "soroswap"],
     monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
   },
   {
     provider: "mainnet only",
     networks: ["mainnet"],
     upstreams: ["defi", "xbull"],
     monthlyRequests: 1000,
+    monthlyProbeRequests: 0,
   },
-  { provider: "unused", networks: ["testnet"], upstreams: ["defi", "xbull"], monthlyRequests: 0 },
+  {
+    provider: "unused",
+    networks: ["testnet"],
+    upstreams: ["defi", "xbull"],
+    monthlyRequests: 0,
+    monthlyProbeRequests: 0,
+  },
 ];
 
 const day = (date: string, counts: Record<string, Record<string, number>>): UsageDay => ({
@@ -55,8 +77,10 @@ const day = (date: string, counts: Record<string, Record<string, number>>): Usag
   ),
 });
 
+const MONTH_START = new Date("2026-11-01T00:00:00Z");
+
 const used = (days: UsageDay[]) =>
-  Object.fromEntries(budgetUse(ENTRIES, days).uses.map((u) => [u.provider, u.used]));
+  Object.fromEntries(budgetUse(ENTRIES, days, MONTH_START).uses.map((u) => [u.provider, u.used]));
 
 describe("budgets", () => {
   test("the committed budgets cover every upstream on every network exactly once", () => {
@@ -70,6 +94,9 @@ describe("budgets", () => {
     );
     expect(() => parseBudgets([{ ...ENTRIES[0], monthlyRequests: 1.5 }, ...ENTRIES])).toThrow(
       "monthlyRequests"
+    );
+    expect(() => parseBudgets([{ ...ENTRIES[0], monthlyProbeRequests: -1 }, ...ENTRIES])).toThrow(
+      "monthlyProbeRequests"
     );
     expect(() => parseBudgets([{ ...ENTRIES[0], upstreams: ["explorer"] }])).toThrow(
       "unknown upstream: explorer"
@@ -108,10 +135,44 @@ describe("use", () => {
   });
 
   test("an upstream the API no longer calls is set apart, not counted", () => {
-    const { unbudgeted } = budgetUse(ENTRIES, [
-      day("2026-11-01", { mainnet: { explorer: 40 }, testnet: { explorer: 2 } }),
-    ]);
+    const { unbudgeted } = budgetUse(
+      ENTRIES,
+      [day("2026-11-01", { mainnet: { explorer: 40 }, testnet: { explorer: 2 } })],
+      MONTH_START
+    );
     expect(unbudgeted).toEqual(["mainnet/explorer", "testnet/explorer"]);
+  });
+
+  describe("the status probe", () => {
+    const probed = ENTRIES.map((e) =>
+      e.provider === "rpc main" ? { ...e, monthlyProbeRequests: 3000 } : e
+    );
+    const rpcMain = (requests: number, now: string) => {
+      const { uses } = budgetUse(
+        probed,
+        [day(now.slice(0, 10), { mainnet: { rpc: requests } })],
+        new Date(now)
+      );
+      return uses.find((u) => u.provider === "rpc main");
+    };
+
+    test("is taken out by the part of the month gone by, so what is left is traffic", () => {
+      expect(rpcMain(1700, "2026-11-11T12:00:00Z")).toMatchObject({ probe: 1050, used: 650 });
+    });
+
+    test("alone never reaches a budget, also on the last day of a 31-day month", () => {
+      expect(rpcMain(3100, "2026-12-31T23:59:59Z")).toMatchObject({ probe: 3100, used: 0 });
+    });
+
+    test("hides no traffic early in the month, before it has spent its share", () => {
+      const use = rpcMain(800, "2026-11-02T00:00:00Z");
+      expect(use).toMatchObject({ probe: 100, used: 700, budget: 1000 });
+      expect(use && overBudget(use)).toBe(true);
+    });
+
+    test("that asked less than expected leaves no negative use", () => {
+      expect(rpcMain(10, "2026-11-20T00:00:00Z")?.used).toBe(0);
+    });
   });
 
   test("70 percent is a finding, just under it is not, and any use of an unused upstream is", () => {

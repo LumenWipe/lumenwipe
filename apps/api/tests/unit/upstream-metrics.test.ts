@@ -686,7 +686,8 @@ describe("durable flush", () => {
   });
 
   describe("budget alerts", () => {
-    // The committed budget for mainnet RPC is 100,000 requests a month: 70 percent is 70,000.
+    // The committed budget for mainnet RPC is 100,000 requests a month, so 70 percent is 70,000. By
+    // the time of the check, 8.5 days into the month, the status probe has asked for 66,101 more.
     const seed = (store: InMemoryUsageStore, date: string, count: number) =>
       store.addUpstreamCounts(date, [
         { network: "mainnet", upstream: "rpc", metric: "requests", count },
@@ -706,18 +707,18 @@ describe("durable flush", () => {
 
     test("nothing is logged below 70 percent of a budget", async () => {
       const store = new InMemoryUsageStore();
-      await seed(store, DAY, 233_294);
+      await seed(store, DAY, 136_099);
       const service = flushService(store);
       recordUpstream("mainnet", "rpc", "requests");
       tick();
       await service.flushIfDue();
-      expect(store.upstream.get(`${DAY}/mainnet/rpc/requests`)).toBe(233_295);
+      expect(store.upstream.get(`${DAY}/mainnet/rpc/requests`)).toBe(136_100);
       expect(budgetLines()).toEqual([]);
     });
 
     test("at 70 percent one line names the budget, with the figures as fields", async () => {
       const store = new InMemoryUsageStore();
-      await seed(store, DAY, 233_295);
+      await seed(store, DAY, 136_100);
       await seed(store, "2026-09-30", 50_000);
       const service = flushService(store);
       recordUpstream("mainnet", "rpc", "requests");
@@ -730,8 +731,9 @@ describe("durable flush", () => {
           networks: ["mainnet"],
           upstreams: ["rpc"],
           percent: 70,
-          used: 233_296,
-          budget: 333_280,
+          used: 70_000,
+          budget: 100_000,
+          probe: 66_101,
         },
       ]);
     });
