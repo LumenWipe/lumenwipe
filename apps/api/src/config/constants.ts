@@ -37,6 +37,11 @@ export const RPC_PROVIDER_COOLDOWN_MS =
   SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS * 1000 + REQUEST_DEADLINE_MS;
 // How long a refused RPC read waits before it is asked again when the refusal names no wait.
 export const RPC_REFUSED_RETRY_MS = 1_000;
+// How long a read goes on asking a provider that answers from before a ledger it had already shown,
+// and the pause between two tries. A ledger closes about every five seconds, so a node that is one
+// behind gets there in that time.
+export const RPC_BEHIND_WAIT_MS = 5_000;
+export const RPC_BEHIND_RETRY_MS = 500;
 // OctoPos is an optional enhancement - fail fast into degraded mode rather than stall the
 // analyze call waiting on a third-party DeFi position provider. An answer's headers and its body
 // get this long each, so with the 1-retry budget in octopos-http.ts the worst case is

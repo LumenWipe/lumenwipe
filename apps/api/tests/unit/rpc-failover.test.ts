@@ -163,10 +163,10 @@ test("the pin holds for the whole request: a primary dying mid-request is not fa
     const server = getRpcServer("testnet");
     await Promise.all([server.getNetwork(), server.getNetwork()]);
     primaryDead = true;
-    await expect(server.getNetwork()).rejects.toBeDefined();
+    await expect(server.getNetwork()).rejects.toMatchObject({ kind: "unavailable" });
   });
   expect(hostsOf(calls, "getHealth")).toEqual([A]);
-  expect(hostsOf(calls, "getNetwork")).toEqual([A, A, A]);
+  expect(hostsOf(calls, "getNetwork")).toEqual([A, A, A, A]);
 });
 
 test("a pinned round reads its latest ledger and everything else from the pinned provider", async () => {
@@ -259,7 +259,7 @@ test("the Blend SDK sees the pinned URL with that provider's headers once the pi
 test("the reference ledger is the pin's, or a read on a lone provider", async () => {
   const calls = fakeRpc({ [A]: dead, [B]: alive(100) });
   expect(await inRequestContext(() => rpcReferenceLedger("testnet"))).toBe(100);
-  expect(hostsOf(calls, "getHealth")).toEqual([A, B]);
+  expect(hostsOf(calls, "getHealth")).toEqual([A, A, B]);
   expect(hostsOf(calls, "getLatestLedger")).toEqual([]);
 
   RPC_FALLBACKS.testnet = [];

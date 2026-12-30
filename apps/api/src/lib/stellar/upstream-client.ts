@@ -196,6 +196,46 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener("abort", done);
   });
 
+/** How soon a connection has to break for its read to be made again. One that cannot be opened takes
+ *  longer to say so, and would only do it twice. */
+export const CUT_WITHIN_MS = 5_000;
+
+/**
+ * Makes a read again, once and at once, when its connection broke before any answer came. One kept
+ * from an earlier request may have been closed by the provider since, and the next request on it is
+ * what finds out. A `read` that waits before its request leaves calls `leaves` then. `wasCut` tells
+ * a broken connection from the other failures.
+ */
+export async function againIfCut<T>(
+  read: (leaves: () => void) => Promise<T>,
+  wasCut: (error: unknown) => boolean
+): Promise<T> {
+  let leftAt = Date.now();
+  const leaves = (): void => {
+    leftAt = Date.now();
+  };
+  try {
+    return await read(leaves);
+  } catch (error) {
+    if (!wasCut(error) || Date.now() - leftAt > CUT_WITHIN_MS) throw error;
+    return read(leaves);
+  }
+}
+
+/** Wraps the fetch of a provider that is only read. A request whose signal has fired is not made
+ *  again. */
+export function fetchAgainIfCut(doFetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  const fetchUpToTwice = (
+    input: Parameters<typeof globalThis.fetch>[0],
+    init?: RequestInit
+  ): Promise<Response> =>
+    againIfCut(
+      () => doFetch(input, init),
+      () => !init?.signal?.aborted
+    );
+  return fetchUpToTwice as typeof globalThis.fetch;
+}
+
 type Outcome =
   | { ok: true; body: unknown }
   | { ok: false; retryable: true; kind: UpstreamErrorKind; retryAfterMs: number | null }
