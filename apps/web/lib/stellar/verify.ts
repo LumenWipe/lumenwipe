@@ -901,7 +901,8 @@ function assertPaysInToRouterOnly(
   subInvocations: { function: string; args: string[] }[],
   router: string
 ): void {
-  if (subInvocations.length !== 1 || subInvocations[0]!.args[1] !== router) {
+  const [payIn, ...others] = subInvocations;
+  if (payIn?.function !== "transfer" || payIn.args[1] !== router || others.length > 0) {
     throw new VerificationError(
       "swap_auth_unexpected_call",
       "A swap would authorize something other than paying in the token you chose to convert."

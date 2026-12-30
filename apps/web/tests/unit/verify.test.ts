@@ -3137,6 +3137,7 @@ test("rejects an execute_strategy swap that authorizes anything but one payment 
       [payIn(), payIn(undefined, { contract: OTHER_TOKEN, function: "swap" })],
       "swap_auth_unexpected_call",
     ],
+    [[payIn(undefined, { contract: OTHER_TOKEN, function: "swap" })], "swap_auth_unexpected_call"],
     [[payIn([SRC, XOXNO_ROUTER, more])], "swap_auth_exceeds_amount"],
   ] as [ExitOp["subInvocations"], VerificationErrorCode][]) {
     expectRefusal(
