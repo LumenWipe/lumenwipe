@@ -18,7 +18,7 @@ import {
   type CodeIdentity,
   type CodeRef,
 } from "@/lib/stellar/contract-instance";
-import { detectDefiPositionsViaDirectRead } from "@/lib/defi-positions/testnet-direct-read";
+import { enumerateAquariusPools } from "@/lib/defi-positions/testnet-direct-read";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
@@ -146,18 +146,34 @@ test.skipIf(!RUN_INTEGRATION)(
   120_000
 );
 
-// An entry is read from one pool and speaks for all of its type. A pool that runs any other code is
-// unknown, and one that could hold a position of any account halts every close of the network, which
-// is what a re-pin merged before the last pool has moved would do.
+// An entry is read from one pool and speaks for all of its type. A pool an upgrade has left behind
+// runs code no entry lists once the new code is pinned, and halts the close of every account that
+// could hold a position in it. So the code of each pool is checked, not only the representative's.
 test.skipIf(!RUN_INTEGRATION)(
-  "no live mainnet contract stops the close of an account that holds nothing",
+  "every live mainnet Aquarius pool runs code the registry lists",
   readStatus.watch(async () => {
-    const holder = Keypair.random().publicKey();
-    const read = await onceMoreIfRateLimited(() =>
-      detectDefiPositionsViaDirectRead(holder, "mainnet")
-    );
-    expect(read.unrecognizedPositions).toEqual([]);
-    expect(read.positions).toEqual([]);
+    const aquarius = entriesForProtocol("mainnet", "aquarius");
+    const router = aquarius.find((e) => e.kind === "router")!;
+    const listed = aquarius.filter((e) => e.kind === "pool");
+    const readPools = async () => {
+      const problems: string[] = [];
+      const pools = await onceMoreIfRateLimited(() =>
+        enumerateAquariusPools(getRpcServer("mainnet"), router, (_, reason) =>
+          problems.push(reason)
+        )
+      );
+      for (const { pool, code } of pools ?? []) {
+        if (code === null || !listed.some((e) => codeMatchesEntry(e, code))) {
+          problems.push(`${pool} runs ${JSON.stringify(code)}`);
+        }
+      }
+      return { count: pools?.length ?? 0, problems };
+    };
+    let read = await readPools();
+    // A node a ledger behind the one that listed a new pool has no entry for it yet.
+    if (read.problems.length > 0) read = await readPools();
+    expect(read.problems).toEqual([]);
+    expect(read.count).toBeGreaterThan(100);
   }),
   120_000
 );

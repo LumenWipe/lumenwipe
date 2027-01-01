@@ -117,9 +117,9 @@ upgrade is applied, the announced one after.
 - The monitor stays quiet when the announced code goes live, and `wasmlock` reports it as drift.
   `bun run wasmlock:repin` moves the hash to `wasmHash` and removes both fields, so the old code stops
   being accepted. Merge that only once every contract that runs the entry's code is on the new one: an
-  entry is read from one pool and speaks for all of its type, and a single pool left behind would be
-  unknown. `mainnet-registry` reads them all. If the protocol cancels the upgrade, remove both fields
-  by hand.
+  entry is read from one pool and speaks for all of its type, and a pool left behind would be unknown.
+  `mainnet-registry.integration.test.ts` checks the code of every mainnet Aquarius pool, so it fails
+  on a re-pin made too early. If the protocol cancels the upgrade, remove both fields by hand.
 
 ## An announced shared release
 
@@ -138,7 +138,8 @@ unknown code can halt every close of the network, so both have to be known befor
   moved: it lists it as left out.
 - Once every contract has moved, replace them by hand with `executableOwner` and `executableTag`, and
   `wasmHash` with the hash the tag holds. Code carried by an instance then stops being accepted. Not
-  before: a pool that has not moved would be unknown.
+  before: a pool that has not moved would be unknown. Not while a later release is announced either:
+  such an entry cannot carry an announced code.
 
 ## Refreshing it
 
