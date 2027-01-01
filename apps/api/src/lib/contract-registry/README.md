@@ -105,7 +105,8 @@ A new code of the Aquarius router makes every read list the pools of each token 
 code is added to `COUNTS_EVERY_POOL` in `src/lib/defi-positions/testnet-direct-read.ts`. That is safe
 and costs a few more calls. Add it once `init_standard_pool`, `init_stableswap_pool` and
 `init_concentrated_pool` have been run with it, simulated on the network or locally on the ledger's
-state, and each has raised the router's `PoolCounter`.
+state, and each has raised the router's `PoolCounter`, and once its Wasm shows that no other function
+adds a pool to `TokensSetPools`.
 
 ## An announced upgrade
 

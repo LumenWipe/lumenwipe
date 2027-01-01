@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+import { Logger } from "@nestjs/common";
 import { Contract, Keypair, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
 import * as fc from "fast-check";
 import type { DefiPositionsResult } from "@lumenwipe/types";
@@ -120,8 +130,17 @@ const smallLedger = (): AmmLedger => ({
   ],
 });
 
+/** Why each list that was set aside was. */
+const setAside: string[] = [];
+
+beforeEach(() => {
+  setAside.length = 0;
+  spyOn(Logger.prototype, "warn").mockImplementation((line: string) => void setAside.push(line));
+});
+
 afterEach(() => {
   setSystemTime();
+  mock.restore();
 });
 
 describe("a sweep fetches ahead what the last one asked for", () => {
@@ -456,10 +475,12 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
       expect.objectContaining({ contractAddress: pool.address, shareAmount: "99" })
     );
     expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    expect(setAside).toEqual(["remembered pools read again on testnet: a code changed"]);
     // What it read is what the next ones remember.
     server.reset();
     await sweep(server.rpc, ALICE);
     expect(server.asked().has(pairIndexId(0))).toBe(false);
+    expect(setAside).toHaveLength(1);
   });
 
   test("pools whose code another contract names are read again when it names a new one", async () => {
@@ -488,23 +509,46 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   );
 
-  test("an old answer about a tag does not speak for the ledger of the balances", async () => {
+  const isAboutTheTag = (keys: xdr.LedgerKey[]): boolean =>
+    keys.some((key) => ledgerKeyId(key) === ledgerKeyId(CODE_TAG_KEY));
+  const flagged = ({ unrecognizedPositions }: DefiPositionsResult) =>
+    unrecognizedPositions.map(({ rawType }) => rawType);
+
+  test.each(["is from an older ledger", "does not say its ledger", "is refused"])(
+    "an answer about a tag that %s does not speak for the ledger of the balances",
+    async (answer) => {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      const { rpc, now } = replaceable(server);
+      await sweep(rpc, BOB);
+      const older = await server.rpc.getLedgerEntries(CODE_TAG_KEY);
+      const undated = { ...older, latestLedger: undefined } as unknown as typeof older;
+      ledger.taggedCode = UNKNOWN_CODE;
+      server.close();
+      let asked = 0;
+      now.getLedgerEntries = async (...keys) => {
+        // The check asks for the tag alone.
+        if (keys.length > 1 || !isAboutTheTag(keys)) return server.rpc.getLedgerEntries(...keys);
+        asked += 1;
+        if (answer === "is refused") throw new Error("boom");
+        return answer === "does not say its ledger" ? undated : older;
+      };
+      expect(flagged(await sweep(rpc, ALICE))).toEqual(["pool-code-unknown"]);
+      expect(asked).toBe(answer === "is from an older ledger" ? 2 : 1);
+    }
+  );
+
+  test("a tag that changed while the list was being read is a change too", async () => {
     const ledger = smallLedger();
     const server = ammRpc(ledger);
-    const { rpc, now } = replaceable(server);
+    const rpc = answering(server, async (...keys) => {
+      const answer = await server.rpc.getLedgerEntries(...keys);
+      if (isAboutTheTag(keys)) ledger.taggedCode = UNKNOWN_CODE;
+      return answer;
+    });
     await sweep(rpc, BOB);
-    const before = await server.rpc.getLedgerEntries(CODE_TAG_KEY);
-    ledger.taggedCode = UNKNOWN_CODE;
-    server.close();
-    // The node that answers about it is a ledger behind, both times.
-    let late = 2;
-    now.getLedgerEntries = async (...keys) => {
-      const isTag = keys.some((key) => ledgerKeyId(key) === ledgerKeyId(CODE_TAG_KEY));
-      return isTag && late-- > 0 ? before : server.rpc.getLedgerEntries(...keys);
-    };
-    const result = await sweep(rpc, ALICE);
-    expect(late).toBeLessThanOrEqual(0);
-    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
+    expect(ledger.taggedCode).toBe(UNKNOWN_CODE);
+    expect(flagged(await sweep(rpc, ALICE))).toEqual(["pool-code-unknown"]);
   });
 
   test("a new code named and taken back in between is a change too", async () => {
@@ -619,11 +663,39 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
       server.withheld.add(tokenSetId(0));
       now.getEvents = getEvents;
       expect({ why, all: await readsEveryPool() }).toEqual({ why, all: true });
+      expect(setAside.at(-1)).toBe(
+        "remembered pools read again on testnet: the provider did not say"
+      );
       server.withheld.clear();
       now.getEvents = server.rpc.getEvents;
       expect({ why, all: await readsEveryPool() }).toEqual({ why, all: false });
     }
   });
+
+  test.each(["contractId", "ledger"])(
+    "a change that does not say its %s can be of any pool",
+    async (field) => {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      const { rpc, now } = replaceable(server);
+      await sweep(rpc, BOB);
+      const pool = ledger.tokenSets[0]!.pools[1]!;
+      Object.assign(pool, { shareToken: randomContract(), shares: { [ALICE]: 51n } });
+      now.getEvents = async (ask) => {
+        const answer = await server.rpc.getEvents(ask);
+        const events = answer.events.map((event): typeof event => ({
+          ...event,
+          [field]: undefined,
+        }));
+        return { ...answer, events };
+      };
+      const result = await sweep(rpc, ALICE);
+      expect(result.positions).toContainEqual(
+        expect.objectContaining({ contractAddress: pool.address, shareAmount: "51" })
+      );
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
+  );
 
   test("a full page of changes counts for the ledgers before its last one", async () => {
     const ledger = smallLedger();
@@ -705,6 +777,30 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   });
 
+  test("a list does not stand when nobody says what that ledger changed", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    const { rpc, now, asks } = replaceable(server);
+    await sweep(rpc, BOB);
+    const pool = ledger.tokenSets[0]!.pools[1]!;
+    let close!: () => void;
+    const closed = new Promise<void>((resolve) => (close = resolve));
+    now.getEvents = async (ask) => {
+      const before = await server.rpc.getEvents(ask);
+      now.getEvents = () => Promise.reject(new Error("boom"));
+      Object.assign(pool, { shareToken: randomContract(), shares: { [ALICE]: 61n } });
+      server.close();
+      close();
+      return before;
+    };
+    now.getLedgerEntries = (...keys) => closed.then(() => server.rpc.getLedgerEntries(...keys));
+    const { positions } = await sweep(rpc, ALICE);
+    expect(positions).toContainEqual(
+      expect.objectContaining({ contractAddress: pool.address, shareAmount: "61" })
+    );
+    expect(asks).toHaveLength(2);
+  });
+
   test("a change that was seen stays seen, whatever the next node leaves out", async () => {
     const server = ammRpc(smallLedger());
     const { rpc, now, asks } = replaceable(server);
@@ -754,6 +850,23 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     };
     lag(1);
     expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
+  });
+
+  test("nor when other answers are as new as it is", async () => {
+    const { pool, server, lag } = movedAtEight();
+    const { rpc, now } = replaceable(server);
+    await sweep(rpc, BOB);
+    let late = 0;
+    now.getLedgerEntries = async (...keys) => {
+      const ids = keys.map(ledgerKeyId);
+      const isBalance = ids.includes(balanceId(pool.shareToken!, ALICE));
+      // With nothing fetched ahead, the balances come in a call of their own.
+      if (isBalance && ids.includes(instanceId(FACTORY))) throw new Error("boom");
+      lag(isBalance && late++ === 0 ? 1 : 0);
+      return server.rpc.getLedgerEntries(...keys);
+    };
+    expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
+    expect(late).toBeGreaterThan(0);
   });
 
   test("nor is one with parts newer than the balances", async () => {

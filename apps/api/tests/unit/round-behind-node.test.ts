@@ -30,6 +30,7 @@ import {
   horizonAnswer,
   PAID_TOKEN,
   rpcAnswer,
+  UPGRADED_IN,
   type LedgerState,
 } from "./fixtures/changing-ledger";
 
@@ -56,6 +57,15 @@ const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
   "it entered a pool": { ...PUT_IN, now: { ...PUT_IN.now, sequence: 101 } },
   "somebody else put its tokens into a pool": PUT_IN,
   "somebody else put their own into a pool for it": { ...PUT_IN, before: IN_NONE },
+  ...Object.fromEntries(
+    (["of the pool", "of what names its code"] as const).map((ammUpgrade) => [
+      `an upgrade ${ammUpgrade} moved its shares`,
+      {
+        before: { ...IN_NONE, ammShares: 7n },
+        now: { ...IN_NONE, number: UPGRADED_IN, ammShares: 7n, ammUpgrade },
+      },
+    ])
+  ),
 };
 
 /** How much later than now it is for the service. */
@@ -151,10 +161,11 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
 const LISTS = { none: null, old: 150, new: 200 };
 
 /** Leaves the process with that list, as an earlier round on that ledger would. */
-async function startWithList(ledger: number | null): Promise<void> {
+async function startWithList(ledger: number | null, now: LedgerState): Promise<void> {
   elapsedMs += POOL_CATALOGUE_TTL_MS;
   if (ledger === null) return;
-  const earlier = { ...IN_NONE, number: ledger };
+  const ammUpgrade = ledger < now.number ? undefined : now.ammUpgrade;
+  const earlier = { ...IN_NONE, number: ledger, ammUpgrade };
   await play({ horizon: earlier, rpc: () => earlier });
 }
 
@@ -174,7 +185,7 @@ async function placesIn(now: LedgerState, viewsAt: (request: number) => Views): 
   const places: Place[] = [];
   for (const [list, ledger] of Object.entries(LISTS)) {
     for (let request = 0, last = false; !last; request++) {
-      await startWithList(ledger);
+      await startWithList(ledger, now);
       // With so little time a read is not asked again, so each round either ends or goes on with it.
       const round = await play(viewsAt(request), RPC_BEHIND_RETRY_MS);
       expect({ list, request, remembers: round.remembers }).toEqual({

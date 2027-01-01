@@ -41,6 +41,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { UserBalance } from "@blend-capital/blend-sdk";
+import { Logger } from "@nestjs/common";
 import {
   Address,
   Contract,
@@ -92,6 +93,8 @@ import {
   stakesFrom,
 } from "@/lib/defi-exits/phoenix";
 import { AnswerLedgers, idsFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
+
+const logger = new Logger("testnet-direct-read");
 
 type RpcServer = ReturnType<typeof getRpcServer>;
 
@@ -645,15 +648,17 @@ async function checkCodes(
       CODE_CHECK_TIMEOUT_MS,
       "the provider did not say which codes changed"
     );
-    const upgraded = changes.events.some(
-      ({ ledger, contractId }) => ledger > readIn && listed.has(contractId?.contractId() ?? "")
-    );
+    const upgraded = changes.events.some(({ ledger, contractId }) => {
+      const contract = contractId?.contractId();
+      // One that leaves out its contract or its ledger can be about any of them.
+      return !(ledger <= readIn) && (contract === undefined || listed.has(contract));
+    });
     const unmoved = (named?.entries ?? []).filter(
       ({ lastModifiedLedgerSeq = Infinity }) => lastModifiedLedgerSeq <= readIn
     );
     return {
       changed: upgraded || unmoved.length < tags.length,
-      through: Math.min(eventsThrough(changes), named?.latestLedger ?? Infinity),
+      through: Math.min(eventsThrough(changes), named ? named.latestLedger : Infinity),
     };
   } catch {
     return null;
@@ -1671,6 +1676,8 @@ async function sweep(
   const stands = known && check && (await codesStand(rpc, known, answers, check));
   const isLatest = known === null || memory.catalogues.get(network) === known;
   if (known && (lists.outdated || !stands)) {
+    const why = lists.outdated || stands === false ? "a code changed" : "the provider did not say";
+    logger.warn(`remembered pools read again on ${network}: ${why}`);
     // Not being able to tell is no reason for the others to read every pool too.
     if (isLatest && (lists.outdated || stands === false)) memory.catalogues.delete(network);
     return sweepInTurn(target, false);
