@@ -150,7 +150,7 @@ const account = (): AccountState => ({
   snapshotLedger: 200,
 });
 
-test("the early look at the account counts while the next ledger closes, and is taken again after that", async () => {
+test("an early look at the account counts for only five seconds", async () => {
   for (const [age, isTakenAgain] of [
     [LOOK_COUNTS_FOR_MS - 1, false],
     [LOOK_COUNTS_FOR_MS, true],
