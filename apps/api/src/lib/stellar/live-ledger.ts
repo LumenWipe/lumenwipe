@@ -1,5 +1,5 @@
 import { Asset, Keypair, LiquidityPoolId, SignerKey, xdr } from "@stellar/stellar-sdk";
-import type { AccountState } from "@lumenwipe/types";
+import type { AccountState, PoolShareEntry } from "@lumenwipe/types";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { text } from "@/i18n/text";
@@ -8,6 +8,21 @@ type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
 
 /** The most keys one `getLedgerEntries` call accepts on Stellar RPC. */
 export const RPC_LEDGER_KEY_LIMIT = 200;
+
+/** The account's own entries, as they were enumerated. */
+export type AccountEntries = Pick<
+  AccountState,
+  | "address"
+  | "sequence"
+  | "nativeBalanceLumens"
+  | "numSubEntries"
+  | "thresholds"
+  | "signers"
+  | "trustlines"
+  | "openOffers"
+  | "dataEntries"
+  | "snapshotLedger"
+> & { poolShares: Pick<PoolShareEntry, "poolId" | "balance">[] };
 
 export interface LiveAccountEntry {
   sequence: string;
@@ -72,7 +87,7 @@ function assetString(asset: xdr.Asset): string {
 }
 
 /** Every ledger key `state` names, with what each one stands for. */
-function keysFor(state: AccountState): Array<{ key: xdr.LedgerKey; target: Target }> {
+function keysFor(state: AccountEntries): Array<{ key: xdr.LedgerKey; target: Target }> {
   const accountId = Keypair.fromPublicKey(state.address).xdrAccountId();
   const trustline = (asset: xdr.TrustLineAsset): xdr.LedgerKey =>
     xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset }));
@@ -153,7 +168,7 @@ function record(live: LiveLedger, target: Target, val: xdr.LedgerEntryData): voi
  */
 export async function readLiveLedger(
   server: LedgerReader,
-  state: AccountState
+  state: AccountEntries
 ): Promise<LiveLedger> {
   const wanted = keysFor(state);
   const byKey = new Map(wanted.map((w) => [w.key.toXDR("base64"), w.target]));

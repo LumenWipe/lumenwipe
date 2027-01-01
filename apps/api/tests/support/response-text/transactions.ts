@@ -45,7 +45,7 @@ import {
   destinationDecisionId,
 } from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { assessMergePreflight } from "@/lib/close-api/merge-preflight";
+import type { RoundStart } from "@/lib/close-api/round-start";
 import { validateTransferDestinations } from "@/lib/close-api/transfer-destinations";
 import { envelopeMemoProblem, memoRuleFor } from "@/lib/close-api/memo-rules";
 import * as issuance from "@/lib/close-api/issuance-preflight";
@@ -70,6 +70,7 @@ import { ledgerRpcServer, mirrorSnapshot } from "../../unit/fixtures/ledger-trus
 import xbullFixture from "../../fixtures/xbull-strict-send-sample.json";
 import { soroswapQuote } from "../quotes";
 import { fakeFetch } from "../fetch";
+import { assessMergePreflight, quietRound } from "../round-start";
 import { getFeeStatsAt } from "../rpc-fixtures";
 import { reencodeSwapArg, reencodeWithRefs } from "../xbull-conversion-test-helpers";
 import { callOf, onlyOperation } from "../xdr-edit";
@@ -184,7 +185,7 @@ const unexpected = (name: string) => (): never => {
 interface Route {
   build?: () => Promise<CloseBuildResult>;
   read?: () => Promise<AccountState>;
-  preflight?: CloseBuilderPort["assessMergePreflight"];
+  preflight?: RoundStart["mergeProblems"];
   transfers?: CloseBuilderPort["validateTransferDestinations"];
   lookup?: ExchangeRegistryPort["lookup"];
   fresh?: boolean;
@@ -207,8 +208,8 @@ function service(route: Route): CloseService {
       readMemoRequired: route.memoRequired ?? (async () => false),
     },
     {
+      startRound: () => quietRound(route.preflight && { mergeProblems: route.preflight }),
       buildCloseTransactions: route.build ?? unexpected("buildCloseTransactions"),
-      assessMergePreflight: route.preflight ?? (async () => []),
       validateTransferDestinations: route.transfers ?? (async () => []),
     },
     { submitAndWait: unexpected("submitAndWait") },

@@ -6,7 +6,6 @@ import registryJson from "@/config/exchange-registry.json";
 import type { CloseController } from "@/close/close.controller";
 import { closeControllerWith, inertStats } from "../support/close-controller";
 import {
-  assessMergePreflight,
   DestinationReadError,
   LedgerReadError,
   remainingTransactionBound,
@@ -25,6 +24,7 @@ import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeRpcServer } from "../support/rpc-server";
+import { assessMergePreflight } from "../support/round-start";
 import { latestLedger } from "../support/rpc-fixtures";
 import { unhandledDuring } from "../support/unhandled-rejections";
 import { UpstreamError } from "@/lib/stellar/upstream-client";

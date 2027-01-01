@@ -39,6 +39,7 @@ import {
   resolveDefiPositions,
   type ResolveDefiPositionsDeps,
 } from "@/lib/defi-positions/resolve-defi-positions";
+import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
 import { enrichDefiPositions, knownTokensFor } from "@/lib/defi-positions/enrich";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { parseLedgerCloseTime } from "./claim-predicates";
@@ -49,6 +50,7 @@ import {
   requestLedger,
   rpcReferenceLedger,
 } from "./rpc";
+import type { AccountEntries } from "./live-ledger";
 import { MEMO_REQUIRED_DATA_NAME } from "./memo-required";
 import { readLiquidityPools } from "./liquidity-pools";
 import { Logger } from "@nestjs/common";
@@ -282,6 +284,9 @@ export interface AccountReadOptions {
    *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
    *  on it. */
   accountIndex?: AccountIndex | null;
+  /** Hears of the account's own entries as soon as they have been read, while its positions and its
+   *  tokens are still on their way. */
+  onEntries?: (entries: AccountEntries) => void;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -581,11 +586,18 @@ export async function readAccountStateFrom(
       ? (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
       : Promise.resolve(null)
   );
+  // OctoPos's snapshot is older than the account whenever it is asked for, so nothing is lost by
+  // asking a round's before the body.
+  const octoPosAnswer =
+    options.buildsNothing || network === "testnet"
+      ? undefined
+      : ahead(fetchOctoPosPortfolio(address, defiDeps.octopos));
   const detectPositions = (): Detection =>
     ahead(
       Promise.all([
         resolveDefiPositions(address, network, {
           ...defiDeps,
+          octoPosAnswer,
           mustFinish: !options.buildsNothing,
         }),
         (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
@@ -660,6 +672,25 @@ export async function readAccountStateFrom(
     })
     .filter((s): s is AccountSigner => s !== null);
 
+  const entries: AccountEntries = {
+    address,
+    sequence: account.sequence,
+    nativeBalanceLumens: nativeBalance?.balance ?? "0",
+    numSubEntries,
+    thresholds: {
+      low: account.thresholds.low_threshold,
+      med: account.thresholds.med_threshold,
+      high: account.thresholds.high_threshold,
+    },
+    signers,
+    trustlines,
+    openOffers,
+    dataEntries,
+    poolShares: heldShares.map((b) => ({ poolId: b.liquidity_pool_id!, balance: b.balance })),
+    ...(snapshot.ledgers.length > 0 ? { snapshotLedger: Math.max(...snapshot.ledgers) } : {}),
+  };
+  options.onEntries?.(entries);
+
   const { balances: claimableBalances, more: claimableBalancesMore } = claimableRead;
   await reference;
   const [detectedPositions, ledgerCloseTime] = await detection;
@@ -685,26 +716,15 @@ export async function readAccountStateFrom(
       }),
       finishTokenReads(address, network, tokenReads, detectedPositions.positions, options),
     ]);
-  const poolShares: PoolShareEntry[] = heldShares.map((b) => ({
-    poolId: b.liquidity_pool_id!,
-    balance: b.balance,
-    pool: pools.get(b.liquidity_pool_id!) ?? null,
+  const poolShares: PoolShareEntry[] = entries.poolShares.map((share) => ({
+    ...share,
+    pool: pools.get(share.poolId) ?? null,
   }));
 
   const recentCloseActivity = closeActivity === null ? undefined : await closeActivity;
   return {
-    address,
+    ...entries,
     network,
-    sequence: account.sequence,
-    nativeBalanceLumens: nativeBalance?.balance ?? "0",
-    dataEntries,
-    signers,
-    thresholds: {
-      low: account.thresholds.low_threshold,
-      med: account.thresholds.med_threshold,
-      high: account.thresholds.high_threshold,
-    },
-    numSubEntries,
     numSponsoring,
     ...(typeof account.num_sponsored === "number" && account.num_sponsored > 0
       ? { numSponsored: account.num_sponsored }
@@ -713,14 +733,11 @@ export async function readAccountStateFrom(
     sponsorshipEnumerationIncomplete,
     sponsoredBy: account.sponsor ?? null,
     authImmutable: account.flags?.auth_immutable ?? false,
-    trustlines,
-    openOffers,
     poolShares,
     claimableBalances,
     ...(claimableBalancesMore ? { claimableBalancesMore } : {}),
     ...(source === null ? { claimableBalancesUnknown: true } : {}),
     ...(ledgerCloseTime === null ? {} : { ledgerCloseTime }),
-    ...(snapshot.ledgers.length > 0 ? { snapshotLedger: Math.max(...snapshot.ledgers) } : {}),
     // Ground truth for completeness: numSubEntries is what the ledger says the account holds.
     // Enumerating fewer means the plan would leave entries behind and the merge would fail
     // with op_has_sub_entries, so a mismatch has to reach the caller as a blocker. It is the

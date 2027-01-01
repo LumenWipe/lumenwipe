@@ -193,12 +193,3 @@ export function startMergePreflight(
     return [sequence, await landing].filter((problem) => problem !== null);
   };
 }
-
-export async function assessMergePreflight(
-  state: AccountState,
-  destination: string | null,
-  network: Network,
-  deps: MergePreflightDeps = defaultMergePreflightDeps()
-): Promise<MergePreflightProblem[]> {
-  return startMergePreflight(state.address, destination, network, deps)(state);
-}

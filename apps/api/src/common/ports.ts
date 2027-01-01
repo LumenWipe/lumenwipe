@@ -9,8 +9,8 @@ import { readNativeBalance, readTrustlinesOnly } from "@/lib/stellar/account-sta
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { planBatch } from "@/lib/close-api/batch-plan";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
-import { assessMergePreflight } from "@/lib/close-api/merge-preflight";
 import { readAccountState } from "@/lib/close-api/read-account";
+import { startRound } from "@/lib/close-api/round-start";
 import { validateTransferDestinations } from "@/lib/close-api/transfer-destinations";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { readMemoRequired } from "@/lib/stellar/memo-required";
@@ -79,14 +79,14 @@ export const defaultCloseReader: CloseReaderPort = {
 };
 
 export interface CloseBuilderPort {
+  startRound: typeof startRound;
   buildCloseTransactions: typeof buildCloseTransactions;
-  assessMergePreflight: typeof assessMergePreflight;
   validateTransferDestinations: typeof validateTransferDestinations;
 }
 export const CLOSE_BUILDER = Symbol("CLOSE_BUILDER");
 export const defaultCloseBuilder: CloseBuilderPort = {
+  startRound: (...args) => startRound(...args),
   buildCloseTransactions: (...args) => buildCloseTransactions(...args),
-  assessMergePreflight: (...args) => assessMergePreflight(...args),
   validateTransferDestinations: (...args) => validateTransferDestinations(...args),
 };
 

@@ -4,6 +4,7 @@ import {
   LIVE_LEDGER_LABEL,
   poolShareKey,
   readLiveLedger,
+  type AccountEntries,
   type LiveLedger,
 } from "@/lib/stellar/live-ledger";
 import { MAX_PROVIDER_GAP_LEDGERS } from "@/config/constants";
@@ -23,7 +24,7 @@ function signerSet(signers: Array<{ key: string; weight: number }>): string {
     .join(",");
 }
 
-function findAccountDrift(state: AccountState, live: LiveLedger): string | null {
+function findAccountDrift(state: AccountEntries, live: LiveLedger): string | null {
   const { account } = live;
   if (!account) return "account no longer exists";
   if (account.sequence !== state.sequence) {
@@ -60,7 +61,7 @@ function authorizationOf(flags: number): TrustlineAuthorization {
   return flags & AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG ? "maintain_liabilities" : "unauthorized";
 }
 
-function findEntryDrift(state: AccountState, live: LiveLedger): string | null {
+function findEntryDrift(state: AccountEntries, live: LiveLedger): string | null {
   for (const tl of state.trustlines) {
     const line = live.trustlines.get(tl.asset);
     if (!line) return `trustline ${tl.asset} no longer exists`;
@@ -104,7 +105,7 @@ function findEntryDrift(state: AccountState, live: LiveLedger): string | null {
  * made is already in `state` and never reads as drift. An entry added since the read is caught by
  * the sub-entry count; one changed or removed, by its own entry.
  */
-export function findStateDrift(state: AccountState, live: LiveLedger): string | null {
+export function findStateDrift(state: AccountEntries, live: LiveLedger): string | null {
   return findAccountDrift(state, live) ?? findEntryDrift(state, live);
 }
 
@@ -119,7 +120,7 @@ export function findStateDrift(state: AccountState, live: LiveLedger): string | 
  * them looks right.
  */
 export async function confirmLedgerState(
-  state: AccountState,
+  state: AccountEntries,
   server: Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">,
   gateLateRpc = false
 ): Promise<string> {

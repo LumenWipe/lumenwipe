@@ -8,12 +8,7 @@ import {
   ExitRoundBlockedError,
   type ExitRoundDeps,
 } from "@/lib/defi-exits/exit-round";
-import {
-  NETWORK_PASSPHRASES,
-  getMediatorPublicKey,
-  rpcProviders,
-  type Network,
-} from "@/config/networks";
+import { NETWORK_PASSPHRASES, getMediatorPublicKey, type Network } from "@/config/networks";
 import { BASE_FEE_STROOPS, CLAIM_ROUND_BATCH_SIZE, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { TOO_MANY_CLAIMABLE_BALANCES } from "@/lib/stellar/tx-builder/claimable-balances";
 import {
@@ -40,7 +35,7 @@ import {
   parseLedgerCloseTime,
 } from "@/lib/stellar/claim-predicates";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
-import { getRpcServer, pinRpcProvider, readLatestLedger } from "@/lib/stellar/rpc";
+import { getRpcServer, pinRpcProvider } from "@/lib/stellar/rpc";
 import {
   assessDefiPositionsGate,
   isNonTrappingDefiBlocker,
@@ -100,11 +95,8 @@ import {
 } from "@/lib/close-api/token-conversion-round";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { readTokensAgain } from "@/lib/close-api/read-account";
-import {
-  assertNothingTaken,
-  confirmLedgerState,
-  confirmTokenBalances,
-} from "@/lib/close-api/state-drift";
+import { assertNothingTaken, confirmTokenBalances } from "@/lib/close-api/state-drift";
+import { lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { reservesOf } from "@/lib/stellar/sponsorship";
@@ -304,7 +296,9 @@ export async function buildCloseTransactions(
     deps?: IssuanceDeps;
   } = {},
   /** The memo type the caller named, already checked against the registry by the caller. */
-  requestedMemoType: "text" | "id" | "hash" | null = null
+  requestedMemoType: "text" | "id" | "hash" | null = null,
+  /** What the caller asked for while the account was being read; asked for here when it did not. */
+  round: Partial<Pick<RoundStart, "issuance" | "look">> = {}
 ): Promise<CloseBuildResult> {
   // Reject the same two hostile states buildPlan() blocks (issue #167), before any read or
   // build work: /close/transactions is an API-key product surface with an SDK, and
@@ -373,10 +367,9 @@ export async function buildCloseTransactions(
   const nonClaimableSponsoredEntries = accountState.sponsoredEntries.filter(
     (e) => e.kind !== "claimable_balance"
   );
-  const [sequence, latest, issuance, sponsorshipAffordability] = await Promise.all([
-    confirmLedgerState(accountState, server, rpcProviders(network).length > 1),
-    readLatestLedger(server),
-    assessIssuance(accountState.address, network, issuer.deps),
+  const [{ sequence, latest }, issuance, sponsorshipAffordability] = await Promise.all([
+    round.look?.(accountState) ?? lookAtLedger(accountState, network),
+    round.issuance?.(accountState) ?? assessIssuance(accountState.address, network, issuer.deps),
     accountState.sponsorshipEnumerationIncomplete
       ? Promise.resolve({ revocable: [], unverifiedOwners: [], unaffordableOwners: new Map() })
       : assessSponsorshipAffordability(accountState.address, nonClaimableSponsoredEntries, network),

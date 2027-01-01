@@ -1,8 +1,9 @@
-import type { Network } from "@/config/networks";
+import { PATH_ROUTING_API_URLS, type Network } from "@/config/networks";
 import { xlmToStroops } from "@/lib/utils/amounts";
 import { horizonDepsFor } from "@/lib/stellar/account-state";
 import { horizonPaginate, type HorizonDeps } from "@/lib/stellar/horizon-http";
 import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
+import { ahead } from "@/lib/utils/ahead";
 import { english, localized, text } from "@/i18n/text";
 
 const ISSUANCE_PAGE_LIMIT = 200;
@@ -97,4 +98,32 @@ export async function assessIssuance(
   } catch (e) {
     throw e instanceof IssuerReadError ? e : new IssuerReadError();
   }
+}
+
+/**
+ * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
+ * comes from, which is not known yet: the returned function, called once the account has been read,
+ * asks again when that turned out to be another one, or when the early read failed. With a ledger it
+ * asks again also when the early answer comes from before it: the account may have issued since.
+ */
+export function startIssuanceRead(
+  source: string,
+  network: Network
+): (since?: number) => Promise<IssuanceSummary | null> {
+  const provider = (): string =>
+    pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
+  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
+  const asked = provider();
+  const { horizon } = defaultIssuanceDeps();
+  let oldest = Infinity;
+  const onLedger = (ledger: number): void => {
+    oldest = Math.min(oldest, ledger);
+  };
+  const early = ahead(
+    assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), onLedger }) })
+  );
+  return (since = 0) => {
+    if (provider() !== asked) return ahead(ask());
+    return ahead(early.then((summary) => (oldest < since ? ask() : summary), ask));
+  };
 }

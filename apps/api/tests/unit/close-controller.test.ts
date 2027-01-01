@@ -48,12 +48,13 @@ import {
 import { BATCH_PLAN_MAX_ADDRESSES, planBatch } from "@/lib/close-api/batch-plan";
 import { readAccountState } from "@/lib/close-api/read-account";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
-import { assessMergePreflight } from "@/lib/close-api/merge-preflight";
+import type { RoundStart } from "@/lib/close-api/round-start";
 import { validateTransferDestinations } from "@/lib/close-api/transfer-destinations";
 import { readAccountStateFrom, readTrustlinesOnly } from "@/lib/stellar/account-state";
 import { submitAndWait } from "@/lib/stellar/submit";
 import { computePlanHash } from "@/lib/close-api/plan-response";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
+import { quietRound } from "../support/round-start";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeClock } from "./fixtures/fake-providers";
 import { OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
@@ -108,7 +109,6 @@ type Reader = typeof readAccountState;
 type Planner = typeof buildAccountPlan;
 type BatchPlanner = typeof planBatch;
 type Builder = typeof buildCloseTransactions;
-type Preflight = typeof assessMergePreflight;
 type TransferCheck = typeof validateTransferDestinations;
 type TrustlineReader = typeof readTrustlinesOnly;
 type Submitter = typeof submitAndWait;
@@ -118,7 +118,7 @@ interface Fakes {
   buildAccountPlan: Planner;
   planBatch: BatchPlanner;
   buildCloseTransactions: Builder;
-  assessMergePreflight: Preflight;
+  mergeProblems: RoundStart["mergeProblems"];
   validateTransferDestinations: TransferCheck;
   readTrustlinesOnly: TrustlineReader;
   submitAndWait: Submitter;
@@ -139,7 +139,7 @@ function defaults(): Fakes {
     buildAccountPlan: unexpected("buildAccountPlan") as Planner,
     planBatch: unexpected("planBatch") as BatchPlanner,
     buildCloseTransactions: async () => BUILT,
-    assessMergePreflight: async () => [],
+    mergeProblems: async () => [],
     validateTransferDestinations: async () => [],
     readTrustlinesOnly: unexpected("readTrustlinesOnly") as TrustlineReader,
     submitAndWait: unexpected("submitAndWait") as Submitter,
@@ -177,8 +177,8 @@ async function makeController(overrides: Partial<Fakes> = {}): Promise<{
       {
         provide: CLOSE_BUILDER,
         useValue: {
+          startRound: () => quietRound({ mergeProblems: fakes.mergeProblems }),
           buildCloseTransactions: fakes.buildCloseTransactions,
-          assessMergePreflight: fakes.assessMergePreflight,
           validateTransferDestinations: fakes.validateTransferDestinations,
         } satisfies CloseBuilderPort,
       },
@@ -632,7 +632,7 @@ describe("transactions", () => {
     const seen: unknown[] = [];
     const { controller } = await makeController({
       buildCloseTransactions: (async (...args: unknown[]) => {
-        seen.push(args.at(-1));
+        seen.push(args[13]);
         return BUILT;
       }) as Builder,
     });
@@ -774,7 +774,7 @@ describe("transactions", () => {
       },
     });
     await controller.transactions("testnet", body());
-    expect(reads).toEqual([[SOURCE, "testnet", []]]);
+    expect(reads).toEqual([[SOURCE, "testnet", [], { onEntries: expect.any(Function) }]]);
   });
 
   test("T10 a held asset without a disposition answer is reported as missing", async () => {
@@ -891,7 +891,7 @@ describe("transactions", () => {
       code: "destination_missing",
       message: "The destination does not exist.",
     } as const;
-    const { controller } = await makeController({ assessMergePreflight: async () => [problem] });
+    const { controller } = await makeController({ mergeProblems: async () => [problem] });
     await expectFail(
       controller.transactions("testnet", body()),
       422,
@@ -900,7 +900,7 @@ describe("transactions", () => {
       { problems: [problem] }
     );
     const sequence = { code: "source_sequence_too_far", message: "Too far." } as const;
-    const second = await makeController({ assessMergePreflight: async () => [sequence, problem] });
+    const second = await makeController({ mergeProblems: async () => [sequence, problem] });
     await expectFail(
       second.controller.transactions("testnet", body()),
       422,
@@ -1046,8 +1046,8 @@ describe("transactions", () => {
         const calls: string[] = [];
         const { controller } = await makeController({
           readAccountState: async () => HOLDING,
-          assessMergePreflight: async () => {
-            calls.push("assessMergePreflight");
+          mergeProblems: async () => {
+            calls.push("mergeProblems");
             return [];
           },
           validateTransferDestinations: async () => {

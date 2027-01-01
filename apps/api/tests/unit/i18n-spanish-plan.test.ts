@@ -7,7 +7,6 @@ import { buildPlan } from "@/lib/stellar/tx-builder";
 import { localize } from "@/i18n/localize";
 import { buildAccountPlan } from "@/lib/close-api/account-plan";
 import { TRANSFER_CHOICE, decisionIdFor } from "@/lib/close-api/decisions";
-import { assessMergePreflight } from "@/lib/close-api/merge-preflight";
 import * as readAccountModule from "@/lib/close-api/read-account";
 import {
   assessLiveTransferDestination,
@@ -20,6 +19,7 @@ import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { fakeRpcServer } from "../support/rpc-server";
+import { assessMergePreflight } from "../support/round-start";
 import { latestLedger } from "../support/rpc-fixtures";
 import { PLAN_TEXT_SCENARIOS } from "../support/plan-text-scenarios";
 

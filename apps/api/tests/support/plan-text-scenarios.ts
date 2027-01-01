@@ -16,11 +16,7 @@ import { assemblePlanResponse } from "@/lib/close-api/plan-response";
 import { killSwitchBlockers } from "@/lib/kill-switches/blockers";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { DEGRADED_SOURCE_CONFIRMED } from "@/lib/defi-positions/resolve-defi-positions";
-import {
-  assessMergePreflight,
-  DestinationReadError,
-  LedgerReadError,
-} from "@/lib/close-api/merge-preflight";
+import { DestinationReadError, LedgerReadError } from "@/lib/close-api/merge-preflight";
 import {
   assessLiveTransferDestination,
   validateTransferDestinations,
@@ -53,6 +49,7 @@ import {
 } from "@/lib/utils/errors";
 import registryJson from "@/config/exchange-registry.json";
 import { closeControllerWith, inertStats } from "./close-controller";
+import { assessMergePreflight } from "./round-start";
 import { emptyDefiPositionsResult } from "../unit/fixtures/defi-positions";
 import { poolShare, poolState } from "../unit/fixtures/liquidity-pools";
 

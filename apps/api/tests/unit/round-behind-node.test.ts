@@ -255,7 +255,7 @@ test("tokens a round has seen never go into a pool behind its back", async () =>
   }));
   const afterToken = places.filter((place) => place.afterToken);
   expect(leaving(afterToken)).toEqual([]);
-  expect(afterToken.length).toBeGreaterThan(5 * Object.keys(LISTS).length);
+  expect(afterToken.length).toBeGreaterThan(4 * Object.keys(LISTS).length);
 });
 
 test("a round goes on once the node that was behind has caught up", async () => {

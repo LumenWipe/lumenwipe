@@ -26,7 +26,7 @@ export async function readAccountState(
   address: string,
   network: Network,
   manualTokenCandidates: string[] = [],
-  { buildsNothing = false }: Pick<AccountReadOptions, "buildsNothing"> = {}
+  { buildsNothing = false, onEntries }: Pick<AccountReadOptions, "buildsNothing" | "onEntries"> = {}
 ): Promise<AccountState> {
   return getAccountState(address, network, {
     manualTokenCandidates,
@@ -34,6 +34,7 @@ export async function readAccountState(
     scanTokenEvents: false,
     useTokenIndexer: false,
     buildsNothing,
+    onEntries,
   });
 }
 

@@ -9,6 +9,7 @@ import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import { assessTrustlineAuthorizationBlockers, buildPlan } from "@/lib/stellar/tx-builder";
 import { UnusableProviderResponseError } from "@/lib/utils/errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { stubIssuance } from "./fixtures/issuance";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeFetch } from "../support/fetch";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -108,6 +109,7 @@ test.each(PARITY_CASES)(
       .filter((c) => c?.startsWith("trustline_"));
     expect(planCodes).toEqual(expectedCode ? [expectedCode] : []);
 
+    stubIssuance();
     const liveRead = new Error("reached the live read");
     spyOn(stateDrift, "confirmLedgerState").mockImplementation(async () => {
       throw liveRead;

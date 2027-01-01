@@ -38,6 +38,7 @@ import { discoverSorobanTokens, MAX_CANDIDATES } from "@/lib/stellar/soroban-tok
 import { fakeFetch } from "../support/fetch";
 import { latestLedger } from "../support/rpc-fixtures";
 import { fakeRpcServer } from "../support/rpc-server";
+import { quietRound } from "../support/round-start";
 import { inertStats } from "../support/close-controller";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { calledFunction, fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
@@ -143,7 +144,7 @@ async function build(state: AccountState | Promise<AccountState>, ...answers: De
     },
     {
       ...defaultCloseBuilder,
-      assessMergePreflight: async () => [],
+      startRound: () => quietRound(),
       buildCloseTransactions: async (...args) => {
         built.push(args);
         return { transactions: [], requiresAnotherCall: false, remainingSteps: 0 };

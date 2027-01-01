@@ -39,6 +39,7 @@ import { readsNoToken, stubLedgerConfirmation } from "./fixtures/ledger-confirma
 import { ALL_ON } from "@/config/kill-switches";
 import { inertStats } from "../support/close-controller";
 import { fakeRpcServer } from "../support/rpc-server";
+import { quietRound } from "../support/round-start";
 import { latestLedger } from "../support/rpc-fixtures";
 
 const SOURCE = Keypair.random().publicKey();
@@ -363,7 +364,7 @@ describe("building a close past a position the user left behind", () => {
       defaultCloseReader,
       {
         ...defaultCloseBuilder,
-        assessMergePreflight: async () => [],
+        startRound: () => quietRound(),
         buildCloseTransactions: async (...args) => {
           seen = { positions: args[8]?.leaveBehind, tokens: args[9] };
           return { transactions: [], requiresAnotherCall: false, remainingSteps: 0 };
