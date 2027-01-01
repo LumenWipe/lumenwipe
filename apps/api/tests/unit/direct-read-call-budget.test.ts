@@ -187,7 +187,11 @@ test("a first mainnet-shaped sweep merges its reads into 12 calls, none above th
   expect(Math.max(...sizes)).toBeLessThanOrEqual(LEDGER_KEYS_PER_CALL);
   const pools = AQUARIUS_SETS + AQUARIUS_DOUBLE_SETS;
   const phoenix = only("phoenix", "pool").length;
-  const blendPools = only("blend", "pool").length;
+  const blendPools = only("blend", "pool");
+  // A backstop is asked about every registered pool of its version.
+  const deposits = only("blend", "backstop").flatMap((backstop) =>
+    blendPools.filter((pool) => pool.version === backstop.version)
+  ).length;
   const probed = MAINNET.filter(
     (e) =>
       !(e.kind === "pair" || (e.protocol === "aquarius" && e.kind === "pool")) &&
@@ -199,7 +203,7 @@ test("a first mainnet-shaped sweep merges its reads into 12 calls, none above th
   ).length;
   const keys =
     probed +
-    (3 * blendPools + phoenix + FXDAO_CURRENCIES.length) +
+    (2 * blendPools.length + deposits + phoenix + FXDAO_CURRENCIES.length) +
     (2 * phoenix + SOROSWAP_PAIRS + AQUARIUS_SETS) +
     (SOROSWAP_PAIRS + AQUARIUS_SETS) +
     pools +

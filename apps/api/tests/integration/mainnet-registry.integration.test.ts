@@ -96,16 +96,11 @@ test.skipIf(!RUN_INTEGRATION)(
     const aquariusRouter = entriesForProtocol("mainnet", "aquarius").find(
       (e) => e.kind === "router"
     )!;
-    const blend = ["v1", "v2"].map((version) => {
-      const entries = entriesForProtocol("mainnet", "blend").filter((e) => e.version === version);
-      return {
-        factory: entries.find((e) => e.kind === "factory")!,
-        pool: entries.find((e) => e.kind === "pool")!,
-      };
-    });
+    const blend = entriesForProtocol("mainnet", "blend");
+    const blendFactories = blend.filter((e) => e.kind === "factory");
     const [router, ...factories] = await instanceStorages([
       aquariusRouter.address,
-      ...blend.map(({ factory }) => factory.address),
+      ...blendFactories.map((factory) => factory.address),
     ]);
     // Once the release its protocol announced is applied, a new pool takes its code from there and
     // not from the hash the router keeps.
@@ -138,10 +133,80 @@ test.skipIf(!RUN_INTEGRATION)(
       });
     }
 
-    for (const [i, { pool }] of blend.entries()) {
-      const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown };
-      expect(hex(meta.pool_hash)).toBe(pool.wasmHash ?? "missing");
+    expect(blendFactories.length).toBeGreaterThan(2);
+    for (const [i, factory] of blendFactories.entries()) {
+      const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown; backstop: unknown };
+      const deploys = hex(meta.pool_hash);
+      const pool = blend.find(
+        (e) => e.kind === "pool" && e.version === factory.version && e.wasmHash === deploys
+      );
+      const backstop = blend.find((e) => e.kind === "backstop" && e.address === meta.backstop);
+      expect({ factory: factory.address, deploys, pool: !!pool, backstop: !!backstop }).toEqual({
+        factory: factory.address,
+        deploys,
+        pool: true,
+        backstop: true,
+      });
     }
+  }),
+  120_000
+);
+
+// A deposit that backs a pool is read from the registered backstops and withdrawn through the one
+// the pool names. A pool listed without its own backstop would show no deposit at all.
+test.skipIf(!RUN_INTEGRATION)(
+  "every listed mainnet Blend pool names a backstop the registry lists",
+  readStatus.watch(async () => {
+    const blend = entriesForProtocol("mainnet", "blend");
+    const pools = blend.filter((e) => e.kind === "pool");
+    const backstops = new Set(blend.filter((e) => e.kind === "backstop").map((e) => e.address));
+    const storages = await instanceStorages(pools.map((pool) => pool.address));
+    const unlisted = pools.flatMap((pool, i) => {
+      const named = storages[i]!.get('"Backstop"');
+      return backstops.has(named as string) ? [] : [`${pool.address}: ${String(named)}`];
+    });
+    expect(pools.length).toBeGreaterThan(0);
+    expect(unlisted).toEqual([]);
+  }),
+  120_000
+);
+
+/** What a Blend pool publishes when somebody puts funds into it or takes them out. */
+const BLEND_POOL_EVENTS = ["supply", "supply_collateral", "withdraw", "withdraw_collateral"];
+/** About twelve hours. One `getEvents` call looks at 10,000 at most. */
+const LEDGERS_LOOKED_BACK = 9_000;
+
+// Anyone can deploy a pool from Blend's factories, and Blend itself moves to new ones. A position in a
+// pool that is missing here is neither shown nor exited, so the monitors report a pool once somebody
+// uses it. Only they do: what others deploy must not hold up a pull request.
+test.skipIf(!RUN_INTEGRATION || !process.env.REGISTRY_STATUS_FILE)(
+  "every mainnet pool in use that runs Blend's registered code is in the registry",
+  readStatus.watch(async () => {
+    const rpc = getRpcServer("mainnet");
+    const { events } = await onceMoreIfRateLimited(async () =>
+      rpc.getEvents({
+        startLedger: (await rpc.getLatestLedger()).sequence - LEDGERS_LOOKED_BACK,
+        filters: [
+          {
+            type: "contract",
+            topics: BLEND_POOL_EVENTS.map((name) => [
+              xdr.ScVal.scvSymbol(name).toXdr("base64"),
+              "**",
+            ]),
+          },
+        ],
+        limit: 10_000,
+      })
+    );
+    const contracts = [...new Set(events.map((event) => event.contractId!.contractId()))];
+    const codes = await onceMoreIfRateLimited(() => readLiveCodes(rpc, contracts));
+    const pools = entriesForProtocol("mainnet", "blend").filter((e) => e.kind === "pool");
+    const inUse = contracts.filter((contract) => {
+      const code = codes.get(contract);
+      return code && pools.some((pool) => codeMatchesEntry(pool, code));
+    });
+    expect(inUse.length).toBeGreaterThan(0);
+    expect(inUse.filter((contract) => !pools.some((e) => e.address === contract))).toEqual([]);
   }),
   120_000
 );
