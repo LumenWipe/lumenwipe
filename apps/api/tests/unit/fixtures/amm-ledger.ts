@@ -37,6 +37,9 @@ export const STABLE_CODE = "c".repeat(64);
 export const CONCENTRATED_CODE = "d".repeat(64);
 export const CODE_OWNER = randomContract();
 export const CODE_TAG = "amm.concentrated";
+/** Another tag of the same owner, for the stable pools that take their code from it. */
+export const STABLE_TAG = "amm.stable";
+export const TAGGED_STABLE_CODE = "f".repeat(64);
 export const UNKNOWN_CODE = "e".repeat(64);
 
 type Shares = Record<string, bigint>;
@@ -70,6 +73,8 @@ export interface AmmLedger {
   poolsCreated?: number | null;
   /** The code `CODE_TAG` names, `CONCENTRATED_CODE` when absent. */
   taggedCode?: string;
+  /** The code `STABLE_TAG` names, `TAGGED_STABLE_CODE` when absent. */
+  taggedStableCode?: string;
 }
 
 export const newPair = (shares: Shares = {}): Pair => ({
@@ -122,6 +127,11 @@ export const AMM_REGISTRY: ContractRegistryEntry[] = [
     executableOwner: CODE_OWNER,
     executableTag: CODE_TAG,
   },
+  {
+    ...registered("aquarius", "pool", randomContract(), TAGGED_STABLE_CODE, "stable"),
+    executableOwner: CODE_OWNER,
+    executableTag: STABLE_TAG,
+  },
 ];
 
 const sym = (name: string): xdr.ScVal => variantVal(name);
@@ -155,7 +165,9 @@ function poolInstance({ address, code, shareToken }: Pool, tokens: [string, stri
     [sym("TokenB"), addressVal(tokens[1])],
   ];
   if (shareToken !== null) storage.push([sym("TokenShare"), addressVal(shareToken)]);
-  return contractInstanceEntry(address, code, storage);
+  return code === TAGGED_STABLE_CODE
+    ? externalRefInstanceEntry(address, CODE_OWNER, STABLE_TAG, storage)
+    : contractInstanceEntry(address, code, storage);
 }
 
 function poolsCreatedIn({ tokenSets, poolsCreated }: AmmLedger): number | null {
@@ -163,10 +175,11 @@ function poolsCreatedIn({ tokenSets, poolsCreated }: AmmLedger): number | null {
   return poolsCreated === undefined ? listed : poolsCreated;
 }
 
-/** The ledgers that last wrote the router's counts and the code of the tagged pools. */
+/** The ledgers that last wrote the router's counts and each of the tags. */
 interface Written {
   counts: number;
   tag: number;
+  stableTag: number;
 }
 
 function entriesOf(ledger: AmmLedger, written: Written) {
@@ -180,6 +193,10 @@ function entriesOf(ledger: AmmLedger, written: Written) {
     {
       ...executableTagEntry(CODE_OWNER, CODE_TAG, taggedCode),
       lastModifiedLedgerSeq: written.tag,
+    },
+    {
+      ...executableTagEntry(CODE_OWNER, STABLE_TAG, ledger.taggedStableCode ?? TAGGED_STABLE_CODE),
+      lastModifiedLedgerSeq: written.stableTag,
     },
     contractInstanceEntry(FACTORY, "1".repeat(64), [
       [sym("TotalPairs"), xdr.ScVal.scvU32(pairs.length)],
@@ -243,11 +260,12 @@ export function ammRpc(ledger: AmmLedger, sequence = 1, behind: () => number = (
   let inFlight = 0;
   let waves = 0;
   let latest = sequence;
-  const written: Written = { counts: sequence, tag: sequence };
+  const written: Written = { counts: sequence, tag: sequence, stableTag: sequence };
   const codeChanges: rpcTypes.Api.EventResponse[] = [];
   const stateOf = () => ({
     counts: `${ledger.tokenSets.length} ${poolsCreatedIn(ledger)}`,
     tag: ledger.taggedCode,
+    stableTag: ledger.taggedStableCode,
     codes: new Map([
       [ROUTER, `${ledger.routerCode}`],
       ...ledger.tokenSets.flatMap(({ pools }) =>
@@ -265,12 +283,11 @@ export function ammRpc(ledger: AmmLedger, sequence = 1, behind: () => number = (
     const upgraded = [...now.codes].filter(
       ([contract, code]) => (seen.codes.get(contract) ?? code) !== code
     );
-    const [counted, tagged] = [now.counts !== seen.counts, now.tag !== seen.tag];
+    const moved = (["counts", "tag", "stableTag"] as const).filter((of) => now[of] !== seen[of]);
     seen = now;
-    if (always || counted || tagged || upgraded.length > 0) {
+    if (always || moved.length > 0 || upgraded.length > 0) {
       latest += 1;
-      if (counted) written.counts = latest;
-      if (tagged) written.tag = latest;
+      for (const of of moved) written[of] = latest;
       codeChanges.push(...upgraded.map(([contract]) => codeChangeEvent(contract, latest)));
       held.push({ since: latest, entries: [] });
     }

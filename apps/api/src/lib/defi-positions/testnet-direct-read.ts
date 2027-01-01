@@ -1627,7 +1627,6 @@ async function sweep(
     read: reads.readForList,
     answers,
   };
-  const startedAt = Date.now();
   const check = known && checkCodes(rpc, known);
   const everyPool = `${network}\nevery pool`;
   const rememberedPools = `${network}\nremembered pools`;
@@ -1681,7 +1680,7 @@ async function sweep(
   if (isLatest && namesEveryList(lists.learned, probed)) {
     // What this sweep took from the list before stands in its own ledgers too.
     const { oldest, newest } = answers;
-    const readAt = known?.readAt ?? startedAt;
+    const readAt = known?.readAt ?? Date.now();
     memory.catalogues.set(network, { readAt, ledgers: { oldest, newest }, ...lists.learned });
   }
   const positions = outcomes.flatMap((o) => o.positions);

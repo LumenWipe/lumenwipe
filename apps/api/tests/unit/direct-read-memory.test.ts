@@ -12,7 +12,7 @@ import {
   POOL_CATALOGUE_TTL_MS,
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
-import { externalRefTagKey } from "@/lib/stellar/contract-instance";
+import { externalRefTagKey, ledgerKeyId } from "@/lib/stellar/contract-instance";
 import { currentRequestId, runInOwnContext } from "@/common/request-context";
 import { showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -37,6 +37,7 @@ import {
   randomContract,
   ROUTER,
   STABLE_CODE,
+  TAGGED_STABLE_CODE,
   UNKNOWN_CODE,
   type AmmLedger,
   type Pool,
@@ -108,6 +109,8 @@ const poolMapId = (tokens: string[]) =>
     ROUTER,
     variantVal("TokensSetPools", xdr.ScVal.scvBytes(aquariusTokensHash(tokens)))
   ).toXdr("base64");
+
+const CODE_TAG_KEY = externalRefTagKey(CODE_OWNER, CODE_TAG);
 
 const smallLedger = (): AmmLedger => ({
   pairs: [newPair(), newPair({ [ALICE]: 7n }), newPair()],
@@ -469,6 +472,41 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     expect(found(result)).toEqual(await fresh(ledger, ALICE));
   });
 
+  test.each(["taggedCode", "taggedStableCode"] as const)(
+    "every entry that names the code of a listed pool is looked at, held or not: %s",
+    async (named) => {
+      const ledger = smallLedger();
+      ledger.tokenSets.push(newTokenSet(newPool({}, TAGGED_STABLE_CODE)));
+      const server = ammRpc(ledger);
+      await sweep(server.rpc, BOB);
+      server.reset();
+      await sweep(server.rpc, BOB);
+      expect(server.asked().has(pairIndexId(0))).toBe(false);
+      ledger[named] = UNKNOWN_CODE;
+      await sweep(server.rpc, BOB);
+      expect(server.asked().has(pairIndexId(0))).toBe(true);
+    }
+  );
+
+  test("an old answer about a tag does not speak for the ledger of the balances", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    const { rpc, now } = replaceable(server);
+    await sweep(rpc, BOB);
+    const before = await server.rpc.getLedgerEntries(CODE_TAG_KEY);
+    ledger.taggedCode = UNKNOWN_CODE;
+    server.close();
+    // The node that answers about it is a ledger behind, both times.
+    let late = 2;
+    now.getLedgerEntries = async (...keys) => {
+      const isTag = keys.some((key) => ledgerKeyId(key) === ledgerKeyId(CODE_TAG_KEY));
+      return isTag && late-- > 0 ? before : server.rpc.getLedgerEntries(...keys);
+    };
+    const result = await sweep(rpc, ALICE);
+    expect(late).toBeLessThanOrEqual(0);
+    expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
+  });
+
   test("a new code named and taken back in between is a change too", async () => {
     const ledger = smallLedger();
     const server = ammRpc(ledger);
@@ -480,8 +518,7 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     };
     expect(await readsEveryPool()).toBe(false);
     ledger.taggedCode = UNKNOWN_CODE;
-    const tag = externalRefTagKey(CODE_OWNER, CODE_TAG);
-    await server.rpc.getLedgerEntries(tag);
+    await server.rpc.getLedgerEntries(CODE_TAG_KEY);
     ledger.taggedCode = undefined;
     expect(await readsEveryPool()).toBe(true);
     expect(await readsEveryPool()).toBe(false);
@@ -505,7 +542,7 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
   test("a tag that is no longer there is a change too", async () => {
     const server = ammRpc(smallLedger());
     await sweep(server.rpc, BOB);
-    server.withheld.add(externalRefTagKey(CODE_OWNER, CODE_TAG).toXdr("base64"));
+    server.withheld.add(CODE_TAG_KEY.toXdr("base64"));
     const { unrecognizedPositions } = await sweep(server.rpc, ALICE);
     expect(unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
   });
@@ -668,6 +705,27 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   });
 
+  test("a change that was seen stays seen, whatever the next node leaves out", async () => {
+    const server = ammRpc(smallLedger());
+    const { rpc, now, asks } = replaceable(server);
+    await sweep(rpc, BOB);
+    server.upgrade(ROUTER);
+    let close!: () => void;
+    const closed = new Promise<void>((resolve) => (close = resolve));
+    now.getEvents = async (ask) => {
+      const changes = await server.rpc.getEvents(ask);
+      now.getEvents = async (next) => ({ ...(await server.rpc.getEvents(next)), events: [] });
+      server.close();
+      close();
+      return changes;
+    };
+    now.getLedgerEntries = (...keys) => closed.then(() => server.rpc.getLedgerEntries(...keys));
+    server.reset();
+    await sweep(rpc, BOB);
+    expect(asks).toHaveLength(1);
+    expect(server.asked().has(pairIndexId(0))).toBe(true);
+  });
+
   /** The pool moves its shares to a new share token in the ledger after the one numbered 7. */
   const movedAtEight = () => {
     const ledger = smallLedger();
@@ -688,7 +746,12 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     const { rpc, now } = replaceable(server);
     await sweep(rpc, BOB);
     // The node that says what was upgraded is not the one that lags.
+    const tag = await server.rpc.getLedgerEntries(CODE_TAG_KEY);
     now.getEvents = async (ask) => eventsAnswer([codeChangeEvent(pool.address, 8)], 8, ask);
+    now.getLedgerEntries = async (...keys) => {
+      const isCheck = keys.length === 1 && ledgerKeyId(keys[0]!) === ledgerKeyId(CODE_TAG_KEY);
+      return isCheck ? tag : server.rpc.getLedgerEntries(...keys);
+    };
     lag(1);
     expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
   });
@@ -708,17 +771,27 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
   });
 
-  test("an outdated list is not tried again, though the read that followed could not replace it", async () => {
-    const server = ammRpc(smallLedger());
-    const { rpc, asks } = replaceable(server);
-    await sweep(rpc, BOB);
-    server.upgrade(ROUTER);
-    server.withheld.add(pairIndexId(0));
-    await sweep(rpc, BOB);
-    expect(asks).toHaveLength(1);
-    await sweep(rpc, BOB);
-    expect(asks).toHaveLength(1);
-  });
+  test.each(["the provider says it", "only the pool the account holds shows it"])(
+    "an outdated list is not tried again, though the read that followed could not replace it: %s",
+    async (sign) => {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      const { rpc, now, asks } = replaceable(server);
+      await sweep(rpc, ALICE);
+      if (sign === "the provider says it") {
+        server.upgrade(ROUTER);
+      } else {
+        ledger.tokenSets[0]!.pools[0]!.code = UNKNOWN_CODE;
+        now.getEvents = async (ask) => ({ ...(await server.rpc.getEvents(ask)), events: [] });
+      }
+      server.withheld.add(pairIndexId(0));
+      await sweep(rpc, ALICE);
+      expect(asks.length).toBeGreaterThan(0);
+      asks.length = 0;
+      await sweep(rpc, ALICE);
+      expect(asks).toEqual([]);
+    }
+  );
 
   test("it asks for the changes of code the network recorded since the list, and for no other event", async () => {
     const { rpc, asks } = replaceable(ammRpc(smallLedger(), 41));
@@ -805,11 +878,11 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   });
 
-  /** A provider that says nothing of any upgrade, as one that keeps no events might. */
+  /** A provider that says there was no upgrade when there was. */
   const unaware = (server: ReturnType<typeof ammRpc>): Rpc =>
     fakeRpcServer({
       getLedgerEntries: (...keys) => server.rpc.getLedgerEntries(...keys),
-      getEvents: async () => eventsAnswer([], 1),
+      getEvents: async (ask) => ({ ...(await server.rpc.getEvents(ask)), events: [] }),
     });
 
   test("a held pool upgraded to code the registry does not know is flagged at once", async () => {
@@ -880,7 +953,7 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
       [tokenSetId(0), "router-index-gap"],
       [poolMapId(first!.tokens), "router-index-gap"],
       [instanceId(first!.pools[0]!.address), "pool-unreadable"],
-      [externalRefTagKey(CODE_OWNER, CODE_TAG).toXdr("base64"), "pool-code-unknown"],
+      [CODE_TAG_KEY.toXdr("base64"), "pool-code-unknown"],
     ];
     for (const [key, rawType] of gaps) {
       const server = ammRpc(ledger);
