@@ -15,6 +15,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 ### 2027-01-01
 
 - **API:** `close/plan` and `close/transactions` offer the exit of a DeFi position only when the account authorizes nothing but the exit: its own call and, at most, the one payment it needs (the LP share a withdrawal gives up, or the asset a repay spends). For any other, `close/plan` gives the blocker `exit_moves_other_funds`, which says not to withdraw the position anywhere else, and the user can choose to leave it behind. `close/transactions` refuses it with `defi_exit_blocked`. The decision about a position that can be left behind carries the blocker's `code` in its `subject`.
+- **API and web:** On mainnet, positions in two more Blend pools, Fixed v2.1 and Solv, are recognized, and so are deposits in the backstop that covers Fixed v2.1. They are shown, and exited before the account is merged. On an account the position indexer does not track, they were not listed, and the account could be closed with them open.
 - **Web:** An exit through a pool that the bundled contract registry does not name may take only the position's share or debt token from the account. The check also let one take a token that an Aquarius position pays out, which no withdrawal needs. The next release of `@lumenwipe/verify` has the same rule. For a position whose exit could move other funds, the page does not suggest closing it in its protocol, and gives the address to write to before leaving it behind.
 
 ## 2026-12

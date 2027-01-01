@@ -134,6 +134,7 @@ test("routers and backstops come only from the bundled registry, for the network
   expect(exitContractsFor("mainnet", ["blend"], "backstop").map((b) => b.address)).toEqual([
     "CAO3AGAMZVRMHITL36EJ2VZQWKYRPWMQAPDQD5YEOF3GIF7T44U4JAL3",
     "CAQQR5SWBXKIGZKPBZDH3KM5GQ5GUTPKB7JAFCINLZBC5WXPJKRG3IM7",
+    "CCS4AZ5ORM6VLLPJTJUFRNXWBMHOO3L5WHHRPL2ZMILE35ZDMQFHOQMJ",
   ]);
   const later = new Date("2100-01-01T00:00:00Z");
   expect(isContractRegistryUsable(later)).toBe(false);

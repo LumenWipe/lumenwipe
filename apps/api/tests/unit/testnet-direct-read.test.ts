@@ -235,6 +235,35 @@ test("a backstop deposit is read from the backstop for every registered pool: sh
   ]);
 });
 
+test("with two backstops of one version, a deposit is read from the one that holds it, in that one's own token", async () => {
+  const other = StrKey.encodeContract(Buffer.alloc(32, 21));
+  const otherToken = StrKey.encodeContract(Buffer.alloc(32, 22));
+  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
+    rpc: mockRpc([
+      contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH),
+      contractInstanceEntry(other, BACKSTOP_WASM_HASH, [
+        [symbolVal("BToken"), addressVal(otherToken)],
+      ]),
+      backstopInstance(),
+      backstopBalanceEntry(5_0000000n, []),
+    ]),
+    registryEntries: [
+      registryEntry(),
+      registryEntry({ kind: "backstop", address: other, wasmHash: BACKSTOP_WASM_HASH }),
+      registryEntry({ kind: "backstop", address: BACKSTOP, wasmHash: BACKSTOP_WASM_HASH }),
+    ],
+  });
+  expect(result.unrecognizedPositions).toEqual([]);
+  expect(result.positions).toEqual([
+    expect.objectContaining({
+      contractAddress: BLEND_POOL,
+      assetAddress: BACKSTOP_TOKEN,
+      bTokenAmount: "50000000",
+      isBackstop: true,
+    }),
+  ]);
+});
+
 test("no backstop entry, or an empty one, is no position; an unreadable one or a backstop without its token is flagged", async () => {
   const none = await detectDefiPositionsViaDirectRead(USER, "testnet", {
     rpc: mockRpc([contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH), backstopInstance()]),

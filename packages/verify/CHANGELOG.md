@@ -7,6 +7,16 @@ release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- The bundled contract registry lists four more mainnet contracts of Blend: the Fixed v2.1 pool
+  (`CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO`), its backstop
+  (`CCS4AZ5ORM6VLLPJTJUFRNXWBMHOO3L5WHHRPL2ZMILE35ZDMQFHOQMJ`) and its factory
+  (`CACUXRNBUFV7BFPKUDLVJFQI6H7EHHNSJPOFJSCWJCYUUYMORM6C63AL`), and the Solv pool
+  (`CC4HHXPKR3FIXUQEC53MAK2IVWD6APAEBBXP5XCIW5FISN6PQOAC6UXG`). They run the code already registered for
+  Blend V2. `verify()` accepts an exit that repays a debt in either pool, and one that withdraws from
+  that backstop.
+
 ### Changed
 
 - Through a contract the bundled registry does not name, an exit may take only the position's share

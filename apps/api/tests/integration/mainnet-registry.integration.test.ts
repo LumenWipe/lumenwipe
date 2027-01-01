@@ -96,16 +96,11 @@ test.skipIf(!RUN_INTEGRATION)(
     const aquariusRouter = entriesForProtocol("mainnet", "aquarius").find(
       (e) => e.kind === "router"
     )!;
-    const blend = ["v1", "v2"].map((version) => {
-      const entries = entriesForProtocol("mainnet", "blend").filter((e) => e.version === version);
-      return {
-        factory: entries.find((e) => e.kind === "factory")!,
-        pool: entries.find((e) => e.kind === "pool")!,
-      };
-    });
+    const blend = entriesForProtocol("mainnet", "blend");
+    const blendFactories = blend.filter((e) => e.kind === "factory");
     const [router, ...factories] = await instanceStorages([
       aquariusRouter.address,
-      ...blend.map(({ factory }) => factory.address),
+      ...blendFactories.map((factory) => factory.address),
     ]);
     // Once the release its protocol announced is applied, a new pool takes its code from there and
     // not from the hash the router keeps.
@@ -138,10 +133,88 @@ test.skipIf(!RUN_INTEGRATION)(
       });
     }
 
-    for (const [i, { pool }] of blend.entries()) {
-      const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown };
-      expect(hex(meta.pool_hash)).toBe(pool.wasmHash ?? "missing");
+    expect(blendFactories.length).toBeGreaterThan(2);
+    for (const [i, factory] of blendFactories.entries()) {
+      const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown; backstop: unknown };
+      const deploys = hex(meta.pool_hash);
+      const pool = blend.find(
+        (e) => e.kind === "pool" && e.version === factory.version && e.wasmHash === deploys
+      );
+      const backstop = blend.find((e) => e.kind === "backstop" && e.address === meta.backstop);
+      expect({ factory: factory.address, deploys, pool: !!pool, backstop: !!backstop }).toEqual({
+        factory: factory.address,
+        deploys,
+        pool: true,
+        backstop: true,
+      });
     }
+  }),
+  120_000
+);
+
+/** What a Blend backstop's instance names, and the pools its reward zone holds. */
+async function readBlendBackstops(
+  backstops: string[]
+): Promise<Array<{ emitter: string; rewardZone: string[] }>> {
+  const instances = backstops.map((backstop) => new Contract(backstop).getFootprint());
+  const zones = backstops.map((backstop) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(backstop).toScAddress(),
+        key: xdr.ScVal.scvSymbol("RZ"),
+        durability: xdr.ContractDataDurability.persistent,
+      })
+    )
+  );
+  const entries = await entriesByKey([...instances, ...zones]);
+  return backstops.map((_, i) => {
+    const instance = entries.get(instances[i]!.toXdr("base64"))!;
+    const zone = entries.get(zones[i]!.toXdr("base64"));
+    const emitter = instanceOfEntry(instance).storage!.find(
+      (e) => scValToNative(e.key) === "Emitter"
+    )!;
+    return {
+      emitter: scValToNative(emitter.val) as string,
+      rewardZone: zone ? (scValToNative(contractDataEntry(zone).val) as string[]) : [],
+    };
+  });
+}
+
+// A deposit that backs a pool is read from the registered backstops and withdrawn through the one
+// the pool names. A pool listed without its own backstop would show no deposit at all.
+test.skipIf(!RUN_INTEGRATION)(
+  "every listed mainnet Blend pool names a backstop the registry lists",
+  readStatus.watch(async () => {
+    const blend = entriesForProtocol("mainnet", "blend");
+    const pools = blend.filter((e) => e.kind === "pool");
+    const backstops = new Set(blend.filter((e) => e.kind === "backstop").map((e) => e.address));
+    const storages = await instanceStorages(pools.map((pool) => pool.address));
+    const unlisted = pools.flatMap((pool, i) => {
+      const named = storages[i]!.get('"Backstop"');
+      return backstops.has(named as string) ? [] : [`${pool.address}: ${String(named)}`];
+    });
+    expect(pools.length).toBeGreaterThan(0);
+    expect(unlisted).toEqual([]);
+  }),
+  120_000
+);
+
+// Blend adds a pool, or moves to another backstop, without this registry. A position in a pool that
+// is missing here is neither shown nor exited, so the monitors report it. Only they do: what another
+// protocol deploys must not hold up a pull request.
+test.skipIf(!RUN_INTEGRATION || !process.env.REGISTRY_STATUS_FILE)(
+  "every mainnet pool and backstop that Blend pays emissions to is in the registry",
+  readStatus.watch(async () => {
+    const blend = entriesForProtocol("mainnet", "blend");
+    const listed = new Set(blend.map((e) => e.address));
+    const backstops = await readBlendBackstops(
+      blend.filter((e) => e.kind === "backstop").map((e) => e.address)
+    );
+    const emitters = [...new Set(backstops.map((backstop) => backstop.emitter))];
+    const paid = (await instanceStorages(emitters)).map((s) => s.get('"Backstop"') as string);
+    const pools = backstops.flatMap((backstop) => backstop.rewardZone);
+    expect(pools.length).toBeGreaterThan(0);
+    expect([...paid, ...pools].filter((address) => !listed.has(address))).toEqual([]);
   }),
   120_000
 );

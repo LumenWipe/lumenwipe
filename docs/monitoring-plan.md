@@ -98,7 +98,7 @@ run). What each protocol's mainnet rows contribute today, from `contract-registr
 
 | Protocol | Mainnet entries compared on the hourly schedule                | Status                                                                                                                                                               |
 | -------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Blend    | factory, backstop and pool, versions v1 and v2                 | Active. The same test also checks that the code the Blend factories deploy today matches the registry's representative pools.                                        |
+| Blend    | factory, backstop and pool, versions v1 and v2                 | Active. The same test also checks that each Blend factory deploys the registered pool code, and that Blend pays emissions to no pool or backstop missing here.       |
 | Aquarius | router and the three pool types                                | Active. The same test also checks the router's current pool hashes against the registry.                                                                             |
 | Soroswap | factory, pair, router and aggregator                           | Active for the registry hash comparison. No deployer check.                                                                                                          |
 | Phoenix  | pool and stake contracts, versions v1, v2 and blended          | Active for the registry hash comparison. No deployer check. Phoenix's exit also calls a stake contract, so a stake upgrade is covered by this row.                   |
@@ -114,7 +114,8 @@ The testnet entries (Blend, Aquarius, Soroswap, Phoenix and FxDAO) are compared 
 on testnet went unseen until the next pull request: the testnet Aquarius router, pool codes and shared-release
 owner were upgraded in place on 2026-12-08 and nothing reported it. A testnet entry that drifts halts testnet
 exits at the registry gate just as a mainnet one does, and a testnet reset that removes a contract shows here
-first. The deployer checks in the table are mainnet only.
+first. The deployer checks in the table are mainnet only. The one on who Blend pays emissions to runs in this
+workflow and not on pull requests, because another protocol's new pool must not hold one up.
 
 ### How the live ones run
 
