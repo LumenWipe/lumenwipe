@@ -83,8 +83,8 @@ const READ_METHODS = new Set<PropertyKey>([
   "getTrustline",
 ]);
 
-/** The JSON-RPC methods whose answers say what the ledger holds, or what happened until then. */
-const STATE_METHODS = new Set<unknown>(["getEvents", "getLedgerEntries", "simulateTransaction"]);
+/** The JSON-RPC methods whose answers say what the ledger holds. */
+const STATE_METHODS = new Set<unknown>(["getLedgerEntries", "simulateTransaction"]);
 
 export interface RpcPin {
   endpoint: ProviderEndpoint;

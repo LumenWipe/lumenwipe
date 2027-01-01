@@ -671,10 +671,10 @@ test("what the ledger holds is not read from before what the provider had alread
       last: "refused",
     },
     {
-      shown: "by entries, before the events until then",
+      shown: "by entries, before events, which say themselves how far they go",
       reads: [entries, events],
       answers: { getLedgerEntries: [entriesAt(100)], getEvents: [eventsAt(99)] },
-      last: "refused",
+      last: 99,
     },
     {
       shown: "by a simulation, before entries",
@@ -750,7 +750,7 @@ test("what the ledger holds is not read from before the account the round builds
     { account: [same], read: entries, answered: 100 },
     { account: [newer], read: entries, answered: "refused" },
     { account: [newer], read: simulation, answered: "refused" },
-    { account: [newer], read: events, answered: "refused" },
+    { account: [newer], read: events, answered: 100 },
     // The round builds on the body it read last.
     { account: [newer, older], read: entries, answered: 100 },
     { account: [older, newer], read: entries, answered: "refused" },

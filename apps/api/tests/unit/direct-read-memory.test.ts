@@ -5,8 +5,10 @@ import type { DefiPositionsResult } from "@lumenwipe/types";
 import {
   addressVal,
   aquariusTokensHash,
+  CODE_CHECK_TIMEOUT_MS,
   contractDataKey,
   detectDefiPositionsViaDirectRead,
+  MAX_CODE_CHANGES,
   POOL_CATALOGUE_TTL_MS,
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
@@ -14,22 +16,30 @@ import { externalRefTagKey } from "@/lib/stellar/contract-instance";
 import { currentRequestId, runInOwnContext } from "@/common/request-context";
 import { showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
-import { codeChangeEvent, eventsAnswer } from "./fixtures/testnet-direct-read-helpers";
+import {
+  codeChangeEvent,
+  eventsAnswer,
+  LEDGERS_PER_EVENTS_CALL,
+} from "./fixtures/testnet-direct-read-helpers";
+import { virtualTime } from "./fixtures/virtual-time";
 import {
   AMM_REGISTRY,
   ammRpc,
   CODE_OWNER,
   CODE_TAG,
   CONCENTRATED_CODE,
+  CONSTANT_CODE,
   FACTORY,
   newPair,
   newPool,
   newTokenSet,
+  NEXT_ROUTER_CODE,
   randomContract,
   ROUTER,
   STABLE_CODE,
   UNKNOWN_CODE,
   type AmmLedger,
+  type Pool,
 } from "./fixtures/amm-ledger";
 
 const ALICE = Keypair.random().publicKey();
@@ -47,6 +57,22 @@ const sweep = (rpc: Rpc, account: string, buildsNothing = false) => {
 /** Answers as `server` does, but for its ledger entries. */
 const answering = (server: { rpc: Rpc }, getLedgerEntries: Rpc["getLedgerEntries"]): Rpc =>
   fakeRpcServer({ getLedgerEntries, getEvents: (ask) => server.rpc.getEvents(ask) });
+
+/** A provider in front of `server`, whose answers a test can replace, and what it is asked about
+ *  events. */
+const replaceable = (server: { rpc: Rpc }) => {
+  const { getLedgerEntries, getEvents } = server.rpc;
+  const now = { getLedgerEntries, getEvents };
+  const asks: unknown[] = [];
+  const rpc = fakeRpcServer({
+    getLedgerEntries: (...keys) => now.getLedgerEntries(...keys),
+    getEvents: (ask) => {
+      asks.push(ask);
+      return now.getEvents(ask);
+    },
+  });
+  return { rpc, now, asks };
+};
 
 /** Moves the clock to where every list read so far has expired. */
 const expireLists = (): void => {
@@ -191,8 +217,8 @@ describe("a sweep fetches ahead what the last one asked for", () => {
     await sweep(rpc, ALICE);
     refusing = true;
     await expect(sweep(rpc, ALICE)).rejects.toThrow("boom");
-    // What was fetched ahead, then the first thing the sweep asked for itself.
-    expect(refused).toBe(2);
+    // What names the pools' codes, what was fetched ahead, then the first thing it asked for itself.
+    expect(refused).toBe(3);
     refusing = false;
     expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
   });
@@ -381,8 +407,14 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     expect(found(result)).toEqual(await fresh(ledger, ALICE));
   });
 
-  test("a router that does not count its pools has every set's pools listed again", async () => {
-    const ledger = { ...smallLedger(), poolsCreated: null };
+  test.each<[string, Partial<AmmLedger>]>([
+    ["that keeps no count of its pools", { poolsCreated: null }],
+    [
+      "whose code may create one it does not count",
+      { routerCode: NEXT_ROUTER_CODE, poolsCreated: 3 },
+    ],
+  ])("a router %s has every set's pools listed again", async (_, router) => {
+    const ledger = { ...smallLedger(), ...router };
     const server = ammRpc(ledger);
     await sweep(server.rpc, ALICE);
     const added = newPool({ [ALICE]: 19n });
@@ -455,6 +487,21 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     expect(await readsEveryPool()).toBe(false);
   });
 
+  test("a tag is a change too when nobody says which ledger wrote it last", async () => {
+    const ledger = smallLedger();
+    const server = ammRpc(ledger);
+    const { rpc, now } = replaceable(server);
+    await sweep(rpc, BOB);
+    now.getLedgerEntries = async (...keys) => {
+      const answer = await server.rpc.getLedgerEntries(...keys);
+      const entries = answer.entries.map(({ key, val }) => ({ key, val }));
+      return { ...answer, entries };
+    };
+    server.reset();
+    expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
+    expect(server.asked().has(pairIndexId(0))).toBe(true);
+  });
+
   test("a tag that is no longer there is a change too", async () => {
     const server = ammRpc(smallLedger());
     await sweep(server.rpc, BOB);
@@ -510,64 +557,171 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     );
   });
 
+  const upgradesOfOthers = (count: number, ledger: number) =>
+    Array.from({ length: count }, () => codeChangeEvent(randomContract(), ledger));
+
   test("when the provider does not say what was upgraded, every pool is read, and the list is kept", async () => {
+    const silences: Record<string, Rpc["getEvents"]> = {
+      "it refuses": () => Promise.reject(new Error("boom")),
+      "its page ends in the last ledger": async (ask) =>
+        eventsAnswer(upgradesOfOthers(MAX_CODE_CHANGES, 3), 3, ask),
+      "its node is behind": async (ask) => eventsAnswer([], 2, ask),
+    };
+    for (const [why, getEvents] of Object.entries(silences)) {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      const { rpc, now } = replaceable(server);
+      await sweep(rpc, ALICE);
+      server.pass(2);
+      const readsEveryPool = async (): Promise<boolean> => {
+        server.reset();
+        await sweep(rpc, ALICE);
+        return server.asked().has(pairIndexId(0));
+      };
+      // The read of every pool finds a gap, so it cannot replace the list.
+      server.withheld.add(tokenSetId(0));
+      now.getEvents = getEvents;
+      expect({ why, all: await readsEveryPool() }).toEqual({ why, all: true });
+      server.withheld.clear();
+      now.getEvents = server.rpc.getEvents;
+      expect({ why, all: await readsEveryPool() }).toEqual({ why, all: false });
+    }
+  });
+
+  test("a full page of changes counts for the ledgers before its last one", async () => {
     const ledger = smallLedger();
     const server = ammRpc(ledger);
-    const flood = Array.from({ length: 1_000 }, () => codeChangeEvent(randomContract(), 1));
-    const silent: Array<Rpc["getEvents"]> = [
-      () => Promise.reject(new Error("startLedger must be within the ledger range")),
-      async () => eventsAnswer(flood, 1),
-    ];
-    let asked: Rpc["getEvents"] = (ask) => server.rpc.getEvents(ask);
-    const rpc = fakeRpcServer({
-      getLedgerEntries: (...keys) => server.rpc.getLedgerEntries(...keys),
-      getEvents: (ask) => asked(ask),
-    });
+    const { rpc, now } = replaceable(server);
     await sweep(rpc, ALICE);
-    for (const getEvents of silent) {
-      server.withheld.add(tokenSetId(0));
-      asked = getEvents;
-      server.reset();
-      const flagged = (await sweep(rpc, ALICE)).unrecognizedPositions;
-      expect(flagged.map((u) => u.rawType)).toEqual(["router-index-gap"]);
-      expect(server.asked().has(pairIndexId(0))).toBe(true);
-      server.withheld.clear();
-      asked = (ask) => server.rpc.getEvents(ask);
+    server.pass(2);
+    const half = MAX_CODE_CHANGES / 2;
+    const others = [...upgradesOfOthers(half, 2), ...upgradesOfOthers(half, 4)];
+    now.getEvents = async (ask) => eventsAnswer(others, 5, ask);
+    server.reset();
+    expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
+    expect(server.asked().has(pairIndexId(0))).toBe(false);
+  });
+
+  test("a list is used for as long as one call looks back over all of it", async () => {
+    for (const [ledgersSince, isTooOld] of [
+      [LEDGERS_PER_EVENTS_CALL - 1, false],
+      [LEDGERS_PER_EVENTS_CALL, true],
+    ] as const) {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger, 700);
+      const readsEveryPool = async (): Promise<boolean> => {
+        server.reset();
+        expect(found(await sweep(server.rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
+        return server.asked().has(pairIndexId(0));
+      };
+      await sweep(server.rpc, BOB);
+      server.pass(ledgersSince);
+      expect(await readsEveryPool()).toBe(isTooOld);
+      // Whoever used it found that it stands in the ledgers of today too.
+      server.pass(ledgersSince);
+      expect(await readsEveryPool()).toBe(isTooOld);
+      const pool = ledger.tokenSets[0]!.pools[1]!;
+      pool.shareToken = randomContract();
+      pool.shares = { [ALICE]: 41n };
+      expect(await readsEveryPool()).toBe(true);
+    }
+  });
+
+  test("a provider that never says what was upgraded holds a sweep for a moment, not until its time is up", async () => {
+    const ledger = smallLedger();
+    const { rpc, now } = replaceable(ammRpc(ledger));
+    const expected = await fresh(ledger, ALICE);
+    await sweep(rpc, BOB);
+    now.getEvents = () => new Promise(() => undefined);
+    const clock = virtualTime();
+    try {
+      expect(found(await sweep(rpc, ALICE))).toEqual(expected);
+      expect(clock.elapsed()).toBe(CODE_CHECK_TIMEOUT_MS);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  test("a ledger that closes before the balances are read is asked about too", async () => {
+    for (const isUpgrade of [false, true]) {
+      const ledger = smallLedger();
+      const server = ammRpc(ledger);
+      const { rpc, now, asks } = replaceable(server);
+      await sweep(rpc, BOB);
+      let close!: () => void;
+      const closed = new Promise<void>((resolve) => (close = resolve));
+      now.getEvents = async (ask) => {
+        const before = await server.rpc.getEvents(ask);
+        now.getEvents = server.rpc.getEvents;
+        const pool = ledger.tokenSets[0]!.pools[1]!;
+        if (isUpgrade)
+          Object.assign(pool, { shareToken: randomContract(), shares: { [ALICE]: 61n } });
+        server.close();
+        close();
+        return before;
+      };
+      now.getLedgerEntries = (...keys) => closed.then(() => server.rpc.getLedgerEntries(...keys));
       server.reset();
       expect(found(await sweep(rpc, ALICE))).toEqual(await fresh(ledger, ALICE));
-      expect(server.asked().has(pairIndexId(0))).toBe(false);
+      expect(asks).toHaveLength(2);
+      expect(server.asked().has(pairIndexId(0))).toBe(isUpgrade);
     }
+  });
+
+  /** The pool moves its shares to a new share token in the ledger after the one numbered 7. */
+  const movedAtEight = () => {
+    const ledger = smallLedger();
+    const pool = ledger.tokenSets[0]!.pools[1]!;
+    pool.shares = { [ALICE]: 71n };
+    let behind = 0;
+    const server = ammRpc(ledger, 7, () => behind);
+    pool.shareToken = randomContract();
+    server.close();
+    const lag = (ledgers: number) => (behind = ledgers);
+    return { ledger, pool, server, lag };
+  };
+  const held71 = (pool: Pool) =>
+    expect.objectContaining({ contractAddress: pool.address, shareAmount: "71" });
+
+  test("a list newer than the balances is not used for them", async () => {
+    const { pool, server, lag } = movedAtEight();
+    const { rpc, now } = replaceable(server);
+    await sweep(rpc, BOB);
+    // The node that says what was upgraded is not the one that lags.
+    now.getEvents = async (ask) => eventsAnswer([codeChangeEvent(pool.address, 8)], 8, ask);
+    lag(1);
+    expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
+  });
+
+  test("nor is one with parts newer than the balances", async () => {
+    const { pool, server, lag } = movedAtEight();
+    const { rpc, now } = replaceable(server);
+    // The list is of ledger 7 but for that pool, which it has as it is in ledger 8.
+    now.getLedgerEntries = (...keys) => {
+      lag(keys.some((key) => key.toXdr("base64") === instanceId(pool.address)) ? 0 : 1);
+      return server.rpc.getLedgerEntries(...keys);
+    };
+    await sweep(rpc, BOB);
+    expect(new Set(server.ledgers().values())).toEqual(new Set([7, 8]));
+    now.getLedgerEntries = server.rpc.getLedgerEntries;
+    lag(1);
+    expect((await sweep(rpc, ALICE)).positions).toContainEqual(held71(pool));
   });
 
   test("an outdated list is not tried again, though the read that followed could not replace it", async () => {
     const server = ammRpc(smallLedger());
-    let looks = 0;
-    const rpc = fakeRpcServer({
-      getLedgerEntries: (...keys) => server.rpc.getLedgerEntries(...keys),
-      getEvents: (ask) => {
-        looks += 1;
-        return server.rpc.getEvents(ask);
-      },
-    });
+    const { rpc, asks } = replaceable(server);
     await sweep(rpc, BOB);
     server.upgrade(ROUTER);
     server.withheld.add(pairIndexId(0));
     await sweep(rpc, BOB);
-    expect(looks).toBe(1);
+    expect(asks).toHaveLength(1);
     await sweep(rpc, BOB);
-    expect(looks).toBe(1);
+    expect(asks).toHaveLength(1);
   });
 
   test("it asks for the changes of code the network recorded since the list, and for no other event", async () => {
-    const server = ammRpc(smallLedger(), 41);
-    const asks: unknown[] = [];
-    const rpc = fakeRpcServer({
-      getLedgerEntries: (...keys) => server.rpc.getLedgerEntries(...keys),
-      getEvents: (ask) => {
-        asks.push(ask);
-        return server.rpc.getEvents(ask);
-      },
-    });
+    const { rpc, asks } = replaceable(ammRpc(smallLedger(), 41));
     await sweep(rpc, ALICE);
     expect(asks).toEqual([]);
     await sweep(rpc, ALICE);
@@ -676,21 +830,28 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   });
 
-  test("a pool whose code the registry does not know is read again every time, held or not", async () => {
-    const ledger = smallLedger();
-    const pool = ledger.tokenSets[0]!.pools[1]!;
-    pool.code = UNKNOWN_CODE;
-    const rpc = unaware(ammRpc(ledger));
-    await sweep(rpc, ALICE);
-    // Code nobody has checked may move its shares with no upgrade.
-    pool.shareToken = randomContract();
-    pool.shares = { [ALICE]: 77n };
-    const result = await sweep(rpc, ALICE);
-    expect(result.unrecognizedPositions.map((u) => u.reason)).toEqual([
-      expect.stringContaining("holds 77 shares"),
-    ]);
-    expect(found(result)).toEqual(await fresh(ledger, ALICE));
-  });
+  test.each([
+    ["one that named its share token", randomContract()],
+    ["one that named none", null],
+  ])(
+    "a pool whose code the registry does not know is read again every time: %s",
+    async (_, named) => {
+      const ledger = smallLedger();
+      const pool = ledger.tokenSets[0]!.pools[1]!;
+      pool.code = UNKNOWN_CODE;
+      pool.shareToken = named;
+      const rpc = unaware(ammRpc(ledger));
+      await sweep(rpc, ALICE);
+      // Code nobody has checked may move its shares with no upgrade.
+      pool.shareToken = randomContract();
+      pool.shares = { [ALICE]: 77n };
+      const result = await sweep(rpc, ALICE);
+      expect(result.unrecognizedPositions.map((u) => u.reason)).toEqual([
+        expect.stringContaining("holds 77 shares"),
+      ]);
+      expect(found(result)).toEqual(await fresh(ledger, ALICE));
+    }
+  );
 
   test("a held pool that no longer names the remembered share token is swept again in full", async () => {
     const ledger = smallLedger();
@@ -1048,4 +1209,55 @@ test("after any mix of new pools, moved balances and upgrades, a remembering swe
     }),
     { numRuns: 200 }
   );
+});
+
+test("however far apart its nodes are, what a provider answers under a remembered list is what one ledger held", async () => {
+  const index = fc.nat({ max: 50 });
+  const code = fc.constantFrom(CONSTANT_CODE, STABLE_CODE, UNKNOWN_CODE);
+  const change = fc.oneof(
+    fc.record({ kind: fc.constant("nothing" as const) }),
+    fc.record({ kind: fc.constant("poolCode" as const), index, code }),
+    fc.record({ kind: fc.constant("poolShareToken" as const), index }),
+    fc.record({ kind: fc.constant("taggedCode" as const), code })
+  );
+  const lags = fc.array(fc.nat({ max: 2 }), { minLength: 1, maxLength: 5 });
+  const tag = externalRefTagKey(CODE_OWNER, CODE_TAG).toXdr("base64");
+  let compared = 0;
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.record({ change, lags }), { minLength: 2, maxLength: 8 }),
+      async (steps) => {
+        const ledger = smallLedger();
+        const pools = ledger.tokenSets.flatMap((set) => set.pools);
+        pools.forEach((pool, i) => (pool.shares = { [ALICE]: BigInt(i + 1) }));
+        const movable = pools.filter((pool) => pool.shareToken !== null);
+        let late = [0];
+        let answered = 0;
+        const server = ammRpc(ledger, 1, () => late[answered++ % late.length]!);
+        const heldIn = new Map([[1, structuredClone(ledger)]]);
+        for (const step of steps) {
+          const { change } = step;
+          // Every account keeps its amounts, so only where they are kept tells two ledgers apart.
+          if (change.kind === "taggedCode") ledger.taggedCode = change.code;
+          else if (change.kind !== "nothing") {
+            const pool = movable[change.index % movable.length]!;
+            if (change.kind === "poolCode") pool.code = change.code;
+            else pool.shareToken = randomContract();
+          }
+          heldIn.set(server.close(), structuredClone(ledger));
+          late = step.lags;
+          server.reset();
+          const result = await sweep(server.rpc, ALICE);
+          if (server.asked().has(pairIndexId(0))) continue;
+          // What names the codes is only looked at to tell whether the list stands.
+          const answers = [...server.ledgers()].filter(([id]) => id !== tag);
+          const newest = heldIn.get(Math.max(...answers.map(([, ledger]) => ledger)))!;
+          expect(found(result)).toEqual(await fresh(newest, ALICE));
+          compared += 1;
+        }
+      }
+    ),
+    { numRuns: 200 }
+  );
+  expect(compared).toBeGreaterThan(100);
 });

@@ -19,6 +19,7 @@ import { accountLedgerEntry } from "./live-ledger";
 import {
   contractDataEntry,
   contractInstanceEntry,
+  eventsAnswer,
   i128Val,
   phoenixLpEntries,
 } from "./testnet-direct-read-helpers";
@@ -183,6 +184,12 @@ const RPC_ANSWERS: Record<
       }),
     };
   },
+  // No contract ever changes its code here.
+  getEvents: (_params, { number }) => ({
+    events: [],
+    cursor: eventsAnswer([], number).cursor,
+    oldestLedger: 1,
+  }),
   simulateTransaction: ({ transaction }, ledger) => simulated(transaction!, ledger),
   getFeeStats: () => ({ sorobanInclusionFee: FEES, inclusionFee: FEES }),
 };

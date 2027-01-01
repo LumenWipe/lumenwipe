@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { CODE_CHANGES } from "@/lib/defi-positions/testnet-direct-read";
+import {
+  CODE_CHANGES,
+  eventsThrough,
+  MAX_CODE_CHANGES,
+} from "@/lib/defi-positions/testnet-direct-read";
 import { getRpcServer } from "@/lib/stellar/rpc";
 
 // Read-only against the live RPCs. A remembered list of AMM pools stays in use while the provider
@@ -13,14 +17,20 @@ const LEDGERS_PER_CALL = 10_000;
 const LEDGERS_KEPT = 120_000;
 
 for (const network of ["testnet", "mainnet"] as const) {
+  const changesSince = (startLedger: number) =>
+    getRpcServer(network).getEvents({
+      startLedger,
+      filters: [CODE_CHANGES],
+      limit: MAX_CODE_CHANGES,
+    });
+
   test.skipIf(!RUN_INTEGRATION)(
     `the ${network} RPC returns the changes of a contract's code`,
     async () => {
-      const rpc = getRpcServer(network);
-      const { sequence } = await rpc.getLatestLedger();
+      const { sequence } = await getRpcServer(network).getLatestLedger();
       for (let back = LEDGERS_PER_CALL; back < LEDGERS_KEPT; back += LEDGERS_PER_CALL) {
         const startLedger = sequence - back;
-        const { events } = await rpc.getEvents({ startLedger, filters: [CODE_CHANGES], limit: 1 });
+        const { events } = await changesSince(startLedger);
         if (events.length === 0) continue;
         expect(events[0]!.type).toBe("system");
         expect(events[0]!.contractId?.contractId()).toMatch(/^C/);
@@ -28,6 +38,18 @@ for (const network of ["testnet", "mainnet"] as const) {
         return;
       }
       throw new Error(`no change of code on ${network} in the last ${LEDGERS_KEPT} ledgers`);
+    },
+    60_000
+  );
+
+  test.skipIf(!RUN_INTEGRATION)(
+    `the ${network} RPC says how far it looked for them`,
+    async () => {
+      const { sequence } = await getRpcServer(network).getLatestLedger();
+      const recent = await changesSince(sequence - 100);
+      expect(eventsThrough(recent)).toBe(recent.latestLedger);
+      const startLedger = sequence - 3 * LEDGERS_PER_CALL;
+      expect(eventsThrough(await changesSince(startLedger))).toBeLessThan(sequence);
     },
     60_000
   );
