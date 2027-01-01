@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { isRequestOver, requestContextMiddleware } from "@/common/request-context";
+import {
+  isRequestOver,
+  requestContextMiddleware,
+  runBuildingNothing,
+} from "@/common/request-context";
 import * as contractRegistry from "@/lib/contract-registry";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import {
@@ -24,7 +28,7 @@ import {
 } from "./fixtures/testnet-direct-read-helpers";
 import { fakeRpcServer } from "../support/rpc-server";
 import { fakeFetch } from "../support/fetch";
-import { requestPair } from "../support/request-context";
+import { inRequestContext, requestPair, showing } from "../support/request-context";
 
 const HOLDER = Keypair.random().publicKey();
 const OTHER = Keypair.random().publicKey();
@@ -78,18 +82,31 @@ function countingRpc(inner: ReturnType<typeof mockRpc>) {
 
 const ONE_SWEEP = 2;
 
-/** A detection for an analysis or a plan; the ones for a round that builds share nothing. */
-const detect = (
+const sweepFor = (
   account: string,
   rpc: ReturnType<typeof fakeRpcServer>,
-  network: "testnet" | "mainnet" = "testnet",
-  rememberedPools = true
+  network: "testnet" | "mainnet",
+  rememberedPools: boolean
 ) =>
   detectDefiPositionsViaDirectRead(account, network, {
     rpc,
     registryEntries: REGISTRY,
     rememberedPools,
   });
+
+/** A detection in a request of its own, for an analysis or a plan; the ones for a round that builds
+ *  share nothing. */
+const detect = (
+  account: string,
+  rpc: ReturnType<typeof fakeRpcServer>,
+  network: "testnet" | "mainnet" = "testnet",
+  rememberedPools = true,
+  deadlineMs?: number
+) =>
+  (rememberedPools ? showing : inRequestContext)(
+    () => sweepFor(account, rpc, network, rememberedPools),
+    deadlineMs
+  );
 
 beforeEach(() => {
   spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
@@ -108,6 +125,14 @@ test("two concurrent sweeps for one account make one sweep's calls, each caller 
   expect(a).not.toBe(b);
   a.positions.pop();
   expect(b.positions).toHaveLength(1);
+});
+
+test("a request with more time left than another does not wait for its sweep", async () => {
+  const { rpc, calls } = countingRpc(ledger(5n));
+  await Promise.all(
+    [5_000, 40_000].map((deadlineMs) => detect(HOLDER, rpc, "testnet", true, deadlineMs))
+  );
+  expect(calls()).toBe(2 * ONE_SWEEP);
 });
 
 test("concurrent sweeps for different accounts never share a result", async () => {
@@ -187,7 +212,7 @@ test("a shared sweep is not over for whoever waits when the request that started
     over = [];
     const { req, res } = requestPair();
     requestContextMiddleware()(req, res, () => {
-      void detect(HOLDER, rpc);
+      void runBuildingNothing(() => sweepFor(HOLDER, rpc, "testnet", true));
       res.end();
       expect(isRequestOver()).toBe(true);
     });
@@ -219,7 +244,7 @@ test("a shared sweep cut off by the first caller's deadline degrades both, repor
       },
       directRead: { rpc, registryEntries: REGISTRY, rememberedPools: true },
     });
-  const both = Promise.all([resolve(), resolve()]);
+  const both = Promise.all([showing(resolve), showing(resolve)]);
   while (calls < 2) await new Promise((r) => setTimeout(r, 1));
   deadline.abort();
   const results = await both;

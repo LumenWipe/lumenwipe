@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { getEventListeners } from "node:events";
+import { Logger } from "@nestjs/common";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { createDeadline } from "@/common/deadline";
+import { createDeadline, untilOver } from "@/common/deadline";
 import {
+  currentRequestId,
   currentUpstreamCalls,
   currentUpstreamMs,
   isRequestOver,
@@ -21,14 +24,10 @@ import {
   type UpstreamOptions,
 } from "@/lib/stellar/upstream-client";
 import { fakeFetch, neverAnswers } from "../support/fetch";
-import { inRequestContext, requestPair } from "../support/request-context";
+import { inRequestContext, requestPair, showing } from "../support/request-context";
 import { virtualTime } from "./fixtures/virtual-time";
 
 const settle = (): Promise<void> => Bun.sleep(2);
-
-/** Runs `run` in a request of its own that only shows what it reads, as an analysis or a plan. */
-const showing = <T>(run: () => Promise<T>, deadlineMs?: number): Promise<T> =>
-  inRequestContext(() => runBuildingNothing(run), deadlineMs);
 
 const outcomeOf = (call: Promise<unknown>): Promise<unknown> =>
   call.catch((error: unknown) => error);
@@ -60,6 +59,23 @@ describe("reads that requests share", () => {
     answer.held.push("changed by the first");
     expect(await second).toEqual({ held: ["XLM"] });
     expect(await other).toEqual({ held: [] });
+  });
+
+  test("an answer is copied before the request that made the read goes on with it", async () => {
+    const reads = new SharedReads();
+    const { made, read } = pending();
+    const first = showing(() => reads.read("account", read)).then((answer) => answer.held.pop());
+    const late = (answer: Promise<{ held: string[] }>) => settle().then(() => answer);
+    const slow = async (answer: Promise<{ held: string[] }>) => {
+      const given = await answer;
+      await settle();
+      return given;
+    };
+    const others = [late, slow].map((wait) => showing(() => reads.read("account", read, wait)));
+    await settle();
+    made[0]!.resolve({ held: ["XLM"] });
+    expect(await first).toBe("XLM");
+    expect(await Promise.all(others)).toEqual([{ held: ["XLM"] }, { held: ["XLM"] }]);
   });
 
   test("nothing is kept once a read has ended, well or not", async () => {
@@ -113,6 +129,31 @@ describe("reads that requests share", () => {
     }
   });
 
+  test("a read that began a while ago is not joined: it may be one that hangs", async () => {
+    const clock = virtualTime();
+    try {
+      for (const [after, expected] of [
+        [900, 1],
+        [1_100, 2],
+      ] as const) {
+        const reads = new SharedReads();
+        const { made, read } = pending();
+        const inTime = async (ms: number): Promise<unknown> => {
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          return reads.read("account", read);
+        };
+        // The requests themselves began together.
+        const calls = [0, after].map((ms) => showing(() => inTime(ms)));
+        await new Promise((resolve) => setTimeout(resolve, after + 1));
+        expect([after, made.length]).toEqual([after, expected]);
+        made.forEach((one) => one.resolve({ held: [] }));
+        await Promise.all(calls);
+      }
+    } finally {
+      clock.restore();
+    }
+  });
+
   test("the end of an older read leaves the newer one to be shared", async () => {
     const reads = new SharedReads();
     const { made, read } = pending();
@@ -153,6 +194,33 @@ describe("reads that requests share", () => {
     hear();
     expect(await Promise.all([first, second])).toEqual(["answer", "answer"]);
     expect(over).toEqual([false, false]);
+  });
+});
+
+describe("waiting for work until a deadline is over", () => {
+  test("nothing listens to the deadline once the work has ended, well or not", async () => {
+    const { signal } = new AbortController();
+    const deadline = { signal, remainingMs: () => 1_000 };
+    const ends = [Promise.resolve("done"), Promise.reject(new Error("failed"))];
+    const waits = ends.map((work) => outcomeOf(untilOver(work, deadline, () => "over")));
+    expect(getEventListeners(signal, "abort")).toHaveLength(2);
+    expect(await Promise.all(waits)).toMatchObject(["done", { message: "failed" }]);
+    await settle();
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  });
+
+  test("work that fails after its deadline, or came to one already over, is no unhandled rejection", async () => {
+    for (const isOverBefore of [false, true]) {
+      const over = new AbortController();
+      const deadline = { signal: over.signal, remainingMs: () => 0 };
+      const { promise, reject } = Promise.withResolvers<string>();
+      if (isOverBefore) over.abort();
+      const wait = untilOver(promise, deadline, () => "over");
+      over.abort();
+      expect(await wait).toBe("over");
+      reject(new Error("too late"));
+      await settle();
+    }
   });
 });
 
@@ -379,6 +447,28 @@ describe("what an analysis and a plan of the same account both read", () => {
     }
   });
 
+  test("a read that ends with its request is logged under that request's id", async () => {
+    const logged: unknown[] = [];
+    const warn = spyOn(Logger.prototype, "warn").mockImplementation(
+      (entry: unknown) => void logged.push([entry, currentRequestId()])
+    );
+    try {
+      globalThis.fetch = fakeFetch(neverAnswers);
+      const ids: unknown[] = [];
+      const hangs = () => {
+        ids.push(currentRequestId());
+        return outcomeOf(account({ policy: { maxRetries: 0 } }));
+      };
+      await Promise.all([showing(hangs, 20), showing(hangs, 20), inRequestContext(hangs, 20)]);
+      const failed = { message: "upstream read failed", target: "horizon", kind: "timeout" };
+      expect(new Set(ids).size).toBe(3);
+      expect(logged).toEqual(expect.arrayContaining(ids.map((id) => [failed, id])));
+      expect(logged).toHaveLength(3);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("an account that does not exist, a refusal and an outage are the answer of both", async () => {
     const both = () => Promise.all([1, 2].map(() => outcomeOf(showing(() => account()))));
     let calls = provider(() => new Response(null, { status: 404 }));
@@ -424,6 +514,8 @@ describe("what an analysis and a plan of the same account both read", () => {
       { notFoundIsNull: false },
       { holdOnRateLimit: false },
       { headers: { authorization: "another provider's" } },
+      // An earlier provider of a longer list gets a shorter try when less time is left.
+      { policy: { perAttemptMs: HORIZON_TIMEOUT_MS - 1 } },
     ];
     await Promise.all(ways.map((way) => outcomeOf(showing(() => account(way)))));
     expect(calls).toHaveLength(ways.length);

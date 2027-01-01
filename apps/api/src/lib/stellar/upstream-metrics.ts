@@ -63,7 +63,8 @@ const TIMED_RPC_METHODS = [
 
 type TimedRpcMethod = (typeof TIMED_RPC_METHODS)[number];
 
-/** `rpc.paced` is the wait for a turn before a call is sent, which no method's own time includes. */
+/** `rpc.paced` is the wait for a turn before a call is sent. No method's own time includes it, except
+ *  that of a request that waited for the call of another one. */
 export type UpstreamTimingKey =
   Exclude<Upstream, "rpc"> | `rpc.${TimedRpcMethod}` | "rpc.other" | "rpc.paced";
 

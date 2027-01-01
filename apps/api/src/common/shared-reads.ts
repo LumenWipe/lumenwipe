@@ -1,13 +1,15 @@
 import type { Deadline } from "./deadline";
 import { currentDeadline, isBuildingNothing, shareWork, type SharedWork } from "./request-context";
 
-/** How far apart the budgets of two requests may end for them to share a read, which ends with the
- *  budget of the one that asked first. */
-const BUDGETS_WITHIN_MS = 1_000;
+/** How close together two requests have to begin to share a read, which ends with the budget of the
+ *  one that asked first, and how long a read may have been under way: one that hangs is no good to a
+ *  request that comes to it late. */
+const TOGETHER_MS = 1_000;
 
 interface Underway {
   work: SharedWork<unknown>;
   deadline: Deadline | undefined;
+  startedAt: number;
 }
 
 /**
@@ -23,9 +25,9 @@ export class SharedReads {
 
   /**
    * Runs `read`, or waits for the one that asks the same, in the way `wait` says. Another request may
-   * still wait for a read that the one that made it has given up on, so only the budget of that whole
-   * request may cut it short. Its answer has to be plain data: whoever waits for the read of another
-   * request gets a copy.
+   * still wait for a read that the one that made it has given up on, so what cuts it short is either
+   * part of `key` or the budget of that whole request. Its answer has to be plain data: whoever waits
+   * for the read of another request gets a copy.
    */
   async read<T>(
     key: string,
@@ -35,11 +37,12 @@ export class SharedReads {
     if (!isBuildingNothing()) return read();
     const deadline = currentDeadline();
     const other = this.underway.get(key);
-    if (other && endTogether(other.deadline, deadline)) {
-      return structuredClone(await wait(other.work.join() as Promise<T>));
+    if (other && beganTogether(other, deadline)) {
+      // Copied before the request that made the read goes on with it.
+      return wait(other.work.join().then((answer) => structuredClone(answer as T)));
     }
     const work = shareWork(read);
-    const mine: Underway = { work, deadline };
+    const mine: Underway = { work, deadline, startedAt: Date.now() };
     this.underway.set(key, mine);
     try {
       return await work.join();
@@ -54,7 +57,8 @@ export class SharedReads {
   }
 }
 
-function endTogether(a: Deadline | undefined, b: Deadline | undefined): boolean {
-  if (!a || !b) return a === b;
-  return Math.abs(a.remainingMs() - b.remainingMs()) <= BUDGETS_WITHIN_MS;
+function beganTogether({ deadline, startedAt }: Underway, mine: Deadline | undefined): boolean {
+  if (Date.now() - startedAt > TOGETHER_MS) return false;
+  if (!deadline || !mine) return deadline === mine;
+  return Math.abs(deadline.remainingMs() - mine.remainingMs()) <= TOGETHER_MS;
 }

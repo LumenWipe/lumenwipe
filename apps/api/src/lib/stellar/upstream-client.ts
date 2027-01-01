@@ -285,7 +285,7 @@ export async function upstreamGetJson<T>(
   const url = resolved.href;
   // All that decides how an attempt ends, so that no read gets the outcome of a different one.
   const { headers, notFoundIsNull, holdOnRateLimit } = options;
-  const key = JSON.stringify([url, headers, notFoundIsNull, holdOnRateLimit]);
+  const key = JSON.stringify([url, headers, notFoundIsNull, holdOnRateLimit, policy.perAttemptMs]);
   let lastKind: UpstreamErrorKind = "unavailable";
 
   const ask = async (): Promise<Outcome> => {

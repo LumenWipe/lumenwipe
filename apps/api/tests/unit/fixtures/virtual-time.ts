@@ -1,7 +1,7 @@
 /**
- * Every clock the API reads, on virtual time: timers, `Date.now` and `AbortSignal.timeout`. A timer
- * fires once all that the one before it set in motion has settled, so the limits of production run in
- * milliseconds.
+ * Timers, `Date.now` and `AbortSignal.timeout` on virtual time, which is all that decides how long the
+ * API waits. A timer fires once all that the one before it set in motion has settled, so the limits of
+ * production run in milliseconds. It fires outside of the request that set it.
  */
 export function virtualTime(): { elapsed: () => number; restore: () => void } {
   const real = {

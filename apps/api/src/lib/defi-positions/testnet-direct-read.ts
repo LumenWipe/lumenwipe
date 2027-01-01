@@ -42,7 +42,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { UserBalance } from "@blend-capital/blend-sdk";
 import { Address, Contract, hash, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { shareWork, type SharedWork } from "@/common/request-context";
+import { SharedReads } from "@/common/shared-reads";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import {
   codeRefOf,
@@ -1400,7 +1400,7 @@ function probedEntries(entries: ContractRegistryEntry[]): ContractRegistryEntry[
  *  account it read, though the keys kept can include a pool that account held. */
 interface SweepMemory {
   /** The sweeps that may use remembered pools, by network and address. */
-  inFlight: Map<string, SharedWork<DefiPositionsResult>>;
+  inFlight: SharedReads;
   /** What the last sweep of each network and kind asked for, so the next one asks at once. */
   swept: Map<string, SweptKeys>;
   catalogues: Map<Network, PoolCatalogue>;
@@ -1421,7 +1421,7 @@ function memoryFor(rpc: LedgerReader, registry: object): SweepMemory {
   let memory = byRegistry.get(registry);
   if (!memory) {
     memory = {
-      inFlight: new Map(),
+      inFlight: new SharedReads(),
       swept: new Map(),
       catalogues: new Map(),
       fullSweeps: new Slots(FULL_SWEEPS_AT_ONCE),
@@ -1432,11 +1432,10 @@ function memoryFor(rpc: LedgerReader, registry: object): SweepMemory {
 }
 
 /**
- * Concurrent detections of one account on one network against the same reader and registry share
- * a single sweep, so an analysis and a plan read together cost one. Every caller gets its own copy
- * of the result, and a sweep that fails fails every caller sharing it. A detection that may not use
- * remembered pools is for a round that builds: it shares nothing, because a sweep already on its way
- * can hold answers older than the account read that round started from.
+ * Detections of one account on one network against the same reader and registry share a single sweep,
+ * as `SharedReads` says, so an analysis and a plan read together cost one. A detection that may not
+ * use remembered pools is for a round that builds: it shares nothing, because a sweep already on its
+ * way can hold answers older than the account read that round started from.
  */
 export function detectDefiPositionsViaDirectRead(
   address: string,
@@ -1448,15 +1447,10 @@ export function detectDefiPositionsViaDirectRead(
   const entries = deps.registryEntries ?? entriesForNetwork(network);
   const target: SweepTarget = { address, network, rpc, entries, memory };
   if (!deps.rememberedPools) return sweepInTurn(target, false);
-  const key = `${network}\n${address}`;
-  let shared = memory.inFlight.get(key);
-  if (!shared) {
+  return memory.inFlight.read(`${network}\n${address}`, () => {
     const known = recentCatalogue(target);
-    const read = known ? () => sweep(target, known) : () => sweepInTurn(target, true);
-    shared = shareWork(() => read().finally(() => memory.inFlight.delete(key)));
-    memory.inFlight.set(key, shared);
-  }
-  return shared.join().then((result) => structuredClone(result));
+    return known ? sweep(target, known) : sweepInTurn(target, true);
+  });
 }
 
 interface SweepTarget {
