@@ -290,7 +290,7 @@ describe("what an analysis and a plan of the same account both read", () => {
       const asked = body?.method ?? `${origin}${pathname}`;
       calls.push(asked);
       const times = calls.filter((call) => call === asked).length;
-      await Bun.sleep(ANSWERS_AFTER_MS);
+      await new Promise((resolve) => setTimeout(resolve, ANSWERS_AFTER_MS));
       if (asked === "getHealth") {
         const closedAt = String(Math.floor(Date.now() / 1000));
         const health = { status: "healthy", latestLedger: LATEST, latestLedgerCloseTime: closedAt };
@@ -307,31 +307,36 @@ describe("what an analysis and a plan of the same account both read", () => {
   const entriesAt = (latestLedger: number) => ({ entries: [], latestLedger });
   const entries = (key = KEY) => getRpcServer("testnet").getLedgerEntries(key);
 
-  /** What `read` gives, and what the access line of its request says: the calls it sent, and whether
-   *  it counts each wait whole and once. */
-  const logged = async <T>(read: () => Promise<T>) => {
-    const startedAt = performance.now();
-    const answer = await read();
-    const tookMs = performance.now() - startedAt;
-    const waits = [...(currentUpstreamMs() ?? [])].map(
-      ([key, ms]) => [key, ms >= ANSWERS_AFTER_MS - 1 && ms <= tookMs] as const
-    );
-    const calls = Object.fromEntries(currentUpstreamCalls() ?? []);
-    return { answer, calls, waited: Object.fromEntries(waits) };
+  /** What two requests that ask for `read` at once get, and what the access line of each says: the
+   *  calls it sent, and how long it waited for each answer. */
+  const askedByTwo = async <T>(read: () => Promise<T>) => {
+    const clock = virtualTime();
+    const logged = async () => ({
+      answer: await read(),
+      calls: Object.fromEntries(currentUpstreamCalls() ?? []),
+      waitedMs: Object.fromEntries(currentUpstreamMs() ?? []),
+    });
+    try {
+      return await Promise.all([showing(logged), showing(logged)]);
+    } finally {
+      clock.restore();
+    }
   };
 
   test("one call to the RPC provider answers both, its health included", async () => {
     const calls = provider(() => entriesAt(LATEST));
-    const both = await Promise.all([1, 2].map(() => showing(() => logged(() => entries()))));
+    const both = await askedByTwo(() => entries());
     expect(calls).toEqual(["getHealth", "getLedgerEntries"]);
-    const answer = { latestLedger: LATEST };
     // Only the request that asked first made them, and each of the two waited for them.
-    const waited = { "rpc.getHealth": true, "rpc.getLedgerEntries": true };
-    expect(both).toMatchObject([
-      { answer, waited },
-      { answer, waited },
+    const waitedMs = {
+      "rpc.getHealth": ANSWERS_AFTER_MS,
+      "rpc.getLedgerEntries": ANSWERS_AFTER_MS,
+    };
+    const answer = entriesAt(LATEST);
+    expect(both).toEqual([
+      { answer, calls: { rpc: 2 }, waitedMs },
+      { answer, calls: {}, waitedMs },
     ]);
-    expect(both.map((one) => one.calls)).toEqual([{ rpc: 2 }, {}]);
   });
 
   test("reads of other keys, and those of a round that builds, are calls of their own", async () => {
@@ -415,9 +420,8 @@ describe("what an analysis and a plan of the same account both read", () => {
     );
     const heard: number[] = [];
     const deps = { baseUrl: HORIZON, onLedger: (ledger: number) => void heard.push(ledger) };
-    const read = () => logged(() => horizonGet("/accounts/G", deps));
-    const both = await Promise.all([1, 2].map(() => showing(read)));
-    const heardOf = { answer: { sequence: "7" }, waited: { horizon: true } };
+    const both = await askedByTwo(() => horizonGet("/accounts/G", deps));
+    const heardOf = { answer: { sequence: "7" }, waitedMs: { horizon: ANSWERS_AFTER_MS } };
     expect(both).toEqual([
       { ...heardOf, calls: { horizon: 1 } },
       { ...heardOf, calls: {} },

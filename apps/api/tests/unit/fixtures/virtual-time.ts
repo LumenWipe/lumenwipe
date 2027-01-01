@@ -1,6 +1,6 @@
 /**
- * Timers, `Date.now` and `AbortSignal.timeout` on virtual time, which is all that decides how long the
- * API waits. A timer fires once all that the one before it set in motion has settled, so the limits of
+ * Timers, both clocks and `AbortSignal.timeout` on virtual time, which is all that decides how long the
+ * API waits and how long it says it waited. A timer fires once all that the one before it set in motion has settled, so the limits of
  * production run in milliseconds. It fires outside of the request that set it.
  */
 export function virtualTime(): { elapsed: () => number; restore: () => void } {
@@ -8,9 +8,12 @@ export function virtualTime(): { elapsed: () => number; restore: () => void } {
     setTimeout: globalThis.setTimeout,
     clearTimeout: globalThis.clearTimeout,
     now: Date.now,
+    sinceStart: performance.now.bind(performance),
     timeout: AbortSignal.timeout,
   };
   const startedAt = Date.now();
+  // Whole milliseconds, so that differences come out exact.
+  const runningFor = Math.round(performance.now());
   const timers = new Map<number, { at: number; fire: () => void }>();
   let elapsed = 0;
   let lastId = 0;
@@ -42,6 +45,7 @@ export function virtualTime(): { elapsed: () => number; restore: () => void } {
   globalThis.clearTimeout = ((id: number) =>
     void timers.delete(id)) as unknown as typeof globalThis.clearTimeout;
   Date.now = () => startedAt + elapsed;
+  performance.now = () => runningFor + elapsed;
   AbortSignal.timeout = (ms) => {
     const controller = new AbortController();
     schedule(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
@@ -54,6 +58,7 @@ export function virtualTime(): { elapsed: () => number; restore: () => void } {
       globalThis.setTimeout = real.setTimeout;
       globalThis.clearTimeout = real.clearTimeout;
       Date.now = real.now;
+      performance.now = real.sinceStart;
       AbortSignal.timeout = real.timeout;
     },
   };
