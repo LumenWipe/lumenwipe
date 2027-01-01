@@ -15,6 +15,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 ### 2027-01-02
 
 - **API:** `close/transactions` no longer reads every AMM pool of the network again for each round. Like an analysis or a plan, it works from the list of pools the API remembers. All three check that list against the ledger in the same step. They add the pools that are new, and read every pool again when a contract was upgraded or the provider does not say. Before, an analysis or a plan could work for up to ten minutes from the list as it was before a pool's upgrade.
+- **API:** The entries an account sponsors for others are read from Horizon's lists by sponsor. They used to be looked for in the account's latest 2,000 operations, one list of operations and one account at a time, which made its analysis and its plan several seconds slower than others, and an account with a longer history could be refused with `sponsorship_unenumerated` for an entry nobody had looked for. That code is now the answer only when the account sponsors more than 2,000 reserves, when one of the lists cannot be read, or when they do not account for everything the account sponsors.
 
 ### 2027-01-01
 

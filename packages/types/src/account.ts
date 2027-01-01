@@ -179,13 +179,11 @@ export interface AccountState {
    *  did not report it, which is treated as none. */
   numSponsored?: number;
   /** Ledger entries this account currently sponsors (on other accounts, or itself via a
-   *  fully-sponsored account creation). Populated by replaying sponsorship-relevant
-   *  operations and re-verifying each candidate's live sponsor - see sponsorship.ts. */
+   *  fully-sponsored account creation), each one named by its own record. */
   sponsoredEntries: SponsoredEntry[];
-  /** True when sponsoredEntries could not be enumerated completely (pagination cut off,
-   *  a live re-verification fetch failed, or the enumerated count doesn't match
-   *  numSponsoring). Mirrors subEntryMismatch: an incomplete read must never be treated
-   *  as "sponsors nothing" downstream. */
+  /** True when sponsoredEntries could not be enumerated completely (a list could not be
+   *  read, or what it holds does not account for numSponsoring). Mirrors subEntryMismatch:
+   *  an incomplete read must never be treated as "sponsors nothing" downstream. */
   sponsorshipEnumerationIncomplete: boolean;
   /** Account whose reserve covers this account's base reserve, or null. Populated by the
    *  Horizon-based scan path only; the RPC getLedgerEntries response strips the outer
