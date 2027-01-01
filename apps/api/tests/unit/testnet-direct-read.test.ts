@@ -1685,6 +1685,94 @@ test("Aquarius: the pinned hash carried by a plain Wasm pool is not the pinned r
   expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
 });
 
+describe("Aquarius: pools that move to a shared release their protocol announced", () => {
+  const NEW_HASH = { constant: "1".repeat(64), concentrated: "2".repeat(64) };
+  /** The registry before the move: pools carry their code, with the next one and its tag announced. */
+  const announcing = aquariusRegistry().map((e): ContractRegistryEntry => {
+    if (e.kind !== "pool") return e;
+    const { executableOwner, executableTag, ...rest } = e;
+    const next = e.version === "concentrated" ? NEW_HASH.concentrated : NEW_HASH.constant;
+    return e.version === "stable"
+      ? rest
+      : {
+          ...rest,
+          announcedWasmHash: next,
+          announcedExecutableOwner: executableOwner,
+          announcedExecutableTag: executableTag,
+        };
+  });
+  const read = (pools: ReturnType<typeof contractInstanceEntry>[]) =>
+    detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc([
+        ...aquariusRouterEntries([
+          { tokens: [AQ_TOKEN_A, AQ_TOKEN_B], pools: [AQ_POOL_CONSTANT, AQ_POOL_CONCENTRATED] },
+        ]),
+        ...pools,
+        contractDataEntry(AQ_SHARE_CONSTANT, variantVal("Balance", addressVal(USER)), i128Val(9n)),
+        contractDataEntry(
+          AQ_POOL_CONCENTRATED,
+          variantVal("User", addressVal(USER)),
+          poolUserVal(7n, [[-60, 60]])
+        ),
+      ]),
+      registryEntries: announcing,
+    });
+
+  test("are read the same before the upgrade, after it, and once they take their code from the release", async () => {
+    const steps = [
+      [
+        contractInstanceEntry(AQ_POOL_CONSTANT, AQ_CONSTANT_HASH, constantStorage()),
+        contractInstanceEntry(AQ_POOL_CONCENTRATED, AQ_CONCENTRATED_HASH),
+      ],
+      [
+        contractInstanceEntry(AQ_POOL_CONSTANT, NEW_HASH.constant, constantStorage()),
+        contractInstanceEntry(AQ_POOL_CONCENTRATED, NEW_HASH.concentrated),
+      ],
+      [
+        ...releasePool(AQ_POOL_CONSTANT, AQ_TAGS.constant, NEW_HASH.constant, constantStorage()),
+        ...releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, NEW_HASH.concentrated, []),
+      ],
+      // The release can name the older code too: the one they run today, or later the current one.
+      [
+        ...releasePool(AQ_POOL_CONSTANT, AQ_TAGS.constant, AQ_CONSTANT_HASH, constantStorage()),
+        ...releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, AQ_CONCENTRATED_HASH, []),
+      ],
+      // They move one by one, so a read can find them halfway.
+      [
+        contractInstanceEntry(AQ_POOL_CONSTANT, AQ_CONSTANT_HASH, constantStorage()),
+        ...releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, NEW_HASH.concentrated, []),
+      ],
+    ];
+    for (const pools of steps) {
+      const result = await read(pools);
+      expect(result.unrecognizedPositions).toEqual([]);
+      expect(result.positions).toMatchObject([
+        { contractAddress: AQ_POOL_CONSTANT, poolType: "constant_product", shareAmount: "9" },
+        { contractAddress: AQ_POOL_CONCENTRATED, poolType: "concentrated", shareAmount: "7" },
+      ]);
+    }
+  });
+
+  test("are flagged when the release names any other code, or another contract or tag names theirs", async () => {
+    const otherOwner = Address.contract(Buffer.alloc(32, 0x44)).toString();
+    const constant = contractInstanceEntry(AQ_POOL_CONSTANT, AQ_CONSTANT_HASH, constantStorage());
+    const cases = [
+      releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.concentrated, "7".repeat(64), []),
+      releasePool(AQ_POOL_CONCENTRATED, AQ_TAGS.constant, NEW_HASH.concentrated, []),
+      [
+        externalRefInstanceEntry(AQ_POOL_CONCENTRATED, otherOwner, AQ_TAGS.concentrated),
+        executableTagEntry(otherOwner, AQ_TAGS.concentrated, NEW_HASH.concentrated),
+      ],
+      [externalRefInstanceEntry(AQ_POOL_CONCENTRATED, AQ_OWNER, AQ_TAGS.concentrated)],
+    ];
+    for (const concentrated of cases) {
+      const result = await read([constant, ...concentrated]);
+      expect(result.positions.map((p) => p.contractAddress)).toEqual([AQ_POOL_CONSTANT]);
+      expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual(["pool-code-unknown"]);
+    }
+  });
+});
+
 test("Aquarius: every pool's tag is resolved in one batched read, deduplicated across pools", async () => {
   const calls: string[][] = [];
   const inner = mockRpc([
@@ -1802,6 +1890,30 @@ test("a probed entry that pins no reference refuses an instance that takes its c
   });
   expect(result.unrecognizedPositions.map((u) => u.rawType)).toEqual([
     "executable-reference-mismatch",
+  ]);
+});
+
+test("a probed entry with an announced reference takes its code from there or carries it, and nothing else", async () => {
+  const moving = ownerEntry({
+    announcedExecutableOwner: AQ_OWNER,
+    announcedExecutableTag: "release.self",
+  });
+  const flags = (entries: ReturnType<typeof contractInstanceEntry>[]) =>
+    detectDefiPositionsViaDirectRead(USER, "testnet", {
+      rpc: mockRpc(entries),
+      registryEntries: [moving],
+    }).then((r) => r.unrecognizedPositions.map((u) => u.rawType));
+  const through = (tag: string, wasmHash: string) => [
+    externalRefInstanceEntry(AQ_OWNER, AQ_OWNER, tag),
+    executableTagEntry(AQ_OWNER, tag, wasmHash),
+  ];
+  expect(await flags([contractInstanceEntry(AQ_OWNER, AQ_OWNER_HASH)])).toEqual([]);
+  expect(await flags(through("release.self", AQ_OWNER_HASH))).toEqual([]);
+  const refused = ["executable-reference-mismatch"];
+  expect(await flags(through("release.other", AQ_OWNER_HASH))).toEqual(refused);
+  expect(await flags(through("release.self", "6".repeat(64)))).toEqual(refused);
+  expect(await flags([contractInstanceEntry(AQ_OWNER, "6".repeat(64))])).toEqual([
+    "wasmhash-mismatch",
   ]);
 });
 

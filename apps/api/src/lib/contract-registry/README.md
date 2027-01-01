@@ -19,7 +19,7 @@ themselves. A CAP-85 external reference instead names an owner contract and a ta
 persistent entry for that tag holds the hash; the owner can repoint the tag without touching the
 instance. Such an entry pins `executableOwner` and `executableTag` next to `wasmHash`, the hash
 is re-read from the owner on every resolution, and a match needs all three. Code carried by the
-instance never matches a pinned entry, and a reference never matches an entry that pins none.
+instance never matches a pinned entry, and a reference never matches an entry that names none.
 
 The registry is community-updated by pull request (§14). A protocol upgrade is a new entry here
 plus an adapter change, never a rewrite (§18).
@@ -56,10 +56,14 @@ plus an adapter change, never a rewrite (§18).
    - `executableOwner` and `executableTag` (together, only for an instance whose executable is a
      CAP-85 external reference): the owner contract and tag it names; `wasmHash` is then the hash
      the owner's tag entry holds. On one network a hash is either always carried by the instance
-     or always reached through one owner and tag; the validator rejects a mix
+     or always reached through one owner and tag; the validator rejects a mix, except while a
+     protocol [moves from one to the other](#an-announced-shared-release)
    - `announcedWasmHash` and `announcedVerifiedBy` (together, optional): the code of an upgrade the
      contract has announced and not applied yet, and how it was reviewed. See
      [An announced upgrade](#an-announced-upgrade)
+   - `announcedExecutableOwner` and `announcedExecutableTag` (together, optional): the reference
+     through which the protocol has announced its contracts will take their code. See
+     [An announced shared release](#an-announced-shared-release)
    - `version`: the protocol's own version name, e.g. `"v2"`
    - `label`: what this is, and any caveat (e.g. "reference only, not probed for balances")
    - `verifiedLive`: whether the address resolved on-chain when you checked
@@ -110,9 +114,32 @@ upgrade is applied, the announced one after.
   `announcedVerifiedBy` says what was run.
 - Never add a hash nobody reviewed. Any other new code still halts.
 - It is refused on an entry with an `executableOwner`, whose code is decided by another contract.
-- The monitor stays quiet when the announced code goes live, and `wasmlock` reports it as drift. Run
-  `bun run wasmlock:repin` then: it moves the hash to `wasmHash` and removes both fields, so the old
-  code stops being accepted. If the protocol cancels the upgrade, remove both fields by hand.
+- The monitor stays quiet when the announced code goes live, and `wasmlock` reports it as drift.
+  `bun run wasmlock:repin` moves the hash to `wasmHash` and removes both fields, so the old code stops
+  being accepted. Merge that only once every contract that runs the entry's code is on the new one: an
+  entry is read from one pool and speaks for all of its type, and a pool left behind would be unknown.
+  `mainnet-registry.integration.test.ts` checks the code of every mainnet Aquarius pool, so it fails
+  on a re-pin made too early. If the protocol cancels the upgrade, remove both fields by hand.
+
+## An announced shared release
+
+A protocol can also announce that its contracts will stop carrying their code and take it from one
+contract of its own, by reference. They move one by one: an existing pool when the protocol enrols it,
+a new one from the moment it is created. For a while the same code is reached both ways, and a pool of
+unknown code can halt every close of the network, so both have to be known before the first one moves.
+
+- List the contract that holds the tags as an `executable-owner`, with its own code and, if it has
+  announced one, the next. It decides what every pool runs, so every read verifies it. Its
+  `announcedVerifiedBy` says what the release holds and what was run with it applied.
+- Set `announcedExecutableOwner` and `announcedExecutableTag` on each entry whose contracts will move.
+  The validator refuses an owner that is not listed and verified live. Both codes the entry pins are
+  accepted both ways, so the release's next code can be announced in `announcedWasmHash` too.
+- `bun run wasmlock:repin` leaves both fields in place. It does not follow a contract that has
+  moved: it lists it as left out.
+- Once every contract has moved, replace them by hand with `executableOwner` and `executableTag`, and
+  `wasmHash` with the hash the tag holds. Code carried by an instance then stops being accepted. Not
+  before: a pool that has not moved would be unknown. Not while a later release is announced either:
+  such an entry cannot carry an announced code.
 
 ## Refreshing it
 

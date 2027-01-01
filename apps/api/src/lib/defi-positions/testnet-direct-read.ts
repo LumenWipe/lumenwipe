@@ -350,6 +350,7 @@ function verifyEntry(
     });
     return false;
   }
+  if (codeMatchesEntry(entry, live)) return true;
   const liveReference = live.kind === "wasm" ? "its own Wasm" : `${live.owner} tag ${live.tag}`;
   const pinnedReference =
     entry.executableOwner === undefined
@@ -363,15 +364,12 @@ function verifyEntry(
     });
     return false;
   }
-  if (!codeMatchesEntry(entry, live)) {
-    unrecognized.push({
-      protocol: entry.protocol,
-      rawType: "wasmhash-mismatch",
-      reason: `registered ${entry.kind} contract ${entry.address} is running wasmHash ${live.wasmHash}, not the registry's recorded ${entry.wasmHash}`,
-    });
-    return false;
-  }
-  return true;
+  unrecognized.push({
+    protocol: entry.protocol,
+    rawType: "wasmhash-mismatch",
+    reason: `registered ${entry.kind} contract ${entry.address} is running wasmHash ${live.wasmHash}, not the registry's recorded ${entry.wasmHash}`,
+  });
+  return false;
 }
 
 // ─── Blend pool: supply/borrow ────────────────────────────────────────────────

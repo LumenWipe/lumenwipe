@@ -12,6 +12,13 @@ import {
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { codeMatchesEntry, entriesForNetwork, entriesForProtocol } from "@/lib/contract-registry";
 import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
+import {
+  batchReaderOf,
+  resolveCodeRefs,
+  type CodeIdentity,
+  type CodeRef,
+} from "@/lib/stellar/contract-instance";
+import { enumerateAquariusPools } from "@/lib/defi-positions/testnet-direct-read";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
@@ -100,21 +107,73 @@ test.skipIf(!RUN_INTEGRATION)(
       aquariusRouter.address,
       ...blend.map(({ factory }) => factory.address),
     ]);
+    // Once the release its protocol announced is applied, a new pool takes its code from there and
+    // not from the hash the router keeps.
     const aquariusPools = entriesForProtocol("mainnet", "aquarius").filter(
       (e) => e.kind === "pool"
     );
-    const byType = (version: string): string[] =>
-      aquariusPools
-        .filter((e) => e.version === version)
-        .flatMap((e) => [e.wasmHash ?? "missing", e.announcedWasmHash ?? "missing"]);
-    expect(byType("constant_product")).toContain(hex(router!.get('["ConstantPoolHash"]')));
-    expect(byType("stable")).toContain(hex(router!.get('["StableSwapPoolHash"]')));
-    expect(byType("concentrated")).toContain(hex(router!.get('["ConcentratedPoolHash"]')));
+    const released = await onceMoreIfRateLimited(() =>
+      resolveCodeRefs(
+        batchReaderOf(getRpcServer("mainnet")),
+        aquariusPools.map((e): CodeRef | null => {
+          const owner = e.executableOwner ?? e.announcedExecutableOwner;
+          const tag = e.executableTag ?? e.announcedExecutableTag;
+          return owner && tag ? { kind: "external-ref", owner, tag } : null;
+        })
+      )
+    );
+    const ROUTER_HASHES: Record<string, string> = {
+      constant_product: "ConstantPoolHash",
+      stable: "StableSwapPoolHash",
+      concentrated: "ConcentratedPoolHash",
+    };
+    for (const [i, pool] of aquariusPools.entries()) {
+      const deployed: CodeIdentity = released[i] ?? {
+        kind: "wasm",
+        wasmHash: hex(router!.get(`["${ROUTER_HASHES[pool.version]}"]`)),
+      };
+      expect({ ...deployed, isListed: codeMatchesEntry(pool, deployed) }).toEqual({
+        ...deployed,
+        isListed: true,
+      });
+    }
 
     for (const [i, { pool }] of blend.entries()) {
       const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown };
       expect(hex(meta.pool_hash)).toBe(pool.wasmHash ?? "missing");
     }
+  }),
+  120_000
+);
+
+// An entry is read from one pool and speaks for all of its type. A pool an upgrade has left behind
+// runs code no entry lists once the new code is pinned, and halts the close of every account that
+// could hold a position in it. So the code of each pool is checked, not only the representative's.
+test.skipIf(!RUN_INTEGRATION)(
+  "every live mainnet Aquarius pool runs code the registry lists",
+  readStatus.watch(async () => {
+    const aquarius = entriesForProtocol("mainnet", "aquarius");
+    const router = aquarius.find((e) => e.kind === "router")!;
+    const listed = aquarius.filter((e) => e.kind === "pool");
+    const readPools = async () => {
+      const problems: string[] = [];
+      const pools = await onceMoreIfRateLimited(() =>
+        enumerateAquariusPools(getRpcServer("mainnet"), router, (_, reason) =>
+          problems.push(reason)
+        )
+      );
+      for (const { pool, code } of pools ?? []) {
+        if (code === null || !listed.some((e) => codeMatchesEntry(e, code))) {
+          problems.push(`${pool} runs ${JSON.stringify(code)}`);
+        }
+      }
+      return { count: pools?.length ?? 0, problems };
+    };
+    let read = await readPools();
+    // A node a ledger behind the one that listed a new pool has no entry for it yet.
+    if (read.problems.length > 0) read = await readPools();
+    expect(read.problems).toEqual([]);
+    expect(read.count).toBeGreaterThan(100);
   }),
   120_000
 );

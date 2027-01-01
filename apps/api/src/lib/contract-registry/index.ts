@@ -92,6 +92,12 @@ export interface ContractRegistryEntry {
   announcedWasmHash?: string;
   /** How the announced code was reviewed. Always set with `announcedWasmHash`. */
   announcedVerifiedBy?: string;
+  /** Set, with `announcedExecutableTag`, when the protocol has announced that its contracts will
+   *  take their code from another contract. They move to it one by one, so the code this entry
+   *  pins is accepted both ways: carried by the instance, or named by this owner's tag. The owner
+   *  is an `executable-owner` entry, so every read verifies its code. */
+  announcedExecutableOwner?: string;
+  announcedExecutableTag?: string;
   /** The protocol's own version name for this code, e.g. "v2". */
   version: string;
   label: string;
@@ -204,6 +210,8 @@ function validateEntry(raw: unknown, path: string): ContractRegistryEntry {
     "executableTag",
     "announcedWasmHash",
     "announcedVerifiedBy",
+    "announcedExecutableOwner",
+    "announcedExecutableTag",
   ]);
   if (!isOneOf(raw.network, ALL_NETWORKS)) {
     fail(`${path}.network`, `must be one of: ${ALL_NETWORKS.join(", ")}`);
@@ -293,6 +301,25 @@ function validateEntry(raw: unknown, path: string): ContractRegistryEntry {
     entry.announcedVerifiedBy = requireString(
       raw.announcedVerifiedBy,
       `${path}.announcedVerifiedBy`
+    );
+  }
+  if (raw.announcedExecutableOwner !== undefined || raw.announcedExecutableTag !== undefined) {
+    if (raw.announcedExecutableOwner === undefined || raw.announcedExecutableTag === undefined) {
+      fail(path, "must set announcedExecutableOwner and announcedExecutableTag together");
+    }
+    if (!raw.verifiedLive) {
+      fail(`${path}.announcedExecutableOwner`, "needs an entry verified live");
+    }
+    if (entry.executableOwner !== undefined) {
+      fail(`${path}.announcedExecutableOwner`, "is not allowed with executableOwner");
+    }
+    entry.announcedExecutableOwner = requireString(
+      raw.announcedExecutableOwner,
+      `${path}.announcedExecutableOwner`
+    );
+    entry.announcedExecutableTag = requireString(
+      raw.announcedExecutableTag,
+      `${path}.announcedExecutableTag`
     );
   }
   return entry;
@@ -385,17 +412,34 @@ export function validateContractRegistry(raw: unknown): ContractRegistry {
       versionByHash.set(hash, entry);
 
       // Resolution matches on the hash and the reference together, so on one network a hash is
-      // either always carried by the instance or always named by one owner's tag - never both.
+      // either always carried by the instance or always named by one owner's tag. Both only while
+      // its contracts move from one to the other, and then every entry that pins it says so.
       const hashKey = `${entry.network}:${hash}`;
-      const reference =
-        entry.executableOwner === undefined
-          ? ""
-          : `${entry.executableOwner}/${entry.executableTag}`;
+      const reference = [
+        entry.executableOwner,
+        entry.executableTag,
+        entry.announcedExecutableOwner,
+        entry.announcedExecutableTag,
+      ].join("/");
       const priorReference = referenceByHash.get(hashKey);
       if (priorReference !== undefined && priorReference !== reference) {
         fail("entries", `wasmHash ${hash} maps to conflicting executable references`);
       }
       referenceByHash.set(hashKey, reference);
+    }
+
+    // Whoever holds the tag decides the code, so its own code has to be one every read verifies.
+    const owner = entry.announcedExecutableOwner;
+    const isListed = entries.some(
+      (e) =>
+        e.kind === "executable-owner" &&
+        e.verifiedLive &&
+        e.address === owner &&
+        e.network === entry.network &&
+        e.protocol === entry.protocol
+    );
+    if (owner !== undefined && !isListed) {
+      fail("entries", `announcedExecutableOwner ${owner} is not an executable-owner verified live`);
     }
   }
 
@@ -444,19 +488,21 @@ export function staleEntryWarnings(
 }
 
 /**
- * Whether live code is the code an entry pins: the same hash, reached the same way. Wasm carried
- * by the instance matches only an entry that pins no owner; an external reference matches only an
- * entry pinning that exact owner and tag, so a reference never falls back to a hash-only match.
- * An entry with a reviewed `announcedWasmHash` matches that code too.
+ * Whether live code is the code an entry pins: the same hash, reached the same way. An entry with a
+ * reviewed `announcedWasmHash` pins that code too. Wasm carried by the instance matches only an
+ * entry that takes its code from no owner; an external reference matches only the exact owner and
+ * tag the entry pins or has announced, so a reference never falls back to a hash-only match.
  */
 export function codeMatchesEntry(entry: ContractRegistryEntry, code: CodeIdentity): boolean {
   if (entry.wasmHash === null) return false;
   const announced =
     entry.announcedWasmHash !== undefined && code.wasmHash === entry.announcedWasmHash;
   if (code.wasmHash !== entry.wasmHash && !announced) return false;
-  return code.kind === "wasm"
-    ? entry.executableOwner === undefined
-    : entry.executableOwner === code.owner && entry.executableTag === code.tag;
+  if (code.kind === "wasm") return entry.executableOwner === undefined;
+  return (
+    code.owner === (entry.executableOwner ?? entry.announcedExecutableOwner) &&
+    code.tag === (entry.executableTag ?? entry.announcedExecutableTag)
+  );
 }
 
 export interface ContractRegistryLookup {
@@ -512,8 +558,9 @@ export function createContractRegistryLookup(registry: ContractRegistry): Contra
      * trusted to match the file's canonical form, and a malformed one resolves to "unknown" instead
      * of throwing: an odd contract on someone's account must surface as a manual-review flag, not
      * crash their close plan. A match needs the same hash and the same reference: Wasm carried by
-     * the instance matches only an entry that pins no owner, and an external reference only the
-     * entry pinning that exact owner and tag. A hash never verified on the network is unknown.
+     * the instance matches only an entry that takes its code from no owner, and an external
+     * reference only the entry that names that exact owner and tag. A hash never verified on the
+     * network is unknown.
      */
     resolveCode(network: Network, code: CodeIdentity): ContractResolution {
       if (typeof code?.wasmHash !== "string") return { status: "unknown", wasmHash: "" };

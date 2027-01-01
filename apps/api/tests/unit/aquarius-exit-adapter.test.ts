@@ -405,6 +405,43 @@ describe("aquarius exit adapter", () => {
     });
   });
 
+  test("an exit is planned at every step of a pool's move to the release its protocol announced", async () => {
+    const NEW_HASH = "4".repeat(64);
+    const moving = registry([
+      entry({
+        executableOwner: undefined,
+        executableTag: undefined,
+        announcedWasmHash: NEW_HASH,
+        announcedVerifiedBy: "what was run",
+        announcedExecutableOwner: AQ_RELEASE_OWNER,
+        announcedExecutableTag: "amm.constant",
+      }),
+      entry({
+        kind: "executable-owner",
+        address: AQ_RELEASE_OWNER,
+        wasmHash: "5".repeat(64),
+        executableOwner: undefined,
+        executableTag: undefined,
+        version: "v1",
+      }),
+    ]);
+    const codes = async (over: Partial<FakeAquariusOptions>) => {
+      const result = await runExitAdapter(adapter, position, ctx, {
+        rpc: rpc(over),
+        resolveCode: moving.resolveCode,
+        isRegistryFresh: () => true,
+      });
+      return result.blockers.map((b) => b.code);
+    };
+    expect(await codes({ poolCode: "wasm" })).toEqual([]);
+    expect(await codes({ poolCode: "wasm", poolHash: NEW_HASH })).toEqual([]);
+    expect(await codes({ poolHash: NEW_HASH })).toEqual([]);
+    expect(await codes({ poolHash: "2".repeat(64) })).toEqual(["exit_unknown_contract_version"]);
+    expect(await codes({ poolHash: NEW_HASH, poolTag: "amm.stable" })).toEqual([
+      "exit_unknown_contract_version",
+    ]);
+  });
+
   describe("footprint hardening: the account's reward keys are offered read-write", () => {
     // Two reward gauges (any contract ids will do; the real ones are one per pool and period).
     const GAUGES = [

@@ -227,7 +227,8 @@ it a monitor: a contract can be upgraded during a week when nobody opens a pull 
 
 A failed comparison writes one of the same two statuses. A hash that differs, an entry the ledger no longer
 holds, or any other wrong answer is a **finding**. A code the entry already carries as its reviewed
-`announcedWasmHash` is not one: the upgrade was reviewed before it was applied. A read the RPC did not answer (rate-limited, timed out,
+`announcedWasmHash` is not one, and neither is that code taken through the reference the entry carries as announced:
+both were reviewed before they were applied. A read the RPC did not answer (rate-limited, timed out,
 simulation queue full, unavailable or unreachable) with nothing else wrong is **incomplete**: the step waits
 a minute and compares once more, and the second run is the result, so one refused request does not open an
 issue. A mismatch is never retried. A comparison that is still incomplete, or that crashed or timed out, opens or updates the issue and
