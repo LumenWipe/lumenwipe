@@ -217,16 +217,19 @@ export class CloseService {
       });
     }
 
-    // Everything that needs only the two addresses is asked for at once. The destination's own rule is
-    // still judged first.
+    // Everything that needs only the two addresses is asked for at once. The account leaves first,
+    // because most of the round waits for it and a provider's first connection takes one request at a
+    // time. The destination's own rule is still judged first.
     const namedTokens = tokenContractsFromAnswers(decisions);
+    const read = ahead(
+      this.reader.readAccountState(source, network, namedTokens, {
+        onEntries: (entries) => round.onEntries(entries),
+      })
+    );
     const memoRequired = needsLedgerMemoRead(exchange, memo !== null)
       ? ahead(this.reader.readMemoRequired(destination, network))
       : null;
     const round = this.builder.startRound(source, destination, network);
-    const read = ahead(
-      this.reader.readAccountState(source, network, namedTokens, { onEntries: round.onEntries })
-    );
     if (await memoRequired) {
       const missing = requestMemoProblem(memo, memoRuleFor(exchange, true, requestedMemoType));
       if (missing) fail(missing.code, messageOf(missing), 422, missing.details);
