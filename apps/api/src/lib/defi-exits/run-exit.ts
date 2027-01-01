@@ -1,10 +1,12 @@
 import type { DefiPosition, PlanBlocker } from "@lumenwipe/types";
+import { Logger } from "@nestjs/common";
 import {
   Account,
   Address,
   StrKey,
   Transaction,
   TransactionBuilder,
+  nativeToScVal,
   rpc as stellarRpc,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -22,7 +24,6 @@ import {
   type CodeIdentity,
   type LedgerEntriesReader,
 } from "@/lib/stellar/contract-instance";
-import { addressOf, bigOf } from "@/lib/stellar/scval-read";
 import {
   MIN_RECEIVED_REQUIRED,
   type BuiltExitStep,
@@ -82,11 +83,17 @@ export interface ExitRunResult {
   blockers: PlanBlocker[];
   /** True when the blockers mean this tool cannot exit the position at all (unverified or
    *  unsupported code, a failing or overpriced simulation, archived data, a third party's
-   *  signature, an adapter that cannot handle it), as opposed to a failed read, an expired
-   *  registry, an unsafe position or a state the user can fix. Only then may a close leave the
-   *  position behind, and only on the user's explicit choice. Absent means false. */
+   *  signature, an authorization for more than the exit, an adapter that cannot handle it), as
+   *  opposed to a failed read, an expired registry, an unsafe position or a state the user can
+   *  fix. Only then may a close leave the position behind, and only on the user's explicit choice.
+   *  Absent means false. */
   leaveEligible?: boolean;
 }
+
+const logger = new Logger("exits");
+
+/** A refused authorization is logged up to this many calls. */
+const MAX_LOGGED_CALLS = 10;
 
 /** Adapter blocker codes that mean the position is beyond what this tool can exit. */
 const ADAPTER_UNEXITABLE_CODES: ReadonlySet<string> = new Set([
@@ -169,50 +176,61 @@ function operationSource(op: xdr.Operation): string | null {
   return Address.account(source.ed25519.toBytes()).toString();
 }
 
-/** Whether an authorized call is the payment the step declares: at most its amount, and nothing below it. */
-function isDeclaredPayment(
-  node: xdr.SorobanAuthorizedInvocation,
-  { spends, amount }: ExitStep,
-  account: string
-): boolean {
-  if (!spends || node.subInvocations.length > 0) return false;
-  if (node.function.type !== "sorobanAuthorizedFunctionTypeContractFn") return false;
-  const { contractAddress, functionName, args } = node.function.contractFn;
+/** The call that takes the step's payment from the account, or null for a step that only pays out. */
+function paymentOf({ spends, amount }: ExitStep, account: string): xdr.InvokeContractArgs | null {
+  if (!spends) return null;
   const parties = spends.to === null ? [account] : [account, spends.to];
-  const paid = bigOf(args[parties.length] ?? xdr.ScVal.scvVoid());
+  return new xdr.InvokeContractArgs({
+    contractAddress: new Address(spends.token).toScAddress(),
+    functionName: spends.to === null ? "burn" : "transfer",
+    args: [
+      ...parties.map((party) => new Address(party).toScVal()),
+      nativeToScVal(BigInt(amount), { type: "i128" }),
+    ],
+  });
+}
+
+function authorizesCall(
+  { function: authorized }: xdr.SorobanAuthorizedInvocation,
+  call: xdr.InvokeContractArgs
+): boolean {
   return (
-    Address.fromScAddress(contractAddress).toString() === spends.token &&
-    functionName.toString() === (spends.to === null ? "burn" : "transfer") &&
-    args.length === parties.length + 1 &&
-    parties.every((party, i) => addressOf(args[i]!) === party) &&
-    paid !== null &&
-    paid > 0n &&
-    paid <= BigInt(amount)
+    authorized.type === "sorobanAuthorizedFunctionTypeContractFn" &&
+    authorized.contractFn.toXdr("base64") === call.toXdr("base64")
   );
 }
 
 /**
  * Whether the account authorizes the exit and nothing else: the operation's own call and, once at most,
- * the payment the step declares. A pool pays out the tokens it was created with, whatever they are, and
- * what a token's own code asks for while it is paid out is no part of the exit.
+ * the payment the step declares. A pool pays out its tokens, whatever they are, and what a token's own
+ * code asks for while it is paid out is no part of the exit.
  */
 function authorizesOnlyTheExit(
   auth: readonly xdr.SorobanAuthorizationEntry[],
   call: xdr.InvokeContractArgs,
-  step: ExitStep,
-  account: string
+  payment: xdr.InvokeContractArgs | null
 ): boolean {
-  const own = call.toXdr("base64");
   const below = auth.flatMap((entry) => entry.rootInvocation.subInvocations);
   return (
-    auth.every(
-      ({ rootInvocation: { function: authorized } }) =>
-        authorized.type === "sorobanAuthorizedFunctionTypeContractFn" &&
-        authorized.contractFn.toXdr("base64") === own
-    ) &&
+    auth.every((entry) => authorizesCall(entry.rootInvocation, call)) &&
     below.length <= 1 &&
-    below.every((node) => isDeclaredPayment(node, step, account))
+    below.every(
+      (node) =>
+        payment !== null && authorizesCall(node, payment) && node.subInvocations.length === 0
+    )
   );
+}
+
+/** The calls an authorization holds, by contract and function: their arguments name the account. */
+function callNames({
+  function: authorized,
+  subInvocations,
+}: xdr.SorobanAuthorizedInvocation): string[] {
+  const own =
+    authorized.type === "sorobanAuthorizedFunctionTypeContractFn"
+      ? `${Address.fromScAddress(authorized.contractFn.contractAddress).toString()}.${authorized.contractFn.functionName.toString()}`
+      : authorized.type;
+  return [own, ...subInvocations.flatMap(callNames)];
 }
 
 /** How far a step that the contract clamps may over-ask, so "a small margin" stays small. */
@@ -615,7 +633,15 @@ export async function runExitAdapter<P extends DefiPosition, L>(
         );
       }
     }
-    if (!authorizesOnlyTheExit(auth, invocation.call, step, ctx.account)) {
+    if (!authorizesOnlyTheExit(auth, invocation.call, paymentOf(step, ctx.account))) {
+      logger.warn({
+        message: "exit refused: it authorizes more than itself",
+        protocol,
+        contract,
+        version: resolution.version,
+        step: step.kind,
+        asked: auth.flatMap((entry) => callNames(entry.rootInvocation)).slice(0, MAX_LOGGED_CALLS),
+      });
       return blocked(
         contract,
         resolution,

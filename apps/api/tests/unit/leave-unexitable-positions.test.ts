@@ -159,7 +159,12 @@ describe("the plan for a position whose exit cannot be built", () => {
     expect(point).toMatchObject({
       type: "confirmation",
       required: true,
-      subject: { kind: "defi_position_leave", contract: POOL, usdValue: "25.00" },
+      subject: {
+        kind: "defi_position_leave",
+        contract: POOL,
+        usdValue: "25.00",
+        code: "exit_simulation_failed",
+      },
       options: [{ id: LEAVE_POSITION_CHOICE }],
     });
     expect(plan.decisionPoints.some((dp) => dp.id.endsWith(POOL_2))).toBe(false);

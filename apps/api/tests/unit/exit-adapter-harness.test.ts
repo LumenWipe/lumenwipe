@@ -3,7 +3,8 @@
  * well-behaved adapter, and each knob that breaks one invariant is caught by the runner from the
  * outside - which is the whole point of enforcing them there rather than trusting each adapter.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { Logger } from "@nestjs/common";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { EXIT_SIMULATION_CPU_LEEWAY, MAX_SOROBAN_INCLUSION_FEE_STROOPS } from "@/config/constants";
 import { runExitAdapter } from "@/lib/defi-exits";
@@ -28,6 +29,10 @@ import {
 } from "./fixtures/fake-exit-adapter";
 import { v1TransactionFromXdr } from "../support/v1-transaction";
 import { getFeeStatsAt } from "../support/rpc-fixtures";
+
+afterEach(() => {
+  mock.restore();
+});
 
 const WASM_HASH = "c".repeat(64);
 const LIVE_BALANCE = "750000000";
@@ -173,13 +178,11 @@ describe("runExitAdapter offers an exit that authorizes its own call and the pay
     return false;
   }
 
-  test("its own call alone, or with the declared payment of up to the step's amount, is offered", async () => {
+  test("its own call alone, or with the payment the step declares, is offered", async () => {
     expect(await offered({}, [])).toBe(true);
     expect(await offered(paysPool, [entryAsking()])).toBe(true);
     expect(await offered(paysPool, [entryAsking(payment)])).toBe(true);
     expect(await offered(burns, [entryAsking(burn)])).toBe(true);
-    const less = transferAsked(TOKEN, ctx.account, POOL, 1n);
-    expect(await offered(paysPool, [entryAsking(less)])).toBe(true);
   });
 
   test("any other call below it is refused: another token, party, amount, function or depth", async () => {
@@ -197,6 +200,10 @@ describe("runExitAdapter offers an exit that authorizes its own call and the pay
         [transferAsked(TOKEN, ctx.account, POOL, AMOUNT + 1n)],
       ],
       "more than the step's amount to burn": [burns, [burnAsked(TOKEN, ctx.account, AMOUNT + 1n)]],
+      "less than the step's amount": [
+        paysPool,
+        [transferAsked(TOKEN, ctx.account, POOL, AMOUNT - 1n)],
+      ],
       "nothing paid": [paysPool, [transferAsked(TOKEN, ctx.account, POOL, 0n)]],
       "a negative amount": [paysPool, [transferAsked(TOKEN, ctx.account, POOL, -1n)]],
       "an allowance": [paysPool, [transfer({ function: "approve" })]],
@@ -258,6 +265,29 @@ describe("runExitAdapter offers an exit that authorizes its own call and the pay
     });
     expect(await offered(paysPool, [authEntryFor(OWN, create)])).toBe(false);
     expect(await offered(paysPool, [authEntryFor(OWN, below)])).toBe(false);
+  });
+
+  test("a refusal is logged by the calls that were asked for, without the account or the amounts", async () => {
+    const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const foreign = transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 987_654n);
+    expect(await offered(paysPool, [entryAsking(payment)])).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await offered(paysPool, [entryAsking(payment, foreign)])).toBe(false);
+    expect(warn.mock.calls).toEqual([
+      [
+        {
+          message: "exit refused: it authorizes more than itself",
+          protocol: position.protocol,
+          contract: POOL,
+          version: "v-test",
+          step: "withdraw",
+          asked: [`${POOL}.withdraw`, `${TOKEN}.transfer`, `${POOL}.transfer`],
+        },
+      ],
+    ]);
+    const many = Array.from({ length: 50 }, () => foreign);
+    expect(await offered(paysPool, [entryAsking(...many)])).toBe(false);
+    expect(warn.mock.calls[1]?.[0].asked).toHaveLength(10);
   });
 
   test("an externally built envelope is held to the same rule", async () => {

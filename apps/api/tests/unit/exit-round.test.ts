@@ -1,4 +1,5 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { Logger } from "@nestjs/common";
 import {
   Account,
   Address,
@@ -30,16 +31,22 @@ import {
   type ContractRegistryEntry,
 } from "@/lib/contract-registry";
 import { detectDefiPositionsViaDirectRead } from "@/lib/defi-positions/testnet-direct-read";
+import { asking, transferAsked, type AskedCall } from "./fixtures/exit-adapter-harness";
 import { fakeExitRpc } from "./fixtures/fake-exit-adapter";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import {
   PHX_POOL_HASH,
   PHX_STAKE_HASH,
   POOL as POOL_PHX,
+  SHARE_TOKEN,
   STAKE_CONTRACT,
   fakePhoenixRpc,
 } from "./fixtures/fake-phoenix-pool";
 import { fakeRpcServer } from "../support/rpc-server";
+
+afterEach(() => {
+  mock.restore();
+});
 
 const SOURCE = Keypair.random().publicKey();
 const POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
@@ -628,20 +635,81 @@ describe("preflightExitTargets", () => {
   });
 });
 
-describe("buildExitRound on a Phoenix account that bonded every share", () => {
-  const known = createContractRegistryLookup(
-    validateContractRegistry({
-      version: "test",
-      lastVerified: "2026-09-01",
-      validUntil: "2026-12-01",
-      source: "exit round test",
-      entries: [
-        phoenixEntry({}),
-        phoenixEntry({ address: STAKE_CONTRACT, wasmHash: PHX_STAKE_HASH, kind: "stake" }),
-      ],
-    })
-  );
+const PHOENIX = createContractRegistryLookup(
+  validateContractRegistry({
+    version: "test",
+    lastVerified: "2026-09-01",
+    validUntil: "2026-12-01",
+    source: "exit round test",
+    entries: [
+      phoenixEntry({}),
+      phoenixEntry({ address: STAKE_CONTRACT, wasmHash: PHX_STAKE_HASH, kind: "stake" }),
+    ],
+  })
+);
 
+/** The real runner, over a registry that knows the fake Phoenix pool and its stake contract. */
+const runPhoenix: typeof runExitAdapter = (adapter, position, ctx, deps) =>
+  runExitAdapter(adapter, position, ctx, {
+    ...deps,
+    resolveCode: PHOENIX.resolveCode,
+    isRegistryFresh: () => true,
+  });
+
+describe("a Phoenix exit that would also move other funds of the account", () => {
+  const SHARES = 100_000_000n;
+  const held = account([
+    {
+      protocol: "phoenix",
+      positionType: "lp",
+      contractAddress: POOL_PHX,
+      shareAmount: SHARES.toString(),
+      shareToken: SHARE_TOKEN,
+      usdValue: null,
+    },
+  ]);
+  const pays = transferAsked(SHARE_TOKEN, SOURCE, POOL_PHX, SHARES);
+  const ledger = (...asked: AskedCall[]) =>
+    asking(fakePhoenixRpc({ account: SOURCE, shares: SHARES, stellarAssets: [] }), asked);
+
+  test("the plan offers only to leave it, and the round builds it for nobody", async () => {
+    spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const hostile = ledger(pays, transferAsked(USDC, SOURCE, POOL_PHX, 1n));
+    const plan = await preflightExitTargets(held, "testnet", {
+      rpc: hostile,
+      runExitAdapter: runPhoenix,
+    });
+    expect(plan.plannedSteps.size).toBe(0);
+    expect(plan.blocked.get(POOL_PHX)).toMatchObject({
+      code: "exit_moves_other_funds",
+      leaveEligible: true,
+    });
+
+    const round = (leaveBehind = new Set<string>()) =>
+      buildExitRound(held, "testnet", "100", 1000, {
+        rpc: hostile,
+        runExitAdapter: runPhoenix,
+        leaveBehind,
+      });
+    const refusal = await round().catch((err: unknown) => err);
+    if (!(refusal instanceof ExitRoundBlockedError)) throw new Error("the round must refuse");
+    expect(refusal.code).toBe("defi_exit_blocked");
+    expect(refusal.message).toMatch(/Do not withdraw it anywhere else either/);
+    // The page shows a refusal in its own words only up to this length.
+    expect(refusal.message.length).toBeLessThanOrEqual(240);
+    expect(await round(new Set([POOL_PHX]))).toBeNull();
+  });
+
+  test("the same exit without that call is built", async () => {
+    const round = await buildExitRound(held, "testnet", "100", 1000, {
+      rpc: ledger(pays),
+      runExitAdapter: runPhoenix,
+    });
+    expect(round?.transaction.coversTargets).toEqual([POOL_PHX]);
+  });
+});
+
+describe("buildExitRound on a Phoenix account that bonded every share", () => {
   test("the stake-only read builds an unbond, so no merge comes before it", async () => {
     const ledger = fakePhoenixRpc({
       account: SOURCE,
@@ -659,12 +727,7 @@ describe("buildExitRound on a Phoenix account that bonded every share", () => {
 
     const round = await buildExitRound(account(read.positions), "testnet", "100", 1000, {
       rpc: ledger,
-      runExitAdapter: (adapter, position, ctx, deps) =>
-        runExitAdapter(adapter, position, ctx, {
-          ...deps,
-          resolveCode: known.resolveCode,
-          isRegistryFresh: () => true,
-        }),
+      runExitAdapter: runPhoenix,
     });
     if (!round) throw new Error("a staked account must get an exit round before any merge");
     const op = round.transaction.intent.operations[0]!;

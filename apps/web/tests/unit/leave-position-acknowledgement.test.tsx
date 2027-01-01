@@ -21,6 +21,7 @@ const position: LeavablePosition = {
   protocol: "Blend",
   contract: POOL,
   usdValue: "25.00",
+  code: "exit_simulation_failed",
   reason: "Simulating the withdraw of this Blend position failed on the network.",
   note: "I choose to close this account without exiting this blend position (about $25.00).",
 };
@@ -56,6 +57,26 @@ test("an unpriced position says its value is unknown, and the choice can be undo
   expect(onChange).toHaveBeenCalledWith(false);
 });
 
+test("a position whose exit would take other funds is not sent to its protocol, any other is", () => {
+  const advice = /close it through Blend and analyze this account again/;
+  const show = (code: string): void => {
+    cleanup();
+    render(
+      <LeavePositionAcknowledgement
+        position={{ ...position, code }}
+        leftBehind={false}
+        onLeftBehindChange={() => {}}
+      />
+    );
+  };
+  show(position.code);
+  expect(screen.getByText(advice)).toBeDefined();
+  show("exit_moves_other_funds");
+  expect(screen.queryByText(advice)).toBeNull();
+  expect(screen.getByText(position.reason)).toBeDefined();
+  expect(screen.getByRole("checkbox")).toBeDefined();
+});
+
 test("only answers naming the account being closed are sent", () => {
   expect(positionsLeftBehindToDecisions([ID], SOURCE)).toEqual([
     { id: ID, choice: "leave_position_behind" },
@@ -76,6 +97,7 @@ test("the plan's leave decisions become cards; anything malformed is dropped", (
           label: "Blend",
           contract: POOL,
           usdValue: "25.00",
+          code: position.code,
           reason: position.reason,
         },
         options: [{ id: "leave_position_behind", note: position.note }],

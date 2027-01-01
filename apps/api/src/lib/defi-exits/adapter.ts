@@ -91,8 +91,8 @@ export interface ExitStep {
   clampsToPosition?: boolean;
   /** One floor per asset received. Empty for kinds with no price exposure. */
   minReceived: MinReceived[];
-  /** What the call takes from the account: at most `amount` of this token, paid to `to`, or burned when
-   *  `to` is null. Absent when the contract only pays the account. */
+  /** What the call takes from the account: `amount` of this token, paid to `to`, or burned when `to` is
+   *  null. Absent when the contract only pays the account. */
   spends?: { token: string; to: string | null };
   /** Plain-language line for the plan review screen. */
   description: string;

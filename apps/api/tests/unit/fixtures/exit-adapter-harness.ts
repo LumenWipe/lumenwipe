@@ -466,6 +466,7 @@ export function describeExitAuthorizations<P extends DefiPosition, L>(
         const result = await withAsked(asked);
         expect(result.blockers).toEqual([]);
         expect(result.next?.step.kind).toBe(kind);
+        expect(result.next?.step.spends !== undefined).toBe(payment !== null);
       });
 
       test(`a ${kind} that would also move another token of the account is refused`, async () => {

@@ -267,7 +267,7 @@
     "blockers": [
       {
         "code": "exit_moves_other_funds",
-        "message": "Exiting this blend position would also let a contract move other funds of this account, which no exit needs. Nothing was built; this position needs manual review."
+        "message": "Exiting this blend position would let a contract move other funds of this account. Nothing was built. Do not withdraw it anywhere else either: that would allow the same."
       }
     ],
     "leaveEligible": true
@@ -1005,6 +1005,7 @@
         "contract": "CA2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TKNJVGU2TLGZI",
         "positionCount": 1,
         "usdValue": null,
+        "code": "defi_exit_unsupported",
         "reason": "This account holds 1 xBull position in CA2T…LGZI that LumenWipe cannot exit yet. Close it and claim any rewards through xBull before continuing."
       },
       {
@@ -1013,6 +1014,7 @@
         "contract": "CA3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMWRP",
         "positionCount": 2,
         "usdValue": null,
+        "code": "defi_exit_unsupported",
         "reason": "This account holds 2 xBull positions in CA3D…MWRP that LumenWipe cannot exit yet. Close them and claim any rewards through xBull before continuing."
       }
     ]
@@ -1042,6 +1044,7 @@
         "contract": "CA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQIBV",
         "positionCount": 1,
         "usdValue": "12.34",
+        "code": "exit_simulation_failed",
         "reason": "The exit could not be simulated."
       }
     ]
@@ -1061,6 +1064,7 @@
         "contract": "CA4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TSOJZHE4TTHZX",
         "positionCount": 2,
         "usdValue": null,
+        "code": "exit_simulation_failed",
         "reason": "The exit could not be simulated."
       }
     ]

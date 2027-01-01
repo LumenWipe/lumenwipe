@@ -9,6 +9,9 @@ release is cut.
 
 ### Changed
 
+- Through a contract the bundled registry does not name, an exit may take only the position's share
+  or debt token from the account. `verify()` also accepted one that took a token an Aquarius position
+  pays out, which no withdrawal needs. It is now refused with `exit_unverified_spend`.
 - The bundled contract registry (version `2027-01-01`) lists the contract that the mainnet Aquarius
   pools can take their code from after the upgrade they announced
   (`CAUJNVN5DWOBCKLV5KPR3KRQBKRI7L2X7VOUAWF5FDISVSQNXCEYITPJ`), as an `executable-owner`, and names it in

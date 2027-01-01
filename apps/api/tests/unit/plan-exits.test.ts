@@ -163,6 +163,7 @@ describe("planExitSteps with a preflight", () => {
         contract: POOL_A,
         positionCount: 1,
         usdValue: "10.50",
+        code: simFails.code,
         reason: simFails.message,
       },
     ]);

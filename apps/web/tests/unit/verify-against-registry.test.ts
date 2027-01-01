@@ -601,4 +601,39 @@ describe("mainnet exits through every live pool the registry lists, not only its
     expect(mainnetExpectation(account).registryContracts).not.toContain(AQUARIUS_UNLISTED_POOL);
     expect(() => assertCloseIntent(exitOnly(withdraw), mainnetExpectation(account))).not.toThrow();
   });
+
+  test("an exit of an unlisted pool may not take a token the pool pays out", () => {
+    const TOKEN = StrKey.encodeContract(Buffer.alloc(32, 10));
+    const burnShare = { contract: AQUARIUS_SHARE, function: "burn", args: [SRC, "1000"] };
+    for (const held of [[], [{ contract: TOKEN, balance: "5000" }]]) {
+      const account = mainnetAccount(
+        [
+          {
+            protocol: "aquarius",
+            positionType: "lp",
+            contractAddress: UNLISTED_POOL,
+            shareAmount: "1",
+            tokens: [XLM, TOKEN],
+            shareToken: AQUARIUS_SHARE,
+            usdValue: null,
+          },
+        ],
+        held
+      );
+      const exit = (...subInvocations: InvokeOperation["subInvocations"]): InvokeOperation => ({
+        ...call(UNLISTED_POOL, "withdraw", [AQUARIUS_SHARE, TOKEN]),
+        subInvocations,
+      });
+      const check = (op: InvokeOperation) => () =>
+        assertCloseIntent(exitOnly(op), mainnetExpectation(account));
+      expect(check(exit(burnShare))).not.toThrow();
+      for (const taken of [
+        { contract: TOKEN, function: "transfer", args: [SRC, UNLISTED_POOL, "5000"] },
+        { contract: TOKEN, function: "burn", args: [SRC, "5000"] },
+        { contract: TOKEN, function: "approve", args: [SRC, UNLISTED_POOL, "5000", "900000"] },
+      ]) {
+        expect(check(exit(burnShare, taken))).toThrow(/contract LumenWipe has not verified/);
+      }
+    }
+  });
 });

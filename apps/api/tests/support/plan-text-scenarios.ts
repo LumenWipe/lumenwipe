@@ -720,6 +720,7 @@ export const PLAN_TEXT_SCENARIOS: Record<string, () => unknown> = {
         contract: contract(20),
         positionCount: 1,
         usdValue: "12.34",
+        code: "exit_simulation_failed",
         reason: "r",
       },
       {
@@ -728,6 +729,7 @@ export const PLAN_TEXT_SCENARIOS: Record<string, () => unknown> = {
         contract: contract(21),
         positionCount: 2,
         usdValue: null,
+        code: "exit_simulation_failed",
         reason: "r",
       },
     ]),
