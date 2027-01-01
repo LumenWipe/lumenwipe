@@ -63,10 +63,9 @@ export const OCTOPOS_TIMEOUT_MS = 2500; // 2.5 seconds
 // refresh latency.
 export const DEFI_POSITIONS_STALENESS_THRESHOLD_SECONDS = 120;
 
-// Sponsorship enumeration: how many of the sponsor's own operations we'll page through
-// (oldest-first, from account creation) looking for sponsorship-bracket candidates
-// before giving up and flagging the read as incomplete. 2000 = 10 pages at 200/page.
-export const SPONSORSHIP_MAX_OPERATIONS_SCANNED = 2000;
+// How many base reserves an account may pay for on other entries before they are not listed at all
+// and the close is blocked. Ten pages of Horizon at 200 a page.
+export const SPONSORED_RESERVES_LISTED_MAX = 2000;
 
 // Playground: a freshly friendbot-funded account is visible on Horizon immediately
 // but the Soroban RPC lags a few ledgers behind ingesting it. Retry getAccount

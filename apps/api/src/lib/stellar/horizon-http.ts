@@ -131,14 +131,16 @@ export async function horizonPaginateUpTo<R>(
       // provider, mid-pagination it is a read that stopped early. Neither is an empty set.
       throw new UpstreamError("bad_response", "horizon");
     }
-    const records: R[] = page._embedded?.records ?? [];
+    // An empty collection says so with an empty list. An answer without one is not that answer.
+    const records: R[] | undefined = page._embedded?.records;
+    if (!Array.isArray(records)) throw new UpstreamError("bad_response", "horizon");
     out.push(...records);
 
     const nextHref: string | undefined = page._links?.next?.href;
     // A page shorter than the requested limit is the last one, whatever `next` says. A page
     // *longer* means the provider ignored the limit, so trusting `records.length === pageLimit`
     // alone would stop early; treat any short page as the end and anything else as more.
-    const looksLikeLastPage = records.length < pageLimit;
+    const looksLikeLastPage: boolean = records.length < pageLimit;
     const more: boolean = Boolean(nextHref) && !looksLikeLastPage;
 
     // Strictly greater, checked after accumulating. Horizon advertises `next` on every full

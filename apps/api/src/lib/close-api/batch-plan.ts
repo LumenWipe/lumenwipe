@@ -6,8 +6,8 @@ import type { BatchPlanResult, PlanResponse } from "@lumenwipe/types";
 import { carryTexts, codedMessage, text } from "@/i18n/text";
 
 /**
- * Reading N accounts against RPC/Horizon isn't free: a single plan already enumerates
- * sponsorship (up to `SPONSORSHIP_MAX_OPERATIONS_SCANNED` operations), prices every held asset
+ * Reading N accounts against RPC/Horizon isn't free: a single plan already lists what the account
+ * sponsors (up to `SPONSORED_RESERVES_LISTED_MAX` reserves), prices every held asset
  * against the DEX, and races two swap-quote providers per Soroban token. Kept well under what a
  * fleet operator would need in one call so a batch stays a bounded, predictable cost rather than
  * an open-ended fan-out.

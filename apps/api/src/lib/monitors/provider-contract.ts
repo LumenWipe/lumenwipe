@@ -41,6 +41,7 @@ const OFFER: Shape = {
   amount: "string",
   price: "string",
 };
+const SPONSORED_OWNER: Shape = { account_id: "string", ...ACCOUNT };
 const OPERATION: Shape = { type: "string", source_account: "string" };
 const CLAIMABLE_BALANCE: Shape = {
   id: "string",
@@ -228,6 +229,14 @@ export async function checkProviderContract(network: Network, get: ContractGet):
       "/claimable_balances?sponsor",
       `/claimable_balances?sponsor=${sponsor}&limit=1`,
       CLAIMABLE_BALANCE
+    );
+    await check.collection("/offers?sponsor", `/offers?sponsor=${sponsor}&limit=1`, OFFER);
+    // At the size the API asks for: Horizon can take longer over one of a few accounts than over a
+    // full page, and then answers 503.
+    await check.collection(
+      "/accounts?sponsor",
+      `/accounts?sponsor=${sponsor}&order=asc&limit=200`,
+      SPONSORED_OWNER
     );
   }
 

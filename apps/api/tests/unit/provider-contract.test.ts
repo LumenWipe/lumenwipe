@@ -68,6 +68,9 @@ function healthy(path: string): Answer {
     return { body: page({ type: "payment", source_account: SELLER }), hasLatestLedger: false };
   }
   if (path.startsWith("/accounts/")) return null;
+  if (path.startsWith("/accounts?sponsor=")) {
+    return withHeader(page({ ...ACCOUNT, account_id: SELLER }));
+  }
   if (path.startsWith("/offers")) return withHeader(page(OFFER));
   if (path.startsWith("/claimable_balances")) return withHeader(page(BALANCE));
   if (path.startsWith("/assets")) return withHeader(page(ASSET));
@@ -101,6 +104,17 @@ test("a missing required field reads as a diff naming route, field and type", as
   );
   expect(await checkProviderContract("testnet", broken.get)).toEqual([
     "/accounts/{id}: missing subentry_count (expected number)",
+  ]);
+});
+
+test("an account listed by sponsor without its address is drift", async () => {
+  const unnamed = provider((path) =>
+    path.startsWith("/accounts?sponsor=")
+      ? { body: page(ACCOUNT), hasLatestLedger: true }
+      : undefined
+  );
+  expect(await checkProviderContract("testnet", unnamed.get)).toEqual([
+    "/accounts?sponsor: missing account_id (expected string)",
   ]);
 });
 
@@ -139,6 +153,8 @@ test.each([
   ["/accounts/{id}/offers", `/accounts/${SELLER}/offers`],
   ["/claimable_balances?claimant", "/claimable_balances?claimant="],
   ["/claimable_balances?sponsor", "/claimable_balances?sponsor="],
+  ["/offers?sponsor", "/offers?sponsor="],
+  ["/accounts?sponsor", "/accounts?sponsor="],
 ])("%s may be emptied by live data between requests", async (_, prefix) => {
   const emptied = provider((path) =>
     path.startsWith(prefix) ? { body: page(), hasLatestLedger: true } : undefined
@@ -194,10 +210,12 @@ test("an emptied derived route still needs Latest-Ledger where a snapshot reads 
   ]);
 });
 
-test("the sponsor route runs on the sponsor, or on the claimant when there is none", async () => {
+test("the sponsor routes run on the sponsor, or on the claimant when there is none", async () => {
   const sponsored = provider();
   await checkProviderContract("mainnet", sponsored.get);
   expect(sponsored.paths).toContain(`/claimable_balances?sponsor=${SPONSOR}&limit=1`);
+  expect(sponsored.paths).toContain(`/offers?sponsor=${SPONSOR}&limit=1`);
+  expect(sponsored.paths).toContain(`/accounts?sponsor=${SPONSOR}&order=asc&limit=200`);
 
   const unsponsored: Partial<typeof BALANCE> = { ...BALANCE };
   delete unsponsored.sponsor;
