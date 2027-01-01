@@ -117,14 +117,18 @@ export function isCurrentlyClaimable(
   return claimStatus(balance, account, evalEpoch) === "claimable";
 }
 
+/** A moment in UTC to the minute, as the texts show it: `2027-03-01 12:00`. */
+export function epochMinuteText(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
 export function predicateBlockedNote(
   evalEpoch: number | null | undefined,
   claimableFrom: number | null
 ): Text {
   if (evalEpoch === null || evalEpoch === undefined) return text("claim.timeUnknown");
   if (claimableFrom === null) return text("claim.expired");
-  const when = new Date(claimableFrom * 1000).toISOString().slice(0, 16).replace("T", " ");
-  return text("claim.notYet", { when });
+  return text("claim.notYet", { when: epochMinuteText(claimableFrom) });
 }
 
 export const CLAIM_ANSWER_STALE = text("tx.claimAnswerStale");

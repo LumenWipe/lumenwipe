@@ -44,6 +44,26 @@ export const BLOCKER_MESSAGES = {
       `resuelve solo cuando un reclamante ${plural(n, "reclama el saldo", "los reclama")}: no hay ` +
       "nada que puedas hacer desde aquí."
   ),
+  "blocker.sponsoredBalanceUnclaimed": message(
+    ({ count: n }: { count: number }) =>
+      `This account pays the reserve of ${plural(n, "a claimable balance", `${n} claimable balances`)} ` +
+      `that it can claim itself, and it cannot be closed while ${plural(n, "that balance exists", "they exist")}. ` +
+      `Claim ${plural(n, "it instead of leaving it", "them instead of leaving them")}.`,
+    ({ count: n }) =>
+      `Esta cuenta paga la reserva de ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)} ` +
+      `que puede reclamar ella misma, y no se puede cerrar mientras ${plural(n, "ese saldo exista", "existan")}. ` +
+      `${plural(n, "Reclámalo en vez de dejarlo", "Reclámalos en vez de dejarlos")}.`
+  ),
+  "blocker.sponsoredBalanceLater": message(
+    ({ count: n, when }: { count: number; when: string }) =>
+      `This account pays the reserve of ${plural(n, "a claimable balance", `${n} claimable balances`)} ` +
+      `that it can only claim later, ${plural(n, "", "the last of them ")}from ${when} UTC, and it ` +
+      `cannot be closed before it claims ${plural(n, "it", "them")}.`,
+    ({ count: n, when }) =>
+      `Esta cuenta paga la reserva de ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)} ` +
+      `que solo puede reclamar más adelante, ${plural(n, "", "el último ")}a partir del ${when} UTC, y ` +
+      `no se puede cerrar antes de ${plural(n, "reclamarlo", "reclamarlos")}.`
+  ),
   "sponsored.account": message(
     () => "an account creation",
     () => "la creación de una cuenta"
