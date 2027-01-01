@@ -227,7 +227,7 @@ export class CloseService {
       })
     );
     const memoRequired = needsLedgerMemoRead(exchange, memo !== null)
-      ? ahead(this.reader.readMemoRequired(destination, network))
+      ? this.reader.readMemoRequired(destination, network)
       : null;
     const round = this.builder.startRound(source, destination, network);
     if (await memoRequired) {

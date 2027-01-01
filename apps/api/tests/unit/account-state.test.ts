@@ -21,6 +21,7 @@ import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
+import { after } from "./fixtures/fake-providers";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext, showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -468,6 +469,36 @@ test("only a read that builds nothing carries a position check that did not fini
   expect(shown.defiPositions.positions).toEqual([]);
   expect(shown.defiPositionsWarnings.map((w) => w.code)).toEqual(["defi_positions_unavailable"]);
   await expect(read({})).rejects.toBe(outage);
+});
+
+test("OctoPos is asked once, before the account has answered", async () => {
+  for (const buildsNothing of [true, false]) {
+    const { deps } = stubProvider(accountBody());
+    const seen: string[] = [];
+    const slowHorizon = fakeFetch(async (url, init) => {
+      await after(5, undefined);
+      if (url.endsWith(ADDRESS)) seen.push("the account has answered");
+      return deps.fetch(url, init);
+    });
+    const octopos = fakeFetch(() => {
+      seen.push("OctoPos is asked");
+      return new Response("", { status: 401 });
+    });
+    await readAccountStateFrom(
+      ADDRESS,
+      "mainnet",
+      { ...deps, fetch: slowHorizon },
+      {
+        octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+        directRead: { registryEntries: [] },
+      },
+      { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+    );
+    expect({ buildsNothing, seen }).toEqual({
+      buildsNothing,
+      seen: ["OctoPos is asked", "the account has answered"],
+    });
+  }
 });
 
 test("the account read carries the Soroban token balances discovery confirmed, and its warnings", async () => {

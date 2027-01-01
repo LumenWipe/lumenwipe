@@ -1,0 +1,333 @@
+import { afterAll, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import { HttpException, Logger } from "@nestjs/common";
+import { Keypair } from "@stellar/stellar-sdk";
+import type { AccountState } from "@lumenwipe/types";
+import { CloseService } from "@/close/close.service";
+import {
+  defaultClock,
+  defaultCloseBuilder,
+  defaultCloseReader,
+  defaultExchangeRegistry,
+  defaultRpcServerFactory,
+  submitterFor,
+  type CloseBuilderPort,
+  type CloseReaderPort,
+} from "@/common/ports";
+import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/networks";
+import * as contractRegistry from "@/lib/contract-registry";
+import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
+import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
+import { LOOK_COUNTS_FOR_MS, startRound } from "@/lib/close-api/round-start";
+import { pinHorizonSource } from "@/lib/stellar/provider-failover";
+import { resetRpcProviders } from "@/lib/stellar/rpc";
+import { AccountNotFoundError, AccountStateChangedError } from "@/lib/utils/errors";
+import { inertStats } from "../support/close-controller";
+import { fakeFetch } from "../support/fetch";
+import { inRequestContext } from "../support/request-context";
+import { quietRound } from "../support/round-start";
+import { unhandledDuring } from "../support/unhandled-rejections";
+import { HOLDER, horizonAnswer, rpcAnswer, type LedgerState } from "./fixtures/changing-ledger";
+import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { virtualTime } from "./fixtures/virtual-time";
+
+const HORIZON = "https://horizon.test";
+const RPC = "https://rpc-a.test";
+const DEST = Keypair.random().publicKey();
+const HOLDS_NOTHING: LedgerState = { number: 200, sequence: 100, shares: 0n, tokens: 0n };
+
+const saved = {
+  fetch: globalThis.fetch,
+  horizon: PATH_ROUTING_API_URLS.testnet,
+  rpc: RPC_URLS.testnet,
+  fallbacks: RPC_FALLBACKS.testnet,
+};
+
+beforeAll(() => {
+  spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
+  spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  PATH_ROUTING_API_URLS.testnet = HORIZON;
+  RPC_URLS.testnet = RPC;
+  RPC_FALLBACKS.testnet = [];
+});
+
+afterAll(() => {
+  mock.restore();
+  setSystemTime();
+  globalThis.fetch = saved.fetch;
+  PATH_ROUTING_API_URLS.testnet = saved.horizon;
+  RPC_URLS.testnet = saved.rpc;
+  RPC_FALLBACKS.testnet = saved.fallbacks;
+});
+
+const isForHorizon = (url: string): boolean => new URL(url).origin === HORIZON;
+
+/** What both providers say about `ledger`. */
+const answerFrom = (ledger: LedgerState, url: string, init?: RequestInit): Response =>
+  isForHorizon(url)
+    ? horizonAnswer(url.slice(HORIZON.length), ledger)
+    : rpcAnswer(String(init?.body), ledger);
+
+const close = (
+  reader: Partial<CloseReaderPort> = {},
+  builder: Partial<CloseBuilderPort> = {}
+): Promise<unknown> =>
+  new CloseService(
+    inertStats(),
+    { ...defaultCloseReader, ...reader },
+    { ...defaultCloseBuilder, ...builder },
+    submitterFor(defaultRpcServerFactory),
+    defaultExchangeRegistry,
+    defaultClock
+  ).transactions("testnet", {
+    source: HOLDER,
+    destination: DEST,
+    decisions: [{ id: destinationDecisionId(DEST), choice: DESTINATION_ACK_CHOICE }],
+  });
+
+describe("the requests of a round that merges", () => {
+  const ANSWER_MS = 100;
+
+  /** Each request and when it left, with providers that take `ANSWER_MS` to answer one. */
+  async function play(): Promise<{ sent: Array<{ at: number; what: string }>; took: number }> {
+    const clock = virtualTime();
+    const sent: Array<{ at: number; what: string }> = [];
+    globalThis.fetch = fakeFetch(async (url, init) => {
+      const what = isForHorizon(url) ? url.slice(HORIZON.length) : "rpc";
+      sent.push({ at: clock.elapsed(), what });
+      await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));
+      return answerFrom(HOLDS_NOTHING, url, init);
+    });
+    try {
+      await inRequestContext(() => close());
+      return { sent, took: clock.elapsed() };
+    } finally {
+      clock.restore();
+    }
+  }
+
+  test("the account is the first thing Horizon is asked for, with all that needs only the addresses", async () => {
+    resetRpcProviders();
+    const { sent } = await play();
+    const [first, ...others] = sent
+      .filter(({ at, what }) => at === 0 && what !== "rpc")
+      .map(({ what }) => what);
+    expect(first).toBe(`/accounts/${HOLDER}`);
+    expect(new Set(others)).toEqual(
+      new Set([`/accounts/${DEST}`, `/assets?asset_issuer=${HOLDER}&limit=200`])
+    );
+  });
+
+  test("they leave in four waves, once the process knows which pools there are", async () => {
+    resetRpcProviders();
+    await play();
+    const { sent, took } = await play();
+    expect(new Set(sent.map(({ at }) => at / ANSWER_MS))).toEqual(new Set([0, 1, 2, 3]));
+    expect(took).toBe(4 * ANSWER_MS);
+  });
+});
+
+const account = (): AccountState => ({
+  address: HOLDER,
+  network: "testnet",
+  sequence: "100",
+  nativeBalanceLumens: "50.0000000",
+  dataEntries: [],
+  signers: [{ key: HOLDER, weight: 1, type: "ed25519_public_key" }],
+  thresholds: { low: 0, med: 0, high: 0 },
+  numSubEntries: 0,
+  numSponsoring: 0,
+  sponsoredBy: null,
+  authImmutable: false,
+  trustlines: [],
+  openOffers: [],
+  poolShares: [],
+  claimableBalances: [],
+  subEntryMismatch: false,
+  sponsoredEntries: [],
+  sponsorshipEnumerationIncomplete: false,
+  defiPositions: emptyDefiPositionsResult(HOLDER),
+  defiPositionsWarnings: [],
+  snapshotLedger: 200,
+});
+
+test("the early look at the account counts while the next ledger closes, and is taken again after that", async () => {
+  for (const [age, isTakenAgain] of [
+    [LOOK_COUNTS_FOR_MS - 1, false],
+    [LOOK_COUNTS_FOR_MS, true],
+  ] as const) {
+    resetRpcProviders();
+    let ledger = HOLDS_NOTHING;
+    globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
+    const now = new Date();
+    setSystemTime(now);
+    const round = startRound(HOLDER, DEST, "testnet");
+    round.onEntries(account());
+    expect(await round.look(account())).toMatchObject({ sequence: "100" });
+    // The account sends a transaction of its own.
+    ledger = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+    setSystemTime(new Date(now.getTime() + age));
+    const outcome = await round.look(account()).then(
+      ({ sequence }) => sequence,
+      (error: unknown) => error instanceof AccountStateChangedError
+    );
+    expect({ age, outcome }).toEqual({ age, outcome: isTakenAgain ? true : "100" });
+  }
+});
+
+test("reads that fail in a round refused for something else end without a sound", async () => {
+  resetRpcProviders();
+  globalThis.fetch = fakeFetch(() => new Response("no", { status: 400 }));
+  const unhandled = await unhandledDuring(async () => {
+    startRound(HOLDER, DEST, "testnet").onEntries(account());
+  });
+  expect(unhandled).toEqual([]);
+});
+
+test("a round nobody told of the account's entries looks at them when it builds", async () => {
+  resetRpcProviders();
+  const moved = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+  globalThis.fetch = fakeFetch((url, init) => answerFrom(moved, url, init));
+  const { look } = startRound(HOLDER, DEST, "testnet");
+  await expect(look(account())).rejects.toThrow(AccountStateChangedError);
+});
+
+describe("what the account has issued, asked for beside the account", () => {
+  const OTHER = "https://horizon-b.test";
+  const ISSUED = {
+    accounts: { authorized: 1, authorized_to_maintain_liabilities: 0, unauthorized: 0 },
+    balances: {
+      authorized: "10.0000000",
+      authorized_to_maintain_liabilities: "0.0000000",
+      unauthorized: "0.0000000",
+    },
+    num_claimable_balances: 0,
+    num_liquidity_pools: 0,
+    num_contracts: 0,
+    claimable_balances_amount: "0.0000000",
+    liquidity_pools_amount: "0.0000000",
+    contracts_amount: "0.0000000",
+  };
+
+  /** Horizon from `ledger` on its first answer, when the account had issued nothing yet. */
+  function horizonFrom(ledger: number, failsFirst = false): string[] {
+    const asked: string[] = [];
+    globalThis.fetch = fakeFetch((url) => {
+      if (!url.includes("/assets?")) return new Response("no", { status: 400 });
+      asked.push(new URL(url).origin);
+      if (asked.length === 1 && failsFirst) return new Response("no", { status: 400 });
+      const records = asked.length === 1 ? [] : [ISSUED];
+      const headers = { "Latest-Ledger": String(asked.length === 1 ? ledger : 200) };
+      return Response.json({ _embedded: { records } }, { headers });
+    });
+    return asked;
+  }
+
+  const readFrom = (snapshotLedger: number | undefined): AccountState => ({
+    ...account(),
+    snapshotLedger,
+  });
+  const SOMETHING = { assetCount: 1, holderCount: 1 };
+
+  test.each([
+    { early: 200, since: 200, requests: 1, answer: null },
+    { early: 199, since: 200, requests: 2, answer: SOMETHING },
+    { early: 199, since: undefined, requests: 1, answer: null },
+  ])(
+    "an answer from ledger $early counts for an account read at $since: $requests",
+    async ({ early, since, requests, answer }) => {
+      const asked = horizonFrom(early);
+      const { issuance } = startRound(HOLDER, DEST, "testnet");
+      expect(await issuance(readFrom(since))).toEqual(answer);
+      expect(asked).toHaveLength(requests);
+    }
+  );
+
+  test("a read that failed is made again, and only once the account is there", async () => {
+    const asked = horizonFrom(200, true);
+    const { issuance } = startRound(HOLDER, DEST, "testnet");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(asked).toHaveLength(1);
+    expect(await issuance(readFrom(200))).toEqual(SOMETHING);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("an account read from another provider has that one asked", async () => {
+    const asked = horizonFrom(200);
+    const answer = await inRequestContext(async () => {
+      const { issuance } = startRound(HOLDER, DEST, "testnet");
+      pinHorizonSource("testnet", { baseUrl: OTHER, fetch: globalThis.fetch });
+      return issuance(readFrom(200));
+    });
+    expect(answer).toEqual(SOMETHING);
+    expect(asked).toEqual([HORIZON, OTHER]);
+  });
+});
+
+/** The code a round is refused with. */
+async function codeOf(round: Promise<unknown>): Promise<unknown> {
+  const error: unknown = await round.catch((e: unknown) => e);
+  return error instanceof HttpException
+    ? (error.getResponse() as { error: { code: string } }).error.code
+    : mapDomainError(TRANSACTION_ERRORS, error)?.code;
+}
+
+/** What can refuse a round, in the order it is judged. */
+const REASONS = [
+  "memo_required",
+  "account_not_found",
+  "merge_destination_unusable",
+  "state_changed",
+] as const;
+
+/** A round in which everything from the reason at `first` on goes wrong, the last one soonest. */
+function refusedFrom(first: number): Promise<unknown> {
+  const inTurn = async (reason: (typeof REASONS)[number]): Promise<boolean> => {
+    const place = REASONS.indexOf(reason);
+    for (let turns = 3 * (REASONS.length - place); turns > 0; turns--) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return place >= first;
+  };
+  return close(
+    {
+      readMemoRequired: () => inTurn("memo_required"),
+      readAccountState: async () => {
+        if (await inTurn("account_not_found")) throw new AccountNotFoundError(HOLDER);
+        return account();
+      },
+    },
+    {
+      startRound: () => {
+        // Each is under way from here on, as the real ones are.
+        const merge = inTurn("merge_destination_unusable");
+        const moved = inTurn("state_changed");
+        return quietRound({
+          mergeProblems: async () =>
+            (await merge) ? [{ code: "destination_missing", message: "It is not there." }] : [],
+          look: async ({ sequence }) => {
+            if (await moved) throw new AccountStateChangedError("its sequence moved");
+            return { sequence, latest: { sequence: 200, closeTime: "0" } };
+          },
+        });
+      },
+    }
+  );
+}
+
+test("a round with several reasons against it is refused for the first it judges, though it knows the others sooner", async () => {
+  const codes: unknown[] = [];
+  const unhandled = await unhandledDuring(async () => {
+    for (const first of REASONS.keys()) codes.push(await codeOf(refusedFrom(first)));
+  });
+  expect(codes).toEqual([...REASONS]);
+  expect(unhandled).toEqual([]);
+});
+
+test("a destination that needs a memo refuses the round without waiting for the account", async () => {
+  const neverRead = (): Promise<AccountState> => new Promise(() => undefined);
+  const refused = close(
+    { readMemoRequired: async () => true, readAccountState: neverRead },
+    { startRound: () => quietRound() }
+  );
+  expect(await codeOf(refused)).toBe("memo_required");
+});

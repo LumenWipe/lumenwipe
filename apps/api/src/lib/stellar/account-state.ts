@@ -591,7 +591,7 @@ export async function readAccountStateFrom(
   const octoPosAnswer =
     options.buildsNothing || network === "testnet"
       ? undefined
-      : ahead(fetchOctoPosPortfolio(address, defiDeps.octopos));
+      : fetchOctoPosPortfolio(address, defiDeps.octopos);
   const detectPositions = (): Detection =>
     ahead(
       Promise.all([
