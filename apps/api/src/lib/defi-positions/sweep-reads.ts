@@ -84,7 +84,8 @@ export class SweepReads {
  * what one of them says of an entry may already count something another does not show.
  */
 export class AnswerLedgers {
-  private oldest = Infinity;
+  /** The oldest ledger any answer so far came from. */
+  oldest = Infinity;
   /** The latest ledger any answer names as the last to change each entry, by its key's id. */
   private readonly changed = new Map<string, number>();
 
@@ -106,8 +107,13 @@ export class AnswerLedgers {
   /** Whether every answer so far is from the ledger that last changed this entry or a later one.
    *  False when an answer did not say when that was. */
   allSince(key: xdr.LedgerKey): boolean {
+    return this.isUnchangedSince(key, this.oldest);
+  }
+
+  /** Whether nothing has changed this entry after `ledger`. False when no answer says so. */
+  isUnchangedSince(key: xdr.LedgerKey, ledger: number): boolean {
     const changed = this.changed.get(ledgerKeyId(key));
-    return changed !== undefined && changed <= this.oldest;
+    return changed !== undefined && changed <= ledger;
   }
 }
 

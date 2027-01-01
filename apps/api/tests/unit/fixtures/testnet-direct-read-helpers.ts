@@ -8,7 +8,7 @@
  * a value (as opposed to a storage *key*, which this fixture set doesn't need to fabricate: real
  * lookups always go through the production key builders in testnet-direct-read.ts).
  */
-import { Address, Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, nativeToScVal, xdr, type rpc } from "@stellar/stellar-sdk";
 import { ledgerKeyId } from "@/lib/stellar/contract-instance";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { fakeRpcServer } from "../../support/rpc-server";
@@ -150,6 +150,34 @@ export function poolUserVal(
 export const addressListVal = (addresses: string[]): xdr.ScVal =>
   xdr.ScVal.scvVec(addresses.map((a) => new Address(a).toScVal()));
 
+/** The event the network records when a contract changes its code, as the SDK parses it. */
+export const codeChangeEvent = (contract: string, ledger: number): rpc.Api.EventResponse => ({
+  id: `${ledger}-${contract}`,
+  type: "system",
+  ledger,
+  ledgerClosedAt: "2026-12-30T00:00:00Z",
+  transactionIndex: 1,
+  operationIndex: 0,
+  inSuccessfulContractCall: true,
+  txHash: "0".repeat(64),
+  contractId: new Contract(contract),
+  topic: [xdr.ScVal.scvSymbol("executable_update")],
+  value: xdr.ScVal.scvVec([]),
+});
+
+/** An events answer from a node whose newest ledger is `latestLedger`. */
+export const eventsAnswer = (
+  events: rpc.Api.EventResponse[],
+  latestLedger: number
+): rpc.Api.GetEventsResponse => ({
+  events,
+  cursor: "",
+  latestLedger,
+  oldestLedger: 1,
+  latestLedgerCloseTime: "0",
+  oldestLedgerCloseTime: "0",
+});
+
 export function mockRpc(entries: LedgerEntry[], latestLedger = 1): RpcServer {
   const getLedgerEntries = async (...keys: xdr.LedgerKey[]) => {
     const wanted = new Set(keys.map((k) => k.toXdr("base64")));
@@ -160,7 +188,7 @@ export function mockRpc(entries: LedgerEntry[], latestLedger = 1): RpcServer {
       latestLedger,
     };
   };
-  return fakeRpcServer({ getLedgerEntries });
+  return fakeRpcServer({ getLedgerEntries, getEvents: async () => eventsAnswer([], latestLedger) });
 }
 
 /** A Phoenix LP holding as the ledger keeps it: the pool's persistent `CONFIG` naming its share

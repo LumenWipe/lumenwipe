@@ -1,4 +1,4 @@
-import { describe, test, expect } from "bun:test";
+import { afterEach, describe, test, expect, setSystemTime } from "bun:test";
 import { UserBalance } from "@blend-capital/blend-sdk";
 import { Address, Keypair, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
@@ -10,6 +10,7 @@ import {
   variantVal,
   LEDGER_KEYS_PER_CALL,
   LEDGER_READ_CONCURRENCY,
+  POOL_CATALOGUE_TTL_MS,
 } from "@/lib/defi-positions/testnet-direct-read";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import type { PhoenixStakePosition } from "@lumenwipe/types";
@@ -73,6 +74,10 @@ function registryEntry(overrides: Partial<ContractRegistryEntry> = {}): Contract
     ...overrides,
   };
 }
+
+afterEach(() => {
+  setSystemTime();
+});
 
 test("no registry entries -> a clean empty result, not an error", async () => {
   const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
@@ -1080,18 +1085,21 @@ test("Soroswap: shares in the last of thousands of pairs are found, by sweeps th
   // One registry: what a sweep learns for the next one is kept with it.
   const registryEntries = SOROSWAP_REGISTRY();
   const calls: number[] = [];
-  for (const rememberedPools of [false, false, true, true]) {
+  for (const passed of [0, 0, POOL_CATALOGUE_TTL_MS, 0]) {
+    setSystemTime(Date.now() + passed);
     sizes.length = 0;
     const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
       rpc,
       registryEntries,
-      rememberedPools,
     });
     calls.push(sizes.length);
     expect(result.unrecognizedPositions).toEqual([]);
     expect(result.positions.map((p) => p.contractAddress)).toEqual([pairs.at(-1)!]);
   }
-  expect(calls[1]).toBeLessThan(calls[0]!);
+  const [first, remembering, again, last] = calls;
+  expect(again).toBeLessThan(first!);
+  expect(remembering).toBeLessThan(again!);
+  expect(last).toBe(remembering!);
 });
 
 test("Soroswap: a call refused while a long list is fetched ahead loses no position", async () => {
@@ -1982,6 +1990,7 @@ function tracingRpc(
         inFlight -= 1;
       }
     },
+    getEvents: (ask) => inner.getEvents(ask),
   });
   return { rpc, sizes, maxInFlight: () => maxInFlight };
 }
@@ -2133,8 +2142,9 @@ test("a detection reading a long list ahead takes turns with another one", async
       order.push(accounts.findIndex((a) => last.includes(StrKey.decodeEd25519PublicKey(a))));
       return inner.getLedgerEntries(...keys);
     },
+    getEvents: (ask) => inner.getEvents(ask),
   });
-  const deps = { rpc, registryEntries: SOROSWAP_REGISTRY(), rememberedPools: true };
+  const deps = { rpc, registryEntries: SOROSWAP_REGISTRY() };
   await detectDefiPositionsViaDirectRead(USER, "testnet", deps);
   order.length = 0;
   await Promise.all(accounts.map((a) => detectDefiPositionsViaDirectRead(a, "testnet", deps)));

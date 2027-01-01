@@ -1,4 +1,4 @@
-import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, xdr, type rpc as rpcTypes } from "@stellar/stellar-sdk";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import {
   addressVal,
@@ -7,8 +7,10 @@ import {
 } from "@/lib/defi-positions/testnet-direct-read";
 import { fakeRpcServer } from "../../support/rpc-server";
 import {
+  codeChangeEvent,
   contractDataEntry,
   contractInstanceEntry,
+  eventsAnswer,
   executableTagEntry,
   externalRefInstanceEntry,
   i128Val,
@@ -60,6 +62,8 @@ export interface AmmLedger {
   tokenSets: TokenSet[];
   /** How many pools the router says it created: the ones listed when absent, nothing when null. */
   poolsCreated?: number | null;
+  /** The code `CODE_TAG` names, `CONCENTRATED_CODE` when absent. */
+  taggedCode?: string;
 }
 
 export const newPair = (shares: Shares = {}): Pair => ({
@@ -149,20 +153,28 @@ function poolsCreatedIn({ tokenSets, poolsCreated }: AmmLedger): number | null {
   return poolsCreated === undefined ? listed : poolsCreated;
 }
 
-/** `countedAt` is the ledger that last wrote the router's counts. */
-function entriesOf(ledger: AmmLedger, countedAt: number) {
-  const { pairs, tokenSets } = ledger;
+/** The ledgers that last wrote the router's counts and the code of the tagged pools. */
+interface Written {
+  counts: number;
+  tag: number;
+}
+
+function entriesOf(ledger: AmmLedger, written: Written) {
+  const { pairs, tokenSets, taggedCode = CONCENTRATED_CODE } = ledger;
   const created = poolsCreatedIn(ledger);
   const router = contractInstanceEntry(ROUTER, "2".repeat(64), [
     [sym("TokensSetCounter"), u128(tokenSets.length)],
     ...(created === null ? [] : [[sym("PoolCounter"), u128(created)] as [xdr.ScVal, xdr.ScVal]]),
   ]);
   return [
-    executableTagEntry(CODE_OWNER, CODE_TAG, CONCENTRATED_CODE),
+    {
+      ...executableTagEntry(CODE_OWNER, CODE_TAG, taggedCode),
+      lastModifiedLedgerSeq: written.tag,
+    },
     contractInstanceEntry(FACTORY, "1".repeat(64), [
       [sym("TotalPairs"), xdr.ScVal.scvU32(pairs.length)],
     ]),
-    { ...router, lastModifiedLedgerSeq: countedAt },
+    { ...router, lastModifiedLedgerSeq: written.counts },
     ...pairs.flatMap((pair, i) => [
       contractDataEntry(
         FACTORY,
@@ -209,7 +221,9 @@ const base64 = (key: xdr.LedgerKey): string => key.toXdr("base64");
 /**
  * Answers from `ledger` as it is when each call arrives, and records what was asked. A wave is a
  * run of calls that overlap: the round trips a caller waits for one after another. A new ledger
- * closes, after the one numbered `sequence`, each time the router's counts are found changed.
+ * closes, after the one numbered `sequence`, each time the router's counts or the code of a pool are
+ * found changed. What a pool names as its share token is part of its code here: only an upgrade
+ * moves it.
  */
 export function ammRpc(ledger: AmmLedger, sequence = 1) {
   /** Base64 keys the server leaves out of its answers, as if the ledger did not hold them. */
@@ -217,27 +231,64 @@ export function ammRpc(ledger: AmmLedger, sequence = 1) {
   let calls: string[][] = [];
   let inFlight = 0;
   let waves = 0;
-  const counts = (): string => `${ledger.tokenSets.length} ${poolsCreatedIn(ledger)}`;
-  let counted = { as: counts(), at: sequence };
+  let latest = sequence;
+  const written: Written = { counts: sequence, tag: sequence };
+  const codeChanges: rpcTypes.Api.EventResponse[] = [];
+  const stateOf = () => ({
+    counts: `${ledger.tokenSets.length} ${poolsCreatedIn(ledger)}`,
+    tag: ledger.taggedCode,
+    pools: new Map(
+      ledger.tokenSets.flatMap(({ pools }) =>
+        pools.map((pool) => [pool.address, `${pool.code} ${pool.shareToken}`] as const)
+      )
+    ),
+  });
+  let seen = stateOf();
+  /** Closes the ledger that holds what the test has changed since the last answer. */
+  const catchUp = (): void => {
+    const now = stateOf();
+    const upgraded = [...now.pools].filter(
+      ([pool, code]) => (seen.pools.get(pool) ?? code) !== code
+    );
+    const [counted, tagged] = [now.counts !== seen.counts, now.tag !== seen.tag];
+    seen = now;
+    if (!counted && !tagged && upgraded.length === 0) return;
+    latest += 1;
+    if (counted) written.counts = latest;
+    if (tagged) written.tag = latest;
+    codeChanges.push(...upgraded.map(([pool]) => codeChangeEvent(pool, latest)));
+  };
+  const answer = async <T>(given: () => T | Promise<T>): Promise<T> => {
+    if (inFlight === 0) waves += 1;
+    inFlight += 1;
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      catchUp();
+      return await given();
+    } finally {
+      inFlight -= 1;
+    }
+  };
   const rpc = fakeRpcServer({
-    getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
-      if (inFlight === 0) waves += 1;
-      inFlight += 1;
+    getLedgerEntries: (...keys: xdr.LedgerKey[]) => {
       calls.push(keys.map(base64));
-      try {
-        await new Promise((resolve) => setImmediate(resolve));
-        const known = keys.filter((key) => !withheld.has(base64(key)));
-        if (counts() !== counted.as) counted = { as: counts(), at: counted.at + 1 };
-        const node = mockRpc(entriesOf(ledger, counted.at), counted.at);
-        return await node.getLedgerEntries(...known);
-      } finally {
-        inFlight -= 1;
-      }
+      const held = keys.filter((key) => !withheld.has(base64(key)));
+      return answer(() => mockRpc(entriesOf(ledger, written), latest).getLedgerEntries(...held));
     },
+    getEvents: ({ startLedger = 0 }: rpcTypes.Api.GetEventsRequest) =>
+      answer(() => {
+        if (startLedger > latest) throw new Error("startLedger must be within the ledger range");
+        return eventsAnswer(
+          codeChanges.filter((change) => change.ledger >= startLedger),
+          latest
+        );
+      }),
   });
   return {
     rpc,
     withheld,
+    /** An upgrade that leaves the pool as it was: to the same code, say. */
+    upgrade: (contract: string) => codeChanges.push(codeChangeEvent(contract, (latest += 1))),
     waves: () => waves,
     calls: () => calls.length,
     asked: () => new Set(calls.flat()),

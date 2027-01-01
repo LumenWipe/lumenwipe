@@ -85,14 +85,8 @@ const ONE_SWEEP = 2;
 const sweepFor = (
   account: string,
   rpc: ReturnType<typeof fakeRpcServer>,
-  network: "testnet" | "mainnet",
-  rememberedPools: boolean
-) =>
-  detectDefiPositionsViaDirectRead(account, network, {
-    rpc,
-    registryEntries: REGISTRY,
-    rememberedPools,
-  });
+  network: "testnet" | "mainnet"
+) => detectDefiPositionsViaDirectRead(account, network, { rpc, registryEntries: REGISTRY });
 
 /** A detection in a request of its own, for an analysis or a plan; the ones for a round that builds
  *  share nothing. */
@@ -100,13 +94,10 @@ const detect = (
   account: string,
   rpc: ReturnType<typeof fakeRpcServer>,
   network: "testnet" | "mainnet" = "testnet",
-  rememberedPools = true,
+  buildsNothing = true,
   deadlineMs?: number
 ) =>
-  (rememberedPools ? showing : inRequestContext)(
-    () => sweepFor(account, rpc, network, rememberedPools),
-    deadlineMs
-  );
+  (buildsNothing ? showing : inRequestContext)(() => sweepFor(account, rpc, network), deadlineMs);
 
 beforeEach(() => {
   spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
@@ -169,11 +160,11 @@ test("a sweep for a round that builds joins none on its way, whose answers may a
   });
   // The next ones know from this one what to ask for, and ask for all of it at once.
   await detect(HOLDER, rpc, "testnet", false);
-  for (const rememberedPools of [true, false]) {
+  for (const buildsNothing of [true, false]) {
     inner = ledger(5n);
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
-    const running = detect(HOLDER, rpc, "testnet", rememberedPools);
+    const running = detect(HOLDER, rpc, "testnet", buildsNothing);
     await new Promise((resolve) => setTimeout(resolve, 1));
     inner = ledger(9n);
     hold = null;
@@ -212,7 +203,7 @@ test("a shared sweep is not over for whoever waits when the request that started
     over = [];
     const { req, res } = requestPair();
     requestContextMiddleware()(req, res, () => {
-      void runBuildingNothing(() => sweepFor(HOLDER, rpc, "testnet", true));
+      void runBuildingNothing(() => sweepFor(HOLDER, rpc, "testnet"));
       res.end();
       expect(isRequestOver()).toBe(true);
     });
@@ -242,7 +233,7 @@ test("a shared sweep cut off by the first caller's deadline degrades both, repor
         baseUrl: "https://octopos.example",
         fetch: fakeFetch(() => new Response(JSON.stringify(notTracked), { status: 200 })),
       },
-      directRead: { rpc, registryEntries: REGISTRY, rememberedPools: true },
+      directRead: { rpc, registryEntries: REGISTRY },
     });
   const both = Promise.all([showing(resolve), showing(resolve)]);
   while (calls < 2) await new Promise((r) => setTimeout(r, 1));
