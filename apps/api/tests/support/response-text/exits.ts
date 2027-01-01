@@ -32,6 +32,7 @@ import {
   type ExitAdapter,
   type ExitContext,
   type ExitPlan,
+  type ExitRpc,
   type ExitRunResult,
   type ExitStep,
   type FxdaoLive,
@@ -46,9 +47,11 @@ import {
 } from "@/lib/defi-exits/exit-round";
 import { planExitSteps } from "@/lib/defi-exits/plan-exits";
 import {
+  asking,
   emptyRegistry,
   harnessContext,
   registryKnowing,
+  transferAsked,
 } from "../../unit/fixtures/exit-adapter-harness";
 import {
   OTHER_CONTRACT,
@@ -115,7 +118,7 @@ function liveRpc(over: Partial<FakeRpcOptions> = {}): Rpc {
 
 async function run(
   adapter: ExitAdapter<BlendSupplyPosition, FakeLiveState>,
-  rpc: Rpc = liveRpc(),
+  rpc: ExitRpc = liveRpc(),
   deps: Partial<Parameters<typeof runExitAdapter>[3]> = {}
 ): Promise<unknown> {
   const result = await runExitAdapter(adapter, position, ctx(), {
@@ -229,6 +232,8 @@ const runner = {
   "exits.run.needsRestore": () => runWith({}, liveRpc({ simulation: "restore" })),
   "exits.run.hardenThrows": () => runWith({ hardenThrows: true }),
   "exits.run.otherSigner": () => runWith({}, liveRpc({ simulatedAuth: [foreignAuth()] })),
+  "exits.run.movesOtherFunds": () =>
+    run(fakeExitAdapter(), asking(liveRpc(), [transferAsked(TOKEN_A, SOURCE, TOKEN_B, 1n)])),
   "exits.run.feeExcessive": () => runWith({}, liveRpc({ simulatedResourceFee: "50000000" })),
 };
 

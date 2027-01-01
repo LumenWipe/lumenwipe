@@ -12,8 +12,10 @@ import {
 } from "@/lib/defi-exits/blend";
 import {
   describeExitAdapterInvariants,
+  describeExitAuthorizations,
   harnessContext,
   registryKnowing,
+  transferAsked,
 } from "./fixtures/exit-adapter-harness";
 import { fakeExitRpc } from "./fixtures/fake-exit-adapter";
 import {
@@ -133,6 +135,55 @@ const INDEBTED = {
 const COLLATERAL_UNDERLYING = "5250000000";
 const COLLATERAL_ASK = "5255250000";
 const DEBT_ASK = "102102000"; // 10.2 USDC + 10 bps, rounded up
+
+describeExitAuthorizations("blend", ctx, [
+  {
+    adapter: blendExitAdapter(fakeBlendDeps(INDEBTED)),
+    position: borrowPosition(),
+    rpc: rpc(),
+    registry,
+    kind: "repay",
+    payment: transferAsked(USDC, ctx.account, POOL, BigInt(DEBT_ASK)),
+  },
+  {
+    adapter: blendExitAdapter(fakeBlendDeps({ collateral: INDEBTED.collateral })),
+    position: supplyPosition(),
+    rpc: rpc(),
+    registry,
+    kind: "withdraw_collateral",
+    payment: null,
+  },
+  {
+    adapter: blendExitAdapter(fakeBlendDeps(SUPPLY_ONLY)),
+    position: supplyPosition(),
+    rpc: rpc(),
+    registry,
+    kind: "withdraw",
+    payment: null,
+  },
+  {
+    adapter: blendExitAdapter(
+      fakeBlendDeps({ ...SUPPLY_ONLY, emissions: { claimable: { 1: 30_000_000n } } })
+    ),
+    position: supplyPosition(),
+    rpc: rpc(),
+    registry,
+    kind: "claim",
+    payment: null,
+  },
+]);
+
+describeExitAuthorizations("blend backstop", ctx, [
+  {
+    adapter: blendExitAdapter(fakeBlendDeps({ backstop: { unlocked: 5_000_000n } })),
+    position: supplyPosition({ isBackstop: true }),
+    rpc: rpc(),
+    registry: registryWithBackstop,
+    ctx: { tokenBalances: { ...ctx.tokenBalances, [BACKSTOP_TOKEN]: "0" } },
+    kind: "withdraw",
+    payment: null,
+  },
+]);
 
 describeExitAdapterInvariants("blend", {
   adapter: blendExitAdapter(fakeBlendDeps(SUPPLY_ONLY)),

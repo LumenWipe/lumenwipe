@@ -553,6 +553,7 @@ export function aquariusExitAdapter(): ExitAdapter<AquariusLpPosition, AquariusL
               amount: live.shares.toString(),
               ceiling: live.shares.toString(),
               minReceived: live.tokens.map((token, i) => ({ asset: token, amount: floors[i]! })),
+              spends: { token: live.shareToken, to: null },
             },
             text("exit.aquarius.withdraw", {
               pool,

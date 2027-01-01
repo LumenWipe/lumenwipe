@@ -22,6 +22,7 @@ import {
   type CodeIdentity,
   type LedgerEntriesReader,
 } from "@/lib/stellar/contract-instance";
+import { addressOf, bigOf } from "@/lib/stellar/scval-read";
 import {
   MIN_RECEIVED_REQUIRED,
   type BuiltExitStep,
@@ -146,7 +147,9 @@ function signedShape(tx: Transaction): string {
   }).toXdr("base64");
 }
 
-function decodeInvocation(op: xdr.Operation): { contract: string; function: string } | null {
+function decodeInvocation(
+  op: xdr.Operation
+): { contract: string; function: string; call: xdr.InvokeContractArgs } | null {
   if (op.body.type !== "invokeHostFunction") return null;
   const host = op.body.invokeHostFunctionOp.hostFunction;
   if (host.type !== "hostFunctionTypeInvokeContract") return null;
@@ -154,6 +157,7 @@ function decodeInvocation(op: xdr.Operation): { contract: string; function: stri
   return {
     contract: Address.fromScAddress(invocation.contractAddress).toString(),
     function: invocation.functionName.toString(),
+    call: invocation,
   };
 }
 
@@ -163,6 +167,52 @@ function operationSource(op: xdr.Operation): string | null {
   if (!source) return null;
   if (source.type !== "keyTypeEd25519") throw new Error("the operation source is a muxed account");
   return Address.account(source.ed25519.toBytes()).toString();
+}
+
+/** Whether an authorized call is the payment the step declares: at most its amount, and nothing below it. */
+function isDeclaredPayment(
+  node: xdr.SorobanAuthorizedInvocation,
+  { spends, amount }: ExitStep,
+  account: string
+): boolean {
+  if (!spends || node.subInvocations.length > 0) return false;
+  if (node.function.type !== "sorobanAuthorizedFunctionTypeContractFn") return false;
+  const { contractAddress, functionName, args } = node.function.contractFn;
+  const parties = spends.to === null ? [account] : [account, spends.to];
+  const paid = bigOf(args[parties.length] ?? xdr.ScVal.scvVoid());
+  return (
+    Address.fromScAddress(contractAddress).toString() === spends.token &&
+    functionName.toString() === (spends.to === null ? "burn" : "transfer") &&
+    args.length === parties.length + 1 &&
+    parties.every((party, i) => addressOf(args[i]!) === party) &&
+    paid !== null &&
+    paid > 0n &&
+    paid <= BigInt(amount)
+  );
+}
+
+/**
+ * Whether the account authorizes the exit and nothing else: the operation's own call and, once at most,
+ * the payment the step declares. A pool pays out the tokens it was created with, whatever they are, and
+ * what a token's own code asks for while it is paid out is no part of the exit.
+ */
+function authorizesOnlyTheExit(
+  auth: readonly xdr.SorobanAuthorizationEntry[],
+  call: xdr.InvokeContractArgs,
+  step: ExitStep,
+  account: string
+): boolean {
+  const own = call.toXdr("base64");
+  const below = auth.flatMap((entry) => entry.rootInvocation.subInvocations);
+  return (
+    auth.every(
+      ({ rootInvocation: { function: authorized } }) =>
+        authorized.type === "sorobanAuthorizedFunctionTypeContractFn" &&
+        authorized.contractFn.toXdr("base64") === own
+    ) &&
+    below.length <= 1 &&
+    below.every((node) => isDeclaredPayment(node, step, account))
+  );
 }
 
 /** How far a step that the contract clamps may over-ask, so "a small margin" stays small. */
@@ -549,10 +599,12 @@ export async function runExitAdapter<P extends DefiPosition, L>(
   // 7. What the simulation added must still be something a single-account close can sign: the
   // authorization tree may carry only the source account's own credentials - an entry for any
   // other address would need that party's signature, and would mean the call acts for someone
-  // else - and the resource fee it priced must be in the range a real exit costs.
+  // else - and allow only this exit, and the resource fee it priced must be in the range a real
+  // exit costs.
   const assembled = signable.operations[0];
   if (assembled?.type === "invokeHostFunction") {
-    for (const entry of assembled.auth ?? []) {
+    const auth = assembled.auth ?? [];
+    for (const entry of auth) {
       if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
         return blocked(
           contract,
@@ -562,6 +614,15 @@ export async function runExitAdapter<P extends DefiPosition, L>(
           true
         );
       }
+    }
+    if (!authorizesOnlyTheExit(auth, invocation.call, step, ctx.account)) {
+      return blocked(
+        contract,
+        resolution,
+        steps,
+        [blocker("exit_moves_other_funds", text("exit.run.movesOtherFunds", { protocol }))],
+        true
+      );
     }
   }
   if (BigInt(signable.fee) > maxSorobanExitFeeStroops(signable.networkPassphrase)) {

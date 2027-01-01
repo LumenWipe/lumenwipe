@@ -27,7 +27,8 @@ import type { HealthInputs } from "./invariants";
  * such as a Blend pool's oracle, are read ungated, and a read that fails is a blocker); every amount stays within the live balance; every price-dependent step carries
  * a positive minimum-received floor; a position with debt repays before it withdraws and stays
  * above its liquidation threshold; the intent must describe the bytes it travels with; the step
- * is simulated (and, when built locally, assembled from that simulation) before it is offered;
+ * is simulated (and, when built locally, assembled from that simulation) before it is offered; the
+ * account authorizes that one call and, below it, only the payment the step declares in `spends`;
  * and a position that yields neither steps nor blockers is itself a blocker.
  *
  * Only the first step of a plan is built per run: a Soroban invocation cannot share a
@@ -90,6 +91,9 @@ export interface ExitStep {
   clampsToPosition?: boolean;
   /** One floor per asset received. Empty for kinds with no price exposure. */
   minReceived: MinReceived[];
+  /** What the call takes from the account: at most `amount` of this token, paid to `to`, or burned when
+   *  `to` is null. Absent when the contract only pays the account. */
+  spends?: { token: string; to: string | null };
   /** Plain-language line for the plan review screen. */
   description: string;
 }

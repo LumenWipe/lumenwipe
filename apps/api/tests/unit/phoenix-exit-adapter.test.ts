@@ -21,7 +21,12 @@ import {
   type ContractRegistryEntry,
   type ContractRegistryLookup,
 } from "@/lib/contract-registry";
-import { describeExitAdapterInvariants, harnessContext } from "./fixtures/exit-adapter-harness";
+import {
+  describeExitAdapterInvariants,
+  describeExitAuthorizations,
+  harnessContext,
+  transferAsked,
+} from "./fixtures/exit-adapter-harness";
 import {
   PHX_POOL_HASH,
   PHX_STAKE_HASH,
@@ -109,6 +114,25 @@ const ctx = harnessContext({
   account: ACCOUNT,
   tokenBalances: { [XLM_SAC]: "50000000", [USDC_SAC]: "0" },
 });
+
+describeExitAuthorizations("phoenix pool", ctx, [
+  {
+    adapter,
+    position: lpPosition,
+    rpc: rpc(),
+    registry: KNOWN,
+    kind: "lp_withdraw",
+    payment: transferAsked(SHARE_TOKEN, ACCOUNT, POOL, SHARES),
+  },
+  {
+    adapter,
+    position: stakePosition,
+    rpc: rpc({ shares: 0n, stakes: [{ amount: 3_000_000n, timestamp: 100n }] }),
+    registry: KNOWN,
+    kind: "unstake",
+    payment: null,
+  },
+]);
 
 describeExitAdapterInvariants("phoenix pool", {
   adapter,

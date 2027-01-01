@@ -364,14 +364,21 @@ gate in `runExitAdapter` (`apps/api/src/lib/defi-exits/run-exit.ts`) before anyt
    planning and before anything is built, so the adapter may already have read that contract's state; nothing
    is built against it unless it passes.
 5. The first step is simulated before it is offered.
+6. What the simulation would have the account authorize must be the exit and nothing else: the step's own call,
+   with the account's own credentials (`exit_requires_other_signer`), and below it at most the one payment the step
+   declares, in the token it declares and for no more than the step's amount (`exit_moves_other_funds`). That payment
+   is the LP share a withdrawal burns or pays into its pool, or the asset a repay spends; no other step has one. A
+   pool pays out the tokens it was created with, whatever they are, and a token's own code runs while it is paid
+   out. The browser refuses such a call too (INV-10 in the [invariant register](/invariants)); this check also holds
+   it back from a caller of the API that does not run `verify()`.
 
 That gate is covered by `apps/api/tests/unit/exit-adapter-harness.test.ts`.
 
 A position whose exit cannot be built refuses the merge, and the plan names it with its value (or "value
 unknown"). This covers code the registry does not know, a pool or position the adapter does not support, a
 failing or overpriced simulation (an exit that cannot also restore its archived data is one of these), a call
-that needs another account's signature, an adapter that cannot handle the position and a position too small to
-withdraw. The plan runs the same checks as the
+that needs another account's signature or would have the account authorize more than the exit, an adapter that
+cannot handle the position and a position too small to withdraw. The plan runs the same checks as the
 exit round before the user decides. If that check cannot run, or the state changes in between, the exit round
 still refuses the build and the user analyzes again to see the choice. The user can close the position in its protocol and analyze again, or choose to leave
 that one position behind. The choice names both the account and the position's contract, the plan records it

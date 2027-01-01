@@ -292,6 +292,14 @@ export const EXIT_MESSAGES = {
       `Salir de esta posición de ${protocol} necesitaría la autorización de otra cuenta, y un ` +
       `cierre no puede darla. No se armó nada; ${MANUAL_ES}`
   ),
+  "exit.run.movesOtherFunds": message(
+    ({ protocol }: Protocol) =>
+      `Exiting this ${protocol} position would also let a contract move other funds of this ` +
+      `account, which no exit needs. Nothing was built; ${MANUAL_EN}`,
+    ({ protocol }) =>
+      `Salir de esta posición de ${protocol} también dejaría que un contrato moviera otros fondos ` +
+      `de esta cuenta, y ninguna salida lo necesita. No se armó nada; ${MANUAL_ES}`
+  ),
   "exit.run.feeExcessive": message(
     ({ protocol }: Protocol) =>
       `The network priced this ${protocol} exit far above what an exit normally costs, so ` +

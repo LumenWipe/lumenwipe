@@ -86,6 +86,10 @@ export interface FakeAdapterKnobs {
   external?: boolean;
   /** The external envelope carries two operations. */
   externalTwoOps?: boolean;
+  /** The authorization entries the external envelope carries (base64 SorobanAuthorizationEntry). */
+  externalAuth?: string[];
+  /** What the main step declares it takes from the account. */
+  spends?: ExitStep["spends"];
   /** Throw from the post-assembly hook. */
   hardenThrows?: boolean;
   /** Have the post-assembly hook swap the invocation for a call to another function. */
@@ -104,7 +108,12 @@ export function balanceKey(contract: string): xdr.LedgerKey {
   return contractDataKey(contract, symbolVal("Balance"));
 }
 
-function invocation(step: ExitStep, ctx: ExitContext, source?: string): xdr.Operation {
+function invocation(
+  step: ExitStep,
+  ctx: ExitContext,
+  source?: string,
+  auth: string[] = []
+): xdr.Operation {
   return Operation.invokeContractFunction({
     contract: step.contract,
     function: step.function,
@@ -112,6 +121,7 @@ function invocation(step: ExitStep, ctx: ExitContext, source?: string): xdr.Oper
       new Address(ctx.account).toScVal(),
       nativeToScVal(BigInt(step.amount), { type: "i128" }),
     ],
+    auth: auth.map((entry) => xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64")),
     ...(source ? { source } : {}),
   });
 }
@@ -171,6 +181,7 @@ export function fakeExitAdapter(
         amount: knobs.malformedAmount ? "1.5" : requested,
         ceiling: live.balance,
         minReceived: floors,
+        ...(knobs.spends ? { spends: knobs.spends } : {}),
         description: `${kind} ${requested} base units from ${position.contractAddress}`,
       };
       const repay: ExitStep = {
@@ -215,7 +226,12 @@ export function fakeExitAdapter(
     buildStep(step, _live, ctx): BuiltExitStep {
       const op = knobs.buildClassicOp
         ? Operation.payment({ destination: ctx.account, asset: Asset.native(), amount: "1" })
-        : invocation(step, ctx, knobs.foreignSource ? OTHER_ACCOUNT : undefined);
+        : invocation(
+            step,
+            ctx,
+            knobs.foreignSource ? OTHER_ACCOUNT : undefined,
+            knobs.externalAuth
+          );
       const intent = {
         contract: step.contract,
         function: knobs.lieInIntent ? "claim" : step.function,

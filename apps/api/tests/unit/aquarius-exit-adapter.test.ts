@@ -21,7 +21,12 @@ import {
   type ContractRegistryEntry,
   type ContractRegistryLookup,
 } from "@/lib/contract-registry";
-import { describeExitAdapterInvariants, harnessContext } from "./fixtures/exit-adapter-harness";
+import {
+  burnAsked,
+  describeExitAdapterInvariants,
+  describeExitAuthorizations,
+  harnessContext,
+} from "./fixtures/exit-adapter-harness";
 import {
   AQUA_SAC,
   AQ_CONCENTRATED_HASH,
@@ -113,6 +118,18 @@ const ctx = harnessContext({
   account: ACCOUNT,
   tokenBalances: { [XLM_SAC]: "50000000", [USDC_SAC]: "0", [AQUA_SAC]: "0" },
 });
+
+describeExitAuthorizations("aquarius pool", ctx, [
+  {
+    adapter,
+    position,
+    rpc: rpc(),
+    registry: KNOWN,
+    kind: "lp_withdraw",
+    payment: burnAsked(SHARE_TOKEN, ACCOUNT, SHARES),
+  },
+  { adapter, position, rpc: rpc({ reward: 42n }), registry: KNOWN, kind: "claim", payment: null },
+]);
 
 describeExitAdapterInvariants("aquarius constant-product pool", {
   adapter,

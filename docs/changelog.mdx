@@ -10,6 +10,12 @@ The web app has no version number, so entries are dated by the day they were mer
 
 As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are available on testnet. Mainnet availability follows the deployment status in the [monitoring plan](/monitoring-plan). FxDAO exits are testnet only. See [Supported](/reference/supported) for the full matrix.
 
+## 2027-01
+
+### 2027-01-01
+
+- **API:** `close/plan` and `close/transactions` offer the exit of a DeFi position only when the account authorizes nothing but the exit: its own call and, at most, the one payment it needs (the LP share a withdrawal gives up, or the asset a repay spends). Any other exit is a blocker that says so, and the user can choose to leave that position behind. The check in the browser, also published as `@lumenwipe/verify`, already refused to sign one.
+
 ## 2026-12
 
 ### 2026-12-30

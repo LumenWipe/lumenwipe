@@ -263,6 +263,15 @@
     ],
     "leaveEligible": true
   },
+  "exits.run.movesOtherFunds": {
+    "blockers": [
+      {
+        "code": "exit_moves_other_funds",
+        "message": "Exiting this blend position would also let a contract move other funds of this account, which no exit needs. Nothing was built; this position needs manual review."
+      }
+    ],
+    "leaveEligible": true
+  },
   "exits.run.feeExcessive": {
     "blockers": [
       {
@@ -328,6 +337,10 @@
         "amount": "1001",
         "ceiling": "5000",
         "minReceived": [],
+        "spends": {
+          "token": "CAPR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR77LP",
+          "to": "CAPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4QTN"
+        },
         "description": "Repay the CAPR…77LP debt in Blend pool CAPB…4QTN"
       },
       {
@@ -550,6 +563,10 @@
             "amount": "199000"
           }
         ],
+        "spends": {
+          "token": "CAQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSDFYJ",
+          "to": null
+        },
         "description": "Withdraw all liquidity from Aquarius pool CAPB…4QTN: 100000 LP tokens for at least 99500 of CAPR…77LP and 199000 of CAQC…AKAL"
       }
     ],
@@ -659,6 +676,10 @@
             "amount": "199000"
           }
         ],
+        "spends": {
+          "token": "CAPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4QTN",
+          "to": "CAPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4QTN"
+        },
         "description": "Withdraw all liquidity from Soroswap pair CAPB…4QTN: 100000 LP tokens for at least 99500 of CAPR…77LP and 199000 of CAQC…AKAL"
       }
     ],
@@ -820,6 +841,10 @@
             "amount": "199000"
           }
         ],
+        "spends": {
+          "token": "CAQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSDFYJ",
+          "to": "CAPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4QTN"
+        },
         "description": "Withdraw all liquidity from Phoenix pool CAPB…4QTN: 100000 LP tokens for at least 99500 of CAPR…77LP and 199000 of CAQC…AKAL"
       }
     ],
@@ -907,6 +932,10 @@
         "amount": "1000",
         "ceiling": "1000",
         "minReceived": [],
+        "spends": {
+          "token": "CAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCRUA6",
+          "to": null
+        },
         "description": "Repay the full 1000 base units of usd debt in FxDAO vault CAPB…4QTN, which also returns its 9000 base units of XLM collateral"
       }
     ],
