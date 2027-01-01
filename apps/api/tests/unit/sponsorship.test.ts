@@ -19,6 +19,7 @@ import {
   enumerateSponsoredEntries,
   LISTING_BUDGET_MS,
   readSponsoredOwners,
+  RESERVES_PER_ENTRY,
 } from "@/lib/stellar/sponsorship";
 import { revokeSponsorshipOps } from "@/lib/stellar/tx-builder/sponsorship";
 import { resetUpstreamHolds } from "@/lib/stellar/upstream-client";
@@ -328,6 +329,7 @@ test("enumerateSponsoredEntries › an entry someone else pays for is not listed
   const holders: Holder[] = [
     {
       id: owner,
+      sponsor: OTHER,
       lines: { [USDC]: OTHER, [`EURC:${ISSUER}`]: SPONSOR },
       pools: { [POOL]: OTHER },
       signers: { [address()]: OTHER },
@@ -388,12 +390,63 @@ function sequence(seed: number): (below: number) => number {
   };
 }
 
+test("enumerateSponsoredEntries › a pool share line is listed as one when Horizon names its sponsor too", async () => {
+  const owner = address();
+  const holders: Holder[] = [{ id: owner, pools: { [POOL]: SPONSOR } }];
+  ledgerAnswers(holders);
+  const record = accountRecord(holders[0]);
+  const line = { asset_type: "liquidity_pool_shares", liquidity_pool_id: POOL, sponsor: SPONSOR };
+  const { source } = asking((url) =>
+    new URL(url).pathname === "/accounts" ? page([{ ...record, balances: [line] }]) : page([])
+  );
+  expect(await enumerateSponsoredEntries(SPONSOR, "testnet", 2, true, source)).toEqual({
+    sponsoredEntries: [{ kind: "pool_share_trustline", owner, poolId: POOL }],
+    sponsorshipEnumerationIncomplete: false,
+  });
+});
+
+/** As many keys as asked for, each with an id of its own, all paid for by the sponsor. */
+const sponsoredKeys = (count: number, name: (i: number) => string): Record<string, string> =>
+  Object.fromEntries(Array.from({ length: count }, (_, i) => [name(i), SPONSOR]));
+const poolId = (i: number): string => String(i).padStart(64, "0");
+
+test("enumerateSponsoredEntries › a table that runs out of room in the middle of a page loses nobody", async () => {
+  // Two entries each: the 200 rows of a page end with the 100th of 150 accounts.
+  const twoOf: Array<[number, () => Omit<Holder, "id">]> = [
+    [2, () => ({ lines: sponsoredKeys(2, (i) => `A${i}:${ISSUER}`) })],
+    [4, () => ({ pools: sponsoredKeys(2, poolId) })],
+    [2, () => ({ signers: sponsoredKeys(2, address) })],
+    [2, () => ({ data: sponsoredKeys(2, (i) => `name ${i}`) })],
+  ];
+  for (const [reserves, held] of twoOf) {
+    const holders = Array.from({ length: 150 }, (): Holder => ({ id: address(), ...held() }));
+    ledgerAnswers(holders);
+    const result = await enumerate({ holders }, 150 * reserves);
+    expect(result.sponsorshipEnumerationIncomplete).toBe(false);
+    expect(result.sponsoredEntries).toHaveLength(300);
+  }
+});
+
+test("enumerateSponsoredEntries › a page full of accounts is not the last, with every table half empty", async () => {
+  const holders = Array.from({ length: 300 }, (_, i): Holder => ({
+    id: address(),
+    ...(i % 2 === 0
+      ? { lines: sponsoredKeys(1, () => USDC) }
+      : { signers: sponsoredKeys(1, address) }),
+  }));
+  const { source, asked } = asking(horizon({ holders }));
+  const result = await enumerateSponsoredEntries(SPONSOR, "testnet", 300, true, source);
+  expect(result.sponsorshipEnumerationIncomplete).toBe(false);
+  expect(result.sponsoredEntries).toHaveLength(300);
+  expect(asked.filter((path) => path.startsWith("/accounts"))).toHaveLength(2);
+});
+
 test("enumerateSponsoredEntries › no account is lost between pages, however many entries each one holds", async () => {
   for (const [seed, shape] of [
-    [1, { lines: 6, signers: 1, data: 1, account: 2 }],
-    [2, { lines: 1, signers: 6, data: 1, account: 3 }],
-    [3, { lines: 2, signers: 2, data: 7, account: 2 }],
-    [4, { lines: 3, signers: 3, data: 3, account: 9 }],
+    [1, { lines: 6, pools: 1, signers: 1, data: 1, account: 2 }],
+    [2, { lines: 1, pools: 1, signers: 6, data: 1, account: 3 }],
+    [3, { lines: 2, pools: 1, signers: 2, data: 7, account: 2 }],
+    [4, { lines: 2, pools: 3, signers: 3, data: 3, account: 9 }],
   ] as const) {
     const next = sequence(seed);
     const entries = (count: number, name: (i: number) => string): Record<string, string | null> =>
@@ -404,7 +457,8 @@ test("enumerateSponsoredEntries › no account is lost between pages, however ma
       id: StrKey.encodeEd25519PublicKey(Buffer.from(Array.from({ length: 32 }, () => next(256)))),
       ...(next(shape.account) === 0 ? { sponsor: SPONSOR } : {}),
       lines: entries(shape.lines, (i) => `A${i}:${ISSUER}`),
-      signers: entries(shape.signers, () => address()),
+      pools: entries(shape.pools, poolId),
+      signers: entries(shape.signers, address),
       data: entries(shape.data, (i) => `name ${i}`),
     }));
     ledgerAnswers(holders);
@@ -412,7 +466,11 @@ test("enumerateSponsoredEntries › no account is lost between pages, however ma
       Object.values(kind).filter(Boolean).length;
     const reserves = holders.reduce(
       (sum, h) =>
-        sum + (h.sponsor ? 2 : 0) + sponsored(h.lines) + sponsored(h.signers) + sponsored(h.data),
+        sum +
+        2 * ((h.sponsor ? 1 : 0) + sponsored(h.pools)) +
+        sponsored(h.lines) +
+        sponsored(h.signers) +
+        sponsored(h.data),
       0
     );
     expect(reserves).toBeGreaterThan(400);
@@ -423,7 +481,12 @@ test("enumerateSponsoredEntries › no account is lost between pages, however ma
     );
 
     expect(sponsorshipEnumerationIncomplete).toBe(false);
-    expect(sponsoredEntries.reduce((n, e) => n + (e.kind === "account" ? 2 : 1), 0)).toBe(reserves);
+    expect(
+      sponsoredEntries.reduce(
+        (n, e) => n + (e.kind === "claimable_balance" ? 1 : RESERVES_PER_ENTRY[e.kind]),
+        0
+      )
+    ).toBe(reserves);
   }
 });
 
@@ -616,6 +679,40 @@ test("readSponsoredOwners › each owner's entries that are still sponsored, wit
   // One list, and only the sponsors Horizon leaves out of it. No entry in question is an offer.
   expect(asked.map((path) => path.split("?")[0])).toEqual(["/accounts"]);
   expect(ledger).toHaveLength(2);
+});
+
+test("readSponsoredOwners › an entry is told apart from its neighbours of the same name", async () => {
+  const [owner, neighbour] = [address(), address()];
+  const holders: Holder[] = [
+    { id: owner, lines: { [USDC]: OTHER }, data: { [USDC]: SPONSOR } },
+    { id: neighbour, lines: { [USDC]: SPONSOR }, data: { own: null } },
+  ];
+  ledgerAnswers(holders);
+  const { owners } = readAgain({ holders }, [
+    { kind: "trustline", owner, asset: USDC },
+    { kind: "data_entry", owner, name: USDC },
+    { kind: "trustline", owner: neighbour, asset: USDC },
+  ]);
+  expect([...(await owners)].map(([id, { sponsored }]) => [id, sponsored])).toEqual([
+    [owner, [{ kind: "data_entry", owner, name: USDC }]],
+    [neighbour, [{ kind: "trustline", owner: neighbour, asset: USDC }]],
+  ]);
+});
+
+test("readSponsoredOwners › an entry or an owner that is gone is not asked about", async () => {
+  const owner = address();
+  const holders: Holder[] = [{ id: owner, lines: { [USDC]: SPONSOR }, data: { own: null } }];
+  const { asked } = ledgerAnswers(holders);
+  const { owners } = readAgain({ holders }, [
+    { kind: "trustline", owner, asset: USDC },
+    { kind: "data_entry", owner, name: "deleted" },
+    { kind: "pool_share_trustline", owner, poolId: POOL },
+    { kind: "data_entry", owner: address(), name: "own" },
+  ]);
+  expect([...(await owners).values()].map(({ sponsored }) => sponsored)).toEqual([
+    [{ kind: "trustline", owner, asset: USDC }],
+  ]);
+  expect(asked).toEqual([]);
 });
 
 test("readSponsoredOwners › an offer's seller that holds nothing else sponsored is read on its own", async () => {

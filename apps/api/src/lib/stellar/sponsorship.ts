@@ -20,6 +20,7 @@ const PAGE_LIMIT = 200;
 /** Every page but the last moves on by one account or more. */
 const MAX_OWNER_PAGES = 20;
 const SELLER_READ_CONCURRENCY = 8;
+const POOL_SHARES = "liquidity_pool_shares";
 /** What the lists may take of a request, so that lists too long or too slow for it still leave the
  *  time to answer that they were not read. */
 export const LISTING_BUDGET_MS = 15_000;
@@ -111,16 +112,16 @@ function horizonOf(network: Network, explicit?: HorizonSource): HorizonDeps {
  * Horizon fills a page from four tables (accounts, trustlines, signers, data entries). It takes up
  * to a page's worth of sponsored rows from each, and names every account once. An account with
  * several sponsored lines uses up several rows, so a table can run out of room before the page's
- * last account, and what it did not reach is missing from the page without a sign.
+ * last account, and what it did not reach is missing from the page without a sign. Only the table
+ * of accounts cannot: it has one row for each.
  */
 function wholeUpTo(page: HorizonOwner[], sponsor: string): string | null {
-  const rows = { account: 0, trustline: 0, signer: 0, data: 0 };
+  const rows = { trustline: 0, signer: 0, data: 0 };
   for (const owner of page) {
-    if (owner.sponsor === sponsor) rows.account += 1;
     // Horizon does not say who sponsors a pool share line or a data entry here. Counted as ours,
     // the worst they do is ask for the same accounts again.
     rows.trustline += owner.balances.filter(
-      (b) => b.sponsor === sponsor || b.asset_type === "liquidity_pool_shares"
+      (b) => b.sponsor === sponsor || b.asset_type === POOL_SHARES
     ).length;
     rows.signer += owner.signers.filter((s) => s.sponsor === sponsor).length;
     rows.data += Object.keys(owner.data ?? {}).length;
@@ -188,7 +189,7 @@ function entriesNamed(owner: HorizonOwner, sponsor: string): OwnedEntry[] {
   return [
     ...(owner.sponsor === sponsor ? [{ kind: "account" as const, owner: account }] : []),
     ...owner.balances
-      .filter((b) => b.sponsor === sponsor)
+      .filter((b) => b.sponsor === sponsor && b.asset_type !== POOL_SHARES)
       .map((b) => ({ kind: "trustline" as const, owner: account, asset: horizonAssetToString(b) })),
     ...owner.signers
       .filter((s) => s.sponsor === sponsor)
@@ -196,12 +197,14 @@ function entriesNamed(owner: HorizonOwner, sponsor: string): OwnedEntry[] {
   ];
 }
 
+type LedgerEntryAsked = Extract<OwnedEntry, { kind: "pool_share_trustline" | "data_entry" }>;
+
 /** The entries of an account whose sponsor Horizon's record leaves out. */
 function entriesUnnamed(owner: HorizonOwner): LedgerEntryAsked[] {
   const account = owner.account_id;
   return [
     ...owner.balances
-      .filter((b) => b.asset_type === "liquidity_pool_shares")
+      .filter((b) => b.asset_type === POOL_SHARES)
       .map((b) => {
         if (!b.liquidity_pool_id) throw new UpstreamError("bad_response", "horizon");
         return {
@@ -217,11 +220,6 @@ function entriesUnnamed(owner: HorizonOwner): LedgerEntryAsked[] {
     })),
   ];
 }
-
-type LedgerEntryAsked = Extract<OwnedEntry, { kind: "pool_share_trustline" | "data_entry" }>;
-
-const isAskedOnLedger = (entry: OwnedEntry): entry is LedgerEntryAsked =>
-  entry.kind === "pool_share_trustline" || entry.kind === "data_entry";
 
 function ledgerKey(entry: LedgerEntryAsked): xdr.LedgerKey {
   if (entry.kind === "pool_share_trustline")
@@ -351,11 +349,13 @@ export async function readSponsoredOwners(
     entries.some((entry) => entry.kind === "offer") ? listOffers(sponsor, horizon) : [],
   ]);
   const sellers = new Set(offers.map((offer) => offer.seller).filter((id) => !owners.has(id)));
+  const asked = new Set(entries.map(keyOf));
+  const unnamed = [...owners.values()].flatMap(entriesUnnamed);
   const [onLedger, unlisted] = await Promise.all([
     sponsoredOnLedger(
       sponsor,
       network,
-      entries.filter(isAskedOnLedger).filter((entry) => owners.has(entry.owner))
+      unnamed.filter((entry) => asked.has(keyOf(entry)))
     ),
     mapConcurrent([...sellers], SELLER_READ_CONCURRENCY, (seller) =>
       horizonGet<HorizonOwner>(`/accounts/${seg(seller)}`, horizon)
