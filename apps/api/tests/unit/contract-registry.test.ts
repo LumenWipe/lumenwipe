@@ -95,7 +95,8 @@ test("every protocol with a working exit adapter has verified mainnet entries: t
     expect(kinds.size).toBeGreaterThan(0);
     // The kinds an exit calls or reads must be there, not just a reference contract.
     if (protocol === "blend") expect([...kinds].sort()).toEqual(["backstop", "factory", "pool"]);
-    if (protocol === "aquarius") expect([...kinds].sort()).toEqual(["pool", "router"]);
+    if (protocol === "aquarius")
+      expect([...kinds].sort()).toEqual(["executable-owner", "pool", "router"]);
     if (protocol === "soroswap")
       expect([...kinds].sort()).toEqual(["aggregator", "factory", "pair", "router"]);
     if (protocol === "phoenix") expect([...kinds].sort()).toEqual(["pool", "stake"]);
@@ -407,7 +408,7 @@ test("each shipped mainnet Aquarius pool code is pinned to its upgraded code alo
 });
 
 // The upgrade the router and its pools announced for 2027-01-01. A re-pin to it deletes this test.
-test("the code the mainnet Aquarius router and pools have announced is known next to the current one", () => {
+test("the code the mainnet Aquarius contracts have announced is known next to the current one", () => {
   const entries = entriesForProtocol("mainnet", "aquarius");
   const announced = entries.filter((e) => e.announcedWasmHash !== undefined);
   expect(announced).toHaveLength(entries.length);
@@ -420,7 +421,44 @@ test("the code the mainnet Aquarius router and pools have announced is known nex
         version,
         wasmHash: hash,
       });
-      expect(resolveCode("testnet", wasm(hash)).status).toBe("unknown");
+      // The contract behind the release is announced to run what its testnet twin runs already.
+      const onTestnet = kind === "executable-owner" && hash === announcedWasmHash;
+      expect(resolveCode("testnet", wasm(hash)).status).toBe(onTestnet ? "known" : "unknown");
+    }
+  }
+});
+
+test("the shipped mainnet Aquarius pools are also known through the tags of the release their protocol announced", () => {
+  const aquarius = entriesForProtocol("mainnet", "aquarius");
+  const owner = aquarius.find((e) => e.kind === "executable-owner")!;
+  const tags = {
+    constant_product: "amm.constant",
+    stable: "amm.stable",
+    concentrated: "amm.concentrated",
+  };
+  const pools = aquarius.filter((e) => e.kind === "pool");
+  expect(Object.fromEntries(pools.map((e) => [e.version, e.announcedExecutableTag]))).toEqual(tags);
+  for (const pool of pools) {
+    const { version, wasmHash, announcedWasmHash, announcedExecutableTag: tag } = pool;
+    const through = (hash: string, over: { owner?: string; tag?: string } = {}) =>
+      resolveCode("mainnet", {
+        kind: "external-ref",
+        owner: owner.address,
+        tag: tag!,
+        wasmHash: hash,
+        ...over,
+      });
+    expect(pool.announcedExecutableOwner).toBe(owner.address);
+    for (const hash of [wasmHash!, announcedWasmHash ?? wasmHash!]) {
+      expect(through(hash)).toEqual({
+        status: "known",
+        protocol: "aquarius",
+        kind: "pool",
+        version,
+        wasmHash: hash,
+      });
+      expect(through(hash, { tag: "amm.lp_token" }).status).toBe("unknown");
+      expect(through(hash, { owner: pool.address }).status).toBe("unknown");
     }
   }
 });
@@ -900,6 +938,164 @@ describe("an entry with an announced upgrade", () => {
       "maps to conflicting protocol versions"
     );
   });
+});
+
+describe("an entry whose protocol announced a reference to its code", () => {
+  const OWNER = StrKey.encodeContract(Buffer.alloc(32, 0x22));
+  const OTHER_OWNER = StrKey.encodeContract(Buffer.alloc(32, 0x33));
+  const HASH_OWNER = "d".repeat(64);
+  const REFERENCE: Raw = {
+    announcedExecutableOwner: OWNER,
+    announcedExecutableTag: "amm.constant",
+  };
+  const UPGRADE: Raw = { announcedWasmHash: HASH_B, announcedVerifiedBy: "what was run" };
+  const pool = (over: Raw = {}): Raw =>
+    entry({ protocol: "aquarius", version: "constant_product", ...REFERENCE, ...over });
+  const owner = (over: Raw = {}): Raw =>
+    entry({
+      protocol: "aquarius",
+      kind: "executable-owner",
+      address: OWNER,
+      wasmHash: HASH_OWNER,
+      version: "v1",
+      label: "release owner",
+      ...over,
+    });
+  const lookupOf = (...entries: Raw[]) =>
+    createContractRegistryLookup(validateContractRegistry(wellFormed(entries)));
+  const ref = (wasmHash: string, over: { owner?: string; tag?: string } = {}): CodeIdentity => ({
+    kind: "external-ref",
+    owner: OWNER,
+    tag: "amm.constant",
+    wasmHash,
+    ...over,
+  });
+
+  test("matches every code it pins, carried by the instance or named by the tag", () => {
+    const HASH_C = "c".repeat(64);
+    const known = (entry: Raw): string[] =>
+      [wasm, ref].flatMap((by) =>
+        [HASH_A, HASH_B, HASH_C]
+          .filter(
+            (hash) => lookupOf(entry, owner()).resolveCode("testnet", by(hash)).status === "known"
+          )
+          .map((hash) => `${by === wasm ? "its own" : "the tag's"} ${hash[0]}`)
+      );
+    expect(known(pool(UPGRADE))).toEqual(["its own a", "its own b", "the tag's a", "the tag's b"]);
+    // Once the new code is re-pinned it is the only one, and still reached both ways.
+    expect(known(pool({ wasmHash: HASH_B }))).toEqual(["its own b", "the tag's b"]);
+    // The release's next code is announced while every pool still takes the current one from it.
+    expect(known(pool({ ...UPGRADE, wasmHash: HASH_B, announcedWasmHash: HASH_C }))).toEqual([
+      "its own b",
+      "its own c",
+      "the tag's b",
+      "the tag's c",
+    ]);
+  });
+
+  test("never matches another owner, another tag, another code or another network", () => {
+    const { resolveCode: resolve } = lookupOf(pool(UPGRADE), owner());
+    expect(resolve("testnet", ref(HASH_B, { owner: ADDRESS_2 })).status).toBe("unknown");
+    expect(resolve("testnet", ref(HASH_B, { tag: "amm.stable" })).status).toBe("unknown");
+    expect(resolve("testnet", ref("c".repeat(64))).status).toBe("unknown");
+    expect(resolve("mainnet", ref(HASH_B)).status).toBe("unknown");
+  });
+
+  test.each<[string, Raw[], string]>([
+    [
+      "an owner without a tag",
+      [pool({ announcedExecutableTag: undefined }), owner()],
+      "must set announcedExecutableOwner and announcedExecutableTag together",
+    ],
+    [
+      "a tag without an owner",
+      [pool({ announcedExecutableOwner: undefined }), owner()],
+      "must set announcedExecutableOwner and announcedExecutableTag together",
+    ],
+    [
+      "an entry not verified live",
+      [pool({ verifiedLive: false }), owner()],
+      "announcedExecutableOwner needs an entry verified live",
+    ],
+    [
+      "an entry that takes its code from a reference already",
+      [pool({ executableOwner: OWNER, executableTag: "amm.constant" }), owner()],
+      "announcedExecutableOwner is not allowed with executableOwner",
+    ],
+    [
+      "an owner that is not text",
+      [pool({ announcedExecutableOwner: 5 }), owner()],
+      "announcedExecutableOwner must be a non-empty string",
+    ],
+    [
+      "an empty tag",
+      [pool({ announcedExecutableTag: " " }), owner()],
+      "announcedExecutableTag must be a non-empty string",
+    ],
+    ["an owner nobody verifies", [pool()], `${OWNER} is not an executable-owner verified live`],
+    [
+      "an owner nobody verifies next to one that is",
+      [pool({ announcedExecutableOwner: ADDRESS_2 }), owner()],
+      `${ADDRESS_2} is not an executable-owner verified live`,
+    ],
+    [
+      "an owner that is listed and not verified live",
+      [pool(), owner({ verifiedLive: false })],
+      `${OWNER} is not an executable-owner verified live`,
+    ],
+    [
+      "an owner listed as something else",
+      [pool(), owner({ kind: "router" })],
+      `${OWNER} is not an executable-owner verified live`,
+    ],
+    [
+      "an owner of another protocol",
+      [pool(), owner({ protocol: "soroswap" })],
+      `${OWNER} is not an executable-owner verified live`,
+    ],
+    [
+      "an owner on another network",
+      [pool(), owner({ network: "mainnet", ...PROVENANCE })],
+      `${OWNER} is not an executable-owner verified live`,
+    ],
+    [
+      "one code of a network that only one of its entries expects through a reference",
+      [
+        pool(),
+        pool({
+          address: ADDRESS_2,
+          announcedExecutableOwner: undefined,
+          announcedExecutableTag: undefined,
+        }),
+        owner(),
+      ],
+      `wasmHash ${HASH_A} maps to conflicting executable references`,
+    ],
+    [
+      "one code expected from two owners",
+      [
+        pool(),
+        pool({ address: ADDRESS_2, announcedExecutableOwner: OTHER_OWNER }),
+        owner(),
+        owner({ address: OTHER_OWNER }),
+      ],
+      `wasmHash ${HASH_A} maps to conflicting executable references`,
+    ],
+    [
+      "one code expected through two tags",
+      [pool(), pool({ address: ADDRESS_2, announcedExecutableTag: "amm.stable" }), owner()],
+      `wasmHash ${HASH_A} maps to conflicting executable references`,
+    ],
+  ])("rejects %s", (_label, entries, message) => {
+    expectRejected(wellFormed(entries), message);
+  });
+});
+
+test("an entry without a hash matches no code", () => {
+  const { entries } = validateContractRegistry(
+    wellFormed([entry({ wasmHash: null, verifiedLive: false })])
+  );
+  expect(codeMatchesEntry(entries[0]!, wasm(HASH_A))).toBe(false);
 });
 
 describe("an entry pinned to an external reference", () => {

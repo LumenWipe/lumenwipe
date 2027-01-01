@@ -7,6 +7,15 @@ release is cut.
 
 ## [Unreleased]
 
+### Changed
+
+- The bundled contract registry (version `2027-01-01`) lists the contract that the mainnet Aquarius
+  pools can take their code from after the upgrade they announced
+  (`CAUJNVN5DWOBCKLV5KPR3KRQBKRI7L2X7VOUAWF5FDISVSQNXCEYITPJ`), as an `executable-owner`, and names it in
+  the new fields `announcedExecutableOwner` and `announcedExecutableTag` of the three pool entries. An
+  `executable-owner` is never a contract an exit may touch. The other addresses are unchanged, and so
+  is verification.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added

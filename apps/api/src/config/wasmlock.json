@@ -1613,6 +1613,112 @@
       "wasmHash": "72138d720c2d89831906a5f6e88dcf832abda02125fa32e9f0ebf1714041901f"
     },
     {
+      "codeLedgerHint": 64577663,
+      "id": "CAUJNVN5DWOBCKLV5KPR3KRQBKRI7L2X7VOUAWF5FDISVSQNXCEYITPJ",
+      "imports": [
+        {
+          "module": "a",
+          "name": "0"
+        },
+        {
+          "module": "b",
+          "name": "8"
+        },
+        {
+          "module": "b",
+          "name": "j"
+        },
+        {
+          "module": "i",
+          "name": "0"
+        },
+        {
+          "module": "i",
+          "name": "_"
+        },
+        {
+          "module": "l",
+          "name": "0"
+        },
+        {
+          "module": "l",
+          "name": "1"
+        },
+        {
+          "module": "l",
+          "name": "2"
+        },
+        {
+          "module": "l",
+          "name": "6"
+        },
+        {
+          "module": "l",
+          "name": "8"
+        },
+        {
+          "module": "l",
+          "name": "_"
+        },
+        {
+          "module": "v",
+          "name": "1"
+        },
+        {
+          "module": "v",
+          "name": "3"
+        },
+        {
+          "module": "v",
+          "name": "g"
+        },
+        {
+          "module": "v",
+          "name": "h"
+        },
+        {
+          "module": "x",
+          "name": "0"
+        },
+        {
+          "module": "x",
+          "name": "1"
+        },
+        {
+          "module": "x",
+          "name": "4"
+        },
+        {
+          "module": "x",
+          "name": "5"
+        }
+      ],
+      "instanceLedgerHint": 66248351,
+      "interface": {
+        "digest": "sha256:7da57f574ede5f0cfa29d2bd0055c58ec864425eb6cbcc7d9fcbfba3ccc0d9b7"
+      },
+      "label": "aquarius-executable-owner",
+      "meta": [
+        {
+          "key": "cliver",
+          "value": "27.0.0#5a7c5fe76530bf4248477ac812fc757146b98cc4"
+        },
+        {
+          "key": "rssdkver",
+          "value": "25.3.0#dcbea44513feb7734af6b6c4aced2c4a7a2715d0"
+        },
+        {
+          "key": "rsver",
+          "value": "1.96.0"
+        }
+      ],
+      "pinnedAt": 66271493,
+      "reach": {
+        "kind": "wasm"
+      },
+      "wasmHash": "497976cf49e777e59ee9c87e2b6aba363ae83cf8804db94c48bdab3f77e1eead"
+    },
+    {
       "codeLedgerHint": 65858929,
       "id": "CB3ZWHICKIYJOSQ7W2GFN2U2CVSGTFBQ6GCDVGQ354BQYJCKX6L22CNH",
       "imports": [
@@ -18051,6 +18157,279 @@
           "name": "UserEmissionData"
         }
       ]
+    },
+    "sha256:7da57f574ede5f0cfa29d2bd0055c58ec864425eb6cbcc7d9fcbfba3ccc0d9b7": {
+      "errors": [
+        {
+          "cases": [
+            {
+              "name": "RoleNotFound",
+              "value": 101
+            },
+            {
+              "name": "Unauthorized",
+              "value": 102
+            },
+            {
+              "name": "AdminAlreadySet",
+              "value": 103
+            },
+            {
+              "name": "BadRoleUsage",
+              "value": 104
+            },
+            {
+              "name": "AnotherActionActive",
+              "value": 2906
+            },
+            {
+              "name": "NoActionActive",
+              "value": 2907
+            },
+            {
+              "name": "ActionNotReadyYet",
+              "value": 2908
+            }
+          ],
+          "name": "AccessControlError"
+        },
+        {
+          "cases": [
+            {
+              "name": "AnotherActionActive",
+              "value": 2906
+            },
+            {
+              "name": "NoActionActive",
+              "value": 2907
+            },
+            {
+              "name": "ActionNotReadyYet",
+              "value": 2908
+            }
+          ],
+          "name": "Error"
+        },
+        {
+          "cases": [
+            {
+              "name": "NumberOverflow",
+              "value": 510
+            }
+          ],
+          "name": "MathError"
+        },
+        {
+          "cases": [
+            {
+              "name": "AlreadyInitialized",
+              "value": 201
+            },
+            {
+              "name": "ValueNotInitialized",
+              "value": 501
+            },
+            {
+              "name": "ValueMissing",
+              "value": 502
+            },
+            {
+              "name": "ValueConversionError",
+              "value": 503
+            }
+          ],
+          "name": "StorageError"
+        }
+      ],
+      "events": [],
+      "functions": [
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "emergency_admin",
+              "type": "address"
+            }
+          ],
+          "name": "__constructor",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "apply_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            }
+          ],
+          "name": "apply_upgrade",
+          "outputs": [
+            "BytesN<32>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            },
+            {
+              "name": "new_address",
+              "type": "address"
+            }
+          ],
+          "name": "commit_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "new_wasm_hash",
+              "type": "BytesN<32>"
+            }
+          ],
+          "name": "commit_upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "contract_name",
+          "outputs": [
+            "symbol"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "get_emergency_mode",
+          "outputs": [
+            "bool"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "get_future_address",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "key",
+              "type": "val"
+            }
+          ],
+          "name": "get_value",
+          "outputs": [
+            "Option<val>"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "key",
+              "type": "val"
+            }
+          ],
+          "name": "get_value_updated_at",
+          "outputs": [
+            "u64"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "role_name",
+              "type": "symbol"
+            }
+          ],
+          "name": "revert_transfer_ownership",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            }
+          ],
+          "name": "revert_upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "emergency_admin",
+              "type": "address"
+            },
+            {
+              "name": "value",
+              "type": "bool"
+            }
+          ],
+          "name": "set_emergency_mode",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            {
+              "name": "admin",
+              "type": "address"
+            },
+            {
+              "name": "key",
+              "type": "val"
+            },
+            {
+              "name": "value",
+              "type": "val"
+            }
+          ],
+          "name": "set_value",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "version",
+          "outputs": [
+            "u32"
+          ]
+        }
+      ],
+      "types": []
     },
     "sha256:8ad8259b5788b396aacef7ffba4da4a1fb2a54cb9adb453a32917963a4407475": {
       "errors": [

@@ -12,6 +12,13 @@ import {
 import { NETWORK_PASSPHRASES } from "@/config/networks";
 import { codeMatchesEntry, entriesForNetwork, entriesForProtocol } from "@/lib/contract-registry";
 import { contractDataEntry, instanceOfEntry } from "@/lib/stellar/contract-data";
+import {
+  batchReaderOf,
+  resolveCodeRefs,
+  type CodeIdentity,
+  type CodeRef,
+} from "@/lib/stellar/contract-instance";
+import { detectDefiPositionsViaDirectRead } from "@/lib/defi-positions/testnet-direct-read";
 import { getRpcServer } from "@/lib/stellar/rpc";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
@@ -100,21 +107,57 @@ test.skipIf(!RUN_INTEGRATION)(
       aquariusRouter.address,
       ...blend.map(({ factory }) => factory.address),
     ]);
+    // Once the release its protocol announced is applied, a new pool takes its code from there and
+    // not from the hash the router keeps.
     const aquariusPools = entriesForProtocol("mainnet", "aquarius").filter(
       (e) => e.kind === "pool"
     );
-    const byType = (version: string): string[] =>
-      aquariusPools
-        .filter((e) => e.version === version)
-        .flatMap((e) => [e.wasmHash ?? "missing", e.announcedWasmHash ?? "missing"]);
-    expect(byType("constant_product")).toContain(hex(router!.get('["ConstantPoolHash"]')));
-    expect(byType("stable")).toContain(hex(router!.get('["StableSwapPoolHash"]')));
-    expect(byType("concentrated")).toContain(hex(router!.get('["ConcentratedPoolHash"]')));
+    const released = await onceMoreIfRateLimited(() =>
+      resolveCodeRefs(
+        batchReaderOf(getRpcServer("mainnet")),
+        aquariusPools.map((e): CodeRef | null => {
+          const owner = e.executableOwner ?? e.announcedExecutableOwner;
+          const tag = e.executableTag ?? e.announcedExecutableTag;
+          return owner && tag ? { kind: "external-ref", owner, tag } : null;
+        })
+      )
+    );
+    const ROUTER_HASHES: Record<string, string> = {
+      constant_product: "ConstantPoolHash",
+      stable: "StableSwapPoolHash",
+      concentrated: "ConcentratedPoolHash",
+    };
+    for (const [i, pool] of aquariusPools.entries()) {
+      const deployed: CodeIdentity = released[i] ?? {
+        kind: "wasm",
+        wasmHash: hex(router!.get(`["${ROUTER_HASHES[pool.version]}"]`)),
+      };
+      expect({ ...deployed, isListed: codeMatchesEntry(pool, deployed) }).toEqual({
+        ...deployed,
+        isListed: true,
+      });
+    }
 
     for (const [i, { pool }] of blend.entries()) {
       const meta = factories[i]!.get('"PoolMeta"') as { pool_hash: unknown };
       expect(hex(meta.pool_hash)).toBe(pool.wasmHash ?? "missing");
     }
+  }),
+  120_000
+);
+
+// An entry is read from one pool and speaks for all of its type. A pool that runs any other code is
+// unknown, and one that could hold a position of any account halts every close of the network, which
+// is what a re-pin merged before the last pool has moved would do.
+test.skipIf(!RUN_INTEGRATION)(
+  "no live mainnet contract stops the close of an account that holds nothing",
+  readStatus.watch(async () => {
+    const holder = Keypair.random().publicKey();
+    const read = await onceMoreIfRateLimited(() =>
+      detectDefiPositionsViaDirectRead(holder, "mainnet")
+    );
+    expect(read.unrecognizedPositions).toEqual([]);
+    expect(read.positions).toEqual([]);
   }),
   120_000
 );

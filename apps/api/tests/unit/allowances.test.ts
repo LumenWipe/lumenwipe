@@ -506,7 +506,8 @@ test("discoverAllowances › a scan that stopped on its time budget reads as a s
 test("the registry probe takes one entry per code, so pools listed by address do not crowd out other protocols", () => {
   const mainnet = entriesForNetwork("mainnet");
   const probed = onePerCode(mainnet);
-  const hashes = mainnet.flatMap((e) => (e.wasmHash ? [e.wasmHash] : []));
+  const spenders = mainnet.filter((e) => e.kind !== "executable-owner");
+  const hashes = spenders.flatMap((e) => (e.wasmHash ? [e.wasmHash] : []));
   expect(probed.filter((e) => e.wasmHash !== null).length).toBe(new Set(hashes).size);
   expect(probed.length).toBeLessThan(mainnet.length);
   for (const protocol of ["blend", "aquarius", "soroswap", "phoenix", "xbull"]) {
