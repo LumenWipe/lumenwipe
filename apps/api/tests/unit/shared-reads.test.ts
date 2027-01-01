@@ -78,6 +78,23 @@ describe("reads that requests share", () => {
     expect(await Promise.all(others)).toEqual([{ held: ["XLM"] }, { held: ["XLM"] }]);
   });
 
+  test("only who waits for the read of another request waits in the way it says", async () => {
+    const reads = new SharedReads();
+    const waited: string[] = [];
+    const read = () => settle().then(() => "answer");
+    const ask = (who: string) => () =>
+      reads.read("account", read, (answer) => {
+        waited.push(who);
+        return answer;
+      });
+    await Promise.all([
+      showing(ask("first")),
+      showing(ask("second")),
+      inRequestContext(ask("round")),
+    ]);
+    expect(waited).toEqual(["second"]);
+  });
+
   test("nothing is kept once a read has ended, well or not", async () => {
     const reads = new SharedReads();
     const { made, read } = pending();
@@ -384,8 +401,8 @@ describe("what an analysis and a plan of the same account both read", () => {
     expect(calls.filter((asked) => asked === "getLedgerEntries")).toHaveLength(2);
   });
 
-  const account = (options: Partial<UpstreamOptions> = {}) =>
-    upstreamGetJson(HORIZON, "/accounts/G", {
+  const account = (options: Partial<UpstreamOptions> = {}, path = "/accounts/G") =>
+    upstreamGetJson(HORIZON, path, {
       target: "horizon",
       random: () => 0,
       notFoundIsNull: true,
@@ -517,7 +534,8 @@ describe("what an analysis and a plan of the same account both read", () => {
       // An earlier provider of a longer list gets a shorter try when less time is left.
       { policy: { perAttemptMs: HORIZON_TIMEOUT_MS - 1 } },
     ];
-    await Promise.all(ways.map((way) => outcomeOf(showing(() => account(way)))));
-    expect(calls).toHaveLength(ways.length);
+    const asked = ways.map((way) => outcomeOf(showing(() => account(way))));
+    await Promise.all([...asked, showing(() => account({}, "/accounts/H"))]);
+    expect(calls).toHaveLength(ways.length + 1);
   });
 });
