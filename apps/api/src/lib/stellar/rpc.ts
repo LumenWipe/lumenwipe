@@ -19,6 +19,7 @@ import {
   isBuildingNothing,
   isRequestOver,
 } from "@/common/request-context";
+import { SharedReads } from "@/common/shared-reads";
 import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
 import { parseLedgerCloseTime } from "./claim-predicates";
@@ -206,6 +207,9 @@ const coolingUntil = new Map<string, number>();
 // Process-local: the providers that passed their last probe and have had no outage on a read since.
 const sound = new Set<string>();
 
+// Process-local: the reads other requests may wait for, by provider and by what they ask.
+const sharedReads = new SharedReads();
+
 // Process-local: the ledger each provider was waited for in vain, and when its cooldown ends.
 const overdue = new Map<string, { ledger: number; until: number }>();
 
@@ -222,6 +226,7 @@ export function resetRpcProviders(): void {
   coolingUntil.clear();
   sound.clear();
   overdue.clear();
+  sharedReads.clear();
   lastLedgers.clear();
 }
 
@@ -802,7 +807,12 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
         return post(...args);
       });
     const isRepeatable = typeof method === "string" && isRead(method);
-    const ask = (): Promise<RpcResponse> => (isRepeatable ? againIfCut(send, wasCut) : send());
+    const read = async (): Promise<RpcResponse> => {
+      const { data } = await againIfCut(send, wasCut);
+      return { data };
+    };
+    const ask = (): Promise<RpcResponse> =>
+      isRepeatable ? sharedReads.read(`${url}\n${JSON.stringify(args[1])}`, read) : send();
     const onOlder = (behind: number): void => {
       logger.warn({ message: "older rpc answer", from: server.serverURL.hostname, method, behind });
       // This far apart there is nothing to wait for. An RPC with others to take its place has passed

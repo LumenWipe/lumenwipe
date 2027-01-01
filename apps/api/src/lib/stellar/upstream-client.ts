@@ -14,6 +14,7 @@ import {
 } from "@/config/constants";
 import { createDeadline, type Deadline } from "@/common/deadline";
 import { currentDeadline } from "@/common/request-context";
+import { SharedReads } from "@/common/shared-reads";
 import type { Network } from "@/config/networks";
 import { countedFetch, recordUpstream, type Upstream } from "./upstream-metrics";
 import { english, localized, text, type Text } from "@/i18n/text";
@@ -114,9 +115,13 @@ export const MAX_RATE_LIMIT_HOLD_MS = 300_000;
 // shared budget and keeps the provider refusing for longer.
 const heldUntil = new Map<string, number>();
 
+// Process-local: the reads other requests may wait for, by everything that decides their outcome.
+const sharedReads = new SharedReads();
+
 /** Test-only: lifts every hold so one test's 429 doesn't refuse another test's reads. */
 export function resetUpstreamHolds(): void {
   heldUntil.clear();
+  sharedReads.clear();
 }
 
 const SAFE_PATH = /^\/(?!\/)[^\\\s]*$/;
@@ -238,7 +243,7 @@ export function fetchAgainIfCut(doFetch: typeof globalThis.fetch): typeof global
 }
 
 type Outcome =
-  | { ok: true; body: unknown }
+  | { ok: true; body: unknown; headers?: Array<[string, string]> }
   | { ok: false; retryable: true; kind: UpstreamErrorKind; retryAfterMs: number | null }
   | { ok: false; retryable: false; kind: UpstreamErrorKind };
 
@@ -275,64 +280,68 @@ export async function upstreamGetJson<T>(
     failWith(new UpstreamError(kind, target), upstream, network);
   const resolved = resolveUpstreamUrl(baseUrl, path, target);
   const url = resolved.href;
+  // All that decides how an attempt ends, so that no read gets the outcome of a different one.
+  const { headers, notFoundIsNull, holdOnRateLimit } = options;
+  const key = JSON.stringify([url, headers, notFoundIsNull, holdOnRateLimit]);
   let lastKind: UpstreamErrorKind = "unavailable";
 
+  const ask = async (): Promise<Outcome> => {
+    const controller = new AbortController();
+    const limitMs = Math.min(policy.perAttemptMs, deadline.remainingMs());
+    const timer = setTimeout(() => controller.abort(), limitMs);
+    const signal = AbortSignal.any([controller.signal, deadline.signal]);
+    try {
+      const res = await doFetch(url, {
+        headers: { Accept: "application/json", ...headers },
+        cache: "no-store",
+        signal,
+      });
+      if (res.status === 404 && notFoundIsNull) return { ok: true, body: null };
+      if (res.ok) {
+        try {
+          return { ok: true, body: await res.json(), headers: [...res.headers] };
+        } catch {
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return { ok: false, retryable: false, kind: "bad_response" };
+        }
+      }
+      if (res.status === 429) {
+        rateLimitHitCount++;
+        const hold =
+          parseRetryAfter(res.headers.get("Retry-After"), now(), MAX_RATE_LIMIT_HOLD_MS) ??
+          RATE_LIMIT_HOLD_MS;
+        const until = now() + hold;
+        const holds = holdOnRateLimit !== false;
+        if (holds && until > (heldUntil.get(resolved.origin) ?? 0)) {
+          heldUntil.set(resolved.origin, until);
+        }
+        return { ok: false, retryable: false, kind: "rate_limited" };
+      }
+      if (res.status >= 500) {
+        return { ok: false, retryable: true, kind: "unavailable", retryAfterMs: null };
+      }
+      return { ok: false, retryable: false, kind: "bad_response" };
+    } catch {
+      return {
+        ok: false,
+        retryable: true,
+        kind: signal.aborted ? "timeout" : "unavailable",
+        retryAfterMs: null,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   for (let attempt = 0; attempt <= policy.maxRetries; attempt++) {
-    const remaining = deadline.remainingMs();
-    if (deadline.signal.aborted || remaining <= 0) fail("timeout");
+    if (deadline.signal.aborted || deadline.remainingMs() <= 0) fail("timeout");
     if ((heldUntil.get(resolved.origin) ?? 0) > now()) fail("rate_limited");
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.min(policy.perAttemptMs, remaining));
-    const signal = AbortSignal.any([controller.signal, deadline.signal]);
-
-    const outcome = await (async (): Promise<Outcome> => {
-      try {
-        const res = await doFetch(url, {
-          headers: { Accept: "application/json", ...options.headers },
-          cache: "no-store",
-          signal,
-        });
-        if (res.status === 404 && options.notFoundIsNull) return { ok: true, body: null };
-        if (res.ok) {
-          try {
-            const body: unknown = await res.json();
-            options.onHeaders?.(res.headers);
-            return { ok: true, body };
-          } catch {
-            if (signal.aborted) throw new DOMException("aborted", "AbortError");
-            return { ok: false, retryable: false, kind: "bad_response" };
-          }
-        }
-        if (res.status === 429) {
-          rateLimitHitCount++;
-          const hold =
-            parseRetryAfter(res.headers.get("Retry-After"), now(), MAX_RATE_LIMIT_HOLD_MS) ??
-            RATE_LIMIT_HOLD_MS;
-          const until = now() + hold;
-          const holds = options.holdOnRateLimit !== false;
-          if (holds && until > (heldUntil.get(resolved.origin) ?? 0)) {
-            heldUntil.set(resolved.origin, until);
-          }
-          return { ok: false, retryable: false, kind: "rate_limited" };
-        }
-        if (res.status >= 500) {
-          return { ok: false, retryable: true, kind: "unavailable", retryAfterMs: null };
-        }
-        return { ok: false, retryable: false, kind: "bad_response" };
-      } catch {
-        return {
-          ok: false,
-          retryable: true,
-          kind: signal.aborted ? "timeout" : "unavailable",
-          retryAfterMs: null,
-        };
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
-
-    if (outcome.ok) return outcome.body as T | null;
+    const outcome = await sharedReads.read(key, ask);
+    if (outcome.ok) {
+      if (outcome.headers) options.onHeaders?.(new Headers(outcome.headers));
+      return outcome.body as T | null;
+    }
     if (deadline.signal.aborted) fail("timeout");
     if (!outcome.retryable) fail(outcome.kind);
     lastKind = outcome.kind;
