@@ -267,7 +267,7 @@
     "blockers": [
       {
         "code": "exit_moves_other_funds",
-        "message": "Exiting this blend position would let a contract move other funds of this account. Nothing was built. Do not withdraw it anywhere else either: that would allow the same."
+        "message": "Exiting this blend position could let a contract move other funds of this account. Nothing was built. Do not withdraw it anywhere else either: that could allow the same."
       }
     ],
     "leaveEligible": true

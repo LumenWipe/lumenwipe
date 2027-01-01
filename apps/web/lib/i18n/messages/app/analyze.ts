@@ -170,6 +170,7 @@ const en = {
       `LumenWipe cannot exit the ${where} position (${value}).`,
     instead: (protocol: string): string =>
       `To withdraw it instead, close it through ${protocol} and analyze this account again.`,
+    writeFirst: "If it is worth something to you, write to us before you leave it behind:",
   },
   resumed: {
     title: (startedAt: string): string => `Continuing a close you started on ${startedAt}`,
@@ -347,6 +348,7 @@ const es: AnalyzeCopy = {
     title: (where, value) => `LumenWipe no puede salir de la posición ${where} (${value}).`,
     instead: (protocol) =>
       `Para retirarla, ciérrala en ${protocol} y vuelve a analizar esta cuenta.`,
+    writeFirst: "Si tiene valor para ti, escríbenos antes de dejarla atrás:",
   },
   resumed: {
     title: (startedAt) => `Continúas un cierre que empezaste el ${startedAt}`,

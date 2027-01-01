@@ -36,6 +36,7 @@ A position that cannot be closed safely is reported as a blocker with an explana
 - **An unknown contract version** is flagged for manual review. LumenWipe will not build an exit against an interface it has not verified.
 - **A position in an Aquarius concentrated pool** is listed, but LumenWipe has no exit for it. Withdraw it in Aquarius, claim its AQUA rewards there too, and analyze again, or choose to leave it behind. Withdrawing does not pay those rewards, and once the position is gone LumenWipe does not see them.
 - **FxDAO on mainnet** has stopped operating, so its exit is blocked with an explanation instead of attempting a transaction that cannot succeed.
+- **An exit that could let a contract move other funds** of your account is not built. Do not withdraw that position anywhere else either. Write to us if it is worth something to you, or choose to leave it behind.
 - **Incomplete position data** flags the affected position. LumenWipe builds no exit from partial data.
 
 If the position data provider is unavailable, LumenWipe reads your positions straight from the ledger, the classic flow still works, and you see a warning to check your positions manually. If that read fails too, nothing is built until it works, even if you have already confirmed that you checked.

@@ -294,11 +294,11 @@ export const EXIT_MESSAGES = {
   ),
   "exit.run.movesOtherFunds": message(
     ({ protocol }: Protocol) =>
-      `Exiting this ${protocol} position would let a contract move other funds of this account. ` +
-      "Nothing was built. Do not withdraw it anywhere else either: that would allow the same.",
+      `Exiting this ${protocol} position could let a contract move other funds of this account. ` +
+      "Nothing was built. Do not withdraw it anywhere else either: that could allow the same.",
     ({ protocol }) =>
-      `Salir de esta posición de ${protocol} dejaría que un contrato moviera otros fondos de esta ` +
-      "cuenta. No se armó nada. Tampoco la retires en otro sitio: eso permitiría lo mismo."
+      `Salir de esta posición de ${protocol} podría dejar que un contrato moviera otros fondos de ` +
+      "esta cuenta. No se armó nada. Tampoco la retires en otro sitio: podría permitir lo mismo."
   ),
   "exit.run.feeExcessive": message(
     ({ protocol }: Protocol) =>

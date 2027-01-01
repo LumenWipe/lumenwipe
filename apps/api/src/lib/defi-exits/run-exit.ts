@@ -614,39 +614,40 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     signable = hardened;
   }
 
-  // 7. What the simulation added must still be something a single-account close can sign: the
-  // authorization tree may carry only the source account's own credentials - an entry for any
-  // other address would need that party's signature, and would mean the call acts for someone
-  // else - and allow only this exit, and the resource fee it priced must be in the range a real
-  // exit costs.
+  // 7. What the simulation added must still be something a single-account close can sign, and allow
+  // only this exit. What the account itself would authorize comes first: an exit that takes other
+  // funds is not to be signed in its protocol either, whoever else it asks. An entry for any other
+  // address would need that party's signature, and would mean the call acts for someone else. And
+  // the resource fee it priced must be in the range a real exit costs.
   const assembled = signable.operations[0];
   if (assembled?.type === "invokeHostFunction") {
     const auth = assembled.auth ?? [];
-    for (const entry of auth) {
-      if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
-        return blocked(
-          contract,
-          resolution,
-          steps,
-          [blocker("exit_requires_other_signer", text("exit.run.otherSigner", { protocol }))],
-          true
-        );
-      }
-    }
-    if (!authorizesOnlyTheExit(auth, invocation.call, paymentOf(step, ctx.account))) {
+    const own = auth.filter(
+      ({ credentials }) => credentials.type === "sorobanCredentialsSourceAccount"
+    );
+    if (!authorizesOnlyTheExit(own, invocation.call, paymentOf(step, ctx.account))) {
       logger.warn({
         message: "exit refused: it authorizes more than itself",
         protocol,
         contract,
         version: resolution.version,
         step: step.kind,
-        asked: auth.flatMap((entry) => callNames(entry.rootInvocation)).slice(0, MAX_LOGGED_CALLS),
+        asked: own.flatMap((entry) => callNames(entry.rootInvocation)).slice(0, MAX_LOGGED_CALLS),
       });
       return blocked(
         contract,
         resolution,
         steps,
         [blocker("exit_moves_other_funds", text("exit.run.movesOtherFunds", { protocol }))],
+        true
+      );
+    }
+    if (own.length < auth.length) {
+      return blocked(
+        contract,
+        resolution,
+        steps,
+        [blocker("exit_requires_other_signer", text("exit.run.otherSigner", { protocol }))],
         true
       );
     }
