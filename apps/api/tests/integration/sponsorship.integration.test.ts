@@ -12,6 +12,7 @@ import {
   Operation,
   Asset,
   BASE_FEE,
+  Claimant,
   LiquidityPoolAsset,
   LiquidityPoolFeeV18,
   getLiquidityPoolId,
@@ -253,66 +254,114 @@ async function readAccountStateUntil(
 }
 
 test.skipIf(!RUN_INTEGRATION)(
-  "a pool share trustline sponsored on testnet is enumerated by pool id, affordable, and revoked for 2 reserves",
+  "every kind of entry sponsored on testnet is listed, and all that can be revoked is revoked at once",
   async () => {
     const server = await testnetHorizon();
     const sponsor = Keypair.random();
     const sponsored = Keypair.random();
     const issuer = Keypair.random();
+    const fresh = Keypair.random();
+    const signer = Keypair.random();
+    const owner = sponsored.publicKey();
 
-    await Promise.all([
-      fund(sponsor.publicKey()),
-      fund(sponsored.publicKey()),
-      fund(issuer.publicKey()),
-    ]);
-    const asset = new Asset("LWPOOL", issuer.publicKey());
+    await Promise.all([fund(sponsor.publicKey()), fund(owner), fund(issuer.publicKey())]);
+    const asset = new Asset("LWKIND", issuer.publicKey());
     const line = new LiquidityPoolAsset(Asset.native(), asset, LiquidityPoolFeeV18);
     const poolId = Buffer.from(
       getLiquidityPoolId("constant_product", line.getLiquidityPoolParameters())
     ).toString("hex");
-    const entry = { kind: "pool_share_trustline", owner: sponsored.publicKey(), poolId } as const;
 
-    // The asset line is the owner's own; only the pool share line is sponsored. Horizon reports no
-    // `sponsor` on that pool share balance, so finding it proves the ledger-entry read.
+    // Horizon names no sponsor for a pool share line or a data entry, so finding those two proves
+    // the read of the ledger entries.
     const setupTx = new TransactionBuilder(await server.loadAccount(sponsor.publicKey()), {
       fee: BASE_FEE,
       networkPassphrase: Networks.TESTNET,
     })
-      .addOperation(Operation.changeTrust({ asset, source: sponsored.publicKey() }))
-      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: sponsored.publicKey() }))
-      .addOperation(Operation.changeTrust({ asset: line, source: sponsored.publicKey() }))
-      .addOperation(Operation.endSponsoringFutureReserves({ source: sponsored.publicKey() }))
+      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: owner }))
+      .addOperation(Operation.changeTrust({ asset, source: owner }))
+      .addOperation(Operation.changeTrust({ asset: line, source: owner }))
+      .addOperation(Operation.manageData({ name: "odd/name #1?", value: "x", source: owner }))
+      .addOperation(
+        Operation.setOptions({
+          signer: { ed25519PublicKey: signer.publicKey(), weight: 1 },
+          source: owner,
+        })
+      )
+      .addOperation(
+        Operation.manageSellOffer({
+          selling: Asset.native(),
+          buying: asset,
+          amount: "5",
+          price: "1",
+          offerId: "0",
+          source: owner,
+        })
+      )
+      .addOperation(
+        Operation.createClaimableBalance({
+          asset: Asset.native(),
+          amount: "1",
+          claimants: [new Claimant(owner), new Claimant(issuer.publicKey())],
+          source: owner,
+        })
+      )
+      .addOperation(Operation.endSponsoringFutureReserves({ source: owner }))
+      .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: fresh.publicKey() }))
+      .addOperation(
+        Operation.createAccount({ destination: fresh.publicKey(), startingBalance: "0" })
+      )
+      .addOperation(Operation.endSponsoringFutureReserves({ source: fresh.publicKey() }))
+      .addOperation(Operation.manageData({ name: "own", value: "y", source: owner }))
       .setTimeout(60)
       .build();
-    setupTx.sign(sponsor);
-    setupTx.sign(sponsored);
+    setupTx.sign(sponsor, sponsored, fresh);
     await server.submitTransaction(setupTx);
 
-    const state = await readAccountStateUntil(sponsor.publicKey(), (s) => s.numSponsoring >= 2);
-    expect(state.numSponsoring).toBe(2);
-    expect(state.sponsoredEntries).toEqual([entry]);
+    const state = await readAccountStateUntil(sponsor.publicKey(), (s) => s.numSponsoring >= 10);
+    expect(state.numSponsoring).toBe(10);
     expect(state.sponsorshipEnumerationIncomplete).toBe(false);
+    const offer = state.sponsoredEntries.find((entry) => entry.kind === "offer");
+    const revocable = [
+      { kind: "trustline", owner, asset: `LWKIND:${issuer.publicKey()}` },
+      { kind: "signer", owner, signerKey: signer.publicKey() },
+      { kind: "offer", owner, offerId: offer?.offerId ?? "not listed" },
+      { kind: "pool_share_trustline", owner, poolId },
+      { kind: "data_entry", owner, name: "odd/name #1?" },
+    ] as const;
+    const account = { kind: "account", owner: fresh.publicKey() } as const;
+    const balance = { kind: "claimable_balance", balanceId: expect.any(String) };
+    expect(state.sponsoredEntries).toHaveLength(7);
+    expect(state.sponsoredEntries).toEqual(
+      expect.arrayContaining([...revocable, account, balance])
+    );
 
     const affordability = await assessSponsorshipAffordability(
       sponsor.publicKey(),
       state.sponsoredEntries,
       "testnet"
     );
-    expect(affordability.revocable).toEqual([entry]);
+    expect(affordability.unverifiedOwners).toEqual([]);
+    expect(affordability.revocable).toHaveLength(5);
+    expect(affordability.revocable).toEqual(expect.arrayContaining([...revocable]));
+    // It was created with nothing, and its own two base reserves are 1 XLM.
+    expect([...affordability.unaffordableOwners]).toEqual([
+      [fresh.publicKey(), { entries: [account], shortfallXlm: "1.0000000" }],
+    ]);
 
     const revokeTx = new TransactionBuilder(await server.loadAccount(sponsor.publicKey()), {
       fee: BASE_FEE,
       networkPassphrase: Networks.TESTNET,
-    })
-      .addOperation(revokeSponsorshipOps(affordability.revocable)[0]!)
-      .setTimeout(60)
-      .build();
-    revokeTx.sign(sponsor);
-    expect((await server.submitTransaction(revokeTx)).successful).toBe(true);
+    });
+    for (const op of revokeSponsorshipOps(affordability.revocable)) revokeTx.addOperation(op);
+    const signed = revokeTx.setTimeout(60).build();
+    signed.sign(sponsor);
+    expect((await server.submitTransaction(signed)).successful).toBe(true);
 
-    const after = await readAccountStateUntil(sponsor.publicKey(), (s) => s.numSponsoring === 0);
-    expect(after.numSponsoring).toBe(0);
-    expect(after.sponsoredEntries).toEqual([]);
+    const after = await readAccountStateUntil(sponsor.publicKey(), (s) => s.numSponsoring <= 4);
+    expect(after.numSponsoring).toBe(4);
+    expect(after.sponsorshipEnumerationIncomplete).toBe(false);
+    expect(after.sponsoredEntries).toHaveLength(2);
+    expect(after.sponsoredEntries).toEqual(expect.arrayContaining([account, balance]));
   },
   120000
 );
