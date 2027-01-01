@@ -3,17 +3,23 @@
  * well-behaved adapter, and each knob that breaks one invariant is caught by the runner from the
  * outside - which is the whole point of enforcing them there rather than trusting each adapter.
  */
-import { describe, expect, test } from "bun:test";
-import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { Logger } from "@nestjs/common";
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { EXIT_SIMULATION_CPU_LEEWAY, MAX_SOROBAN_INCLUSION_FEE_STROOPS } from "@/config/constants";
 import { runExitAdapter } from "@/lib/defi-exits";
 import {
+  burnAsked,
   describeExitAdapterInvariants,
   emptyRegistry,
   harnessContext,
+  invocationOf,
   registryKnowing,
+  transferAsked,
+  type AskedCall,
 } from "./fixtures/exit-adapter-harness";
 import {
+  OTHER_ACCOUNT,
   OTHER_CONTRACT,
   fakeExitAdapter,
   fakeExitRpc,
@@ -23,6 +29,10 @@ import {
 } from "./fixtures/fake-exit-adapter";
 import { v1TransactionFromXdr } from "../support/v1-transaction";
 import { getFeeStatsAt } from "../support/rpc-fixtures";
+
+afterEach(() => {
+  mock.restore();
+});
 
 const WASM_HASH = "c".repeat(64);
 const LIVE_BALANCE = "750000000";
@@ -85,40 +95,46 @@ async function runWith(knobs: FakeAdapterKnobs, rpc = liveRpc()) {
   });
 }
 
-function authEntryFor(credentials: xdr.SorobanCredentials): string {
-  return new xdr.SorobanAuthorizationEntry({
-    credentials,
-    rootInvocation: new xdr.SorobanAuthorizedInvocation({
-      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-        new xdr.InvokeContractArgs({
-          contractAddress: new Address(position.contractAddress).toScAddress(),
-          functionName: "withdraw",
-          args: [],
-        })
-      ),
-      subInvocations: [],
-    }),
-  }).toXdr("base64");
+const OWN = xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
+const ANOTHER = xdr.SorobanCredentials.sorobanCredentialsAddress(
+  new xdr.SorobanAddressCredentials({
+    address: new Address(OTHER_ACCOUNT).toScAddress(),
+    nonce: xdr.Int64.fromString("1"),
+    signatureExpirationLedger: 1000,
+    signature: xdr.ScVal.scvVoid(),
+  })
+);
+
+/** The call the reference adapter's step becomes, as its simulation would ask the account to authorize it. */
+function stepCall(
+  over: { contract?: string; functionName?: string; amount?: bigint } = {}
+): xdr.InvokeContractArgs {
+  return new xdr.InvokeContractArgs({
+    contractAddress: new Address(over.contract ?? position.contractAddress).toScAddress(),
+    functionName: over.functionName ?? "withdraw",
+    args: [
+      new Address(ctx.account).toScVal(),
+      nativeToScVal(over.amount ?? BigInt(LIVE_BALANCE), { type: "i128" }),
+    ],
+  });
+}
+
+function authEntryFor(
+  credentials: xdr.SorobanCredentials,
+  rootInvocation = invocationOf(stepCall(), [])
+): string {
+  return new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation }).toXdr("base64");
 }
 
 describe("runExitAdapter checks what the simulation added before offering the bytes", () => {
   test("an authorization entry for another address refuses the build - a close signs for one account", async () => {
-    const foreign = xdr.SorobanCredentials.sorobanCredentialsAddress(
-      new xdr.SorobanAddressCredentials({
-        address: new Address(Keypair.random().publicKey()).toScAddress(),
-        nonce: xdr.Int64.fromString("1"),
-        signatureExpirationLedger: 1000,
-        signature: xdr.ScVal.scvVoid(),
-      })
-    );
-    const result = await runWith({}, liveRpc({ simulatedAuth: [authEntryFor(foreign)] }));
+    const result = await runWith({}, liveRpc({ simulatedAuth: [authEntryFor(ANOTHER)] }));
     expect(result.next).toBeNull();
     expect(result.blockers.map((b) => b.code)).toEqual(["exit_requires_other_signer"]);
   });
 
   test("the source account's own authorization is what every exit carries, and passes", async () => {
-    const own = xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
-    const result = await runWith({}, liveRpc({ simulatedAuth: [authEntryFor(own)] }));
+    const result = await runWith({}, liveRpc({ simulatedAuth: [authEntryFor(OWN)] }));
     expect(result.blockers).toEqual([]);
     expect(result.next).not.toBeNull();
   });
@@ -136,6 +152,172 @@ describe("runExitAdapter checks what the simulation added before offering the by
     );
     expect(result.next).toBeNull();
     expect(result.blockers.map((b) => b.code)).toEqual(["exit_fee_excessive"]);
+  });
+});
+
+describe("runExitAdapter offers an exit that authorizes its own call and the payment it declares", () => {
+  const TOKEN = OTHER_CONTRACT;
+  const POOL = position.contractAddress;
+  const AMOUNT = BigInt(LIVE_BALANCE);
+  const paysPool = { spends: { token: TOKEN, to: POOL } };
+  const burns = { spends: { token: TOKEN, to: null } };
+  const payment = transferAsked(TOKEN, ctx.account, POOL, AMOUNT);
+  const burn = burnAsked(TOKEN, ctx.account, AMOUNT);
+
+  const entryAsking = (...below: AskedCall[]): string =>
+    authEntryFor(OWN, invocationOf(stepCall(), below));
+
+  async function offered(knobs: FakeAdapterKnobs, simulatedAuth: string[]): Promise<boolean> {
+    const result = await runWith(knobs, liveRpc({ simulatedAuth }));
+    if (result.next) {
+      expect(result.blockers).toEqual([]);
+      return true;
+    }
+    expect(result.blockers.map((b) => b.code)).toEqual(["exit_moves_other_funds"]);
+    expect(result.leaveEligible).toBe(true);
+    return false;
+  }
+
+  test("its own call alone, or with the payment the step declares, is offered", async () => {
+    expect(await offered({}, [])).toBe(true);
+    expect(await offered(paysPool, [entryAsking()])).toBe(true);
+    expect(await offered(paysPool, [entryAsking(payment)])).toBe(true);
+    expect(await offered(burns, [entryAsking(burn)])).toBe(true);
+  });
+
+  test("any other call below it is refused: another token, party, amount, function or depth", async () => {
+    const transfer = (over: Partial<AskedCall>): AskedCall => ({ ...payment, ...over });
+    const refused: Record<string, [FakeAdapterKnobs, AskedCall[]]> = {
+      "a payment the step does not declare": [{}, [payment]],
+      "a burn the step does not declare": [{}, [burn]],
+      "another token": [paysPool, [transferAsked(POOL, ctx.account, POOL, AMOUNT)]],
+      "another token to burn": [burns, [burnAsked(POOL, ctx.account, AMOUNT)]],
+      "another contract paid": [paysPool, [transferAsked(TOKEN, ctx.account, TOKEN, AMOUNT)]],
+      "an account paid": [paysPool, [transferAsked(TOKEN, ctx.account, OTHER_ACCOUNT, AMOUNT)]],
+      "another account paying": [paysPool, [transferAsked(TOKEN, OTHER_ACCOUNT, POOL, AMOUNT)]],
+      "more than the step's amount": [
+        paysPool,
+        [transferAsked(TOKEN, ctx.account, POOL, AMOUNT + 1n)],
+      ],
+      "more than the step's amount to burn": [burns, [burnAsked(TOKEN, ctx.account, AMOUNT + 1n)]],
+      "less than the step's amount": [
+        paysPool,
+        [transferAsked(TOKEN, ctx.account, POOL, AMOUNT - 1n)],
+      ],
+      "nothing paid": [paysPool, [transferAsked(TOKEN, ctx.account, POOL, 0n)]],
+      "a negative amount": [paysPool, [transferAsked(TOKEN, ctx.account, POOL, -1n)]],
+      "an allowance": [paysPool, [transfer({ function: "approve" })]],
+      "a burn in place of the payment": [paysPool, [burn]],
+      "a payment in place of the burn": [burns, [payment]],
+      "one argument more": [paysPool, [transfer({ args: [...payment.args, payment.args[2]!] })]],
+      "one argument less": [paysPool, [transfer({ args: payment.args.slice(0, 2) })]],
+      "an amount that is no number": [
+        paysPool,
+        [transfer({ args: [...payment.args.slice(0, 2), payment.args[0]!] })],
+      ],
+      "a call below the payment": [
+        paysPool,
+        [transfer({ below: [transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 1n)] })],
+      ],
+      "the payment twice": [paysPool, [payment, payment]],
+      "another token after the payment": [
+        paysPool,
+        [payment, transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 1n)],
+      ],
+    };
+    for (const [name, [knobs, below]] of Object.entries(refused)) {
+      expect(await offered(knobs, [entryAsking(...below)]), name).toBe(false);
+    }
+  });
+
+  test("an authorization for any other call is refused, and so is the payment asked for in two of them or beside the exit", async () => {
+    const other = {
+      "another contract": stepCall({ contract: OTHER_CONTRACT }),
+      "another function": stepCall({ functionName: "claim" }),
+      "other arguments": stepCall({ amount: AMOUNT - 1n }),
+    };
+    for (const [name, call] of Object.entries(other)) {
+      expect(await offered({}, [authEntryFor(OWN, invocationOf(call, []))]), name).toBe(false);
+      const second = [entryAsking(), authEntryFor(OWN, invocationOf(call, []))];
+      expect(await offered({}, second), `${name}, beside its own`).toBe(false);
+    }
+    expect(await offered(paysPool, [entryAsking(payment), entryAsking(payment)])).toBe(false);
+    const onItsOwn = invocationOf(stepCall(), [payment]).subInvocations[0]!;
+    expect(await offered(paysPool, [entryAsking(), authEntryFor(OWN, onItsOwn)])).toBe(false);
+  });
+
+  test("an exit that would take other funds is refused as one, whoever else it asks to sign", async () => {
+    const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const foreign = transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 1n);
+    const another = authEntryFor(ANOTHER);
+    expect(await offered(paysPool, [another, entryAsking(payment, foreign)])).toBe(false);
+    expect(await offered(paysPool, [entryAsking(payment, foreign), another])).toBe(false);
+    expect(warn.mock.calls.map(([line]) => line.asked)).toEqual([
+      [`${POOL}.withdraw`, `${TOKEN}.transfer`, `${POOL}.transfer`],
+      [`${POOL}.withdraw`, `${TOKEN}.transfer`, `${POOL}.transfer`],
+    ]);
+    const elsewhere = invocationOf(stepCall({ contract: OTHER_CONTRACT }), [foreign]);
+    for (const theirs of [another, authEntryFor(ANOTHER, elsewhere)]) {
+      const simulatedAuth = [entryAsking(payment), theirs];
+      const honest = await runWith(paysPool, liveRpc({ simulatedAuth }));
+      expect(honest.blockers.map((b) => b.code)).toEqual(["exit_requires_other_signer"]);
+    }
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  test("an authorization to create a contract is refused, as the call and below it", async () => {
+    const create = new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractHostFn(
+        new xdr.CreateContractArgs({
+          contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+            new xdr.ContractIdPreimageFromAddress({
+              address: new Address(ctx.account).toScAddress(),
+              salt: Buffer.alloc(32, 1),
+            })
+          ),
+          executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.alloc(32, 2)),
+        })
+      ),
+      subInvocations: [],
+    });
+    const below = new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(stepCall()),
+      subInvocations: [create],
+    });
+    expect(await offered(paysPool, [authEntryFor(OWN, create)])).toBe(false);
+    expect(await offered(paysPool, [authEntryFor(OWN, below)])).toBe(false);
+  });
+
+  test("a refusal is logged by the calls that were asked for, without the account or the amounts", async () => {
+    const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const foreign = transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 987_654n);
+    expect(await offered(paysPool, [entryAsking(payment)])).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await offered(paysPool, [entryAsking(payment, foreign)])).toBe(false);
+    expect(warn.mock.calls).toEqual([
+      [
+        {
+          message: "exit refused: it authorizes more than itself",
+          protocol: position.protocol,
+          contract: POOL,
+          version: "v-test",
+          step: "withdraw",
+          asked: [`${POOL}.withdraw`, `${TOKEN}.transfer`, `${POOL}.transfer`],
+        },
+      ],
+    ]);
+    const many = Array.from({ length: 50 }, () => foreign);
+    expect(await offered(paysPool, [entryAsking(...many)])).toBe(false);
+    expect(warn.mock.calls[1]?.[0].asked).toHaveLength(10);
+  });
+
+  test("an externally built envelope is held to the same rule", async () => {
+    const external = { ...paysPool, external: true };
+    const foreign = transferAsked(POOL, ctx.account, OTHER_ACCOUNT, 1n);
+    expect(await offered({ ...external, externalAuth: [entryAsking(payment)] }, [])).toBe(true);
+    expect(await offered({ ...external, externalAuth: [entryAsking(payment, foreign)] }, [])).toBe(
+      false
+    );
   });
 });
 

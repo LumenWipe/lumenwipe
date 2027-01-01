@@ -624,6 +624,7 @@ export function blendExitAdapter(
               amount: ask,
               ceiling: holding,
               minReceived: [],
+              spends: { token: held.assetId, to: position.contractAddress },
             },
             description
           )

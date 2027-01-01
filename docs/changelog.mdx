@@ -10,6 +10,13 @@ The web app has no version number, so entries are dated by the day they were mer
 
 As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are available on testnet. Mainnet availability follows the deployment status in the [monitoring plan](/monitoring-plan). FxDAO exits are testnet only. See [Supported](/reference/supported) for the full matrix.
 
+## 2027-01
+
+### 2027-01-01
+
+- **API:** `close/plan` and `close/transactions` offer the exit of a DeFi position only when the account authorizes nothing but the exit: its own call and, at most, the one payment it needs (the LP share a withdrawal gives up, or the asset a repay spends). For any other, `close/plan` gives the blocker `exit_moves_other_funds`, which says not to withdraw the position anywhere else, and the user can choose to leave it behind. `close/transactions` refuses it with `defi_exit_blocked`. The decision about a position that can be left behind carries the blocker's `code` in its `subject`.
+- **Web:** An exit through a pool that the bundled contract registry does not name may take only the position's share or debt token from the account. The check also let one take a token that an Aquarius position pays out, which no withdrawal needs. The next release of `@lumenwipe/verify` has the same rule. For a position whose exit could move other funds, the page does not suggest closing it in its protocol, and gives the address to write to before leaving it behind.
+
 ## 2026-12
 
 ### 2026-12-30

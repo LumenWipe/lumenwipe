@@ -166,7 +166,7 @@ export interface CloseExpectation {
   /** xBull's router asset table from the bundle, index to token contract. The only way an xBull
    *  route's opaque indices are read; an index missing here fails the swap closed. */
   xbullAssets: Record<string, string>;
-  /** Per position contract, the tokens the account read names as that position's own. Through a
+  /** Per position contract, its share or debt token, as the account read names it. Through a
    *  contract outside the registry, an exit may touch only these, and never a protected token. */
   ownTokensByContract: Record<string, string[]>;
   /** Per Blend pool, the tokens the account read shows a debt in. At a registry contract, the only
@@ -1614,8 +1614,8 @@ export function assertCloseIntent(intent: TxIntent, expected: CloseExpectation):
           );
         }
         // A position's contract comes from the account read. A contract the bundled registry does
-        // not name may touch only that position's own tokens, and never XLM or a classic asset the
-        // read lists.
+        // not name may touch only that position's share or debt token: no other token of the
+        // account, even one the position pays out, and never XLM or a classic asset the read lists.
         if (!expected.registryContracts.includes(op.contract)) {
           const own = expected.ownTokensByContract[op.contract] ?? [];
           for (const sub of op.subInvocations) {

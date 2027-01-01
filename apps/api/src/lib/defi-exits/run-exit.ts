@@ -1,10 +1,12 @@
 import type { DefiPosition, PlanBlocker } from "@lumenwipe/types";
+import { Logger } from "@nestjs/common";
 import {
   Account,
   Address,
   StrKey,
   Transaction,
   TransactionBuilder,
+  nativeToScVal,
   rpc as stellarRpc,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -81,11 +83,17 @@ export interface ExitRunResult {
   blockers: PlanBlocker[];
   /** True when the blockers mean this tool cannot exit the position at all (unverified or
    *  unsupported code, a failing or overpriced simulation, archived data, a third party's
-   *  signature, an adapter that cannot handle it), as opposed to a failed read, an expired
-   *  registry, an unsafe position or a state the user can fix. Only then may a close leave the
-   *  position behind, and only on the user's explicit choice. Absent means false. */
+   *  signature, an authorization for more than the exit, an adapter that cannot handle it), as
+   *  opposed to a failed read, an expired registry, an unsafe position or a state the user can
+   *  fix. Only then may a close leave the position behind, and only on the user's explicit choice.
+   *  Absent means false. */
   leaveEligible?: boolean;
 }
+
+const logger = new Logger("exits");
+
+/** A refused authorization is logged up to this many calls. */
+const MAX_LOGGED_CALLS = 10;
 
 /** Adapter blocker codes that mean the position is beyond what this tool can exit. */
 const ADAPTER_UNEXITABLE_CODES: ReadonlySet<string> = new Set([
@@ -146,7 +154,9 @@ function signedShape(tx: Transaction): string {
   }).toXdr("base64");
 }
 
-function decodeInvocation(op: xdr.Operation): { contract: string; function: string } | null {
+function decodeInvocation(
+  op: xdr.Operation
+): { contract: string; function: string; call: xdr.InvokeContractArgs } | null {
   if (op.body.type !== "invokeHostFunction") return null;
   const host = op.body.invokeHostFunctionOp.hostFunction;
   if (host.type !== "hostFunctionTypeInvokeContract") return null;
@@ -154,6 +164,7 @@ function decodeInvocation(op: xdr.Operation): { contract: string; function: stri
   return {
     contract: Address.fromScAddress(invocation.contractAddress).toString(),
     function: invocation.functionName.toString(),
+    call: invocation,
   };
 }
 
@@ -163,6 +174,63 @@ function operationSource(op: xdr.Operation): string | null {
   if (!source) return null;
   if (source.type !== "keyTypeEd25519") throw new Error("the operation source is a muxed account");
   return Address.account(source.ed25519.toBytes()).toString();
+}
+
+/** The call that takes the step's payment from the account, or null for a step that only pays out. */
+function paymentOf({ spends, amount }: ExitStep, account: string): xdr.InvokeContractArgs | null {
+  if (!spends) return null;
+  const parties = spends.to === null ? [account] : [account, spends.to];
+  return new xdr.InvokeContractArgs({
+    contractAddress: new Address(spends.token).toScAddress(),
+    functionName: spends.to === null ? "burn" : "transfer",
+    args: [
+      ...parties.map((party) => new Address(party).toScVal()),
+      nativeToScVal(BigInt(amount), { type: "i128" }),
+    ],
+  });
+}
+
+function authorizesCall(
+  { function: authorized }: xdr.SorobanAuthorizedInvocation,
+  call: xdr.InvokeContractArgs
+): boolean {
+  return (
+    authorized.type === "sorobanAuthorizedFunctionTypeContractFn" &&
+    authorized.contractFn.toXdr("base64") === call.toXdr("base64")
+  );
+}
+
+/**
+ * Whether the account authorizes the exit and nothing else: the operation's own call and, once at most,
+ * the payment the step declares. A pool pays out its tokens, whatever they are, and what a token's own
+ * code asks for while it is paid out is no part of the exit.
+ */
+function authorizesOnlyTheExit(
+  auth: readonly xdr.SorobanAuthorizationEntry[],
+  call: xdr.InvokeContractArgs,
+  payment: xdr.InvokeContractArgs | null
+): boolean {
+  const below = auth.flatMap((entry) => entry.rootInvocation.subInvocations);
+  return (
+    auth.every((entry) => authorizesCall(entry.rootInvocation, call)) &&
+    below.length <= 1 &&
+    below.every(
+      (node) =>
+        payment !== null && authorizesCall(node, payment) && node.subInvocations.length === 0
+    )
+  );
+}
+
+/** The calls an authorization holds, by contract and function: their arguments name the account. */
+function callNames({
+  function: authorized,
+  subInvocations,
+}: xdr.SorobanAuthorizedInvocation): string[] {
+  const own =
+    authorized.type === "sorobanAuthorizedFunctionTypeContractFn"
+      ? `${Address.fromScAddress(authorized.contractFn.contractAddress).toString()}.${authorized.contractFn.functionName.toString()}`
+      : authorized.type;
+  return [own, ...subInvocations.flatMap(callNames)];
 }
 
 /** How far a step that the contract clamps may over-ask, so "a small margin" stays small. */
@@ -546,22 +614,42 @@ export async function runExitAdapter<P extends DefiPosition, L>(
     signable = hardened;
   }
 
-  // 7. What the simulation added must still be something a single-account close can sign: the
-  // authorization tree may carry only the source account's own credentials - an entry for any
-  // other address would need that party's signature, and would mean the call acts for someone
-  // else - and the resource fee it priced must be in the range a real exit costs.
+  // 7. What the simulation added must still be something a single-account close can sign, and allow
+  // only this exit. What the account itself would authorize comes first: an exit that takes other
+  // funds is not to be signed in its protocol either, whoever else it asks. An entry for any other
+  // address would need that party's signature, and would mean the call acts for someone else. And
+  // the resource fee it priced must be in the range a real exit costs.
   const assembled = signable.operations[0];
   if (assembled?.type === "invokeHostFunction") {
-    for (const entry of assembled.auth ?? []) {
-      if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
-        return blocked(
-          contract,
-          resolution,
-          steps,
-          [blocker("exit_requires_other_signer", text("exit.run.otherSigner", { protocol }))],
-          true
-        );
-      }
+    const auth = assembled.auth ?? [];
+    const own = auth.filter(
+      ({ credentials }) => credentials.type === "sorobanCredentialsSourceAccount"
+    );
+    if (!authorizesOnlyTheExit(own, invocation.call, paymentOf(step, ctx.account))) {
+      logger.warn({
+        message: "exit refused: it authorizes more than itself",
+        protocol,
+        contract,
+        version: resolution.version,
+        step: step.kind,
+        asked: own.flatMap((entry) => callNames(entry.rootInvocation)).slice(0, MAX_LOGGED_CALLS),
+      });
+      return blocked(
+        contract,
+        resolution,
+        steps,
+        [blocker("exit_moves_other_funds", text("exit.run.movesOtherFunds", { protocol }))],
+        true
+      );
+    }
+    if (own.length < auth.length) {
+      return blocked(
+        contract,
+        resolution,
+        steps,
+        [blocker("exit_requires_other_signer", text("exit.run.otherSigner", { protocol }))],
+        true
+      );
     }
   }
   if (BigInt(signable.fee) > maxSorobanExitFeeStroops(signable.networkPassphrase)) {

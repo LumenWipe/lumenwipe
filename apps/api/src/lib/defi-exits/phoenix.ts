@@ -504,6 +504,7 @@ export function phoenixExitAdapter(): ExitAdapter<PhoenixPosition, PhoenixLive> 
             { asset: live.tokenA, amount: minA },
             { asset: live.tokenB, amount: minB },
           ],
+          spends: { token: live.shareToken, to: live.pool },
         },
         text("exit.phoenix.withdraw", {
           pool,

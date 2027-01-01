@@ -99,7 +99,8 @@ export interface LeavableExitTarget {
   positionCount: number;
   /** Sum of the positions' USD values as a decimal string, or null when any is unknown. */
   usdValue: string | null;
-  /** Why it cannot be exited, in the plan's own words. */
+  /** Why it cannot be exited, as the code of the plan's blocker and in its own words. */
+  code: string;
   reason: string;
 }
 
@@ -171,6 +172,7 @@ export function planExitSteps(
         contract: target.contract,
         positionCount: target.positions.length,
         usdValue,
+        code: block.code,
         reason: block.message,
       };
       const reasonText = textsOf(block)?.message;

@@ -10,14 +10,17 @@ import {
   Keypair,
   SorobanDataBuilder,
   nativeToScVal,
+  scValToBigInt,
   xdr,
   type Transaction,
   type rpc,
 } from "@stellar/stellar-sdk";
 import type { ExitRpc } from "@/lib/defi-exits";
 import { v1Transaction } from "../../support/v1-transaction";
+import { callOf, onlyOperation } from "../../support/xdr-edit";
 import { getFeeStatsAt, simulation as parsedSimulation } from "../../support/rpc-fixtures";
 import { archivedAnswer, autoRestoring, type EntryArchival } from "./entry-archival";
+import { burnAsked, invocationOf } from "./exit-adapter-harness";
 import type { SimulationMode } from "./fake-exit-adapter";
 
 export const AQ_CONSTANT_HASH = "46be48a3a3767b2f3e5fd8e5aba2f89a7f3d83ce6304ab5cf237ffebd5350657";
@@ -194,33 +197,14 @@ export function sameperiodFootprint(account: string, gauges: string[]) {
 
 /** What a real simulation of `withdraw`/`claim` discovers: the account authorizing the pool's
  *  call, and through it the share token's burn - the source account's own credentials only. */
-function sourceAuth(fn: string, account: string): string {
+function sourceAuth(call: xdr.InvokeContractArgs, account: string): string {
+  const burned =
+    call.functionName.toString() === "withdraw"
+      ? [burnAsked(SHARE_TOKEN, account, scValToBigInt(call.args[1]!))]
+      : [];
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
-    rootInvocation: new xdr.SorobanAuthorizedInvocation({
-      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-        new xdr.InvokeContractArgs({
-          contractAddress: new Address(POOL).toScAddress(),
-          functionName: fn,
-          args: [addr(account)],
-        })
-      ),
-      subInvocations:
-        fn === "withdraw"
-          ? [
-              new xdr.SorobanAuthorizedInvocation({
-                function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-                  new xdr.InvokeContractArgs({
-                    contractAddress: new Address(SHARE_TOKEN).toScAddress(),
-                    functionName: "burn",
-                    args: [addr(account)],
-                  })
-                ),
-                subInvocations: [],
-              }),
-            ]
-          : [],
-    }),
+    rootInvocation: invocationOf(call, burned),
   }).toXdr("base64");
 }
 
@@ -365,7 +349,9 @@ export function fakeAquariusRpc(
         options.rewardGauges
           ? sameperiodFootprint(options.account, options.rewardGauges)
           : undefined,
-        fn === "withdraw" || fn === "claim" ? [sourceAuth(fn, options.account)] : []
+        fn === "withdraw" || fn === "claim"
+          ? [sourceAuth(callOf(onlyOperation(tx)), options.account)]
+          : []
       );
     },
   };

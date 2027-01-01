@@ -8,7 +8,7 @@
  * for its exit-adapter coverage.
  */
 import { describe, expect, test } from "bun:test";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Address, Asset, Keypair, Networks, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { DefiPosition, DefiProtocol, Network } from "@lumenwipe/types";
 import {
   MAX_CLAMPED_OVER_ASK_BPS,
@@ -22,6 +22,7 @@ import {
   type ExitRpc,
   type ExitRunResult,
   type ExitStep,
+  type ExitStepKind,
   type SimulatedExitStep,
 } from "@/lib/defi-exits";
 import {
@@ -32,6 +33,7 @@ import {
   type ContractRegistryLookup,
 } from "@/lib/contract-registry";
 import { v1TransactionFromXdr } from "../../support/v1-transaction";
+import { callOf, onlyOperation } from "../../support/xdr-edit";
 import { ARCHIVED, restoredIndexes, type EntryArchival } from "./entry-archival";
 
 /** The live ceiling for every withdrawal, or one per asset (keyed by contract address) when a
@@ -369,6 +371,110 @@ export function describeExitAdapterInvariants<P extends DefiPosition, L>(
         const result = await run(adapter, scenario, ctx);
         expect(result.next).toBeNull();
         for (const code of scenario.expectCodes) expect(codes(result)).toContain(code);
+      });
+    }
+  });
+}
+
+/** A call that a simulation records under the account's authorization. */
+export interface AskedCall {
+  contract: string;
+  function: string;
+  args: xdr.ScVal[];
+  below?: AskedCall[];
+}
+
+const addressVal = (address: string): xdr.ScVal => new Address(address).toScVal();
+const i128Val = (amount: bigint): xdr.ScVal => nativeToScVal(amount, { type: "i128" });
+
+export function transferAsked(
+  contract: string,
+  from: string,
+  to: string,
+  amount: bigint
+): AskedCall {
+  const args = [addressVal(from), addressVal(to), i128Val(amount)];
+  return { contract, function: "transfer", args };
+}
+
+export function burnAsked(contract: string, from: string, amount: bigint): AskedCall {
+  return { contract, function: "burn", args: [addressVal(from), i128Val(amount)] };
+}
+
+export function invocationOf(
+  call: xdr.InvokeContractArgs,
+  below: AskedCall[]
+): xdr.SorobanAuthorizedInvocation {
+  return new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call),
+    subInvocations: below.map(({ contract, function: functionName, args, below: under = [] }) =>
+      invocationOf(
+        new xdr.InvokeContractArgs({
+          contractAddress: new Address(contract).toScAddress(),
+          functionName,
+          args,
+        }),
+        under
+      )
+    ),
+  });
+}
+
+/** `rpc`, whose simulations ask the account to authorize the simulated call and `below` under it. */
+export function asking(rpc: ExitRpc, below: AskedCall[]): ExitRpc {
+  return {
+    getFeeStats: () => rpc.getFeeStats(),
+    getLedgerEntries: (...keys) => rpc.getLedgerEntries(...keys),
+    async simulateTransaction(tx, leeway) {
+      const answer = await rpc.simulateTransaction(tx, leeway);
+      if (!("result" in answer) || !answer.result) return answer;
+      if ("innerTransaction" in tx) throw new Error("an exit is never a fee bump");
+      const entry = new xdr.SorobanAuthorizationEntry({
+        credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+        rootInvocation: invocationOf(callOf(onlyOperation(tx)), below),
+      });
+      return { ...answer, result: { ...answer.result, auth: [entry] } };
+    },
+  };
+}
+
+/** An exit whose first step is `kind`, and what its real contract asks the account to pay for it. */
+export interface AuthorizedExit<P extends DefiPosition, L> extends HarnessScenario<P> {
+  adapter: ExitAdapter<P, L>;
+  kind: ExitStepKind;
+  payment: AskedCall | null;
+}
+
+/**
+ * The authorization of each step an adapter can build: offered with what the protocol's contract asks
+ * for, as its simulation on the ledger records it, and refused as soon as it asks for more.
+ */
+export function describeExitAuthorizations<P extends DefiPosition, L>(
+  name: string,
+  base: ExitContext,
+  exits: AuthorizedExit<P, L>[]
+): void {
+  const XLM = Asset.native().contractId(Networks.TESTNET);
+
+  describe(`${name}: what an exit asks the account to authorize`, () => {
+    for (const { adapter, kind, payment, ...scenario } of exits) {
+      const asked = payment === null ? [] : [payment];
+      const withAsked = (below: AskedCall[]): Promise<ExitRunResult> =>
+        run(adapter, { ...scenario, rpc: asking(scenario.rpc, below) }, base);
+
+      test(`a ${kind} is offered with ${payment ? `its ${payment.function}` : "its own call alone"}`, async () => {
+        const result = await withAsked(asked);
+        expect(result.blockers).toEqual([]);
+        expect(result.next?.step.kind).toBe(kind);
+        expect(result.next?.step.spends !== undefined).toBe(payment !== null);
+      });
+
+      test(`a ${kind} that would also move another token of the account is refused`, async () => {
+        const other = transferAsked(XLM, base.account, scenario.position.contractAddress, 1n);
+        const result = await withAsked([...asked, other]);
+        expect(result.next).toBeNull();
+        expect(codes(result)).toEqual(["exit_moves_other_funds"]);
+        expect(result.leaveEligible).toBe(true);
       });
     }
   });

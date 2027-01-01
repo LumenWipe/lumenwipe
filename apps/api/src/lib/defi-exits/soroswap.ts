@@ -360,6 +360,7 @@ export function soroswapExitAdapter(
             { asset: live.token0, amount: min0 },
             { asset: live.token1, amount: min1 },
           ],
+          spends: { token: live.pair, to: live.pair },
         },
         text("exit.soroswap.withdraw", {
           pool: pair,

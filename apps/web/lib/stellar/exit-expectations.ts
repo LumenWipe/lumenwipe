@@ -52,7 +52,8 @@ export interface ExitExpectations {
   protectedTokenContracts: string[];
   /** xBull's router asset table from the bundle, index to token contract; empty off mainnet. */
   xbullAssets: Record<string, string>;
-  /** Per position contract, the tokens the account read names as that position's own. */
+  /** Per position contract, its share or debt token: what leaving the position takes from the
+   *  account. Not what it pays out. */
   ownTokensByContract: Record<string, string[]>;
   /** Per Blend pool, the tokens of the account read's `borrow` positions in that pool. */
   repayTokensByPool: Record<string, string[]>;
@@ -114,15 +115,19 @@ export function exitExpectations(
   for (const r of routers) exitFunctions[r.address] = [...EXIT_FUNCTIONS[r.protocol].router];
   for (const b of backstops) exitFunctions[b.address] = [...EXIT_FUNCTIONS[b.protocol].backstop];
   for (const s of stakes) exitFunctions[s.address] = [...EXIT_FUNCTIONS[s.protocol].stake];
-  // A position's tokens (what a withdrawal pays out); where the protocol keeps shares in a
-  // separate contract, its share token (what a withdrawal returns, under the account's
-  // authority); and for a debt position, the token its repay burns.
+  // What leaving a position takes from the account: where the protocol keeps shares in a separate
+  // contract, its share token, which a withdrawal returns under the account's authority; and for a
+  // debt position, the token its repay burns.
   const ownTokens = (p: (typeof positions)[number]): string[] => [
-    ...("tokens" in p && p.tokens ? p.tokens : []),
     ...("shareToken" in p && p.shareToken ? [p.shareToken] : []),
     ...("debtToken" in p && p.debtToken ? [p.debtToken] : []),
   ];
-  const positionTokenContracts = [...new Set(positions.flatMap(ownTokens))];
+  // An exit may name what the withdrawal pays out as well.
+  const paidOut = (p: (typeof positions)[number]): string[] =>
+    "tokens" in p && p.tokens ? p.tokens : [];
+  const positionTokenContracts = [
+    ...new Set(positions.flatMap((p) => [...paidOut(p), ...ownTokens(p)])),
+  ];
   // The account's own balances: XLM and every trustline under their Stellar Asset Contracts, and
   // the Soroban tokens the analysis confirmed on the ledger (absent on older reads: nothing added).
   const heldTokenContracts = [

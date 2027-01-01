@@ -3076,6 +3076,7 @@
         "contract": "CAKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBJRD5",
         "positionCount": 1,
         "usdValue": "12.34",
+        "code": "exit_simulation_failed",
         "reason": "r"
       },
       "options": [
@@ -3098,6 +3099,7 @@
         "contract": "CAKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRK637",
         "positionCount": 2,
         "usdValue": null,
+        "code": "exit_simulation_failed",
         "reason": "r"
       },
       "options": [

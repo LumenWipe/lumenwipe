@@ -595,6 +595,7 @@ export function fxdaoExitAdapter(
           amount: debt,
           ceiling: holding,
           minReceived: [],
+          spends: { token: stableAsset, to: null },
         },
         text("exit.fxdao.repay", {
           debt,

@@ -31,6 +31,10 @@ export const DEFI_POSITIONS_UNAVAILABLE_CODE = "defi_positions_unavailable";
  *  decides whether the acknowledgement renders, so PlanView resolves it locally. */
 export const ISSUER_SUPPLY_BLOCKER_CODE = "issuer_supply_not_acknowledged";
 
+/** Must match the API's `exit_moves_other_funds`: the exit would let a contract take other funds of the
+ *  account, in LumenWipe or anywhere else. */
+export const EXIT_MOVES_OTHER_FUNDS_CODE = "exit_moves_other_funds";
+
 /** Must match the API's `route_lookup_unavailable`: the route lookup failed, so assets were not
  *  classified. A hard blocker; clearing it means planning again. */
 export const ROUTE_LOOKUP_UNAVAILABLE_CODE = "route_lookup_unavailable";

@@ -103,7 +103,8 @@ export interface ExitExpectations {
   protectedTokenContracts: string[];
   /** xBull's router asset table, index to token contract; empty off mainnet. */
   xbullAssets: Record<string, string>;
-  /** Per position contract, the tokens the account read names as that position's own. */
+  /** Per position contract, its share or debt token: what leaving the position takes from the
+   *  account. */
   ownTokensByContract: Record<string, string[]>;
   /** Per Blend pool, the tokens of the account's `borrow` positions in that pool. */
   repayTokensByPool: Record<string, string[]>;

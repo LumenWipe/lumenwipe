@@ -17,7 +17,12 @@ import {
   type ContractRegistryEntry,
   type ContractRegistryLookup,
 } from "@/lib/contract-registry";
-import { describeExitAdapterInvariants, harnessContext } from "./fixtures/exit-adapter-harness";
+import {
+  burnAsked,
+  describeExitAdapterInvariants,
+  describeExitAuthorizations,
+  harnessContext,
+} from "./fixtures/exit-adapter-harness";
 import {
   CURRENCY_CONTRACT,
   DENOMINATION,
@@ -95,6 +100,17 @@ const ctx = harnessContext({
   account: ACCOUNT,
   sorobanTokenBalances: { [STABLE_ASSET]: TOTAL_DEBT.toString() },
 });
+
+describeExitAuthorizations("fxdao vault", ctx, [
+  {
+    adapter,
+    position,
+    rpc: rpc(),
+    registry: KNOWN,
+    kind: "repay",
+    payment: burnAsked(CURRENCY_CONTRACT, ACCOUNT, TOTAL_DEBT),
+  },
+]);
 
 describeExitAdapterInvariants("fxdao vault", {
   adapter,

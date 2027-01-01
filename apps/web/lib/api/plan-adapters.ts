@@ -434,7 +434,8 @@ export interface LeavablePosition {
   contract: string;
   /** USD value as a decimal string, or null when the plan could not price it. */
   usdValue: string | null;
-  /** Why it cannot be exited, in the plan's words. */
+  /** Why it cannot be exited: the plan's blocker code, and its words. */
+  code: string;
   reason: string;
   /** What the user confirms by leaving it, in the plan's words. */
   note: string;
@@ -452,6 +453,7 @@ export function decisionPointsToLeavablePositions(plan: PlanResponse): LeavableP
         protocol: String(dp.subject.label ?? dp.subject.protocol ?? ""),
         contract,
         usdValue: typeof dp.subject.usdValue === "string" ? dp.subject.usdValue : null,
+        code: String(dp.subject.code ?? ""),
         reason: String(dp.subject.reason ?? ""),
         note,
       },

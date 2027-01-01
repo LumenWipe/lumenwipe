@@ -189,6 +189,7 @@ export function deriveLeavePositionDecisionPoints(
       contract: target.contract,
       positionCount: target.positionCount,
       usdValue: target.usdValue,
+      code: target.code,
       reason: target.reason,
     }),
     options: [

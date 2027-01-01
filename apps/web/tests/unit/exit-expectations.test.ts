@@ -172,6 +172,7 @@ test("an Aquarius LP position pins its pool, allows withdraw and claim on it, an
   expect(e.exitContracts).toEqual([PAIR]);
   expect(e.exitFunctions).toEqual({ [PAIR]: ["withdraw", "claim"] });
   expect(e.positionTokenContracts).toEqual([TOKEN_0, TOKEN_1, SHARE_TOKEN]);
+  expect(Object.values(e.ownTokensByContract)).toEqual([[SHARE_TOKEN]]);
   expect(e.shareTokenContracts).toEqual([SHARE_TOKEN]);
   expect(e.debtTokenContracts).toEqual([]);
 });

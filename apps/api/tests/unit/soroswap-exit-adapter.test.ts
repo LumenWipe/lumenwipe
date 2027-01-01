@@ -19,7 +19,12 @@ import {
   type ContractRegistryEntry,
   type ContractRegistryLookup,
 } from "@/lib/contract-registry";
-import { describeExitAdapterInvariants, harnessContext } from "./fixtures/exit-adapter-harness";
+import {
+  describeExitAdapterInvariants,
+  describeExitAuthorizations,
+  harnessContext,
+  transferAsked,
+} from "./fixtures/exit-adapter-harness";
 import {
   FACTORY,
   PAIR,
@@ -101,6 +106,17 @@ const ctx = harnessContext({
   account: ACCOUNT,
   tokenBalances: { [XLM_SAC]: "50000000", [USDC_SAC]: "0" },
 });
+
+describeExitAuthorizations("soroswap pair", ctx, [
+  {
+    adapter,
+    position,
+    rpc: rpc(),
+    registry: KNOWN,
+    kind: "lp_withdraw",
+    payment: transferAsked(PAIR, ACCOUNT, PAIR, SHARES),
+  },
+]);
 
 describeExitAdapterInvariants("soroswap pair", {
   adapter,
