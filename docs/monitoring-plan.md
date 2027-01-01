@@ -429,10 +429,12 @@ balance. Do not point a startup or liveness probe at it: `/health` stays depende
 the cheap RPC check.
 
 Every access log line carries `upstreamCalls`, the attempts that request made per upstream, so the cost of an
-analyze and of each build round can be read from the logs. It also carries `upstreamMs`, the milliseconds the
+analyze and of each build round can be read from the logs. An attempt that an analysis and a plan share
+counts for the one that sent it. The line also carries `upstreamMs`, the milliseconds the
 request waited on each of `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xbull`, `xoxno` and `rpc.<method>` (a fixed list of JSON-RPC methods, any
 other as `rpc.other`), and in `rpc.paced` the milliseconds its RPC calls waited for their turn before they were sent. Each value is the summed wall-clock time of that key's calls, so concurrent calls can add up
-to more than the request's `latencyMs`.
+to more than the request's `latencyMs`. A request that waited for the call of another one counts that wait, its turn
+included, under the call's own key. One that waited for another's whole read of the account's positions counts none.
 
 ### Status page probes
 

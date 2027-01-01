@@ -13,12 +13,14 @@ import {
   RPC_SIMULATE_TIMEOUT_MS,
 } from "@/config/constants";
 import { rpcRateLimit } from "@/config/rpc-limits";
+import { untilOver } from "@/common/deadline";
 import {
   currentDeadline,
   currentProviderPins,
   isBuildingNothing,
   isRequestOver,
 } from "@/common/request-context";
+import { SharedReads } from "@/common/shared-reads";
 import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
 import { parseLedgerCloseTime } from "./claim-predicates";
@@ -30,7 +32,7 @@ import {
   UpstreamError,
   type UpstreamErrorKind,
 } from "./upstream-client";
-import { recordUpstream, rpcTimingKey, startUpstreamTimer } from "./upstream-metrics";
+import { recordUpstream, rpcTimingKey, startUpstreamTimer, timed } from "./upstream-metrics";
 
 const logger = new Logger("rpc");
 
@@ -206,6 +208,9 @@ const coolingUntil = new Map<string, number>();
 // Process-local: the providers that passed their last probe and have had no outage on a read since.
 const sound = new Set<string>();
 
+// Process-local: the reads other requests may wait for, by provider and by what they ask.
+const sharedReads = new SharedReads();
+
 // Process-local: the ledger each provider was waited for in vain, and when its cooldown ends.
 const overdue = new Map<string, { ledger: number; until: number }>();
 
@@ -222,6 +227,7 @@ export function resetRpcProviders(): void {
   coolingUntil.clear();
   sound.clear();
   overdue.clear();
+  sharedReads.clear();
   lastLedgers.clear();
 }
 
@@ -359,12 +365,8 @@ export function nextRpcServer(network: Network): rpc.Server | null {
 function raceDeadline<T>(call: Promise<T>): Promise<T> {
   const deadline = currentDeadline();
   if (!deadline) return call;
-  return new Promise<T>((resolve, reject) => {
-    const expire = (): void => reject(new UpstreamError("timeout", "rpc"));
-    // Before the aborted check: a rejection nothing handles would end the process.
-    call.then(resolve, reject).finally(() => deadline.signal.removeEventListener("abort", expire));
-    if (deadline.signal.aborted) return expire();
-    deadline.signal.addEventListener("abort", expire, { once: true });
+  return untilOver(call, deadline, () => {
+    throw new UpstreamError("timeout", "rpc");
   });
 }
 
@@ -789,6 +791,7 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
   const url = String(server.serverURL);
   const newestKey = `newest-ledger:${url}`;
+  const provider = `${url}\n${JSON.stringify(opts?.provider?.headers)}`;
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);
     if (method === "sendTransaction") return post(...args);
@@ -802,7 +805,16 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
         return post(...args);
       });
     const isRepeatable = typeof method === "string" && isRead(method);
-    const ask = (): Promise<RpcResponse> => (isRepeatable ? againIfCut(send, wasCut) : send());
+    const read = async (): Promise<RpcResponse> => {
+      const { data } = await againIfCut(send, wasCut);
+      return { data };
+    };
+    const ask = (): Promise<RpcResponse> =>
+      isRepeatable
+        ? sharedReads.read(`${provider}\n${JSON.stringify(args[1])}`, read, (answer) =>
+            timed(rpcTimingKey(method), answer)
+          )
+        : send();
     const onOlder = (behind: number): void => {
       logger.warn({ message: "older rpc answer", from: server.serverURL.hostname, method, behind });
       // This far apart there is nothing to wait for. An RPC with others to take its place has passed

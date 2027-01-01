@@ -50,9 +50,9 @@ const A = "https://rpc-a.test";
 const B = "https://rpc-b.test";
 const LATEST = 50_000;
 const ACCOUNT = Keypair.random().publicKey();
-const KEY = xdr.LedgerKey.account(
-  new xdr.LedgerKeyAccount({ accountId: Keypair.random().xdrAccountId() })
-);
+const keyOf = (): xdr.LedgerKey =>
+  xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.random().xdrAccountId() }));
+const KEY = keyOf();
 
 interface Call {
   host: string;
@@ -124,7 +124,7 @@ const probesOf = (calls: Call[]): string[] =>
 const readsOf = (calls: Call[]): string[] =>
   calls.filter(({ method }) => method !== "getHealth").map(({ host }) => host);
 
-const read = () => getRpcServer("testnet").getLedgerEntries(KEY);
+const read = (key = KEY) => getRpcServer("testnet").getLedgerEntries(key);
 const probe = () => inRequestContext(() => pinRpcProvider("testnet"));
 const showing = <T>(run: () => Promise<T>): Promise<T> =>
   inRequestContext(() => runBuildingNothing(run));
@@ -195,7 +195,7 @@ test("a read leaves beside the probe, and its answer is the one the caller gets"
     );
     const calls = fakeRpc({ [A]: handler, [B]: well });
     await showing(async () => {
-      const reads = Promise.all([read(), read()]);
+      const reads = Promise.all([read(), read(keyOf())]);
       await settle();
       expect([comes, readsOf(calls)]).toEqual([comes, [A, A]]);
       release();
@@ -629,7 +629,7 @@ test("a read that would stand in line on a paced provider waits for the probe in
     const { handler, release } = held(behind);
     const calls = fakeRpc({ [paced]: handler, [B]: well });
     await showing(async () => {
-      const reads = Promise.all(Array.from({ length: 6 }, read));
+      const reads = Promise.all(Array.from({ length: 6 }, () => read(keyOf())));
       await settle();
       // The probe has the fourth place.
       expect(readsOf(calls)).toEqual([paced, paced, paced]);

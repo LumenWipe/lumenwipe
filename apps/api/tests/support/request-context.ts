@@ -1,7 +1,7 @@
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import type { Request, Response } from "express";
-import { requestContextMiddleware } from "@/common/request-context";
+import { requestContextMiddleware, runBuildingNothing } from "@/common/request-context";
 
 /** A real, unconnected Node request and response for driving the request-context middleware. */
 export function requestPair(): { req: Request; res: Response } {
@@ -27,6 +27,11 @@ export function inRequestContext<T>(
       run().then(resolve, reject);
     })
   );
+}
+
+/** Runs `run` in a request of its own that only shows what it reads, as an analysis or a plan. */
+export function showing<T>(run: () => Promise<T>, deadlineMs?: number): Promise<T> {
+  return inRequestContext(() => runBuildingNothing(run), deadlineMs);
 }
 
 /** Runs `run` inside a request that asked for `language`. */
