@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { createDeadline } from "@/common/deadline";
 import {
   currentUpstreamCalls,
+  currentUpstreamMs,
   isRequestOver,
   requestContextMiddleware,
   runBuildingNothing,
 } from "@/common/request-context";
 import { SharedReads } from "@/common/shared-reads";
+import { HORIZON_TIMEOUT_MS } from "@/config/constants";
 import { RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
 import { horizonGet } from "@/lib/stellar/horizon-http";
 import { getRpcServer, pinRpcProvider, resetRpcProviders } from "@/lib/stellar/rpc";
@@ -17,8 +20,9 @@ import {
   upstreamGetJson,
   type UpstreamOptions,
 } from "@/lib/stellar/upstream-client";
-import { fakeFetch } from "../support/fetch";
+import { fakeFetch, neverAnswers } from "../support/fetch";
 import { inRequestContext, requestPair } from "../support/request-context";
+import { virtualTime } from "./fixtures/virtual-time";
 
 const settle = (): Promise<void> => Bun.sleep(2);
 
@@ -190,6 +194,8 @@ describe("what an analysis and a plan of the same account both read", () => {
     RPC_HEADERS.testnet = real.headers;
   });
 
+  const ANSWERS_AFTER_MS = 5;
+
   /** Answers every call a moment later with what `answer` gives, and lists what was asked. */
   function provider(answer: (asked: string, times: number) => unknown): string[] {
     const calls: string[] = [];
@@ -199,7 +205,7 @@ describe("what an analysis and a plan of the same account both read", () => {
       const asked = body?.method ?? `${origin}${pathname}`;
       calls.push(asked);
       const times = calls.filter((call) => call === asked).length;
-      await Bun.sleep(5);
+      await Bun.sleep(ANSWERS_AFTER_MS);
       if (asked === "getHealth") {
         const closedAt = String(Math.floor(Date.now() / 1000));
         const health = { status: "healthy", latestLedger: LATEST, latestLedgerCloseTime: closedAt };
@@ -216,22 +222,31 @@ describe("what an analysis and a plan of the same account both read", () => {
   const entriesAt = (latestLedger: number) => ({ entries: [], latestLedger });
   const entries = (key = KEY) => getRpcServer("testnet").getLedgerEntries(key);
 
+  /** What `read` gives, and what the access line of its request says: the calls it sent, and whether
+   *  it counts each wait whole and once. */
+  const logged = async <T>(read: () => Promise<T>) => {
+    const startedAt = performance.now();
+    const answer = await read();
+    const tookMs = performance.now() - startedAt;
+    const waits = [...(currentUpstreamMs() ?? [])].map(
+      ([key, ms]) => [key, ms >= ANSWERS_AFTER_MS - 1 && ms <= tookMs] as const
+    );
+    const calls = Object.fromEntries(currentUpstreamCalls() ?? []);
+    return { answer, calls, waited: Object.fromEntries(waits) };
+  };
+
   test("one call to the RPC provider answers both, its health included", async () => {
     const calls = provider(() => entriesAt(LATEST));
-    const counted: Array<number | undefined> = [];
-    const answers = await Promise.all(
-      [1, 2].map(() =>
-        showing(async () => {
-          const { latestLedger } = await entries();
-          counted.push(currentUpstreamCalls()?.get("rpc"));
-          return latestLedger;
-        })
-      )
-    );
-    expect(answers).toEqual([LATEST, LATEST]);
+    const both = await Promise.all([1, 2].map(() => showing(() => logged(() => entries()))));
     expect(calls).toEqual(["getHealth", "getLedgerEntries"]);
-    // The request that asked first is the one that made them.
-    expect(counted.sort()).toEqual([2, undefined]);
+    const answer = { latestLedger: LATEST };
+    // Only the request that asked first made them, and each of the two waited for them.
+    const waited = { "rpc.getHealth": true, "rpc.getLedgerEntries": true };
+    expect(both).toMatchObject([
+      { answer, waited },
+      { answer, waited },
+    ]);
+    expect(both.map((one) => one.calls)).toEqual([{ rpc: 2 }, {}]);
   });
 
   test("reads of other keys, and those of a round that builds, are calls of their own", async () => {
@@ -266,6 +281,16 @@ describe("what an analysis and a plan of the same account both read", () => {
       await pinned.promise;
     }
     settled.resolve();
+    await Promise.all(reads);
+    expect(calls.filter((asked) => asked === "getLedgerEntries")).toHaveLength(2);
+  });
+
+  test("nor do requests that send a provider different headers", async () => {
+    const calls = provider(() => entriesAt(LATEST));
+    const reads = ["one", "another"].map((key) => {
+      RPC_HEADERS.testnet = { authorization: key };
+      return showing(() => entries());
+    });
     await Promise.all(reads);
     expect(calls.filter((asked) => asked === "getLedgerEntries")).toHaveLength(2);
   });
@@ -305,12 +330,53 @@ describe("what an analysis and a plan of the same account both read", () => {
     );
     const heard: number[] = [];
     const deps = { baseUrl: HORIZON, onLedger: (ledger: number) => void heard.push(ledger) };
-    const both = await Promise.all(
-      [1, 2].map(() => showing(() => horizonGet("/accounts/G", deps)))
-    );
-    expect(both).toEqual([{ sequence: "7" }, { sequence: "7" }]);
+    const read = () => logged(() => horizonGet("/accounts/G", deps));
+    const both = await Promise.all([1, 2].map(() => showing(read)));
+    const heardOf = { answer: { sequence: "7" }, waited: { horizon: true } };
+    expect(both).toEqual([
+      { ...heardOf, calls: { horizon: 1 } },
+      { ...heardOf, calls: {} },
+    ]);
     expect(heard).toEqual([LATEST, LATEST]);
     expect(calls).toHaveLength(1);
+  });
+
+  test("each request waits for a shared call as long as its own time allows, and no longer", async () => {
+    const SHORT_MS = 4_000;
+    const clock = virtualTime();
+    try {
+      let startedAt = 0;
+      const sinceStart = (): number => clock.elapsed() - startedAt;
+      const cutAfter: number[] = [];
+      globalThis.fetch = fakeFetch((url, init) => {
+        init?.signal?.addEventListener("abort", () => cutAfter.push(sinceStart()));
+        return neverAnswers(url, init);
+      });
+      const hangs = async (limitMs?: number) => {
+        const deadline = limitMs === undefined ? undefined : createDeadline(limitMs);
+        const error = await outcomeOf(account({ policy: { maxRetries: 0 }, deadline }));
+        expect(error).toMatchObject({ kind: "timeout" });
+        return { after: sinceStart(), timed: currentUpstreamMs()?.has("horizon") };
+      };
+      for (const limits of [
+        [undefined, SHORT_MS],
+        [SHORT_MS, undefined],
+      ]) {
+        startedAt = clock.elapsed();
+        const both = await Promise.all(limits.map((ms) => showing(() => hangs(ms))));
+        expect(both).toEqual(
+          limits.map((ms) => ({ after: ms ?? HORIZON_TIMEOUT_MS, timed: true }))
+        );
+        // One call, which went on for the request that had longer.
+        expect(cutAfter.splice(0)).toEqual([HORIZON_TIMEOUT_MS]);
+      }
+      // Nobody else can wait for the call of a round, so it ends with its read.
+      startedAt = clock.elapsed();
+      await inRequestContext(() => hangs(SHORT_MS));
+      expect(cutAfter).toEqual([SHORT_MS]);
+    } finally {
+      clock.restore();
+    }
   });
 
   test("an account that does not exist, a refusal and an outage are the answer of both", async () => {

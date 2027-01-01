@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import { Asset, Keypair, xdr } from "@stellar/stellar-sdk";
+import { runBuildingNothing } from "@/common/request-context";
+import { REQUEST_DEADLINE_MS } from "@/config/constants";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
 import { readAccountStateFrom, type AccountReadOptions } from "@/lib/stellar/account-state";
 import type { HorizonDeps } from "@/lib/stellar/horizon-http";
 import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
 import {
+  ACCOUNT_INDEX_RESERVE_MS,
   defaultAccountIndex,
   readIndexedAccount,
   type AccountIndex,
@@ -14,8 +17,9 @@ import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AccountNotFoundError } from "@/lib/utils/errors";
 import { inRequestContext } from "../support/request-context";
 import { fakeFetch } from "../support/fetch";
-import { fakeClock, fakeProviders, hang, type FakeAnswer } from "./fixtures/fake-providers";
+import { fakeProviders, hang, type FakeAnswer } from "./fixtures/fake-providers";
 import { OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
+import { virtualTime } from "./fixtures/virtual-time";
 
 const ADDRESS = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -332,15 +336,14 @@ const down = (): FakeAnswer => ({ status: 500 });
 
 function read(
   hosts: Parameters<typeof fakeProviders>[0],
-  over: AccountReadOptions & { deadline?: HorizonDeps["deadline"] } = {}
+  over: AccountReadOptions & { retries?: boolean } = {}
 ) {
   const fake = fakeProviders(hosts);
-  const { deadline, ...options } = over;
+  const { retries, ...options } = over;
   const deps = Object.keys(hosts).map((host): HorizonDeps => ({
     baseUrl: `https://${host}`,
     fetch: fake.fetch,
-    deadline,
-    client: { policy: { maxRetries: 0 }, random: () => 0 },
+    client: { ...(!retries && { policy: { maxRetries: 0 } }), random: () => 0 },
   }));
   return readAccountStateFrom(ADDRESS, "testnet", deps[0]!, NO_DEFI, {
     ...OFFLINE_SOROBAN_TOKENS,
@@ -396,16 +399,29 @@ test("a provider's 'no such account' is the answer, and the index is not asked",
   expect(accountIndex.calls).toBe(0);
 });
 
-test("providers that hang leave the index time to answer", async () => {
-  const clock = fakeClock(40_000);
-  try {
-    const state = await read(
-      { a: hang, b: hang },
-      { accountIndex: holding(), deadline: clock.deadline, recentCloseActivity: true }
-    );
-    expect(state.claimableBalancesUnknown).toBe(true);
-    expect(clock.elapsed()).toBeLessThan(30_000);
-  } finally {
-    clock.restore();
+test("providers that hang leave the index its time, whoever else waits for them", async () => {
+  const hosts = { a: hang, b: hang };
+  for (const requests of [["analysis"], ["analysis", "plan"], ["plan", "analysis"]]) {
+    const clock = virtualTime();
+    try {
+      const ended = await Promise.all(
+        requests.map((name) => {
+          // Only an analysis has the index behind it.
+          const accountIndex = name === "analysis" ? holding() : null;
+          const options = { accountIndex, retries: true, recentCloseActivity: true };
+          return inRequestContext(() => runBuildingNothing(() => read(hosts, options))).then(
+            ({ claimableBalancesUnknown }) => [name, claimableBalancesUnknown, clock.elapsed()],
+            (error: unknown) => [name, error instanceof UpstreamError, clock.elapsed()]
+          );
+        })
+      );
+      const at = {
+        analysis: REQUEST_DEADLINE_MS - ACCOUNT_INDEX_RESERVE_MS,
+        plan: REQUEST_DEADLINE_MS,
+      };
+      expect(ended).toEqual(requests.map((name) => [name, true, at[name as keyof typeof at]]));
+    } finally {
+      clock.restore();
+    }
   }
 });

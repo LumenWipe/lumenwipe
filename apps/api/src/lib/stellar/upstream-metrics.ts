@@ -85,6 +85,16 @@ export function startUpstreamTimer(key: UpstreamTimingKey): () => void {
   return () => times.set(key, (times.get(key) ?? 0) + performance.now() - started);
 }
 
+/** Waits for an answer, and times the wait for the current request's access line. */
+export async function timed<T>(key: UpstreamTimingKey, answer: Promise<T>): Promise<T> {
+  const stopTimer = startUpstreamTimer(key);
+  try {
+    return await answer;
+  } finally {
+    stopTimer();
+  }
+}
+
 /** Empties the buffer: the caller owns the returned counts until they are written. */
 export function drainUpstreamCounts(): UpstreamDelta[] {
   const deltas = [...pending.values()];
@@ -101,19 +111,21 @@ export const NO_LONGER_NEEDED = new DOMException("No longer needed", "AbortError
 
 /**
  * Wraps a fetch so every attempt is counted, and timed until its response headers arrive, whichever
- * client or retry policy sits above it.
+ * client or retry policy sits above it. A client whose attempts several requests may wait for times
+ * the wait of each one itself.
  */
 export function countedFetch(
   upstream: Exclude<Upstream, "rpc">,
   network: MetricNetwork,
-  doFetch: typeof globalThis.fetch
+  doFetch: typeof globalThis.fetch,
+  isTimed = true
 ): typeof globalThis.fetch {
   const counted = async (
     input: Parameters<typeof globalThis.fetch>[0],
     init?: RequestInit
   ): Promise<Response> => {
     recordUpstream(network, upstream, "requests");
-    const stopTimer = startUpstreamTimer(upstream);
+    const stopTimer = isTimed ? startUpstreamTimer(upstream) : undefined;
     try {
       const res = await doFetch(input, init);
       if (res.status === 429) recordUpstream(network, upstream, "rate_limited");
@@ -124,7 +136,7 @@ export function countedFetch(
       if (cut) recordUpstream(network, upstream, "timeouts");
       throw error;
     } finally {
-      stopTimer();
+      stopTimer?.();
     }
   };
   return counted as typeof globalThis.fetch;

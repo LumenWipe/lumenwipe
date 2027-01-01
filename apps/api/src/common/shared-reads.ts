@@ -21,14 +21,22 @@ interface Underway {
 export class SharedReads {
   private readonly underway = new Map<string, Underway>();
 
-  /** Runs `read`, or waits for the one that asks the same. Its answer has to be plain data: whoever
-   *  waits for the read of another request gets a copy. */
-  async read<T>(key: string, read: () => Promise<T>): Promise<T> {
+  /**
+   * Runs `read`, or waits for the one that asks the same, in the way `wait` says. Another request may
+   * still wait for a read that the one that made it has given up on, so only the budget of that whole
+   * request may cut it short. Its answer has to be plain data: whoever waits for the read of another
+   * request gets a copy.
+   */
+  async read<T>(
+    key: string,
+    read: () => Promise<T>,
+    wait: (answer: Promise<T>) => Promise<T> = (answer) => answer
+  ): Promise<T> {
     if (!isBuildingNothing()) return read();
     const deadline = currentDeadline();
     const other = this.underway.get(key);
     if (other && endTogether(other.deadline, deadline)) {
-      return structuredClone((await other.work.join()) as T);
+      return structuredClone(await wait(other.work.join() as Promise<T>));
     }
     const work = shareWork(read);
     const mine: Underway = { work, deadline };

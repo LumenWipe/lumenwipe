@@ -12,11 +12,11 @@ import {
   REQUEST_DEADLINE_MS,
   SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
 } from "@/config/constants";
-import { createDeadline, type Deadline } from "@/common/deadline";
-import { currentDeadline } from "@/common/request-context";
+import { createDeadline, untilOver, type Deadline } from "@/common/deadline";
+import { currentDeadline, isBuildingNothing } from "@/common/request-context";
 import { SharedReads } from "@/common/shared-reads";
 import type { Network } from "@/config/networks";
-import { countedFetch, recordUpstream, type Upstream } from "./upstream-metrics";
+import { countedFetch, recordUpstream, timed, type Upstream } from "./upstream-metrics";
 import { english, localized, text, type Text } from "@/i18n/text";
 
 export type UpstreamErrorKind = "rate_limited" | "timeout" | "unavailable" | "bad_response";
@@ -260,7 +260,7 @@ function failWith(error: UpstreamError, upstream: Upstream, network?: Network): 
  * Retries 5xx, timeouts and network faults; any other status is `bad_response` at once. A 429
  * is not retried: it holds every read to that origin, from any caller, until its `Retry-After`
  * passes, or `RATE_LIMIT_HOLD_MS` without one, and reads during the hold fail as `rate_limited`
- * without a request. Each attempt is bounded by the smaller of the per-attempt limit and what is left of the
+ * without a request. Each attempt is waited for no longer than the per-attempt limit and what is left of the
  * deadline, and no backoff sleeps past the deadline.
  */
 export async function upstreamGetJson<T>(
@@ -271,8 +271,11 @@ export async function upstreamGetJson<T>(
   const policy = { ...DEFAULT_UPSTREAM_POLICY, ...options.policy };
   const { target, network } = options;
   const upstream: Upstream = target === "paths" ? "paths" : "horizon";
-  const doFetch = countedFetch(upstream, network ?? "unknown", options.fetch ?? globalThis.fetch);
+  const send = options.fetch ?? globalThis.fetch;
+  const doFetch = countedFetch(upstream, network ?? "unknown", send, false);
   const deadline = resolveDeadline(options.deadline);
+  // Another request may still wait for an attempt when the time of this read is over.
+  const budget = (isBuildingNothing() && currentDeadline()) || deadline;
   const random = options.random ?? Math.random;
   const sleep = options.sleep ?? pause;
   const now = options.now ?? Date.now;
@@ -287,9 +290,9 @@ export async function upstreamGetJson<T>(
 
   const ask = async (): Promise<Outcome> => {
     const controller = new AbortController();
-    const limitMs = Math.min(policy.perAttemptMs, deadline.remainingMs());
+    const limitMs = Math.min(policy.perAttemptMs, budget.remainingMs());
     const timer = setTimeout(() => controller.abort(), limitMs);
-    const signal = AbortSignal.any([controller.signal, deadline.signal]);
+    const signal = AbortSignal.any([controller.signal, budget.signal]);
     try {
       const res = await doFetch(url, {
         headers: { Accept: "application/json", ...headers },
@@ -337,7 +340,11 @@ export async function upstreamGetJson<T>(
     if (deadline.signal.aborted || deadline.remainingMs() <= 0) fail("timeout");
     if ((heldUntil.get(resolved.origin) ?? 0) > now()) fail("rate_limited");
 
-    const outcome = await sharedReads.read(key, ask);
+    const attempted = sharedReads.read(key, ask);
+    const outcome = await timed(
+      upstream,
+      untilOver(attempted, deadline, () => fail("timeout"))
+    );
     if (outcome.ok) {
       if (outcome.headers) options.onHeaders?.(new Headers(outcome.headers));
       return outcome.body as T | null;

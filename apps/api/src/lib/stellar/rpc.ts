@@ -13,6 +13,7 @@ import {
   RPC_SIMULATE_TIMEOUT_MS,
 } from "@/config/constants";
 import { rpcRateLimit } from "@/config/rpc-limits";
+import { untilOver } from "@/common/deadline";
 import {
   currentDeadline,
   currentProviderPins,
@@ -31,7 +32,7 @@ import {
   UpstreamError,
   type UpstreamErrorKind,
 } from "./upstream-client";
-import { recordUpstream, rpcTimingKey, startUpstreamTimer } from "./upstream-metrics";
+import { recordUpstream, rpcTimingKey, startUpstreamTimer, timed } from "./upstream-metrics";
 
 const logger = new Logger("rpc");
 
@@ -364,12 +365,8 @@ export function nextRpcServer(network: Network): rpc.Server | null {
 function raceDeadline<T>(call: Promise<T>): Promise<T> {
   const deadline = currentDeadline();
   if (!deadline) return call;
-  return new Promise<T>((resolve, reject) => {
-    const expire = (): void => reject(new UpstreamError("timeout", "rpc"));
-    // Before the aborted check: a rejection nothing handles would end the process.
-    call.then(resolve, reject).finally(() => deadline.signal.removeEventListener("abort", expire));
-    if (deadline.signal.aborted) return expire();
-    deadline.signal.addEventListener("abort", expire, { once: true });
+  return untilOver(call, deadline, () => {
+    throw new UpstreamError("timeout", "rpc");
   });
 }
 
@@ -794,6 +791,7 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
   const url = String(server.serverURL);
   const newestKey = `newest-ledger:${url}`;
+  const provider = `${url}\n${JSON.stringify(opts?.provider?.headers)}`;
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);
     if (method === "sendTransaction") return post(...args);
@@ -812,7 +810,11 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
       return { data };
     };
     const ask = (): Promise<RpcResponse> =>
-      isRepeatable ? sharedReads.read(`${url}\n${JSON.stringify(args[1])}`, read) : send();
+      isRepeatable
+        ? sharedReads.read(`${provider}\n${JSON.stringify(args[1])}`, read, (answer) =>
+            timed(rpcTimingKey(method), answer)
+          )
+        : send();
     const onOlder = (behind: number): void => {
       logger.warn({ message: "older rpc answer", from: server.serverURL.hostname, method, behind });
       // This far apart there is nothing to wait for. An RPC with others to take its place has passed
