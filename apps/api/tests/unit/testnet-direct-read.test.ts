@@ -173,9 +173,12 @@ const BACKSTOP = "CBDVWXT433PRVTUNM56C3JREF3HIZHRBA64NB2C3B2UNCKIS65ZYCLZA";
 const BACKSTOP_WASM_HASH = "c1f4502a757e25c611f5a159bc1ab0eef64085adac6c68123dca66e87faffbc2";
 const BACKSTOP_TOKEN = "CA5UTUUPHYL5K22UBRUVC37EARZUGYOSGK3IKIXG2JLCC5ZZLI4BDWDM";
 
-const balanceLedgerKey = (): Extract<xdr.LedgerKey, { type: "contractData" }> => {
+const balanceLedgerKey = (
+  backstop = BACKSTOP,
+  pool = BLEND_POOL
+): Extract<xdr.LedgerKey, { type: "contractData" }> => {
   const key = xdr.LedgerKey.fromXdr(
-    UserBalance.ledgerKey(BACKSTOP, BLEND_POOL, USER).toXDR("base64"),
+    UserBalance.ledgerKey(backstop, pool, USER).toXDR("base64"),
     "base64"
   );
   if (key.type !== "contractData") throw new Error("expected a contract data key");
@@ -183,11 +186,15 @@ const balanceLedgerKey = (): Extract<xdr.LedgerKey, { type: "contractData" }> =>
 };
 
 /** The backstop's `UserBalance(pool, user)` entry: shares not queued plus queued withdrawals. */
-function backstopBalanceEntry(shares: bigint, q4w: Array<[bigint, number]>) {
-  const key = balanceLedgerKey().contractData.key;
+function backstopBalanceEntry(
+  shares: bigint,
+  q4w: Array<[bigint, number]>,
+  backstop = BACKSTOP,
+  pool = BLEND_POOL
+) {
   return contractDataEntry(
-    BACKSTOP,
-    key,
+    backstop,
+    balanceLedgerKey(backstop, pool).contractData.key,
     structVal({
       shares: i128Val(shares),
       q4w: xdr.ScVal.scvVec(
@@ -198,10 +205,8 @@ function backstopBalanceEntry(shares: bigint, q4w: Array<[bigint, number]>) {
     })
   );
 }
-const backstopInstance = () =>
-  contractInstanceEntry(BACKSTOP, BACKSTOP_WASM_HASH, [
-    [symbolVal("BToken"), addressVal(BACKSTOP_TOKEN)],
-  ]);
+const backstopInstance = (backstop = BACKSTOP, token = BACKSTOP_TOKEN) =>
+  contractInstanceEntry(backstop, BACKSTOP_WASM_HASH, [[symbolVal("BToken"), addressVal(token)]]);
 const blendEntries = () => [
   registryEntry(),
   registryEntry({ kind: "backstop", address: BACKSTOP, wasmHash: BACKSTOP_WASM_HASH }),
@@ -235,33 +240,39 @@ test("a backstop deposit is read from the backstop for every registered pool: sh
   ]);
 });
 
-test("with two backstops of one version, a deposit is read from the one that holds it, in that one's own token", async () => {
-  const other = StrKey.encodeContract(Buffer.alloc(32, 21));
-  const otherToken = StrKey.encodeContract(Buffer.alloc(32, 22));
-  const result = await detectDefiPositionsViaDirectRead(USER, "testnet", {
-    rpc: mockRpc([
-      contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH),
-      contractInstanceEntry(other, BACKSTOP_WASM_HASH, [
-        [symbolVal("BToken"), addressVal(otherToken)],
-      ]),
-      backstopInstance(),
-      backstopBalanceEntry(5_0000000n, []),
-    ]),
-    registryEntries: [
-      registryEntry(),
-      registryEntry({ kind: "backstop", address: other, wasmHash: BACKSTOP_WASM_HASH }),
-      registryEntry({ kind: "backstop", address: BACKSTOP, wasmHash: BACKSTOP_WASM_HASH }),
-    ],
-  });
-  expect(result.unrecognizedPositions).toEqual([]);
-  expect(result.positions).toEqual([
-    expect.objectContaining({
-      contractAddress: BLEND_POOL,
-      assetAddress: BACKSTOP_TOKEN,
-      bTokenAmount: "50000000",
-      isBackstop: true,
-    }),
+test("with two backstops of one version, each deposit is read from the one that holds it, in that one's own token", async () => {
+  const [otherPool, other, otherToken] = [20, 21, 22].map((n) =>
+    StrKey.encodeContract(Buffer.alloc(32, n))
+  );
+  const rpc = mockRpc([
+    contractInstanceEntry(BLEND_POOL, BLEND_WASM_HASH),
+    contractInstanceEntry(otherPool!, BLEND_WASM_HASH),
+    backstopInstance(),
+    backstopInstance(other, otherToken),
+    backstopBalanceEntry(5_0000000n, []),
+    backstopBalanceEntry(3_0000000n, [], other, otherPool),
   ]);
+  const backstops = [BACKSTOP, other!].map((address) =>
+    registryEntry({ kind: "backstop", address, wasmHash: BACKSTOP_WASM_HASH })
+  );
+  const pools = [registryEntry(), registryEntry({ address: otherPool })];
+  for (const registryEntries of [[...pools, ...backstops], [...pools, ...backstops].reverse()]) {
+    const { positions, unrecognizedPositions } = await detectDefiPositionsViaDirectRead(
+      USER,
+      "testnet",
+      { rpc, registryEntries }
+    );
+    expect(unrecognizedPositions).toEqual([]);
+    expect(positions).toHaveLength(2);
+    for (const [contractAddress, assetAddress, bTokenAmount] of [
+      [BLEND_POOL, BACKSTOP_TOKEN, "50000000"],
+      [otherPool, otherToken, "30000000"],
+    ]) {
+      expect(positions).toContainEqual(
+        expect.objectContaining({ contractAddress, assetAddress, bTokenAmount, isBackstop: true })
+      );
+    }
+  }
 });
 
 test("no backstop entry, or an empty one, is no position; an unreadable one or a backstop without its token is flagged", async () => {

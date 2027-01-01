@@ -198,8 +198,9 @@ has four live pool code hashes among its factory's pools, so all four are regist
 Phoenix pools go further: the web lets an exit move the account's XLM, classic assets or held
 tokens only through a contract this file names, and a Blend repay or a Phoenix withdrawal does, so
 each live mainnet pool is listed by address. A Blend pool is added only when its instance runs the
-registered V1 or V2 pool hash and its factory's `is_pool` returns true (candidates: the reward zone
-of each registered backstop, `blend-utils`, and the directory's `Blend Pool` entries), together with
+registered V1 or V2 pool hash and its factory's `is_pool` returns true (candidates: the pools in use
+that the on-chain monitors report, the reward zones of the backstops in `blend-utils` and on
+`docs.blend.capital/mainnet-deployments`, and the directory's `Blend Pool` entries), together with
 the backstop it names and the factory that deployed it if they are not listed yet; a Phoenix pool
 only when it is a directory `Phoenix Pool` or listed by the factory's `query_pools`, runs a
 registered pool hash, and is listed together with the stake contract its `CONFIG` names, since

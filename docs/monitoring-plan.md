@@ -98,7 +98,7 @@ run). What each protocol's mainnet rows contribute today, from `contract-registr
 
 | Protocol | Mainnet entries compared on the hourly schedule                | Status                                                                                                                                                               |
 | -------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Blend    | factory, backstop and pool, versions v1 and v2                 | Active. The same test also checks that each Blend factory deploys the registered pool code, and that Blend pays emissions to no pool or backstop missing here.       |
+| Blend    | factory, backstop and pool, versions v1 and v2                 | Active. The same test also checks that each Blend factory deploys the registered pool code, and that every pool in use that runs it is listed here.                  |
 | Aquarius | router and the three pool types                                | Active. The same test also checks the router's current pool hashes against the registry.                                                                             |
 | Soroswap | factory, pair, router and aggregator                           | Active for the registry hash comparison. No deployer check.                                                                                                          |
 | Phoenix  | pool and stake contracts, versions v1, v2 and blended          | Active for the registry hash comparison. No deployer check. Phoenix's exit also calls a stake contract, so a stake upgrade is covered by this row.                   |
@@ -106,16 +106,16 @@ run). What each protocol's mainnet rows contribute today, from `contract-registr
 | XOXNO    | the swap aggregator (conversion quotes, not an exit)           | Active for the registry hash comparison, for the same reason as xBull's router.                                                                                      |
 | FxDAO    | the mainnet vault (wind-down code, `evict` and `upgrade` only) | Active for the registry hash comparison. No exit is built against it.                                                                                                |
 
-Nothing in this table is a new monitor: it records what the existing scheduled comparison covers, and where it
-does not.
+The table records what the scheduled comparison covers, and where it does not.
 
 The testnet entries (Blend, Aquarius, Soroswap, Phoenix and FxDAO) are compared on the same schedule since
 2026-12-08. Before that they were only read by the integration suite on pull requests, so an upstream upgrade
 on testnet went unseen until the next pull request: the testnet Aquarius router, pool codes and shared-release
 owner were upgraded in place on 2026-12-08 and nothing reported it. A testnet entry that drifts halts testnet
 exits at the registry gate just as a mainnet one does, and a testnet reset that removes a contract shows here
-first. The deployer checks in the table are mainnet only. The one on who Blend pays emissions to runs in this
-workflow and not on pull requests, because another protocol's new pool must not hold one up.
+first. The deployer checks in the table are mainnet only. The one on the Blend pools in use, which looks at
+the events of the last twelve hours, runs in this workflow and not on pull requests, because a pool that
+somebody else deploys must not hold one up.
 
 ### How the live ones run
 

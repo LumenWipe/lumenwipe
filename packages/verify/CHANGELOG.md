@@ -26,8 +26,7 @@ release is cut.
   pools can take their code from after the upgrade they announced
   (`CAUJNVN5DWOBCKLV5KPR3KRQBKRI7L2X7VOUAWF5FDISVSQNXCEYITPJ`), as an `executable-owner`, and names it in
   the new fields `announcedExecutableOwner` and `announcedExecutableTag` of the three pool entries. An
-  `executable-owner` is never a contract an exit may touch. The other addresses are unchanged, and so
-  is verification.
+  `executable-owner` is never a contract an exit may touch, so this changes nothing in verification.
 
 ## [0.11.0] - 2026-12-30
 

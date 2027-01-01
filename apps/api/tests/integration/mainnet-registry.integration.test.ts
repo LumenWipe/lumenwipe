@@ -152,34 +152,6 @@ test.skipIf(!RUN_INTEGRATION)(
   120_000
 );
 
-/** What a Blend backstop's instance names, and the pools its reward zone holds. */
-async function readBlendBackstops(
-  backstops: string[]
-): Promise<Array<{ emitter: string; rewardZone: string[] }>> {
-  const instances = backstops.map((backstop) => new Contract(backstop).getFootprint());
-  const zones = backstops.map((backstop) =>
-    xdr.LedgerKey.contractData(
-      new xdr.LedgerKeyContractData({
-        contract: new Address(backstop).toScAddress(),
-        key: xdr.ScVal.scvSymbol("RZ"),
-        durability: xdr.ContractDataDurability.persistent,
-      })
-    )
-  );
-  const entries = await entriesByKey([...instances, ...zones]);
-  return backstops.map((_, i) => {
-    const instance = entries.get(instances[i]!.toXdr("base64"))!;
-    const zone = entries.get(zones[i]!.toXdr("base64"));
-    const emitter = instanceOfEntry(instance).storage!.find(
-      (e) => scValToNative(e.key) === "Emitter"
-    )!;
-    return {
-      emitter: scValToNative(emitter.val) as string,
-      rewardZone: zone ? (scValToNative(contractDataEntry(zone).val) as string[]) : [],
-    };
-  });
-}
-
 // A deposit that backs a pool is read from the registered backstops and withdrawn through the one
 // the pool names. A pool listed without its own backstop would show no deposit at all.
 test.skipIf(!RUN_INTEGRATION)(
@@ -199,22 +171,42 @@ test.skipIf(!RUN_INTEGRATION)(
   120_000
 );
 
-// Blend adds a pool, or moves to another backstop, without this registry. A position in a pool that
-// is missing here is neither shown nor exited, so the monitors report it. Only they do: what another
-// protocol deploys must not hold up a pull request.
+/** What a Blend pool publishes when somebody puts funds into it or takes them out. */
+const BLEND_POOL_EVENTS = ["supply", "supply_collateral", "withdraw", "withdraw_collateral"];
+/** About twelve hours. One `getEvents` call looks at 10,000 at most. */
+const LEDGERS_LOOKED_BACK = 9_000;
+
+// Anyone can deploy a pool from Blend's factories, and Blend itself moves to new ones. A position in a
+// pool that is missing here is neither shown nor exited, so the monitors report a pool once somebody
+// uses it. Only they do: what others deploy must not hold up a pull request.
 test.skipIf(!RUN_INTEGRATION || !process.env.REGISTRY_STATUS_FILE)(
-  "every mainnet pool and backstop that Blend pays emissions to is in the registry",
+  "every mainnet pool in use that runs Blend's registered code is in the registry",
   readStatus.watch(async () => {
-    const blend = entriesForProtocol("mainnet", "blend");
-    const listed = new Set(blend.map((e) => e.address));
-    const backstops = await readBlendBackstops(
-      blend.filter((e) => e.kind === "backstop").map((e) => e.address)
+    const rpc = getRpcServer("mainnet");
+    const { events } = await onceMoreIfRateLimited(async () =>
+      rpc.getEvents({
+        startLedger: (await rpc.getLatestLedger()).sequence - LEDGERS_LOOKED_BACK,
+        filters: [
+          {
+            type: "contract",
+            topics: BLEND_POOL_EVENTS.map((name) => [
+              xdr.ScVal.scvSymbol(name).toXdr("base64"),
+              "**",
+            ]),
+          },
+        ],
+        limit: 10_000,
+      })
     );
-    const emitters = [...new Set(backstops.map((backstop) => backstop.emitter))];
-    const paid = (await instanceStorages(emitters)).map((s) => s.get('"Backstop"') as string);
-    const pools = backstops.flatMap((backstop) => backstop.rewardZone);
-    expect(pools.length).toBeGreaterThan(0);
-    expect([...paid, ...pools].filter((address) => !listed.has(address))).toEqual([]);
+    const contracts = [...new Set(events.map((event) => event.contractId!.contractId()))];
+    const codes = await onceMoreIfRateLimited(() => readLiveCodes(rpc, contracts));
+    const pools = entriesForProtocol("mainnet", "blend").filter((e) => e.kind === "pool");
+    const inUse = contracts.filter((contract) => {
+      const code = codes.get(contract);
+      return code && pools.some((pool) => codeMatchesEntry(pool, code));
+    });
+    expect(inUse.length).toBeGreaterThan(0);
+    expect(inUse.filter((contract) => !pools.some((e) => e.address === contract))).toEqual([]);
   }),
   120_000
 );
