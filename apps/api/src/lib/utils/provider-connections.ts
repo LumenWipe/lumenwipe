@@ -2,6 +2,15 @@ import { TLSSocket } from "node:tls";
 import { Agent, buildConnector, Pool, setGlobalDispatcher } from "undici";
 import { horizonProviders, VALID_NETWORKS } from "@/config/networks";
 
+/** The major version of the undici package. Node's `fetch` takes its dispatchers only while the undici
+ *  inside Node has the same one: with another, a request that names one fails before it leaves. */
+const UNDICI_MAJOR = "8";
+
+/** Whether the `fetch` of this process takes what is made here. Bun has no undici and ignores it. */
+export function takesDispatchers(own: string | undefined = process.versions.undici): boolean {
+  return own === undefined || own.startsWith(`${UNDICI_MAJOR}.`);
+}
+
 /** How long a connection that nobody uses is kept. Node's own four seconds end before the same person
  *  asks for anything else, and a new connection costs two or three trips to the provider. */
 const IDLE_MS = 240_000;
@@ -47,9 +56,13 @@ export const newConnection = new Agent({ ...http1, pipelining: 0 });
 /**
  * Sets how every `fetch` of this process reaches a provider, the ones of the Stellar SDK included.
  * They speak HTTP/1.1: over HTTP/2 the calls made at once share one connection, and the RPC providers
- * answer a few of them first and the rest one trip later.
+ * answer a few of them first and the rest one trip later. On a Node with another undici it leaves
+ * them as they are, and returns what to warn about.
  */
-export function keepProviderConnections(): void {
+export function keepProviderConnections(own = process.versions.undici): string | null {
+  if (!takesDispatchers(own)) {
+    return `connections to the providers are not kept: this Node has undici ${own}, not ${UNDICI_MAJOR} (the Node for the API is in .tool-versions)`;
+  }
   setGlobalDispatcher(
     new Agent({
       ...http1,
@@ -57,4 +70,5 @@ export function keepProviderConnections(): void {
         new Pool(origin, { ...options, keepAliveTimeout: idleLimitMs(String(origin)) }),
     })
   );
+  return null;
 }

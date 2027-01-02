@@ -23,7 +23,7 @@ import {
 import { SharedReads } from "@/common/shared-reads";
 import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
-import { newConnection } from "@/lib/utils/provider-connections";
+import { newConnection, takesDispatchers } from "@/lib/utils/provider-connections";
 import { parseLedgerCloseTime } from "./claim-predicates";
 import { recordProviderFailover } from "./provider-failover";
 import {
@@ -844,7 +844,8 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);
     if (method === "sendTransaction") {
-      return post(args[0], args[1], { fetchOptions: { dispatcher: newConnection } });
+      const fetchOptions = takesDispatchers() ? { dispatcher: newConnection } : {};
+      return post(args[0], args[1], { fetchOptions });
     }
     const readSoFar = currentProviderPins();
     const shown = (key: string): number => (readSoFar?.get(key) as number | undefined) ?? 0;

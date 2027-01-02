@@ -37,6 +37,11 @@ jobs:
         with:
           bun-version: "1.5.0"
 
+      # The API below runs on the Node it runs on in production, and not on the runner's own.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .tool-versions
+
       - run: bun install --frozen-lockfile
 
       # The headless example signs only what @lumenwipe/verify accepts, imported from its built
@@ -108,10 +113,6 @@ jobs:
       # page's package.json from npm instead, where a peer bumped on main but never released leaves
       # `npm install` failing. So install it exactly as written, outside the workspace, and run the
       # same script on what npm serves.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-
       - name: Install the quickstart from npm and close a throwaway account with it
         run: |
           set -euo pipefail

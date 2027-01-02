@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import {
   Account,
@@ -43,7 +43,7 @@ import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { submitAndWait } from "@/lib/stellar/submit";
 import { CUT_WITHIN_MS, UpstreamError } from "@/lib/stellar/upstream-client";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
-import { newConnection } from "@/lib/utils/provider-connections";
+import * as connections from "@/lib/utils/provider-connections";
 import { fakeFetch } from "../support/fetch";
 import { ReadStatusRecorder } from "../support/read-status";
 import { feeStats } from "../support/rpc-fixtures";
@@ -188,6 +188,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  mock.restore();
   resetRpcProviders();
   setSystemTime();
   globalThis.fetch = realFetch;
@@ -421,11 +422,22 @@ test("a send goes out on a new connection, and every read on the kept ones", asy
       ]);
     });
     const sends = calls.filter(({ method }) => method === "sendTransaction");
-    expect(sends.map(({ dispatcher }) => dispatcher)).toEqual([newConnection]);
+    expect(sends.map(({ dispatcher }) => dispatcher)).toEqual([connections.newConnection]);
     const reads = calls.filter(({ method }) => method !== "sendTransaction");
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.every(({ dispatcher }) => dispatcher === undefined)).toBe(true);
   }
+});
+
+test("a send names no connection where fetch would refuse it", async () => {
+  spyOn(connections, "takesDispatchers").mockReturnValue(false);
+  const pending = { result: { status: "PENDING", hash: "ab".repeat(32), latestLedger: 100 } };
+  const lone = useLoneProvider();
+  const calls = fakeRpc({ [lone]: () => pending });
+  await inRequestContext(() => getRpcServer("testnet").sendTransaction(signedTransaction()));
+  expect(calls.map(({ method, dispatcher }) => [method, dispatcher])).toEqual([
+    ["sendTransaction", undefined],
+  ]);
 });
 
 test("a rate-limited by-hash check before a submit sends nothing", async () => {
