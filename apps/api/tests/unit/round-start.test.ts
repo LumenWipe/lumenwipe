@@ -177,32 +177,45 @@ describe("an early look at the account", () => {
     globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
     const now = new Date();
     setSystemTime(now);
-    const round = startRound(HOLDER, DEST, "testnet");
-    round.onEntries(account());
-    expect(await outcomeOf(round.look(account()))).toBe("100");
-    ledger = MOVED;
-    setSystemTime(new Date(now.getTime() + age));
-    expect(await outcomeOf(round.look(account()))).toBe(outcome);
+    await inRequestContext(async () => {
+      const round = startRound(HOLDER, DEST, "testnet");
+      round.onEntries(account());
+      expect(await outcomeOf(round.look(account()))).toBe("100");
+      ledger = MOVED;
+      setSystemTime(new Date(now.getTime() + age));
+      expect(await outcomeOf(round.look(account()))).toBe(outcome);
+    });
   });
 
-  test("is as old as its question, however late the answer", async () => {
+  /** How often the ledger is asked for the account, when each answer takes `answerMs` and the round
+   *  builds `buildsAfterMs` after the first question. */
+  async function looksWith(answerMs: number, buildsAfterMs: number): Promise<number> {
     resetRpcProviders();
     const clock = virtualTime();
     try {
       let looks = 0;
       globalThis.fetch = fakeFetch(async (url, init) => {
         if (!isForHorizon(url) && asksForTheAccount(String(init?.body))) looks += 1;
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, answerMs));
         return answerFrom(HOLDS_NOTHING, url, init);
       });
       const round = startRound(HOLDER, DEST, "testnet");
       round.onEntries(account());
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await new Promise((resolve) => setTimeout(resolve, buildsAfterMs));
       await round.look(account());
-      expect(looks).toBe(2);
+      return looks;
     } finally {
       clock.restore();
     }
+  }
+
+  test("is as old as its question, however late the answer", async () => {
+    expect(await inRequestContext(() => looksWith(600, 999))).toBe(1);
+    expect(await inRequestContext(() => looksWith(600, 1_000))).toBe(2);
+  });
+
+  test("is made again when nothing says which ledger is the newest", async () => {
+    expect(await looksWith(1, 1)).toBe(2);
   });
 
   test.each([

@@ -300,12 +300,13 @@ export function pinnedRpcProvider(network: Network): ProviderEndpoint {
   return entry?.probing.settled?.endpoint ?? rpcProviders(network)[0]!;
 }
 
-const newestLedgerKey = (url: URL): string => `newest-ledger:${String(url)}`;
+const newestLedgerKey = (network: Network): string => `newest-ledger:${network}`;
 
-/** The newest ledger any answer of its RPC provider has shown this request, 0 when none has. */
+/** The newest ledger any RPC answer has shown this request. Infinity when nothing says, so that no
+ *  answer is taken for the newest. */
 export function newestLedgerShown(network: Network): number {
-  const key = newestLedgerKey(new URL(pinnedRpcProvider(network).url));
-  return (currentProviderPins()?.get(key) as number | undefined) ?? 0;
+  const newest = currentProviderPins()?.get(newestLedgerKey(network)) as number | undefined;
+  return newest ?? Infinity;
 }
 
 const ledgerKey = (network: Network): string => `ledger:${network}`;
@@ -799,7 +800,7 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   const client = server.httpClient;
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
   const url = String(server.serverURL);
-  const newestKey = newestLedgerKey(server.serverURL);
+  const newestKey = `newest-ledger:${url}`;
   const provider = `${url}\n${JSON.stringify(opts?.provider?.headers)}`;
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);
@@ -835,7 +836,10 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
     };
     const answer = STATE_METHODS.has(method) ? noOlderThan(oldest, url, ask, onOlder) : ask();
     return answer.then((response) => {
-      readSoFar?.set(newestKey, Math.max(shown(newestKey), ledgerOfResponse(response) ?? 0));
+      const ledger = ledgerOfResponse(response) ?? 0;
+      for (const key of [newestKey, newestLedgerKey(network)]) {
+        readSoFar?.set(key, Math.max(shown(key), ledger));
+      }
       return response;
     });
   }) as typeof client.post;
