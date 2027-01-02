@@ -17,7 +17,6 @@ import {
   type ClassicConversionFloor,
   type TokenConversionFloor,
 } from "@/store/demolish";
-import { fetchClosePlan } from "@/lib/api/close-client";
 import { signatureOf } from "@/lib/plan/plan-freshness";
 import {
   claimableSelectionsToDecisions,
@@ -93,11 +92,11 @@ import {
   type PlanGroupType,
 } from "@/lib/plan/open-items";
 import { expectedReceive, type ExpectedReceive } from "@/lib/plan/expected-receive";
-import { destinationRefusal } from "@/lib/plan/destination-check";
 import { defaultRefusals, defaultTransferAssets } from "@/lib/plan/default-transfer";
 import DecisionsIntro from "./DecisionsIntro";
 import { isCompletedOnChainSweep } from "@/lib/plan/defi-verification-source";
 import { useBusyWait } from "@/hooks/useBusyWait";
+import { useFinalAnswers, type FinalQuestions } from "@/hooks/useFinalAnswers";
 import BusyRetryNotice from "./BusyRetryNotice";
 import { keepDestinationDraft } from "@/lib/session/restore-decisions";
 import {
@@ -585,6 +584,24 @@ export default function PlanView({
     locale
   );
   const canProceed = reasons.length === 0;
+  // The steps' text is worded in the language asked for, which the plan's signature records.
+  const finalQuestions = (): FinalQuestions => ({
+    network,
+    locale: appLocale(),
+    destination,
+    memo: memoState.normalized,
+    plan: {
+      source: account.address,
+      destination,
+      decisions: closeDecisions(
+        useDemolishStore.getState(),
+        account.address,
+        destination,
+        (account.sorobanTokens?.tokens ?? []).map((tk) => tk.contract)
+      ),
+    },
+  });
+  const finalAnswers = useFinalAnswers(canProceed ? finalQuestions() : null);
   // The page's one live region says the latest of the page's own status and how many things are
   // left, never the list itself: a list re-read on every keystroke in the destination field would
   // drown out everything else. The count is first said when it changes, not over "Account
@@ -631,13 +648,17 @@ export default function PlanView({
     if (!canProceed) return;
     setProceeding(true);
     setError(null);
+    // The destination check and the final plan (for the execute sidebar), made with the
+    // destination and the user's asset + claimable-balance decisions. Execution itself
+    // re-requests the transactions.
+    const asked = finalQuestions();
+    const answers = finalAnswers.press(asked, {
+      stop: busyWait.stopSignal(),
+      reporter: busyWait.reporter,
+    });
 
     try {
-      const stop = busyWait.stopSignal();
-      const refusal = await destinationRefusal(network, destination, memoState.normalized, {
-        stop,
-        onWait: busyWait.reporter(),
-      });
+      const refusal = await answers.refusal;
       if (refusal !== null) {
         setError(refusal);
         return;
@@ -654,24 +675,7 @@ export default function PlanView({
       );
       setMediatorRequired(mediatorAllowedFor(destination, network));
 
-      // Request the final plan (for the execute sidebar) from the API with the destination
-      // and the user's asset + claimable-balance decisions. Execution itself re-requests the
-      // transactions.
-      const decisions = closeDecisions(
-        useDemolishStore.getState(),
-        account.address,
-        destination,
-        (account.sorobanTokens?.tokens ?? []).map((tk) => tk.contract)
-      );
-      // The steps' text is worded in the language asked for, which the signature records.
-      const asked = appLocale();
-      const plan = await fetchClosePlan(
-        { source: account.address, destination, decisions },
-        network,
-        undefined,
-        { stop, onWait: busyWait.reporter() },
-        asked
-      );
+      const { value: plan, askedAt } = await answers.plan;
       // Blockers on THIS plan, not the one fetched on page load. The load-time plan is
       // requested with no decisions at all, so it structurally cannot contain a transfer
       // problem - and the API reports those exactly here, as blockers on a 200 response
@@ -720,8 +724,9 @@ export default function PlanView({
         apiStepsToPlannedSteps(plan),
         plan.planHash,
         planTransactionCountOf(plan),
-        signatureOf(plan, account, useDemolishStore.getState(), asked),
-        planTransactionsOf(plan)
+        signatureOf(plan, account, useDemolishStore.getState(), asked.locale),
+        planTransactionsOf(plan),
+        askedAt
       );
       const finalFee = planFeeStroopsOf(plan);
       setExpectedReceive(finalFee === null ? null : expectedFrom(finalFee, false));
@@ -738,6 +743,7 @@ export default function PlanView({
       }
       setError(toUserMessage(err, "analyze"));
     } finally {
+      answers.end();
       setProceeding(false);
     }
   }
@@ -883,6 +889,8 @@ export default function PlanView({
 
         <Button
           onClick={handleProceed}
+          onPointerEnter={finalAnswers.reach}
+          onFocus={finalAnswers.reach}
           disabled={!canProceed || proceeding}
           loading={proceeding}
           aria-describedby={reasons.length > 0 ? "plan-proceed-reasons" : undefined}

@@ -61,6 +61,11 @@ function refreshReads(account: AccountState, plan = freshPlan([STEP], { planHash
   return spyOn(closeClient, "fetchClosePlan").mockResolvedValue(plan);
 }
 
+/** What fails at the consent is asked for again by the confirm, so it has to fail there as well. */
+function failsForTheConfirm(read: ReturnType<typeof spyOn>, err: Error): void {
+  read.mockRejectedValueOnce(err).mockRejectedValueOnce(err);
+}
+
 async function show() {
   await act(async () => {
     render(<ReviewView network="testnet" />);
@@ -224,9 +229,13 @@ function seedExit(feeStroops: string): void {
   stubUnchangedRefresh(freshAccount(SOURCE), reviewed);
 }
 
+/** The plan asked for when the box is ticked. A refresh asks anew, so this one is never used. */
+const AT_THE_CONSENT = exitPlan("9999999", "c".repeat(64));
+
 test("a simulated fee that drifts a little on every refresh still reaches signing", async () => {
   seedExit("4569288");
   const fetchPlan = spyOn(closeClient, "fetchClosePlan")
+    .mockResolvedValueOnce(AT_THE_CONSENT)
     .mockResolvedValueOnce(exitPlan("4570225"))
     .mockResolvedValueOnce(exitPlan("4571866"));
   await show();
@@ -243,7 +252,7 @@ test("a simulated fee that drifts a little on every refresh still reaches signin
     fireEvent.click(continueButton());
   });
 
-  expect(fetchPlan).toHaveBeenCalledTimes(2);
+  expect(fetchPlan).toHaveBeenCalledTimes(3);
   expect(useDemolishStore.getState().executionPlan[0]!.estimatedFeeLumens).toBe("0.4571866");
   expect(useDemolishStore.getState().phase).toBe("STEP_EXECUTING");
   expect(pushed).toEqual(["/testnet/execute"]);
@@ -252,6 +261,7 @@ test("a simulated fee that drifts a little on every refresh still reaches signin
 test("drift within the tolerance is measured from the consented plan, so it never adds up", async () => {
   seedExit("4569288");
   spyOn(closeClient, "fetchClosePlan")
+    .mockResolvedValueOnce(AT_THE_CONSENT)
     .mockResolvedValueOnce(exitPlan("4600000"))
     .mockResolvedValueOnce(exitPlan("4630000"));
   await show();
@@ -277,7 +287,8 @@ test("drift within the tolerance is measured from the consented plan, so it neve
 test("a confirm whose fetch fails says so, does not move on, and can be tried again", async () => {
   const save = spyOn(closeRecord, "saveCloseSession").mockResolvedValue("s");
   stubUnchangedRefresh(freshAccount(SOURCE), freshPlan([STEP], { planHash: REVIEWED_HASH }));
-  const read = spyOn(analyzeClient, "readAccount").mockRejectedValueOnce(new Error("offline"));
+  const read = spyOn(analyzeClient, "readAccount");
+  failsForTheConfirm(read, new Error("offline"));
   await show();
 
   await confirm();
@@ -496,7 +507,7 @@ test("while a manual refresh runs, the consent and the button are held", async (
 test("a retry after a failed confirm does not start the close once the box is unticked", async () => {
   const save = spyOn(closeRecord, "saveCloseSession").mockResolvedValue("s");
   stubUnchangedRefresh(freshAccount(SOURCE), freshPlan([STEP]));
-  spyOn(analyzeClient, "readAccount").mockRejectedValueOnce(new Error("offline"));
+  failsForTheConfirm(spyOn(analyzeClient, "readAccount"), new Error("offline"));
   await show();
 
   await confirm();
@@ -752,7 +763,7 @@ test.each([
       freshAccount(SOURCE),
       freshPlan([STEP], { planHash: REVIEWED_HASH })
     );
-    stubs[failing].mockRejectedValueOnce(BUSY);
+    failsForTheConfirm(stubs[failing], BUSY);
     await show();
 
     await confirm();
@@ -774,7 +785,7 @@ test.each([
 
 test("an answer from the service that is not a busy one keeps the connection out of it", async () => {
   stubUnchangedRefresh(freshAccount(SOURCE), freshPlan([STEP], { planHash: REVIEWED_HASH }));
-  spyOn(closeClient, "fetchClosePlan").mockRejectedValueOnce(new ApiRequestError(500, ""));
+  failsForTheConfirm(spyOn(closeClient, "fetchClosePlan"), new ApiRequestError(500, ""));
   await show();
 
   await confirm();

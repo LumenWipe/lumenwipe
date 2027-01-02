@@ -284,6 +284,7 @@ test("stopping the review's wait reports the busy answer, never the connection",
   expect(alert.textContent).toContain(REFRESH_BUSY_COPY);
   expect(alert.textContent).toContain("Try again in about 30 seconds.");
   expect(alert.textContent).not.toContain("Check your connection");
-  expect(seen.account).toBe(1);
+  // Once at the consent, and once by the confirm that waited.
+  expect(seen.account).toBe(2);
   expect(pushed).toEqual([]);
 });

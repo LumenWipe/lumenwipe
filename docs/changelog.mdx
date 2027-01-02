@@ -30,6 +30,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 - **API:** A round of `close/transactions` that has to ask twice which assets the account has issued takes the second answer only from the account's ledger or a later one, as it did with the first. Without one in five seconds it is refused with `503 issuer_read_failed`, which is safe to retry.
 - **API:** An API that runs on a Node older than 26 can send transactions again. Since connections to the data providers stay open, every `submit` there ended in `submit_failed` before the transaction left. The hosted API runs on Node 26 and was not affected.
 - **Web:** The analysis page asks for the new plan as soon as an answer changes it. It used to wait 1.2 seconds first, so that several answers in a row ask for one plan; now only the answers that follow another within that time wait. The review, signing and receipt pages are loaded while the page before them is open, so going on to them no longer waits for their code.
+- **Web:** The analysis page asks for the destination check and the final plan as soon as nothing is left to answer, and the review page reads the account and its plan again as soon as the consent is given. Both used to wait for the button that needs them, and the first two were asked for one after the other. The buttons make the same checks as before. They ask again when an answer, the destination, the memo or the language has changed since, when an early answer failed, and after 30 seconds on the analysis page or 10 on the review.
 
 ### 2027-01-01
 

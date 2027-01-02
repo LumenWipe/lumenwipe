@@ -1,8 +1,9 @@
 import type { Network } from "@/config/networks";
 import { readAccount } from "@/lib/api/analyze-client";
-import type { BusyWaitHooks } from "@/lib/api/busy-retry";
+import type { BusyRetryOptions, BusyWaitHooks } from "@/lib/api/busy-retry";
 import { fetchClosePlan } from "@/lib/api/close-client";
 import { closeDecisions } from "@/lib/api/close-decisions";
+import type { Early, EarlyAnswer } from "@/lib/api/early-answer";
 import {
   apiStepsToPlannedSteps,
   decisionPointsToClaimableBalances,
@@ -35,7 +36,7 @@ import {
   PLAN_REVIEW_LEFT,
   planRefreshFailure,
 } from "@/lib/utils/user-error";
-import type { PlanResponse } from "@lumenwipe/sdk";
+import type { ClosePlanRequest, PlanResponse } from "@lumenwipe/sdk";
 import type { AccountState } from "@/types/account";
 import { routeForPhase } from "@/lib/journey/route-for-phase";
 import { useDemolishStore } from "@/store/demolish";
@@ -52,67 +53,111 @@ export type RefreshOutcome =
 
 const PLAN_HASH = /^[0-9a-f]{64}$/;
 
+/** How long before the confirm the account and the plan it compares may have been asked for. */
+export const REVIEW_READ_MAX_AGE_MS = 10_000;
+
+type CloseState = ReturnType<typeof useDemolishStore.getState>;
+
+/** The account and its plan, read at once. */
+export interface ReviewRead {
+  account: AccountState;
+  plan: PlanResponse;
+}
+
+/** What a second look at a reviewed plan asks for. */
+interface ReviewQuestions {
+  network: Network;
+  /** The language the fresh plan's text is asked for in. */
+  locale: Locale;
+  plan: ClosePlanRequest & { destination: string };
+  /** Which plan it is a look at: when the one on screen was asked for. */
+  reviewed: number | null;
+}
+
 /** The answers a plan is requested with, apart from the tokens the account read finds. */
-function answersOf(
-  state: ReturnType<typeof useDemolishStore.getState>,
-  source: string,
-  destination: string
-): string {
+function answersOf(state: CloseState, source: string, destination: string): string {
   return JSON.stringify(closeDecisions(state, source, destination, []));
+}
+
+function questionsOf(state: CloseState, network: Network): ReviewQuestions | null {
+  const { sourceAddress: source, destinationAddress: destination } = state;
+  if (!source || !destination) return null;
+  // The plan names the tokens of the account that was reviewed, so both requests run at once. A
+  // token set the fresh read disagrees with fails the holdings check of `install` before anything
+  // is installed, so a plan asked for with a stale set is never consented to.
+  const tokens = (state.accountState?.sorobanTokens?.tokens ?? []).map((t) => t.contract);
+  return {
+    network,
+    locale: appLocale(),
+    plan: { source, destination, decisions: closeDecisions(state, source, destination, tokens) },
+    reviewed: state.planPreparedAt,
+  };
+}
+
+/** Without `busy`, a busy answer is a failure at once. With it, each read waits one out on its own;
+ *  once either fails, the other's wait and request end with it, since neither is of use alone. */
+async function readReview(
+  { network, locale, plan: body }: ReviewQuestions,
+  signal?: AbortSignal,
+  busy?: BusyWaitHooks
+): Promise<ReviewRead> {
+  const both = new AbortController();
+  const leave = (): void => both.abort();
+  signal?.addEventListener("abort", leave, { once: true });
+  if (signal?.aborted) both.abort();
+  const waits = (): BusyRetryOptions | undefined =>
+    busy && { signal: both.signal, stop: busy.stop, onWait: busy.reporter?.() };
+  try {
+    // The account is read again too: its balances, signers and sponsorships can change without
+    // the sequence the plan hash covers, and the plan response carries none of them.
+    const [account, plan] = await Promise.all([
+      readAccount(network, body.source, both.signal, waits()),
+      fetchClosePlan(body, network, both.signal, waits(), locale),
+    ]);
+    return { account, plan };
+  } catch (err) {
+    both.abort();
+    throw err;
+  } finally {
+    signal?.removeEventListener("abort", leave);
+  }
+}
+
+/** Asks for what the confirm of the plan on screen will compare, once the user has consented to it. */
+export function readReviewAhead(network: Network, early: EarlyAnswer<ReviewRead>): void {
+  const asked = questionsOf(useDemolishStore.getState(), network);
+  if (asked) early.ask(JSON.stringify(asked), (signal) => readReview(asked, signal));
 }
 
 /**
  * Plans the reviewed close again with the same answers, through the one path a plan is made by,
  * and compares it with the plan the user reviewed. Nothing is persisted: only the in-memory plan
- * is replaced, and only when the review it was fetched for is still the one on screen.
+ * is replaced, and only when the review it was fetched for is still the one on screen. What
+ * `early` holds is used when it is for this review as it is now.
  */
 export async function refreshReviewedPlan(
   network: Network,
   signal?: AbortSignal,
-  busy?: BusyWaitHooks
+  busy?: BusyWaitHooks,
+  early?: EarlyAnswer<ReviewRead>
 ): Promise<RefreshOutcome> {
   const start = useDemolishStore.getState();
-  const { sourceAddress: source, destinationAddress: destination, planSignature } = start;
-  if (!source || !destination) return { kind: "failed", message: PLAN_REFRESH_UNUSABLE };
+  const asked = questionsOf(start, network);
+  if (!asked) return { kind: "failed", message: PLAN_REFRESH_UNUSABLE };
+  const { planSignature } = start;
+  const { source, destination } = asked.plan;
   // What the review was of: the answers it was consented to with, in the close it belongs to.
   const answers = answersOf(start, source, destination);
   const epoch = start.closeEpoch;
-  // The language the fresh plan's text is asked for in.
-  const locale = appLocale();
 
-  // The plan names the tokens of the account that was reviewed, so both requests run at once. A
-  // token set the fresh read disagrees with fails the holdings check below before anything is
-  // installed, so a plan asked for with a stale set is never consented to.
-  const tokens = (start.accountState?.sorobanTokens?.tokens ?? []).map((t) => t.contract);
-  let account;
-  let plan;
-  // Each read waits out one busy answer on its own; once either fails, the other's wait and
-  // request end with it, since the refresh has already failed.
-  const both = new AbortController();
-  const leave = (): void => both.abort();
-  signal?.addEventListener("abort", leave, { once: true });
-  if (signal?.aborted) both.abort();
-  const retry = () => ({ signal: both.signal, stop: busy?.stop, onWait: busy?.reporter?.() });
+  let read: Early<ReviewRead>;
   try {
-    // The account is read again too: its balances, signers and sponsorships can change without
-    // the sequence the plan hash covers, and the plan response carries none of them.
-    [account, plan] = await Promise.all([
-      readAccount(network, source, both.signal, retry()),
-      fetchClosePlan(
-        { source, destination, decisions: closeDecisions(start, source, destination, tokens) },
-        network,
-        both.signal,
-        retry(),
-        locale
-      ),
-    ]).catch((err: unknown) => {
-      both.abort();
-      throw err;
-    });
+    read = (await early?.take(JSON.stringify(asked), signal)) ?? {
+      askedAt: Date.now(),
+      value: await readReview(asked, signal, busy ?? {}),
+    };
   } catch (err) {
     return { kind: "failed", message: planRefreshFailure(err) };
-  } finally {
-    signal?.removeEventListener("abort", leave);
   }
 
   const now = useDemolishStore.getState();
@@ -132,16 +177,15 @@ export async function refreshReviewedPlan(
   // A response of an unexpected shape is a failed refresh, never a half-installed plan: every
   // read of it happens before anything is installed.
   try {
-    return install(now, account, plan, planSignature, locale);
+    return install(now, read, planSignature, asked.locale);
   } catch {
     return { kind: "failed", message: PLAN_REFRESH_UNUSABLE };
   }
 }
 
 function install(
-  now: ReturnType<typeof useDemolishStore.getState>,
-  account: AccountState,
-  plan: PlanResponse,
+  now: CloseState,
+  { value: { account, plan }, askedAt }: Early<ReviewRead>,
   planSignature: PlanSignature | null,
   locale: Locale
 ): RefreshOutcome {
@@ -204,7 +248,7 @@ function install(
     changes.length === 0
       ? { ...planSignature, stepWords: fresh.stepWords, locale: fresh.locale }
       : fresh;
-  now.setPlan(steps, plan.planHash, count, baseline, planTransactionsOf(plan));
+  now.setPlan(steps, plan.planHash, count, baseline, planTransactionsOf(plan), askedAt);
   if (changes.length === 0) {
     // The figure the user consented to stays as shown.
     return { kind: "unchanged" };
