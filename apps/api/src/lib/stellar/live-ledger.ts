@@ -16,6 +16,8 @@ export type AccountEntries = Pick<
   | "sequence"
   | "nativeBalanceLumens"
   | "numSubEntries"
+  | "numSponsoring"
+  | "sponsorshipEnumerationIncomplete"
   | "thresholds"
   | "signers"
   | "trustlines"

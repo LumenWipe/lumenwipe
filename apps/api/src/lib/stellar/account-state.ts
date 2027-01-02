@@ -682,6 +682,9 @@ export async function readAccountStateFrom(
     sequence: account.sequence,
     nativeBalanceLumens: nativeBalance?.balance ?? "0",
     numSubEntries,
+    numSponsoring,
+    // All that is known by now: without the count no enumeration can be whole.
+    sponsorshipEnumerationIncomplete: !numSponsoringKnown,
     thresholds: {
       low: account.thresholds.low_threshold,
       med: account.thresholds.med_threshold,
@@ -730,7 +733,6 @@ export async function readAccountStateFrom(
   return {
     ...entries,
     network,
-    numSponsoring,
     ...(typeof account.num_sponsored === "number" && account.num_sponsored > 0
       ? { numSponsored: account.num_sponsored }
       : {}),

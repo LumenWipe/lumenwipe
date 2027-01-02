@@ -580,11 +580,26 @@ test("a round hears of every entry of the account that its state holds", async (
     {
       ...{ address, sequence, nativeBalanceLumens, numSubEntries, thresholds },
       ...{ signers, trustlines, openOffers, dataEntries, snapshotLedger: 200 },
+      ...{ numSponsoring: 0, sponsorshipEnumerationIncomplete: false },
       poolShares: [{ poolId: pool, balance: "3.0000000" }],
     },
   ]);
   const entries = [signers, trustlines, openOffers, dataEntries, poolShares];
   expect(entries.map((held) => held.length)).toEqual([2, 1, 1, 1, 1]);
+});
+
+test("a round hears how many reserves the account pays for others, and when its body does not say", async () => {
+  const heard = async (numSponsoring: number | undefined): Promise<unknown> => {
+    const { deps } = stubProvider(accountBody({ num_sponsoring: numSponsoring }));
+    const told: AccountEntries[] = [];
+    await readAccountStateFrom(ADDRESS, "testnet", deps, NO_DEFI, {
+      ...OFFLINE_SOROBAN_TOKENS,
+      onEntries: (entries) => void told.push(entries),
+    });
+    return told.map((entries) => [entries.numSponsoring, entries.sponsorshipEnumerationIncomplete]);
+  };
+  expect(await heard(3)).toEqual([[3, false]]);
+  expect(await heard(undefined)).toEqual([[0, true]]);
 });
 
 test("the account read carries the Soroban token balances discovery confirmed, and its warnings", async () => {
