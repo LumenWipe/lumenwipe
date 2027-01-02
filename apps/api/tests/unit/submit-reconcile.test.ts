@@ -138,6 +138,34 @@ const run = (script: Script, clock = fakeClock(), next: rpc.Server | null = null
 };
 
 describe("an answer short of acceptance is settled by hash", () => {
+  beforeEach(resetRpcProviders);
+
+  test("a refusal by a node from before the account's last transaction is sent again", async () => {
+    noteTransactionLedger("testnet", SOURCE.publicKey(), 76);
+    for (const type of ["txBadSeq", "txFeeBumpInnerFailed"]) {
+      const behind = { ...rejected(type), latestLedger: 75 };
+      const { result, counts } = run({ reads: [notFound, success], sends: [behind, pending] });
+      expect((await result).ledger).toBe(77);
+      expect(counts.sends).toBe(2);
+    }
+  });
+
+  test("a node that stays before that transaction leaves the outcome unsettled", async () => {
+    noteTransactionLedger("testnet", SOURCE.publicKey(), 76);
+    const behind = { ...rejected("txBadSeq"), latestLedger: 75 };
+    const { result, counts } = run({ reads: [notFound], sends: [behind] });
+    await expect(result).rejects.toBeInstanceOf(TxUnsettledError);
+    expect(counts.sends).toBe(3);
+  });
+
+  test("a refusal by a node that has the account's last transaction is not sent again", async () => {
+    noteTransactionLedger("testnet", SOURCE.publicKey(), 76);
+    const upToDate = { ...rejected("txBadSeq"), latestLedger: 76 };
+    const { result, counts } = run({ reads: [notFound], sends: [upToDate, pending] });
+    await expect(result).rejects.toMatchObject({ resultCode: "tx_bad_seq" });
+    expect(counts.sends).toBe(1);
+  });
+
   test("NOT_FOUND, then ERROR(tx_bad_seq), then SUCCESS by hash is a success", async () => {
     const { result, counts } = run({
       reads: [notFound, success],

@@ -1,5 +1,5 @@
 import { FeeBumpTransaction, TransactionBuilder, type rpc, xdr } from "@stellar/stellar-sdk";
-import { getRpcServer, nextRpcServer, noteTransactionLedger } from "./rpc";
+import { getRpcServer, lastTransactionLedger, nextRpcServer, noteTransactionLedger } from "./rpc";
 import {
   rpcErrorText,
   TxPendingError,
@@ -19,8 +19,8 @@ import {
 } from "@/config/constants";
 import { withTimeout } from "@/lib/utils/with-timeout";
 
-// How many times to retry a TRY_AGAIN_LATER response before surfacing the error.
-// The status is transient (node is under load) and typically resolves in seconds.
+// How many times a transaction that no node took is sent before surfacing that. A node under load
+// answers TRY_AGAIN_LATER and one that is a moment behind refuses it, and both pass in seconds.
 const TRY_AGAIN_MAX_RETRIES = 3;
 const TRY_AGAIN_DELAY_MS = 4_000;
 
@@ -105,7 +105,7 @@ export async function submitAndWait(
 
   // The send is bounded by the RPC client's own timeout and is never raced: abandoning it would
   // leave a transaction that may still land. Nothing below starts a send that could outlive the
-  // budget, so a retry after TRY_AGAIN_LATER waits only while a full read timeout still fits.
+  // budget, so the next one waits only while a full read timeout still fits.
   let sendResult: Awaited<ReturnType<typeof server.sendTransaction>>;
   let tryAgainCount = 0;
   while (true) {
@@ -118,7 +118,7 @@ export async function submitAndWait(
       });
     }
 
-    if (sendResult.status !== "TRY_AGAIN_LATER") break;
+    if (sendResult.status !== "TRY_AGAIN_LATER" && !isFromBehind(sendResult, check)) break;
 
     const nextSendAt = clock.now() + TRY_AGAIN_DELAY_MS;
     if (++tryAgainCount >= TRY_AGAIN_MAX_RETRIES || nextSendAt + RPC_READ_TIMEOUT_MS > until) {
@@ -150,6 +150,15 @@ export async function submitAndWait(
   return settledOrThrow(await pollByHash(check, until), check, () => {
     throw new TxPendingError(txHash);
   });
+}
+
+/** Whether the node that refused the transaction does not have the account's last one yet. It judged
+ *  an old state and did not take the transaction, which it can do a moment later. */
+function isFromBehind(
+  { status, latestLedger }: rpc.Api.SendTransactionResponse,
+  { network, source }: HashCheck
+): boolean {
+  return status === "ERROR" && latestLedger < lastTransactionLedger(network, source);
 }
 
 function settledOrThrow(
