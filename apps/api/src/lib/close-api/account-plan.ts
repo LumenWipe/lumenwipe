@@ -1,5 +1,5 @@
 import type { AccountState } from "@lumenwipe/types";
-import { PATH_ROUTING_API_URLS, type Network } from "@/config/networks";
+import type { Network } from "@/config/networks";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { readAccountState } from "@/lib/close-api/read-account";
 import { fetchConversionPath } from "@/lib/stellar/path-finding";
@@ -10,7 +10,7 @@ import {
   type SponsorshipAffordability,
 } from "@/lib/stellar/sponsorship-affordability";
 import { requiresMediatorForAddress } from "@/lib/exchange-registry";
-import { assessIssuance, type IssuanceSummary } from "@/lib/close-api/issuance-preflight";
+import { startIssuanceRead } from "@/lib/close-api/issuance-preflight";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { startMergePreflight } from "@/lib/close-api/merge-preflight";
 import {
@@ -39,7 +39,6 @@ import { currentDeadline } from "@/common/request-context";
 import { withTimeout } from "@/lib/utils/with-timeout";
 import { resolveXBullPath } from "@/lib/close-api/token-conversion-round";
 import { getRpcServer } from "@/lib/stellar/rpc";
-import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
 import { readTrustlinesOnly } from "@/lib/stellar/account-state";
 import {
   assetDecisionId,
@@ -98,7 +97,6 @@ import type {
   PlanResponse,
   TokenUnquotedReason,
 } from "@lumenwipe/types";
-import { ahead } from "@/lib/utils/ahead";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { carryTexts, codedMessage } from "@/i18n/text";
 
@@ -172,23 +170,6 @@ async function exitPreflightFor(
  */
 const readDestinationTrustlines: AccountReader = (address, net) => readTrustlinesOnly(address, net);
 
-/**
- * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
- * comes from, which is not known yet: the returned function, called once the account has been read,
- * asks again when that turned out to be another one, or when the early read failed.
- */
-function startIssuanceRead(
-  source: string,
-  network: Network
-): () => Promise<IssuanceSummary | null> {
-  const provider = (): string =>
-    pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
-  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
-  const asked = provider();
-  const early = ahead(ask());
-  return () => ahead(provider() === asked ? early.catch(ask) : ask());
-}
-
 export function pricedAmountsPerAsset(
   accountState: AccountState,
   claimedPerAsset: Map<string, bigint>
@@ -246,7 +227,8 @@ export async function buildAccountPlan(
     tokenContractsFromAnswers(decisions),
     { buildsNothing: true }
   );
-  const issuancePromise = issuanceRead();
+  // Nothing is built from a plan, so an answer from before the account's ledger will do.
+  const issuancePromise = issuanceRead.answerFor(0);
   const mediatorRequired = destination ? requiresMediatorForAddress(destination, network) : false;
   const exitPreflightPromise = exitPreflightFor(
     accountState,

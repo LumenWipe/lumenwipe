@@ -300,6 +300,15 @@ export function pinnedRpcProvider(network: Network): ProviderEndpoint {
   return entry?.probing.settled?.endpoint ?? rpcProviders(network)[0]!;
 }
 
+const newestLedgerKey = (network: Network): string => `newest-ledger:${network}`;
+
+/** The newest ledger any RPC answer has shown this request. Infinity when nothing says, so that no
+ *  answer is taken for the newest. */
+export function newestLedgerShown(network: Network): number {
+  const newest = currentProviderPins()?.get(newestLedgerKey(network)) as number | undefined;
+  return newest ?? Infinity;
+}
+
 const ledgerKey = (network: Network): string => `ledger:${network}`;
 
 /**
@@ -585,13 +594,12 @@ const isRead = (prop: PropertyKey): boolean =>
 
 /**
  * The provider a read may be sent to while its probe is still out, or null when the read waits for
- * the pin. Only what builds nothing goes ahead: a transaction rests on reads made after the probe.
- * And only to a provider that is expected to pass, with no line of calls before it.
+ * the pin: one that is expected to pass, with no line of calls before it.
  */
 function providerAheadOfPin(network: Network): ProviderEndpoint | null {
   const entry = currentProviderPins()?.get(pinKey(network)) as PinEntry | undefined;
   const asking = entry?.probing.asking;
-  if (!asking || !isBuildingNothing() || !sound.has(providerKey(network, asking))) return null;
+  if (!asking || !sound.has(providerKey(network, asking))) return null;
   return pacerFor(new URL(asking.url))?.hasRoom === false ? null : asking;
 }
 
@@ -604,10 +612,12 @@ function ledgerOf(answer: unknown): number | null {
   return typeof ledger === "number" ? ledger : null;
 }
 
-/** Whether an answer says it comes from a ledger close enough to the one the probe saw. */
+/** Whether an answer says it comes from a ledger close enough to the one the probe saw. What a
+ *  transaction rests on comes from no earlier than that, as if its read had waited for the probe. */
 function isRecentAnswer(answer: unknown, latest: LatestLedger | null): boolean {
   const ledger = ledgerOf(answer);
-  return ledger !== null && latest !== null && ledger >= latest.sequence - MAX_LEDGERS_BEHIND;
+  const behind = isBuildingNothing() ? MAX_LEDGERS_BEHIND : 0;
+  return ledger !== null && latest !== null && ledger >= latest.sequence - behind;
 }
 
 /**
@@ -826,7 +836,10 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
     };
     const answer = STATE_METHODS.has(method) ? noOlderThan(oldest, url, ask, onOlder) : ask();
     return answer.then((response) => {
-      readSoFar?.set(newestKey, Math.max(shown(newestKey), ledgerOfResponse(response) ?? 0));
+      const ledger = ledgerOfResponse(response) ?? 0;
+      for (const key of [newestKey, newestLedgerKey(network)]) {
+        readSoFar?.set(key, Math.max(shown(key), ledger));
+      }
       return response;
     });
   }) as typeof client.post;

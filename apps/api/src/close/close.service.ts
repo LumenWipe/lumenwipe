@@ -56,6 +56,7 @@ import {
 } from "@/lib/utils/errors";
 import { fail } from "@/common/fail";
 import { mapDomainError, PLAN_ERRORS, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
+import { ahead } from "@/lib/utils/ahead";
 import { withTimeout } from "@/lib/utils/with-timeout";
 import { StatsService } from "@/stats/stats.service";
 import { builtCloseHashes, signedXdrHasAccountMerge } from "@/stats/merge-verification";
@@ -216,17 +217,26 @@ export class CloseService {
       });
     }
 
-    if (
-      needsLedgerMemoRead(exchange, memo !== null) &&
-      (await this.reader.readMemoRequired(destination, network))
-    ) {
+    // Everything that needs only the two addresses is asked for at once. The account leaves first,
+    // because most of the round waits for it and a provider's first connection takes one request at a
+    // time. The destination's own rule is still judged first.
+    const namedTokens = tokenContractsFromAnswers(decisions);
+    const read = ahead(
+      this.reader.readAccountState(source, network, namedTokens, {
+        onEntries: (entries) => round.onEntries(entries),
+      })
+    );
+    const memoRequired = needsLedgerMemoRead(exchange, memo !== null)
+      ? this.reader.readMemoRequired(destination, network)
+      : null;
+    const round = this.builder.startRound(source, destination, network);
+    if (await memoRequired) {
       const missing = requestMemoProblem(memo, memoRuleFor(exchange, true, requestedMemoType));
       if (missing) fail(missing.code, messageOf(missing), 422, missing.details);
     }
 
     try {
-      const namedTokens = tokenContractsFromAnswers(decisions);
-      const accountState = await this.reader.readAccountState(source, network, namedTokens);
+      const accountState = await read;
       const planHash = computePlanHash({
         source,
         destination,
@@ -307,11 +317,7 @@ export class CloseService {
       const unread = unreadTokens(decisions, accountState);
       if (unread.length > 0) throw new UnreadTokensError(unread);
 
-      const mergeProblems = await this.builder.assessMergePreflight(
-        accountState,
-        destination,
-        network
-      );
+      const mergeProblems = await round.mergeProblems(accountState);
       if (mergeProblems.length > 0) {
         fail(preflightErrorCode(mergeProblems[0]!), messageOf(mergeProblems[0]!), 422, {
           problems: mergeProblems,
@@ -348,7 +354,8 @@ export class CloseService {
         { floors: conversionFloors, classicFloors },
         isDefiPositionsAcknowledged(decisions, source),
         { acknowledged: isIssuerSupplyAcknowledged(decisions, source) },
-        requestedMemoType
+        requestedMemoType,
+        round
       );
 
       const response: TransactionsResponse = {

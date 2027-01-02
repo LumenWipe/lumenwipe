@@ -218,21 +218,7 @@ test("once the request has its provider, whatever that one answers counts", asyn
   expect(readsOf(calls)).toEqual([A]);
 });
 
-test("a request that may build a transaction reads nothing before its probe is back", async () => {
-  await foundWell(A, B);
-  const { handler, release } = held(well);
-  const calls = fakeRpc({ [A]: handler, [B]: well });
-  await inRequestContext(async () => {
-    const answer = read();
-    await settle();
-    expect(readsOf(calls)).toEqual([]);
-    release();
-    await answer;
-  });
-  expect(readsOf(calls)).toEqual([A]);
-});
-
-test("an account read leaves beside the probe only when nothing is built from it", async () => {
+test("an account read leaves beside the probe, whether or not a transaction is built from it", async () => {
   for (const buildsNothing of [true, false]) {
     await foundWell(A, B);
     const { handler, release } = held(well);
@@ -240,7 +226,7 @@ test("an account read leaves beside the probe only when nothing is built from it
     await inRequestContext(async () => {
       const state = getAccountState(ACCOUNT, "testnet", { buildsNothing }).catch(() => undefined);
       await settle();
-      expect(readsOf(calls).length > 0).toBe(buildsNothing);
+      expect([buildsNothing, readsOf(calls).length > 0]).toEqual([buildsNothing, true]);
       release();
       await state;
       await settle();
@@ -395,13 +381,24 @@ test("once every probe has failed, no read is sent", async () => {
 });
 
 test("an early answer counts only when it says it is as recent as a probe asks for", async () => {
-  const early = {
+  const showsOnly = {
     "newer than the probe's ledger": { first: LATEST + 1, used: true },
     "30 seconds behind": { first: LATEST - 6, used: true },
     "35 seconds behind": { first: LATEST - 7, used: false },
     "no ledger in it": { first: undefined, used: false },
   };
-  for (const [what, { first, used }] of Object.entries(early)) {
+  // What a transaction rests on is never older than what the probe saw, as if it had waited for it.
+  const mayBuild = {
+    "newer than the probe's ledger": { first: LATEST + 1, used: true },
+    "the probe's own": { first: LATEST, used: true },
+    "a ledger behind": { first: LATEST - 1, used: false },
+    "no ledger in it": { first: undefined, used: false },
+  };
+  const early = [
+    ...Object.entries(showsOnly).map(([what, row]) => ({ what, ...row, asks: showing })),
+    ...Object.entries(mayBuild).map(([what, row]) => ({ what, ...row, asks: inRequestContext })),
+  ];
+  for (const { what, first, used, asks } of early) {
     await foundWell(A, B);
     let asked = 0;
     const answers = (): unknown => {
@@ -410,9 +407,10 @@ test("an early answer counts only when it says it is as recent as a probe asks f
     };
     const { handler, release } = held(provider({ ledger: LATEST }, answers));
     const calls = fakeRpc({ [A]: handler, [B]: well });
-    const { latestLedger } = await showing(async () => {
+    const { latestLedger } = await asks(async () => {
       const answer = read();
       await settle();
+      expect([what, readsOf(calls)]).toEqual([what, [A]]);
       release();
       return answer;
     });

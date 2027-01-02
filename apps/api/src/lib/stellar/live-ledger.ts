@@ -1,5 +1,5 @@
 import { Asset, Keypair, LiquidityPoolId, SignerKey, xdr } from "@stellar/stellar-sdk";
-import type { AccountState } from "@lumenwipe/types";
+import type { AccountState, PoolShareEntry } from "@lumenwipe/types";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { text } from "@/i18n/text";
@@ -8,6 +8,23 @@ type LedgerReader = Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">;
 
 /** The most keys one `getLedgerEntries` call accepts on Stellar RPC. */
 export const RPC_LEDGER_KEY_LIMIT = 200;
+
+/** The account's own entries, as they were enumerated. */
+export type AccountEntries = Pick<
+  AccountState,
+  | "address"
+  | "sequence"
+  | "nativeBalanceLumens"
+  | "numSubEntries"
+  | "numSponsoring"
+  | "sponsorshipEnumerationIncomplete"
+  | "thresholds"
+  | "signers"
+  | "trustlines"
+  | "openOffers"
+  | "dataEntries"
+  | "snapshotLedger"
+> & { poolShares: Pick<PoolShareEntry, "poolId" | "balance">[] };
 
 export interface LiveAccountEntry {
   sequence: string;
@@ -40,8 +57,8 @@ export interface LiveLedger {
   offers: Map<string, LiveOffer>;
   /** By data entry name, the value in base64 as the Horizon-compatible read reports it. */
   data: Map<string, string>;
-  /** The oldest ledger any of the reads reflects. */
-  latestLedger?: number;
+  /** The oldest ledger any of the reads reflects, NaN when one of them does not say. */
+  latestLedger: number;
 }
 
 export function poolShareKey(poolId: string): string {
@@ -72,7 +89,7 @@ function assetString(asset: xdr.Asset): string {
 }
 
 /** Every ledger key `state` names, with what each one stands for. */
-function keysFor(state: AccountState): Array<{ key: xdr.LedgerKey; target: Target }> {
+function keysFor(state: AccountEntries): Array<{ key: xdr.LedgerKey; target: Target }> {
   const accountId = Keypair.fromPublicKey(state.address).xdrAccountId();
   const trustline = (asset: xdr.TrustLineAsset): xdr.LedgerKey =>
     xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset }));
@@ -153,7 +170,7 @@ function record(live: LiveLedger, target: Target, val: xdr.LedgerEntryData): voi
  */
 export async function readLiveLedger(
   server: LedgerReader,
-  state: AccountState
+  state: AccountEntries
 ): Promise<LiveLedger> {
   const wanted = keysFor(state);
   const byKey = new Map(wanted.map((w) => [w.key.toXDR("base64"), w.target]));
@@ -162,6 +179,7 @@ export async function readLiveLedger(
     trustlines: new Map(),
     offers: new Map(),
     data: new Map(),
+    latestLedger: Infinity,
   };
   for (let i = 0; i < wanted.length; i += RPC_LEDGER_KEY_LIMIT) {
     const chunk = wanted.slice(i, i + RPC_LEDGER_KEY_LIMIT).map((w) => w.key);
@@ -173,7 +191,7 @@ export async function readLiveLedger(
     }
     const { entries, latestLedger } = response;
     if (!Array.isArray(entries)) throw new LiveReadError(LIVE_LEDGER_LABEL);
-    live.latestLedger = Math.min(live.latestLedger ?? latestLedger, latestLedger);
+    live.latestLedger = Math.min(live.latestLedger, latestLedger);
     for (const entry of entries) {
       const target = byKey.get(entry.key.toXDR("base64"));
       if (!target) throw new LiveReadError(LIVE_LEDGER_LABEL);

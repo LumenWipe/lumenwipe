@@ -7,9 +7,10 @@ import * as stateDrift from "@/lib/close-api/state-drift";
 export function stubLedgerConfirmation(): void {
   spyOn(stateDrift, "confirmLedgerState").mockImplementation(async (state, server) => {
     const stub = server as { getAccount?: (id: string) => Promise<{ sequenceNumber(): string }> };
-    return stub.getAccount
+    const sequence = stub.getAccount
       ? (await stub.getAccount(state.address)).sequenceNumber()
       : state.sequence;
+    return { sequence, ledger: 1 };
   });
 }
 

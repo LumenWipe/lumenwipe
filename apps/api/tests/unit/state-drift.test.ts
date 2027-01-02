@@ -281,7 +281,7 @@ describe("a snapshot from before the ledger it is compared with", () => {
   const outage = { name: "UpstreamError", kind: "unavailable", target: "horizon" };
 
   test("twelve ledgers are a slow round, thirteen a late provider", async () => {
-    expect(await confirmedFrom(1_000 - 12)).toBe(SEQUENCE);
+    expect(await confirmedFrom(1_000 - 12)).toEqual({ sequence: SEQUENCE, ledger: 1_000 });
     await expect(confirmedFrom(1_000 - 13)).rejects.toMatchObject(outage);
   });
 
@@ -294,7 +294,7 @@ describe("a snapshot from before the ledger it is compared with", () => {
   });
 
   test("a snapshot that does not say its ledger is judged by its entries alone", async () => {
-    expect(await confirmedFrom(undefined)).toBe(SEQUENCE);
+    expect(await confirmedFrom(undefined)).toEqual({ sequence: SEQUENCE, ledger: 1_000 });
   });
 });
 
@@ -400,6 +400,15 @@ test("a token that is gone, or any part of a classic asset, is a change of state
 });
 
 describe("readLiveLedger", () => {
+  const offers = Array.from({ length: RPC_LEDGER_KEY_LIMIT }, (_, i) => ({
+    id: String(i + 1),
+    selling: `USDC:${ISSUER}`,
+    buying: "native",
+    amount: "1.0000000",
+    price: "1",
+  }));
+  const oneKeyTooMany = state({ numSubEntries: offers.length, openOffers: offers });
+
   test("reads every entry of a plan within the key limit in one call", async () => {
     const server = ledgerServer(() => fullLedger());
     await readLiveLedger(server, fullState());
@@ -408,23 +417,24 @@ describe("readLiveLedger", () => {
 
   test("chunks the keys beyond the limit", async () => {
     expect(RPC_LEDGER_KEY_LIMIT).toBe(200);
-    const offers = Array.from({ length: RPC_LEDGER_KEY_LIMIT }, (_, i) => ({
-      id: String(i + 1),
-      selling: `USDC:${ISSUER}`,
-      buying: "native",
-      amount: "1.0000000",
-      price: "1",
-    }));
     const server = ledgerServer(() => [
       accountLedgerEntry(SOURCE, { ...agreeing, numSubEntries: offers.length }),
       ...offers.map((o) =>
         offerLedgerEntry(SOURCE, BigInt(o.id), USDC, Asset.native(), 10_000_000n)
       ),
     ]);
-    const enumerated = state({ numSubEntries: offers.length, openOffers: offers });
-    const live = await readLiveLedger(server, enumerated);
+    const live = await readLiveLedger(server, oneKeyTooMany);
     expect(server.calls).toEqual([RPC_LEDGER_KEY_LIMIT, 1]);
-    expect(findStateDrift(enumerated, live)).toBeNull();
+    expect(findStateDrift(oneKeyTooMany, live)).toBeNull();
+  });
+
+  test.each([
+    [1_000, 1_001],
+    [1_001, 1_000],
+  ])("is as old as its oldest chunk, read from ledgers %d and %d", async (first, second) => {
+    const answers = [first, second].map((latestLedger) => ({ entries: [], latestLedger }));
+    const server = fakeRpcServer({ getLedgerEntries: () => Promise.resolve(answers.shift()!) });
+    expect((await readLiveLedger(server, oneKeyTooMany)).latestLedger).toBe(1_000);
   });
 
   test("a failed read is a retryable error, never an unchanged account", async () => {
@@ -552,7 +562,10 @@ describe("an RPC behind the snapshot, with more than one provider configured", (
 
   test("agreement passes even from an RPC behind the snapshot", async () => {
     const server = ledgerServer(() => [accountLedgerEntry(SOURCE, agreeing)]);
-    expect(await confirmLedgerState(state({ snapshotLedger: 2000 }), server, true)).toBe(SEQUENCE);
+    expect(await confirmLedgerState(state({ snapshotLedger: 2000 }), server, true)).toEqual({
+      sequence: SEQUENCE,
+      ledger: 1_000,
+    });
   });
 
   test("the round settles its provider before building, so the Blend SDK can read it", async () => {

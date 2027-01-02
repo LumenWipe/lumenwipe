@@ -1,7 +1,11 @@
+/** Counted across clocks, so that a read left over from one cannot clear a timer of the next. */
+let lastId = 0;
+
 /**
  * Timers, both clocks and `AbortSignal.timeout` on virtual time, which is all that decides how long the
- * API waits and how long it says it waited. A timer fires once all that the one before it set in motion has settled, so the limits of
- * production run in milliseconds. It fires outside of the request that set it.
+ * API waits and how long it says it waited. A timer fires once all that the one before it set in motion
+ * has settled, so the limits of production run in milliseconds. It fires outside of the request that set
+ * it.
  */
 export function virtualTime(): { elapsed: () => number; restore: () => void } {
   const real = {
@@ -16,7 +20,6 @@ export function virtualTime(): { elapsed: () => number; restore: () => void } {
   const runningFor = Math.round(performance.now());
   const timers = new Map<number, { at: number; fire: () => void }>();
   let elapsed = 0;
-  let lastId = 0;
   let isPumping = false;
 
   const pump = (): void => {

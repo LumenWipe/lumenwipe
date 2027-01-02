@@ -7,6 +7,7 @@ import * as rpcModule from "@/lib/stellar/rpc";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { ALL_ON } from "@/config/kill-switches";
 
 beforeEach(() => {
@@ -318,4 +319,44 @@ test("buildCloseTransactions › a forfeited claim does not count toward the tra
   expect(ops.some((o) => o.type === "claimClaimableBalance")).toBe(false);
   const payment = ops.find((o) => o.type === "payment") as { amount: string };
   expect(payment.amount).toBe("50.0000000");
+});
+
+test("buildCloseTransactions › the newest ledger says what can be claimed by now, and when the round expires", async () => {
+  useTransferLedger(110n * XLM);
+  const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
+  const opensAt = 1_800_000_000;
+  const balance = {
+    ...claimableBalance("d", "native"),
+    claimants: [
+      {
+        destination: SOURCE,
+        predicate: {
+          type: "not" as const,
+          predicate: { type: "before_absolute_time" as const, absBeforeEpoch: String(opensAt) },
+        },
+      },
+    ],
+  };
+  // The account was read before the balance opened, several ledgers ago.
+  const state = accountState({
+    claimableBalances: [balance],
+    ledgerCloseTime: opensAt - 60,
+    snapshotLedger: 4_988,
+  });
+  const latest = { sequence: 5_000, closeTime: String(opensAt + 3_600) };
+  const round = {
+    look: async () => ({
+      sequence: state.sequence,
+      ledger: 5_000,
+      latest,
+      askedAt: Date.now(),
+    }),
+    issuance: async () => null,
+  };
+  const { transactions } = await buildCloseTransactions(
+    ...([ALL_ON, state, DEST, {}, "testnet", null, {}, {}, {}, {}, {}, false, {}, null] as const),
+    round
+  );
+  expect(transactions[0]!.covers).toContain("CLAIM_BALANCES");
+  expect(transactions[0]!.validUntilLedger).toBe(5_000 + TX_TIMEOUT_SECONDS / 5);
 });

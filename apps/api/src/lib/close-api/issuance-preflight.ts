@@ -1,8 +1,9 @@
-import type { Network } from "@/config/networks";
+import { PATH_ROUTING_API_URLS, type Network } from "@/config/networks";
 import { xlmToStroops } from "@/lib/utils/amounts";
 import { horizonDepsFor } from "@/lib/stellar/account-state";
 import { horizonPaginate, type HorizonDeps } from "@/lib/stellar/horizon-http";
 import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
+import { ahead } from "@/lib/utils/ahead";
 import { english, localized, text } from "@/i18n/text";
 
 const ISSUANCE_PAGE_LIMIT = 200;
@@ -97,4 +98,45 @@ export async function assessIssuance(
   } catch (e) {
     throw e instanceof IssuerReadError ? e : new IssuerReadError();
   }
+}
+
+/** An issuance read that left before the account was there. */
+export interface EarlyIssuance {
+  /** Whether its answer will do for an account read at ledger `since`, `Infinity` when none will. */
+  standsFor: (since: number) => Promise<boolean>;
+  /** That answer when it will, and the one to another question when not. */
+  answerFor: (since: number) => Promise<IssuanceSummary | null>;
+}
+
+/**
+ * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
+ * comes from, which is not known yet. Once the account has been read, its answer will not do when that
+ * turned out to be another one, when the read failed, or when it does not say it comes from the
+ * account's ledger or a later one: the account may have issued since.
+ */
+export function startIssuanceRead(source: string, network: Network): EarlyIssuance {
+  const provider = (): string =>
+    pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
+  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
+  const asked = provider();
+  const { horizon } = defaultIssuanceDeps();
+  let oldest = Infinity;
+  const onLedger = (ledger: number): void => {
+    oldest = Math.min(oldest, ledger);
+  };
+  const noted = { onLedger, onLedgerMissing: () => onLedger(0) };
+  const early = ahead(
+    assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), ...noted }) })
+  );
+  const standsFor = async (since: number): Promise<boolean> =>
+    since !== Infinity &&
+    provider() === asked &&
+    early.then(
+      () => oldest >= since,
+      () => false
+    );
+  return {
+    standsFor,
+    answerFor: (since) => ahead(standsFor(since).then((stands) => (stands ? early : ask()))),
+  };
 }

@@ -4,6 +4,7 @@ import {
   LIVE_LEDGER_LABEL,
   poolShareKey,
   readLiveLedger,
+  type AccountEntries,
   type LiveLedger,
 } from "@/lib/stellar/live-ledger";
 import { MAX_PROVIDER_GAP_LEDGERS } from "@/config/constants";
@@ -23,7 +24,7 @@ function signerSet(signers: Array<{ key: string; weight: number }>): string {
     .join(",");
 }
 
-function findAccountDrift(state: AccountState, live: LiveLedger): string | null {
+function findAccountDrift(state: AccountEntries, live: LiveLedger): string | null {
   const { account } = live;
   if (!account) return "account no longer exists";
   if (account.sequence !== state.sequence) {
@@ -60,7 +61,7 @@ function authorizationOf(flags: number): TrustlineAuthorization {
   return flags & AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG ? "maintain_liabilities" : "unauthorized";
 }
 
-function findEntryDrift(state: AccountState, live: LiveLedger): string | null {
+function findEntryDrift(state: AccountEntries, live: LiveLedger): string | null {
   for (const tl of state.trustlines) {
     const line = live.trustlines.get(tl.asset);
     if (!line) return `trustline ${tl.asset} no longer exists`;
@@ -104,12 +105,13 @@ function findEntryDrift(state: AccountState, live: LiveLedger): string | null {
  * made is already in `state` and never reads as drift. An entry added since the read is caught by
  * the sub-entry count; one changed or removed, by its own entry.
  */
-export function findStateDrift(state: AccountState, live: LiveLedger): string | null {
+export function findStateDrift(state: AccountEntries, live: LiveLedger): string | null {
   return findAccountDrift(state, live) ?? findEntryDrift(state, live);
 }
 
 /**
- * Confirms the enumerated state against the ledger over RPC and returns the sequence to build on.
+ * Confirms the enumerated state against the ledger over RPC, and returns the sequence to build on
+ * and the ledger that confirmed it.
  * Throws `AccountStateChangedError` on any disagreement and `LiveReadError` when the read fails.
  * With `gateLateRpc`, a disagreement from an RPC still behind the snapshot is that same failed
  * read: the provider has not reached the state, which says nothing about the account.
@@ -119,18 +121,17 @@ export function findStateDrift(state: AccountState, live: LiveLedger): string | 
  * them looks right.
  */
 export async function confirmLedgerState(
-  state: AccountState,
+  state: AccountEntries,
   server: Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">,
   gateLateRpc = false
-): Promise<string> {
+): Promise<{ sequence: string; ledger: number }> {
   const live = await readLiveLedger(server, state);
   const { latestLedger } = live;
   const { snapshotLedger } = state;
-  const age =
-    latestLedger === undefined || snapshotLedger === undefined ? 0 : latestLedger - snapshotLedger;
+  const age = snapshotLedger === undefined ? 0 : latestLedger - snapshotLedger;
   if (age > MAX_PROVIDER_GAP_LEDGERS) throw new UpstreamError("unavailable", "horizon");
   const drift = findStateDrift(state, live);
-  if (drift === null) return state.sequence;
+  if (drift === null) return { sequence: state.sequence, ledger: latestLedger };
   if (gateLateRpc && age < 0) throw new LiveReadError(LIVE_LEDGER_LABEL);
   throw new AccountStateChangedError(drift);
 }
@@ -160,10 +161,10 @@ export async function confirmTokenBalances(
 }
 
 /**
- * Refuses the round when it finds nothing left of a balance it read a moment ago. No read of a round
- * comes from before its account, so what the account's own transactions had moved was gone by the
- * first one. Something else took this since: a call the account signed and a relayer sent, say, which
- * may have put it into a position the round no longer looks for.
+ * Refuses the round when it finds nothing left of a balance it read a moment ago. No balance of a
+ * round comes from before its account, so what the account's own transactions had moved was gone by
+ * the first one. Something else took this since: a call the account signed and a relayer sent, say,
+ * which may have put it into a position the round no longer looks for.
  */
 export function assertStillHeld(asset: string, before: bigint, now: bigint): void {
   if (before > 0n && now <= 0n) throw new AccountStateChangedError(`${asset} is gone`);

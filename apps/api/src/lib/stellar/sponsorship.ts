@@ -271,6 +271,7 @@ export const reservesOf = (entries: OwnedEntry[]): number =>
  * @param buildsOnIt whether a round is built on the answer. Lists that add up to more than the
  * account's own count come from another ledger than it, as those of a node that is behind do right
  * after a claim. They cannot say what is left, and the round is refused as one on a changed account.
+ * One that cannot be read refuses it as an outage.
  */
 export async function enumerateSponsoredEntries(
   address: string,
@@ -317,6 +318,8 @@ export async function enumerateSponsoredEntries(
     };
   } catch (error) {
     if (error instanceof AccountStateChangedError) throw error;
+    // A client waits an outage out and asks for the round again. A blocker is the end of its close.
+    if (buildsOnIt && error instanceof UpstreamError) throw error;
     // The account read every endpoint depends on is not lost for this: the account is answered as
     // one whose sponsorships could not be listed, and its close is blocked.
     logger.warn({

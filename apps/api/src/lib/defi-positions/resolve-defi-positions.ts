@@ -59,6 +59,8 @@ import { detectDefiPositionsViaDirectRead, type DirectReadDeps } from "./testnet
 
 export interface ResolveDefiPositionsDeps {
   octopos: OctoPosDeps;
+  /** OctoPos's answer, when a caller that waits for it has asked already. */
+  octoPosAnswer?: Promise<OctoPosResult>;
   directRead?: DirectReadDeps;
   /** The ledger reads that complete an indexer's LP positions; defaults to the network's RPC. */
   complete?: CompletePositionsDeps;
@@ -213,9 +215,9 @@ function withLedgerPositions(
 function octoPosAnswer(
   address: string,
   directRead: Promise<DefiPositionsResult>,
-  { octopos, mustFinish }: ResolveDefiPositionsDeps
+  { octopos, octoPosAnswer: asked, mustFinish }: ResolveDefiPositionsDeps
 ): Promise<OctoPosResult> {
-  if (octopos.apiKey || mustFinish) return fetchOctoPosPortfolio(address, octopos);
+  if (octopos.apiKey || mustFinish) return asked ?? fetchOctoPosPortfolio(address, octopos);
   const drop = new AbortController();
   const answer = fetchOctoPosPortfolio(address, octopos, drop.signal);
   const ledgerFirst = directRead.then(

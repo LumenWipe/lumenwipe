@@ -8,12 +8,7 @@ import {
   ExitRoundBlockedError,
   type ExitRoundDeps,
 } from "@/lib/defi-exits/exit-round";
-import {
-  NETWORK_PASSPHRASES,
-  getMediatorPublicKey,
-  rpcProviders,
-  type Network,
-} from "@/config/networks";
+import { NETWORK_PASSPHRASES, getMediatorPublicKey, type Network } from "@/config/networks";
 import { BASE_FEE_STROOPS, CLAIM_ROUND_BATCH_SIZE, TX_TIMEOUT_SECONDS } from "@/config/constants";
 import { TOO_MANY_CLAIMABLE_BALANCES } from "@/lib/stellar/tx-builder/claimable-balances";
 import {
@@ -40,7 +35,7 @@ import {
   parseLedgerCloseTime,
 } from "@/lib/stellar/claim-predicates";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
-import { getRpcServer, pinRpcProvider, readLatestLedger } from "@/lib/stellar/rpc";
+import { getRpcServer, pinRpcProvider } from "@/lib/stellar/rpc";
 import {
   assessDefiPositionsGate,
   isNonTrappingDefiBlocker,
@@ -100,11 +95,8 @@ import {
 } from "@/lib/close-api/token-conversion-round";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { readTokensAgain } from "@/lib/close-api/read-account";
-import {
-  assertNothingTaken,
-  confirmLedgerState,
-  confirmTokenBalances,
-} from "@/lib/close-api/state-drift";
+import { assertNothingTaken, confirmTokenBalances } from "@/lib/close-api/state-drift";
+import { confirmIfStale, lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { reservesOf } from "@/lib/stellar/sponsorship";
@@ -304,7 +296,9 @@ export async function buildCloseTransactions(
     deps?: IssuanceDeps;
   } = {},
   /** The memo type the caller named, already checked against the registry by the caller. */
-  requestedMemoType: "text" | "id" | "hash" | null = null
+  requestedMemoType: "text" | "id" | "hash" | null = null,
+  /** What the caller asked for while the account was being read; asked for here when it did not. */
+  round: Partial<Pick<RoundStart, "issuance" | "look">> = {}
 ): Promise<CloseBuildResult> {
   // Reject the same two hostile states buildPlan() blocks (issue #167), before any read or
   // build work: /close/transactions is an API-key product surface with an SDK, and
@@ -373,14 +367,14 @@ export async function buildCloseTransactions(
   const nonClaimableSponsoredEntries = accountState.sponsoredEntries.filter(
     (e) => e.kind !== "claimable_balance"
   );
-  const [sequence, latest, issuance, sponsorshipAffordability] = await Promise.all([
-    confirmLedgerState(accountState, server, rpcProviders(network).length > 1),
-    readLatestLedger(server),
-    assessIssuance(accountState.address, network, issuer.deps),
+  const [look, issuance, sponsorshipAffordability] = await Promise.all([
+    round.look?.(accountState) ?? lookAtLedger(accountState, network),
+    round.issuance?.(accountState) ?? assessIssuance(accountState.address, network, issuer.deps),
     accountState.sponsorshipEnumerationIncomplete
       ? Promise.resolve({ revocable: [], unverifiedOwners: [], unaffordableOwners: new Map() })
       : assessSponsorshipAffordability(accountState.address, nonClaimableSponsoredEntries, network),
   ]);
+  const { sequence, latest } = look;
   const issuanceBlockers = assessIssuanceBlockers(issuance, issuer.acknowledged ?? false);
   if (issuanceBlockers.length > 0) {
     throw new CloseBuildError(issuanceBlockers[0]!.code, messageOf(issuanceBlockers[0]!), 422);
@@ -815,8 +809,9 @@ export async function buildCloseTransactions(
     // forfeited/unresolved; fall through and build the close now.
   }
 
-  // Re-read every trustline's live balance: a line empty at scan but funded since must
-  // still be disposed of, or the atomic close fails at its trustline-removal op.
+  // Re-read every trustline's live balance. One that grew since the account was read ends the round at
+  // the last look below: a line that was empty then has to be disposed of too, or the atomic close
+  // fails at its trustline-removal op.
   const withActions = await Promise.all(
     accountState.trustlines.map(async (tl): Promise<AssetAction | null> => {
       const liveBalance = await fetchLiveTrustlineBalance(tl, accountState.address, server);
@@ -880,6 +875,10 @@ export async function buildCloseTransactions(
       )
     )
   );
+
+  // The last read. What came after the first look, such as a position that turned out to be gone,
+  // may come from a ledger in which the account holds something else.
+  await confirmIfStale(accountState, look, network);
 
   // A listed exchange's memo type is the registry's; any other destination's is the caller's.
   const exchange = lookupExchange(destinationAddress, network);
