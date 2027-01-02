@@ -29,6 +29,9 @@ function recordAssetToString(asset: PathRecordAsset): string {
   return `${asset.asset_code}:${asset.asset_issuer}`;
 }
 
+/** How many routes of one list of balances are asked for at once. */
+export const PATH_FINDING_CONCURRENCY = 8;
+
 /** Exported for direct unit coverage of the rounding boundary (issue #167) - the only caller in
  *  production code remains `fetchConversionPath` below. */
 export function applySlippage(amount: string): string {

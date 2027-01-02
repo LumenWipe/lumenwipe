@@ -10,9 +10,7 @@ import {
   mirrorSnapshot,
   type LineSpec,
 } from "./fixtures/ledger-trustlines";
-import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { DestinationReadError } from "@/lib/close-api/merge-preflight";
-import { AccountStateChangedError } from "@/lib/utils/errors";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
 import { stubIssuance } from "./fixtures/issuance";
@@ -77,7 +75,7 @@ function accountState(...args: Parameters<typeof makeState>): AccountState {
   return state;
 }
 
-/** Reports the trustline balance unchanged, so the live re-read is not what these test. */
+/** The source's own lines as the account read had them, and an empty one of the destination. */
 const transferLines = mirrorSnapshot(SOURCE, () => snapshot, {
   [`${TRANSFER_TO}|${USDC}`]: { balance: 0n },
 });
@@ -212,26 +210,25 @@ test("the summary names the destination, not just a count", async () => {
   expect(summary).toContain("USDC");
 });
 
-const STROOP = 1n;
 const XLM = 10_000_000n;
 
-/** The source holds `live` of USDC on the ledger; the destination's line is `destination`. */
-function useLedger(live: bigint | null, destination: LineSpec | null): void {
+/** The destination's USDC line on the ledger is `destination`. */
+function useLedger(destination: LineSpec | null): void {
   stubIssuance();
   stubLedgerConfirmation();
-  const lines: Record<string, LineSpec> = {};
-  if (live !== null) lines[`${SOURCE}|${USDC}`] = { balance: live };
-  if (destination) lines[`${TRANSFER_TO}|${USDC}`] = destination;
+  const lines: Record<string, LineSpec> = destination
+    ? { [`${TRANSFER_TO}|${USDC}`]: destination }
+    : {};
   spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
     ledgerRpcServer(SOURCE, ledgerEntries(lines))
   );
 }
 
-async function buildTransfer(snapshotBalance = "100") {
+async function buildTransfer(balance: string) {
   const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
   return buildCloseTransactions(
     ALL_ON,
-    accountState({ trustlines: [trustline(USDC, snapshotBalance)] }),
+    accountState({ trustlines: [trustline(USDC, balance)] }),
     DEST,
     { [USDC]: "transfer" },
     "testnet",
@@ -241,44 +238,24 @@ async function buildTransfer(snapshotBalance = "100") {
   );
 }
 
-test("a failed live balance read is refused, never replaced by the snapshot balance", async () => {
-  spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
-    ledgerRpcServer(SOURCE, () => Promise.reject(new Error("rpc down")))
-  );
-  await expect(buildTransfer()).rejects.toBeInstanceOf(LiveReadError);
-});
-
-test("a trustline read as empty is skipped, and one that holds less than was read is a change", async () => {
-  for (const live of [null, 0n]) {
-    useLedger(live, { balance: 0n });
-    const result = await buildTransfer("0");
-    expect(opsOf(result.transactions[0]!.xdr).some((o) => o.type === "payment")).toBe(false);
-    await expect(buildTransfer("0.0000001")).rejects.toBeInstanceOf(AccountStateChangedError);
-    mock.restore();
-  }
-  useLedger(100n * XLM - STROOP, { balance: 0n });
-  await expect(buildTransfer("100")).rejects.toBeInstanceOf(AccountStateChangedError);
-});
-
-test("a balance that changed between plan and build is paid from the live value", async () => {
-  useLedger(130_5000000n, { balance: 0n });
-  const result = await buildTransfer("100");
-  const payment = opsOf(result.transactions[0]!.xdr).find((o) => o.type === "payment") as {
-    amount: string;
+test("an empty line is removed without a payment, and one with a stroop pays that stroop", async () => {
+  useLedger({ balance: 0n });
+  const paidOf = async (balance: string): Promise<string[]> => {
+    const { transactions } = await buildTransfer(balance);
+    const ops = opsOf(transactions[0]!.xdr);
+    expect(ops.filter((o) => o.type === "changeTrust")).toHaveLength(1);
+    return ops.flatMap((o) => (o.type === "payment" ? [o.amount] : []));
   };
-  expect(payment.amount).toBe("130.5000000");
+  expect(await paidOf("0.0000000")).toEqual([]);
+  expect(await paidOf("0.0000001")).toEqual(["0.0000001"]);
 });
 
 test("buying liabilities reduce destination headroom and an exact fit still passes", async () => {
   const limit = 1000n * XLM;
-  const fit = { balance: 800n * XLM, buying: 100n * XLM, limit };
-  useLedger(100n * XLM, fit);
+  useLedger({ balance: 800n * XLM, buying: 100n * XLM, limit });
   const ok = await buildTransfer("100");
   expect(opsOf(ok.transactions[0]!.xdr).some((o) => o.type === "payment")).toBe(true);
-
-  mock.restore();
-  useLedger(100n * XLM + STROOP, fit);
-  await expect(buildTransfer("100")).rejects.toMatchObject({
+  await expect(buildTransfer("100.0000001")).rejects.toMatchObject({
     code: "transfer_destination_unusable",
     status: 422,
   });
@@ -286,28 +263,28 @@ test("buying liabilities reduce destination headroom and an exact fit still pass
 
 test("headroom is exact beyond double precision", async () => {
   const limit = 922337203685_4775807n;
-  useLedger(2n, { balance: limit - 1n, buying: 0n, limit });
+  useLedger({ balance: limit - 1n, buying: 0n, limit });
   await expect(buildTransfer("0.0000002")).rejects.toMatchObject({
     code: "transfer_destination_unusable",
   });
   mock.restore();
-  useLedger(2n, { balance: limit - 2n, buying: 0n, limit });
+  useLedger({ balance: limit - 2n, buying: 0n, limit });
   const result = await buildTransfer("0.0000002");
   expect(result.transactions).toHaveLength(1);
 });
 
 test("a destination line authorized only to maintain liabilities cannot receive", async () => {
-  useLedger(100n * XLM, { balance: 0n, flags: AUTHORIZED_TO_MAINTAIN_LIABILITIES });
+  useLedger({ balance: 0n, flags: AUTHORIZED_TO_MAINTAIN_LIABILITIES });
   await expect(buildTransfer("100")).rejects.toMatchObject({
     code: "transfer_destination_unusable",
   });
   mock.restore();
-  useLedger(100n * XLM, { balance: 0n, flags: AUTHORIZED });
+  useLedger({ balance: 0n, flags: AUTHORIZED });
   expect((await buildTransfer("100")).transactions).toHaveLength(1);
 });
 
 test("a destination that lost its trustline since the plan is refused", async () => {
-  useLedger(100n * XLM, null);
+  useLedger(null);
   await expect(buildTransfer("100")).rejects.toMatchObject({
     code: "transfer_destination_unusable",
   });
@@ -315,14 +292,7 @@ test("a destination that lost its trustline since the plan is refused", async ()
 
 test("a failed destination read is a retryable error, not a missing trustline", async () => {
   spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
-    ledgerRpcServer(SOURCE, (...keys: Parameters<ReturnType<typeof ledgerEntries>>) => {
-      const key = keys[0]!;
-      const accountId = key.type === "trustline" ? key.trustLine.accountId : null;
-      const owner = accountId?.type === "publicKeyTypeEd25519" ? accountId.ed25519.toBytes() : null;
-      return owner && Buffer.from(owner).equals(Keypair.fromPublicKey(SOURCE).rawPublicKey())
-        ? ledgerEntries({ [`${SOURCE}|${USDC}`]: { balance: 100n * XLM } })(...keys)
-        : Promise.reject(new Error("rpc down"));
-    })
+    ledgerRpcServer(SOURCE, () => Promise.reject(new Error("rpc down")))
   );
   await expect(buildTransfer("100")).rejects.toBeInstanceOf(DestinationReadError);
 });

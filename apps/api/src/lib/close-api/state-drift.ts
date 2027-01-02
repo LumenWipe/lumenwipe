@@ -169,12 +169,3 @@ export async function confirmTokenBalances(
 export function assertStillHeld(asset: string, before: bigint, now: bigint): void {
   if (before > 0n && now <= 0n) throw new AccountStateChangedError(`${asset} is gone`);
 }
-
-/**
- * The same for a classic asset, of which nothing may be missing: what is left of it can go in one
- * transaction with the merge, and then no later round looks for the rest. The transfer or conversion
- * of a token ends its round, and the next one reads the positions again.
- */
-export function assertNothingTaken(asset: string, before: bigint, now: bigint): void {
-  if (now < before) throw new AccountStateChangedError(`${asset} went from ${before} to ${now}`);
-}

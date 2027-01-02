@@ -19,6 +19,7 @@ export function quietRound(over: Partial<RoundStart> = {}): RoundStart {
       latest: { sequence: 1, closeTime: "0" },
       askedAt: Date.now(),
     }),
+    routes: async () => new Map(),
     ...over,
   };
 }

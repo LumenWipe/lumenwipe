@@ -4,6 +4,7 @@ import {
   readAccountStateFrom,
   readNativeBalance,
   type AccountReadOptions,
+  type RoundEntries,
 } from "@/lib/stellar/account-state";
 import { findStateDrift } from "@/lib/close-api/state-drift";
 import {
@@ -11,7 +12,7 @@ import {
   computeNeedsSignerNormalization,
 } from "@/lib/stellar/tx-builder";
 import { signerNormalizationOps } from "@/lib/stellar/tx-builder/signers";
-import type { AccountEntries, LiveLedger } from "@/lib/stellar/live-ledger";
+import type { LiveLedger } from "@/lib/stellar/live-ledger";
 import type { AccountSigner, AccountState } from "@lumenwipe/types";
 import { OFFLINE_SOROBAN_TOKENS, fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { tokenAssetsById } from "@/lib/close-api/decisions";
@@ -537,7 +538,7 @@ test("OctoPos is asked again for an account that took a second or more to answer
   }
 });
 
-test("a round hears of every entry of the account that its state holds", async () => {
+test("a round hears of everything in the account that its state holds, but the tokens", async () => {
   const [cosigner, pool] = [Keypair.random().publicKey(), "ab".repeat(32)];
   const body = accountBody({
     subentry_count: 5,
@@ -560,37 +561,69 @@ test("a round hears of every entry of the account that its state holds", async (
     amount: "1.0000000",
     price: "2.0000000",
   };
+  const claimable = {
+    id: `00000000${"c".repeat(64)}`,
+    asset: `USDC:${ISSUER}`,
+    amount: "1.0000000",
+    claimants: [{ destination: ADDRESS, predicate: { unconditional: true } }],
+    last_modified_time: "2026-01-01T00:00:00Z",
+  };
   const fetch = fakeFetch((url) => {
-    const records = url.includes("/offers") ? [offer] : [];
-    const isList = url.includes("/offers") || url.includes("/claimable_balances");
-    return Response.json(isList ? { _embedded: { records } } : body, {
+    const list = url.includes("/offers")
+      ? [offer]
+      : url.includes("/claimable_balances")
+        ? [claimable]
+        : null;
+    return Response.json(list ? { _embedded: { records: list } } : body, {
       headers: { "Latest-Ledger": "200" },
     });
   });
-  const told: AccountEntries[] = [];
-  const state = await readAccountStateFrom(ADDRESS, "testnet", { baseUrl: BASE, fetch }, NO_DEFI, {
-    ...OFFLINE_SOROBAN_TOKENS,
-    liquidityPools: async () => new Map(),
-    onEntries: (entries) => void told.push(entries),
-  });
+  const [lp, share] = [1, 2].map((n) => StrKey.encodeContract(Buffer.alloc(32, n)));
+  const wasmHash = "3".repeat(64);
+  const entry: ContractRegistryEntry = {
+    ...{ network: "testnet", protocol: "phoenix", kind: "pool", address: lp!, wasmHash },
+    ...{ version: "v1", label: "test fixture", verifiedLive: true },
+  };
+  const directRead = {
+    registryEntries: [entry],
+    rpc: mockRpc(phoenixLpEntries(lp!, wasmHash, share!, ADDRESS, 5n)),
+  };
+  const told: RoundEntries[] = [];
+  const state = await readAccountStateFrom(
+    ADDRESS,
+    "testnet",
+    { baseUrl: BASE, fetch },
+    { ...NO_DEFI, directRead },
+    {
+      ...OFFLINE_SOROBAN_TOKENS,
+      liquidityPools: async () => new Map(),
+      ledgerCloseTime: async () => 1_700_000_000,
+      onEntries: (entries) => void told.push(entries),
+    }
+  );
   const { address, sequence, nativeBalanceLumens, numSubEntries, thresholds } = state;
   const { signers, trustlines, openOffers, dataEntries, poolShares } = state;
+  const { claimableBalances, defiPositions, ledgerCloseTime } = state;
   expect(told).toEqual([
     {
       ...{ address, sequence, nativeBalanceLumens, numSubEntries, thresholds },
       ...{ signers, trustlines, openOffers, dataEntries, snapshotLedger: 200 },
       ...{ numSponsoring: 0, sponsorshipEnumerationIncomplete: false },
+      ...{ claimableBalances, ledgerCloseTime },
+      defiPositions: { ...defiPositions, enrichment: {} },
       poolShares: [{ poolId: pool, balance: "3.0000000" }],
     },
   ]);
-  const entries = [signers, trustlines, openOffers, dataEntries, poolShares];
-  expect(entries.map((held) => held.length)).toEqual([2, 1, 1, 1, 1]);
+  const { positions } = defiPositions;
+  const all = [signers, trustlines, openOffers, dataEntries, poolShares, claimableBalances];
+  expect([...all, positions].map((held) => held.length)).toEqual([2, 1, 1, 1, 1, 1, 1]);
+  expect(ledgerCloseTime).toBe(1_700_000_000);
 });
 
 test("a round hears how many reserves the account pays for others, and when its body does not say", async () => {
   const heard = async (numSponsoring: number | undefined): Promise<unknown> => {
     const { deps } = stubProvider(accountBody({ num_sponsoring: numSponsoring }));
-    const told: AccountEntries[] = [];
+    const told: RoundEntries[] = [];
     await readAccountStateFrom(ADDRESS, "testnet", deps, NO_DEFI, {
       ...OFFLINE_SOROBAN_TOKENS,
       onEntries: (entries) => void told.push(entries),

@@ -2,7 +2,7 @@ import type { AccountState } from "@lumenwipe/types";
 import type { Network } from "@/config/networks";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { readAccountState } from "@/lib/close-api/read-account";
-import { fetchConversionPath } from "@/lib/stellar/path-finding";
+import { fetchConversionPath, PATH_FINDING_CONCURRENCY } from "@/lib/stellar/path-finding";
 import { cachedConversionPath } from "@/lib/stellar/path-quote-cache";
 import { buildPlan, heldSorobanTokens, normalizesSignersFirst } from "@/lib/stellar/tx-builder";
 import {
@@ -99,9 +99,6 @@ import type {
 } from "@lumenwipe/types";
 import { mapConcurrent } from "@/lib/utils/concurrency";
 import { carryTexts, codedMessage } from "@/i18n/text";
-
-/** How many conversion-path lookups one plan runs at once. */
-export const PATH_FINDING_CONCURRENCY = 8;
 
 /** Quotes per plan are bounded like discovery candidates; a token past this is offered no swap. */
 const MAX_TOKEN_QUOTES = 20;

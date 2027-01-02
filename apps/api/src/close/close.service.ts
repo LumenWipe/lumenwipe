@@ -229,7 +229,7 @@ export class CloseService {
     const memoRequired = needsLedgerMemoRead(exchange, memo !== null)
       ? this.reader.readMemoRequired(destination, network)
       : null;
-    const round = this.builder.startRound(source, destination, network);
+    const round = this.builder.startRound(source, destination, network, decisions);
     if (await memoRequired) {
       const missing = requestMemoProblem(memo, memoRuleFor(exchange, true, requestedMemoType));
       if (missing) fail(missing.code, messageOf(missing), 422, missing.details);

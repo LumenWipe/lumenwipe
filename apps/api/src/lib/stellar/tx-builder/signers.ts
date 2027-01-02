@@ -79,7 +79,10 @@ export function buildNormalizeSignersTx(
   return builder.build().toEnvelope().toXDR("base64");
 }
 
-export function computeNeedsSignerNormalization(accountState: AccountState): boolean {
+/** What of an account says who can sign for it. */
+type SigningSetup = Pick<AccountState, "address" | "signers" | "thresholds">;
+
+export function computeNeedsSignerNormalization(accountState: SigningSetup): boolean {
   const extraSigners = accountState.signers.filter((s) => s.key !== accountState.address);
   return (
     extraSigners.length > 0 || accountState.thresholds.med > 1 || accountState.thresholds.high > 1
@@ -93,7 +96,7 @@ export function computeNeedsSignerNormalization(accountState: AccountState): boo
  * (INV-43); a weight-0 master keeps today's layout and its blocker. Shared by `buildPlan()` and
  * `buildCloseTransactions()`, so the plan's order is the order the builder emits.
  */
-export function normalizesSignersFirst(accountState: AccountState): boolean {
+export function normalizesSignersFirst(accountState: SigningSetup): boolean {
   if (!computeNeedsSignerNormalization(accountState)) return false;
   const { signers, thresholds, address } = accountState;
   if ((signers.find((s) => s.key === address)?.weight ?? 0) < 1) return false;

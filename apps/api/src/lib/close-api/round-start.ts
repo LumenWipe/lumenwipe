@@ -1,5 +1,13 @@
-import type { AccountState } from "@lumenwipe/types";
+import type { AccountState, ConversionPath, DecisionAnswer, Trustline } from "@lumenwipe/types";
+import { isRequestOver } from "@/common/request-context";
 import { rpcProviders, type Network } from "@/config/networks";
+import {
+  assetDecisionId,
+  resolveClaimSelections,
+  resolveDispositions,
+  tokenContractsFromAnswers,
+  tokensLeftBehind,
+} from "@/lib/close-api/decisions";
 import {
   startIssuanceRead,
   type EarlyIssuance,
@@ -7,14 +15,24 @@ import {
 } from "@/lib/close-api/issuance-preflight";
 import { startMergePreflight, type MergePreflightProblem } from "@/lib/close-api/merge-preflight";
 import { confirmLedgerState } from "@/lib/close-api/state-drift";
+import type { RoundEntries } from "@/lib/stellar/account-state";
 import type { AccountEntries } from "@/lib/stellar/live-ledger";
+import {
+  fetchConversionPath,
+  PATH_FINDING_CONCURRENCY,
+  routeOrNull,
+} from "@/lib/stellar/path-finding";
 import {
   getRpcServer,
   newestLedgerShown,
   readLatestLedger,
   type LatestLedger,
 } from "@/lib/stellar/rpc";
+import { normalizesSignersFirst } from "@/lib/stellar/tx-builder/signers";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ahead } from "@/lib/utils/ahead";
+import { xlmToStroops } from "@/lib/utils/amounts";
+import { mapConcurrent } from "@/lib/utils/concurrency";
 
 /** What the ledger says about an account that was read from Horizon. */
 export interface LedgerLook {
@@ -46,7 +64,13 @@ export async function lookAtLedger(entries: AccountEntries, network: Network): P
  *  slower one asks again. */
 export const ANSWER_COUNTS_FOR_MS = 1_000;
 
-const stillCounts = (askedAt: number): boolean => Date.now() - askedAt < ANSWER_COUNTS_FOR_MS;
+/** How long the swap routes of a round stand, from when the first was asked for. No amount rests on
+ *  their age: the balance each is for is held to the ledger, and the network holds the swap to the
+ *  least it may pay. */
+export const ROUTES_COUNT_FOR_MS = 5_000;
+
+const stillCounts = (askedAt: number, forMs = ANSWER_COUNTS_FOR_MS): boolean =>
+  Date.now() - askedAt < forMs;
 
 /** Whether a round can go by `look`: it is recent, and the newest thing the request knows, the
  *  account's own lists included. An answer from a later ledger, or from nobody knows which, can hold
@@ -73,27 +97,82 @@ export async function confirmIfStale(
   await holdToLedger(entries, network);
 }
 
+/** The trustlines with something to dispose of. */
+export const holding = (trustlines: Trustline[]): Trustline[] =>
+  trustlines.filter((tl) => BigInt(xlmToStroops(tl.balance)) > 0n);
+
+/** By asset, what its whole balance converts through; null where nothing does. */
+export type ConversionRoutes = ReadonlyMap<string, ConversionPath | null>;
+
+/** Asks what each of `held` converts through. One that nobody can answer fails all of it. */
+export async function conversionRoutes(
+  held: Trustline[],
+  network: Network
+): Promise<ConversionRoutes> {
+  return new Map(
+    await mapConcurrent(held, PATH_FINDING_CONCURRENCY, async ({ asset, balance }) => {
+      if (isRequestOver()) throw new UpstreamError("unavailable", "paths");
+      return [asset, routeOrNull(await fetchConversionPath(asset, balance, network))] as const;
+    })
+  );
+}
+
+const movesTokens = (decisions: DecisionAnswer[]): boolean => {
+  const left = tokensLeftBehind(decisions);
+  return tokenContractsFromAnswers(decisions).some((contract) => !left.has(contract));
+};
+
+/** What the next transaction converts, as far as the account and the answers tell so far. Signers,
+ *  positions, tokens, pool shares and claims have rounds of their own, and those go before. */
+function convertsNext(entries: RoundEntries, decisions: DecisionAnswer[]): Trustline[] {
+  const claims = resolveClaimSelections(decisions, entries);
+  if (
+    normalizesSignersFirst(entries) ||
+    entries.defiPositions.positions.length > 0 ||
+    movesTokens(decisions) ||
+    entries.poolShares.length > 0 ||
+    entries.claimableBalances.some(({ id }) => claims[id] !== "forfeit")
+  ) {
+    return [];
+  }
+  const held = holding(entries.trustlines);
+  const answers = resolveDispositions(
+    decisions,
+    held.map(({ asset }) => ({ id: assetDecisionId(asset), asset }))
+  );
+  return held.filter(({ asset }) => answers[asset] === "convert");
+}
+
 /** The reads of a round that builds, and that need less than the whole account. */
 export interface RoundStart {
-  /** Hears of the account's own entries as the last of its reads leave, and looks at them on the
-   *  ledger beside those. */
-  onEntries: (entries: AccountEntries) => void;
+  /** Hears of the account as the last of its reads leave. Beside those it looks at its entries on the
+   *  ledger, and asks what they convert through. */
+  onEntries: (entries: RoundEntries) => void;
   /** What would make the merge fail. */
   mergeProblems: (state: AccountState) => Promise<MergePreflightProblem[]>;
   issuance: (state: AccountState) => Promise<IssuanceSummary | null>;
   look: (state: AccountState) => Promise<LedgerLook>;
+  routes: (held: Trustline[]) => Promise<ConversionRoutes>;
 }
 
 /**
- * Starts what a round needs besides the account, beside it. Each read is judged where it was judged
- * when they were made in line, so a round is refused for the same reason in the same order.
+ * Starts what a round needs besides the account, beside it. Each read is judged where the build gets
+ * to it, so one that fails early does not come before what the build refuses first.
  *
  * The look at the ledger leaves with the last reads of the account. Nothing in the account shows what
  * it has issued, so only its age and its ledger say whether that answer still counts, and one that is
  * a second old is asked for again beside those last reads. Where it has to be asked for again after
  * them, the build waits for it, so the look is made again beside it.
+ *
+ * `decisions` say which balances the round converts. Their routes leave with the look that confirms
+ * those balances, and the builder takes each for that balance only.
  */
-export function startRound(source: string, destination: string, network: Network): RoundStart {
+export function startRound(
+  source: string,
+  destination: string,
+  network: Network,
+  decisions: DecisionAnswer[] = []
+): RoundStart {
   const askIssuance = (): { at: number; read: EarlyIssuance } => ({
     at: Date.now(),
     read: startIssuanceRead(source, network),
@@ -103,12 +182,24 @@ export function startRound(source: string, destination: string, network: Network
     stillCounts(issued.at) ? snapshotLedger : Infinity;
   const mergeProblems = startMergePreflight(source, destination, network);
   let early: Promise<LedgerLook> | null = null;
+  let quoted: {
+    at: number;
+    balances: ReadonlyMap<string, string>;
+    read: Promise<ConversionRoutes>;
+  } | null = null;
   return {
     onEntries: (entries) => {
       if (!stillCounts(issued.at)) issued = askIssuance();
-      // Building reads the accounts it sponsors, so its look waits to leave beside that.
+      // The build first reads the accounts it sponsors, from the provider this one came from. The look
+      // waits to leave beside that, and the routes until after it, so they cannot use up its limit.
       if (entries.numSponsoring > 0) return;
       early = ahead(lookAtLedger(entries, network));
+      const held = convertsNext(entries, decisions);
+      quoted = {
+        at: Date.now(),
+        balances: new Map(held.map(({ asset, balance }) => [asset, balance])),
+        read: ahead(conversionRoutes(held, network)),
+      };
     },
     mergeProblems,
     issuance: (state) => issued.read.answerFor(issuedSince(state), state.snapshotLedger),
@@ -118,6 +209,14 @@ export function startRound(source: string, destination: string, network: Network
         if (stands(look, state, network)) return look;
       }
       return lookAtLedger(state, network);
+    },
+    routes: (held) => {
+      const asked = quoted;
+      return asked &&
+        stillCounts(asked.at, ROUTES_COUNT_FOR_MS) &&
+        held.every(({ asset, balance }) => asked.balances.get(asset) === balance)
+        ? asked.read
+        : conversionRoutes(held, network);
     },
   };
 }

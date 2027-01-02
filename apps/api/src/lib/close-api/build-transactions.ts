@@ -40,11 +40,7 @@ import {
   assessDefiPositionsGate,
   isNonTrappingDefiBlocker,
 } from "@/lib/defi-positions/positions-gate";
-import {
-  fetchLiveTrustlineBalance,
-  filterExistingClaimableBalances,
-} from "@/lib/stellar/step-engine";
-import { fetchConversionPath, routeOrNull } from "@/lib/stellar/path-finding";
+import { filterExistingClaimableBalances } from "@/lib/stellar/step-engine";
 import { lookupExchange, requiresMediatorForAddress } from "@/lib/exchange-registry";
 import {
   buildPlan,
@@ -95,8 +91,14 @@ import {
 } from "@/lib/close-api/token-conversion-round";
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { readTokensAgain } from "@/lib/close-api/read-account";
-import { assertNothingTaken, confirmTokenBalances } from "@/lib/close-api/state-drift";
-import { confirmIfStale, lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
+import { confirmTokenBalances } from "@/lib/close-api/state-drift";
+import {
+  confirmIfStale,
+  conversionRoutes,
+  holding,
+  lookAtLedger,
+  type RoundStart,
+} from "@/lib/close-api/round-start";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { reservesOf } from "@/lib/stellar/sponsorship";
@@ -298,7 +300,7 @@ export async function buildCloseTransactions(
   /** The memo type the caller named, already checked against the registry by the caller. */
   requestedMemoType: "text" | "id" | "hash" | null = null,
   /** What the caller asked for while the account was being read; asked for here when it did not. */
-  round: Partial<Pick<RoundStart, "issuance" | "look">> = {}
+  round: Partial<Pick<RoundStart, "issuance" | "look" | "routes">> = {}
 ): Promise<CloseBuildResult> {
   // Reject the same two hostile states buildPlan() blocks (issue #167), before any read or
   // build work: /close/transactions is an API-key product surface with an SDK, and
@@ -656,11 +658,10 @@ export async function buildCloseTransactions(
       if (dispositions[tl.asset] !== "transfer" || arriving === 0n) continue;
       const destination = transferDestinations[tl.asset];
       if (!destination) throw new MissingTransferDestinationError(tl.asset);
-      const held = await fetchLiveTrustlineBalance(tl, accountState.address, server);
       projected.push({
         asset: tl.asset,
         destination,
-        amount: BigInt(xlmToStroops(held)) + arriving,
+        amount: BigInt(xlmToStroops(tl.balance)) + arriving,
       });
     }
     assertTransfersFit(await findTransferProblems(server, projected));
@@ -761,11 +762,10 @@ export async function buildCloseTransactions(
         const destination = transferDestinations[asset];
         if (dispositions[asset] !== "transfer" || !destination || isTokenContract(asset)) continue;
         const tl = accountState.trustlines.find((t) => t.asset === asset);
-        const held = tl ? await fetchLiveTrustlineBalance(tl, accountState.address, server) : "0";
         projected.push({
           asset,
           destination,
-          amount: BigInt(xlmToStroops(held)) + arriving,
+          amount: BigInt(xlmToStroops(tl?.balance ?? "0")) + arriving,
         });
       }
       assertTransfersFit(await findTransferProblems(server, projected));
@@ -809,55 +809,51 @@ export async function buildCloseTransactions(
     // forfeited/unresolved; fall through and build the close now.
   }
 
-  // Re-read every trustline's live balance. One that grew since the account was read ends the round at
-  // the last look below: a line that was empty then has to be disposed of too, or the atomic close
-  // fails at its trustline-removal op.
-  const withActions = await Promise.all(
-    accountState.trustlines.map(async (tl): Promise<AssetAction | null> => {
-      const liveBalance = await fetchLiveTrustlineBalance(tl, accountState.address, server);
-      const live = BigInt(xlmToStroops(liveBalance));
-      assertNothingTaken(tl.asset, BigInt(xlmToStroops(tl.balance)), live);
-      if (live <= 0n) return null;
-      const effectiveTl = { ...tl, balance: liveBalance };
-      const disposition = dispositions[tl.asset] ?? "convert";
-      // Only a Soroban token can be left behind; a trustline holding a balance stops the merge.
-      // An answer that says otherwise is refused by name rather than quietly converted.
-      if (disposition === "leave") {
-        throw new CloseBuildError(
-          "trustline_cannot_be_left",
-          trustlineCannotBeLeftMessage(tl.code),
-          422
-        );
-      }
-      if (disposition === "issuer") return { trustline: effectiveTl, action: "issuer" };
-      if (disposition === "transfer") {
-        const destination = transferDestinations[tl.asset];
-        // Refusing beats falling through to the conversion below, which would swap away the
-        // exact balance the caller asked to keep - silently, and irreversibly.
-        if (!destination) throw new MissingTransferDestinationError(tl.asset);
-        return { trustline: effectiveTl, action: "transfer", destination };
-      }
-
-      const path = routeOrNull(
-        await fetchConversionPath(effectiveTl.asset, effectiveTl.balance, network)
+  // What each line holds is what the look found it to hold. The transaction that empties a line fails
+  // as a whole when it holds anything else by then: less, at the operation that spends it, or more, at
+  // the removal of the line.
+  const held = holding(accountState.trustlines);
+  const asAnswered = held.map((trustline): AssetAction | null => {
+    const disposition = dispositions[trustline.asset] ?? "convert";
+    // Only a Soroban token can be left behind; a trustline holding a balance stops the merge.
+    // An answer that says otherwise is refused by name rather than quietly converted.
+    if (disposition === "leave") {
+      throw new CloseBuildError(
+        "trustline_cannot_be_left",
+        trustlineCannotBeLeftMessage(trustline.code),
+        422
       );
-      if (!path) throw new AssetRouteLostError(tl.asset, tl.code);
-      const agreed = conversion.classicFloors?.[tl.asset];
-      if (agreed !== undefined && BigInt(xlmToStroops(path.destMin)) < agreed) {
-        throw new CloseBuildError(
-          "quote_drifted",
-          text("tx.classicDrifted", {
-            code: tl.code,
-            destMin: path.destMin,
-            agreed: stroopsToFixedXlm(agreed),
-          }),
-          409
-        );
-      }
-      return { trustline: effectiveTl, action: "convert", path };
-    })
-  );
-  const assetActions = withActions.filter((a): a is AssetAction => a !== null);
+    }
+    if (disposition === "issuer") return { trustline, action: "issuer" };
+    if (disposition !== "transfer") return null;
+    const destination = transferDestinations[trustline.asset];
+    // Refusing beats falling through to the conversion below, which would swap away the
+    // exact balance the caller asked to keep - silently, and irreversibly.
+    if (!destination) throw new MissingTransferDestinationError(trustline.asset);
+    return { trustline, action: "transfer", destination };
+  });
+  const converted = held.filter((_, i) => asAnswered[i] === null);
+  const routes = await (round.routes?.(converted) ?? conversionRoutes(converted, network));
+  const assetActions = held.map((trustline, i): AssetAction => {
+    const answered = asAnswered[i];
+    if (answered) return answered;
+    const { asset, code } = trustline;
+    const path = routes.get(asset);
+    if (!path) throw new AssetRouteLostError(asset, code);
+    const agreed = conversion.classicFloors?.[asset];
+    if (agreed !== undefined && BigInt(xlmToStroops(path.destMin)) < agreed) {
+      throw new CloseBuildError(
+        "quote_drifted",
+        text("tx.classicDrifted", {
+          code,
+          destMin: path.destMin,
+          agreed: stroopsToFixedXlm(agreed),
+        }),
+        409
+      );
+    }
+    return { trustline, action: "convert", path };
+  });
 
   assertTransfersFit(
     await findTransferProblems(

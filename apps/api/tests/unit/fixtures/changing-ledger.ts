@@ -174,6 +174,13 @@ const lineRecord = (line: number) => ({
   is_authorized_to_maintain_liabilities: true,
 });
 
+/** One route for whatever is sold, which brings as much XLM. */
+function routesFor(path: string): Array<{ destination_amount: string; path: [] }> {
+  const [what, query] = path.split("?");
+  const sold = new URLSearchParams(query).get("source_amount");
+  return what === "/paths/strict-send" && sold ? [{ destination_amount: sold, path: [] }] : [];
+}
+
 export function horizonAnswer(path: string, ledger: LedgerState): Response {
   const { number, sequence, xlm = 50, line: held } = ledger;
   const account = /^\/accounts\/(G[A-Z0-9]{55})$/.exec(path)?.[1];
@@ -190,7 +197,7 @@ export function horizonAnswer(path: string, ledger: LedgerState): Response {
         flags: { auth_immutable: false },
         num_sponsoring: 0,
       }
-    : { _embedded: { records: [] } };
+    : { _embedded: { records: routesFor(path) } };
   return Response.json(body, { headers: { "Latest-Ledger": String(number) } });
 }
 

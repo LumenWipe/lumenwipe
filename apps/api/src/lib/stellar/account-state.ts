@@ -258,6 +258,10 @@ export function defiPositionsDepsFor(): ResolveDefiPositionsDeps {
   return { octopos: { baseUrl: OCTOPOS_API_URL_MAINNET, apiKey: process.env.OCTOPOS_API_KEY } };
 }
 
+/** What a round has read of its account when it asks for the last of it. */
+export type RoundEntries = AccountEntries &
+  Pick<AccountState, "claimableBalances" | "defiPositions" | "ledgerCloseTime">;
+
 export interface AccountReadOptions {
   /** Soroban token contracts the user asked to be checked besides what discovery finds. */
   manualTokenCandidates?: string[];
@@ -290,8 +294,8 @@ export interface AccountReadOptions {
    *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
    *  on it. */
   accountIndex?: AccountIndex | null;
-  /** Hears of the account's own entries as the last of its reads leave. */
-  onEntries?: (entries: AccountEntries) => void;
+  /** Hears of the account as the last of its reads leave. */
+  onEntries?: (entries: RoundEntries) => void;
 }
 
 /** A pool that could not be read is left out, and the plan refuses to withdraw from it. */
@@ -762,7 +766,12 @@ export async function readAccountStateFrom(
   // The enrichers read the provider's URL synchronously, so the pin has to have settled. A pin that
   // failed leaves them on the primary: they are presentation, and never fail the read.
   await pinRpcProvider(network).catch(() => undefined);
-  options.onEntries?.(entries);
+  options.onEntries?.({
+    ...entries,
+    claimableBalances,
+    defiPositions: detectedPositions,
+    ledgerCloseTime: ledgerCloseTime ?? undefined,
+  });
   const [[pools, { sponsoredEntries, sponsorshipEnumerationIncomplete }], defiPositions, tokens] =
     await Promise.all([
       rest,

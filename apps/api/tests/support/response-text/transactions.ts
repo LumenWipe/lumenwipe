@@ -56,10 +56,7 @@ import { readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { readLiveLedger } from "@/lib/stellar/live-ledger";
 import { readMemoRequired } from "@/lib/stellar/memo-required";
 import { registryHash } from "../registry-hash";
-import {
-  fetchLiveTrustlineBalance,
-  filterExistingClaimableBalances,
-} from "@/lib/stellar/step-engine";
+import { filterExistingClaimableBalances } from "@/lib/stellar/step-engine";
 import { xlmContractId, type ConversionSdk } from "@/lib/soroswap/conversion-quotes";
 import { servedRegistry } from "@/lib/exchange-registry";
 import { AssetRouteLostError } from "@/lib/utils/errors";
@@ -1017,7 +1014,6 @@ export const TRANSACTIONS_TEXT_SCENARIOS: Record<string, () => unknown> = {
     domain(new UnrecognizedConversionProviderError(TOKEN, "xbulll")),
   "transactions.domain.liveRead": () =>
     Promise.all([
-      domainOf(() => fetchLiveTrustlineBalance(trustline("USDC", "1"), SOURCE, failingServer)),
       domainOf(() =>
         filterExistingClaimableBalances([balance(1, "native", "1.0000000")], failingServer)
       ),

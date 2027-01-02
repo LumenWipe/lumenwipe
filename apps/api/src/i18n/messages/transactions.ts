@@ -368,10 +368,6 @@ export const TRANSACTION_MESSAGES = {
       `${what} could not be read from the network. Retry in a moment.`,
     ({ what }) => `No fue posible leer ${what} desde la red. Vuelve a intentarlo en un momento.`
   ),
-  "live.balance": message(
-    ({ code }: { code: string }) => `The ${code} balance`,
-    ({ code }) => `el saldo de ${code}`
-  ),
   "live.destinationTrustline": message(
     ({ code, destination }: { code: string; destination: string }) =>
       `The ${code} trustline of ${destination}`,

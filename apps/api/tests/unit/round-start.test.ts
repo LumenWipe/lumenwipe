@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { HttpException, Logger } from "@nestjs/common";
 import { Keypair, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
-import type { AccountState, TransactionsResponse } from "@lumenwipe/types";
+import type {
+  AccountState,
+  DecisionAnswer,
+  DefiPosition,
+  TransactionsResponse,
+  Trustline,
+} from "@lumenwipe/types";
 import { CloseService } from "@/close/close.service";
 import {
   defaultClock,
@@ -13,6 +19,7 @@ import {
   type CloseBuilderPort,
   type CloseReaderPort,
 } from "@/common/ports";
+import { requestContextMiddleware } from "@/common/request-context";
 import { HORIZON_CATCH_UP_MS, HORIZON_CATCH_UP_RETRY_MS } from "@/config/constants";
 import {
   HORIZON_FALLBACKS,
@@ -21,11 +28,24 @@ import {
   RPC_URLS,
 } from "@/config/networks";
 import * as contractRegistry from "@/lib/contract-registry";
-import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
+import {
+  assetDecisionId,
+  claimableBalanceDecisionId,
+  DESTINATION_ACK_CHOICE,
+  destinationDecisionId,
+  LEAVE_CHOICE,
+  tokenDecisionId,
+} from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { confirmIfStale, startRound } from "@/lib/close-api/round-start";
+import {
+  ANSWER_COUNTS_FOR_MS,
+  confirmIfStale,
+  ROUTES_COUNT_FOR_MS,
+  startRound,
+} from "@/lib/close-api/round-start";
 import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
+import { PATH_FINDING_CONCURRENCY } from "@/lib/stellar/path-finding";
 import {
   getRpcServer,
   noteTransactionLedger,
@@ -33,20 +53,24 @@ import {
   requestLedger,
   resetRpcProviders,
 } from "@/lib/stellar/rpc";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AccountNotFoundError, AccountStateChangedError } from "@/lib/utils/errors";
 import { inertStats } from "../support/close-controller";
 import { fakeFetch, neverAnswers } from "../support/fetch";
-import { inRequestContext } from "../support/request-context";
+import { inRequestContext, requestPair } from "../support/request-context";
 import { quietRound } from "../support/round-start";
 import { unhandledDuring } from "../support/unhandled-rejections";
 import {
   asksForTheAccount,
   HOLDER,
   horizonAnswer,
+  LINE_ASSET,
+  PAID_TOKEN,
   rpcAnswer,
   type LedgerState,
 } from "./fixtures/changing-ledger";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { authorizationOf } from "./fixtures/trustline";
 import { virtualTime } from "./fixtures/virtual-time";
 
 const HORIZON = "https://horizon.test";
@@ -88,7 +112,8 @@ const answerFrom = (ledger: LedgerState, url: string, init?: RequestInit): Respo
 
 const close = (
   reader: Partial<CloseReaderPort> = {},
-  builder: Partial<CloseBuilderPort> = {}
+  builder: Partial<CloseBuilderPort> = {},
+  decisions: DecisionAnswer[] = []
 ): Promise<unknown> =>
   new CloseService(
     inertStats(),
@@ -100,8 +125,19 @@ const close = (
   ).transactions("testnet", {
     source: HOLDER,
     destination: DEST,
-    decisions: [{ id: destinationDecisionId(DEST), choice: DESTINATION_ACK_CHOICE }],
+    decisions: [{ id: destinationDecisionId(DEST), choice: DESTINATION_ACK_CHOICE }, ...decisions],
   });
+
+const operationsOf = (built: unknown): Transaction["operations"] => {
+  const [first] = (built as TransactionsResponse).transactions;
+  return TransactionBuilder.fromXDR(first!.xdr, Networks.TESTNET).operations;
+};
+
+/** The answer that converts what the account holds of `LINE_ASSET`. */
+const CONVERT: DecisionAnswer = {
+  id: assetDecisionId(LINE_ASSET.toString()),
+  choice: "convert_to_xlm",
+};
 
 describe("the requests of a round that merges", () => {
   const ANSWER_MS = 100;
@@ -110,23 +146,35 @@ describe("the requests of a round that merges", () => {
     what: string;
     body: string;
   }
+  interface Scene {
+    answerMs?: number;
+    /** How long the answer for events takes. */
+    eventsMs?: number;
+    ledger?: LedgerState;
+    decisions?: DecisionAnswer[];
+  }
 
-  /** Each request and when it left, with providers that take `ANSWER_MS` to answer one, and
-   *  `eventsMs` to answer for events. */
-  async function play(eventsMs = ANSWER_MS): Promise<{ sent: Sent[]; took: number }> {
+  /** What a round builds, and each request with when it left, with providers that take `answerMs` to
+   *  answer one. */
+  async function play({
+    answerMs = ANSWER_MS,
+    eventsMs = answerMs,
+    ledger = HOLDS_NOTHING,
+    decisions = [],
+  }: Scene = {}): Promise<{ built: unknown; sent: Sent[]; took: number }> {
     const clock = virtualTime();
     const sent: Sent[] = [];
     globalThis.fetch = fakeFetch(async (url, init) => {
       const what = isForHorizon(url) ? url.slice(HORIZON.length) : "rpc";
       const body = String(init?.body);
       sent.push({ at: clock.elapsed(), what, body });
-      const answerMs = body.includes("getEvents") ? eventsMs : ANSWER_MS;
-      await new Promise((resolve) => setTimeout(resolve, answerMs));
-      return answerFrom(HOLDS_NOTHING, url, init);
+      const takes = body.includes("getEvents") ? eventsMs : answerMs;
+      await new Promise((resolve) => setTimeout(resolve, takes));
+      return answerFrom(ledger, url, init);
     });
     try {
-      await inRequestContext(() => close());
-      return { sent, took: clock.elapsed() };
+      const built = await inRequestContext(() => close({}, {}, decisions));
+      return { built, sent, took: clock.elapsed() };
     } finally {
       clock.restore();
     }
@@ -155,11 +203,261 @@ describe("the requests of a round that merges", () => {
   test("the ledger is asked for the account beside the token balances, however long the positions take", async () => {
     resetRpcProviders();
     await play();
-    const { sent } = await play(5 * ANSWER_MS);
+    const { sent } = await play({ eventsMs: 5 * ANSWER_MS });
     const firstAt = (isMeant: (body: string) => boolean): number | undefined =>
       sent.find(({ what, body }) => what === "rpc" && isMeant(body))?.at;
     expect(firstAt((body) => body.includes("simulateTransaction"))).toBe(6 * ANSWER_MS);
     expect(firstAt(asksForTheAccount)).toBe(6 * ANSWER_MS);
+  });
+
+  test("a balance to convert costs one more, for its route, beside the look at the ledger", async () => {
+    resetRpcProviders();
+    await play();
+    const other = await play();
+    const { built, sent, took } = await play({
+      ledger: { ...HOLDS_NOTHING, line: 5 },
+      decisions: [CONVERT],
+    });
+    const routes = sent.filter(({ what }) => what.startsWith("/paths/"));
+    expect(routes.map(({ what }) => /source_amount=([\d.]+)/.exec(what)?.[1])).toEqual([
+      "5.0000000",
+    ]);
+    expect(routes[0]?.at).toBe(
+      sent.find(({ what, body }) => what === "rpc" && asksForTheAccount(body))!.at
+    );
+    expect([sent.length, took]).toEqual([other.sent.length + 1, other.took]);
+    expect(operationsOf(built)).toMatchObject([
+      { type: "pathPaymentStrictSend", sendAmount: "5.0000000", destMin: "4.9750000" },
+      { type: "changeTrust", limit: "0.0000000" },
+      { type: "accountMerge", destination: DEST },
+    ]);
+  });
+
+  test("a slow one asks for the route once, though it looks at the ledger again", async () => {
+    resetRpcProviders();
+    const { sent } = await play({
+      answerMs: 900,
+      ledger: { ...HOLDS_NOTHING, line: 5 },
+      decisions: [CONVERT],
+    });
+    expect(sent.filter(({ what }) => what.startsWith("/paths/"))).toHaveLength(1);
+    expect(
+      sent.filter(({ what, body }) => what === "rpc" && asksForTheAccount(body)).length
+    ).toBeGreaterThan(1);
+  });
+});
+
+describe("what the balances convert through, asked for before the build", () => {
+  const LINE: Trustline = {
+    ...authorizationOf(true),
+    asset: LINE_ASSET.toString(),
+    balance: "5.0000000",
+    limit: "922337203685.4775807",
+    issuer: LINE_ASSET.getIssuer()!,
+    code: LINE_ASSET.getCode(),
+  };
+  const holder = (over: Partial<AccountState> = {}): AccountState => ({
+    ...account(),
+    trustlines: [LINE],
+    numSubEntries: 1,
+    ...over,
+  });
+  const CLAIM = {
+    id: `00000000${"c".repeat(64)}`,
+    asset: LINE.asset,
+    amount: "1.0000000",
+    sponsor: null,
+    claimants: [{ destination: HOLDER, predicate: { type: "unconditional" as const } }],
+  };
+  const FORFEIT = { id: claimableBalanceDecisionId(CLAIM.id), choice: "forfeit" };
+  const POSITION: DefiPosition = {
+    protocol: "phoenix",
+    positionType: "lp",
+    contractAddress: "C",
+    shareAmount: "1",
+    usdValue: null,
+  };
+  const DETECTED = { ...emptyDefiPositionsResult(HOLDER), positions: [POSITION] };
+  const SHARES = { poolId: "ab".repeat(32), balance: "1.0000000", pool: null };
+  const TWO_KEYS = [HOLDER, DEST].map((key) => ({
+    key,
+    weight: 1,
+    type: "ed25519_public_key" as const,
+  }));
+
+  /** An account with `count` balances to convert, and the answers that convert them. */
+  function holderOf(count: number): { state: AccountState; decisions: DecisionAnswer[] } {
+    const trustlines = Array.from({ length: count }, (_, i) => {
+      const code = `T${i}`;
+      return { ...LINE, code, asset: `${code}:${LINE.issuer}` };
+    });
+    const decisions = trustlines.map(({ asset }) => ({ ...CONVERT, id: assetDecisionId(asset) }));
+    return { state: holder({ trustlines, numSubEntries: count }), decisions };
+  }
+
+  /** Has every question about a route answered by `answer`, and keeps the amount each was for. */
+  function routesFrom(answer: typeof answerFrom = answerFrom): string[] {
+    resetRpcProviders();
+    const amounts: string[] = [];
+    globalThis.fetch = fakeFetch((url, init) => {
+      const amount = new URL(url).searchParams.get("source_amount");
+      if (amount === null) return answerFrom(HOLDS_NOTHING, url, init);
+      amounts.push(amount);
+      return answer(HOLDS_NOTHING, url, init);
+    });
+    return amounts;
+  }
+
+  /** Accounts that hold the line and something else, and what is asked about when its answer is to
+   *  convert it. */
+  const HOLDING: Array<[what: string, state: Partial<AccountState>, asked: string[]]> = [
+    ["nothing else", {}, ["5.0000000"]],
+    ["nothing on it", { trustlines: [{ ...LINE, balance: "0.0000000" }] }, []],
+    ["another signer, when one key is enough", { signers: TWO_KEYS }, ["5.0000000"]],
+    [
+      "signers that only count together, which go first",
+      { signers: TWO_KEYS, thresholds: { low: 0, med: 2, high: 2 } },
+      [],
+    ],
+    ["a position, which goes first", { defiPositions: DETECTED }, []],
+    ["pool shares, which go first", { poolShares: [SHARES] }, []],
+    ["a balance to claim, which goes first", { claimableBalances: [CLAIM] }, []],
+    ["reserves of others, whose owners the build reads first", { numSponsoring: 2 }, []],
+  ];
+
+  async function askedFor(
+    state: Partial<AccountState>,
+    decisions: DecisionAnswer[]
+  ): Promise<string[]> {
+    const amounts = routesFrom();
+    await inRequestContext(async () => {
+      startRound(HOLDER, DEST, "testnet", decisions).onEntries(holder(state));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    return amounts;
+  }
+
+  test.each(HOLDING)("an account with %s", async (_what, state, asked) => {
+    expect(await askedFor(state, [CONVERT])).toEqual(asked);
+  });
+
+  test("only what an answer converts, and beside balances that nobody claims", async () => {
+    expect(await askedFor({}, [])).toEqual([]);
+    for (const choice of ["return_to_issuer", "transfer_to_account"]) {
+      expect(await askedFor({}, [{ ...CONVERT, choice }])).toEqual([]);
+    }
+    const listed = { claimableBalances: [CLAIM] };
+    expect(await askedFor(listed, [CONVERT, FORFEIT])).toEqual(["5.0000000"]);
+    for (const choice of ["claim", "add_trustline_then_claim"]) {
+      expect(await askedFor(listed, [CONVERT, { ...FORFEIT, choice }])).toEqual([]);
+    }
+  });
+
+  test("only once no token has a round of its own to go first", async () => {
+    const token = (choice: string) => ({ id: tokenDecisionId(PAID_TOKEN), choice });
+    for (const choice of ["transfer_to_account", "convert_to_xlm"]) {
+      expect(await askedFor({}, [CONVERT, token(choice)])).toEqual([]);
+    }
+    expect(await askedFor({}, [CONVERT, token(LEAVE_CHOICE)])).toEqual(["5.0000000"]);
+  });
+
+  test.each([
+    { age: ROUTES_COUNT_FOR_MS - 1, balance: LINE.balance, asked: 1 },
+    { age: ROUTES_COUNT_FOR_MS, balance: LINE.balance, asked: 2 },
+    { age: 0, balance: "5.0000001", asked: 2 },
+  ])("$age ms ago, for a balance of $balance: $asked", async ({ age, balance, asked }) => {
+    const amounts = routesFrom();
+    const now = new Date();
+    setSystemTime(now);
+    await inRequestContext(async () => {
+      const round = startRound(HOLDER, DEST, "testnet", [CONVERT]);
+      round.onEntries(holder());
+      setSystemTime(new Date(now.getTime() + age));
+      const routes = await round.routes([{ ...LINE, balance }]);
+      expect(routes.get(LINE.asset)?.estimatedReceive).toBe(balance);
+    });
+    expect(amounts).toHaveLength(asked);
+  });
+
+  test("with two to convert, for another balance of one of them", async () => {
+    const amounts = routesFrom();
+    const { state, decisions } = holderOf(2);
+    const [first, second] = state.trustlines;
+    await inRequestContext(async () => {
+      const round = startRound(HOLDER, DEST, "testnet", decisions);
+      round.onEntries(state);
+      const routes = await round.routes([first!, { ...second!, balance: "7.0000000" }]);
+      expect([...routes.values()].map((route) => route?.estimatedReceive)).toEqual([
+        "5.0000000",
+        "7.0000000",
+      ]);
+    });
+    expect(amounts).toEqual(["5.0000000", "5.0000000", "5.0000000", "7.0000000"]);
+  });
+
+  test("one that fails before the build gets to it is not an unhandled rejection", async () => {
+    const amounts = routesFrom(() => new Response("no", { status: 400 }));
+    const unhandled = await unhandledDuring(async () => {
+      startRound(HOLDER, DEST, "testnet", [CONVERT]).onEntries(holder());
+    });
+    expect([amounts.length, unhandled]).toEqual([1, []]);
+  });
+
+  test("a route nobody asked about before is asked for when the round builds", async () => {
+    const amounts = routesFrom();
+    const { routes } = startRound(HOLDER, DEST, "testnet", [CONVERT]);
+    expect((await routes([LINE])).get(LINE.asset)?.destMin).toBe("4.975");
+    expect(amounts).toEqual(["5.0000000"]);
+  });
+
+  test("an asset that converts through nothing is told from one nobody answers for", async () => {
+    const routeWhen = async (answer: typeof answerFrom): Promise<unknown> => {
+      routesFrom(answer);
+      const round = startRound(HOLDER, DEST, "testnet", [CONVERT]);
+      round.onEntries(holder());
+      return (await round.routes([LINE])).get(LINE.asset);
+    };
+    expect(await routeWhen(() => Response.json({ _embedded: { records: [] } }))).toBeNull();
+    await expect(routeWhen(() => new Response("no", { status: 400 }))).rejects.toThrow(
+      UpstreamError
+    );
+  });
+
+  test("a few at a time, and no more once nobody waits for the round", async () => {
+    const clock = virtualTime();
+    try {
+      let asked = 0;
+      let [open, peak] = [0, 0];
+      resetRpcProviders();
+      globalThis.fetch = fakeFetch(async (url, init) => {
+        const isRoute = url.includes("/paths/");
+        if (isRoute) {
+          asked += 1;
+          peak = Math.max(peak, ++open);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (isRoute) open -= 1;
+        return answerFrom(HOLDS_NOTHING, url, init);
+      });
+      const { state, decisions } = holderOf(5 * PATH_FINDING_CONCURRENCY);
+      const ask = (): Promise<unknown> => {
+        const round = startRound(HOLDER, DEST, "testnet", decisions);
+        round.onEntries(state);
+        return round.routes(state.trustlines);
+      };
+      await inRequestContext(ask);
+      expect([asked, peak]).toEqual([state.trustlines.length, PATH_FINDING_CONCURRENCY]);
+      asked = 0;
+      const { req, res } = requestPair();
+      const given = new Promise((resolve, reject) => {
+        requestContextMiddleware()(req, res, () => void ask().then(resolve, reject));
+      });
+      setTimeout(() => res.end(), 250);
+      await expect(given).rejects.toThrow(UpstreamError);
+      expect(asked).toBe(3 * PATH_FINDING_CONCURRENCY);
+    } finally {
+      clock.restore();
+    }
   });
 });
 
@@ -596,6 +894,27 @@ describe("an early look at the account", () => {
     }
   );
 
+  test.each([0, 2])(
+    "paying for %i reserves of others, a second later it asks again what it issued",
+    async (numSponsoring) => {
+      resetRpcProviders();
+      let asked = 0;
+      globalThis.fetch = fakeFetch((url, init) => {
+        if (url.includes("/assets?")) asked += 1;
+        return answerFrom(HOLDS_NOTHING, url, init);
+      });
+      const now = new Date();
+      setSystemTime(now);
+      await inRequestContext(async () => {
+        const round = startRound(HOLDER, DEST, "testnet");
+        setSystemTime(new Date(now.getTime() + ANSWER_COUNTS_FOR_MS));
+        round.onEntries({ ...account(), numSponsoring });
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(asked).toBe(2);
+    }
+  );
+
   test("names the newest ledger there is by then, not the one the round began on", async () => {
     resetRpcProviders();
     let ledger = HOLDS_NOTHING;
@@ -676,22 +995,34 @@ describe("the last look before a merge", () => {
 
 describe("a whole round whose account the ledger does not confirm", () => {
   /** What it is refused with, and how often it asked the ledger for the account. */
-  async function refusal(rpc: (body: string) => Response): Promise<[code: unknown, looks: number]> {
+  async function refusal(
+    rpc: (body: string) => Response,
+    listed = HOLDS_NOTHING
+  ): Promise<[code: unknown, looks: number]> {
     resetRpcProviders();
     let looks = 0;
     globalThis.fetch = fakeFetch((url, init) => {
-      if (isForHorizon(url)) return answerFrom(HOLDS_NOTHING, url, init);
+      if (isForHorizon(url)) return answerFrom(listed, url, init);
       const body = String(init?.body);
       if (asksForTheAccount(body)) looks += 1;
       return rpc(body);
     });
-    return [await codeOf(inRequestContext(() => close())), looks];
+    return [await codeOf(inRequestContext(() => close({}, {}, [CONVERT]))), looks];
   }
 
   test("is refused when it has moved on though Horizon does not show it yet", async () => {
     const moved = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
     expect(await refusal((body) => rpcAnswer(body, moved))).toEqual(["state_changed", 1]);
   });
+
+  test.each([4, 6])(
+    "is refused when a balance of 5 it has a route for is %d on the ledger",
+    async (line) => {
+      const moved = { ...HOLDS_NOTHING, line };
+      const listed = { ...HOLDS_NOTHING, line: 5 };
+      expect(await refusal((body) => rpcAnswer(body, moved), listed)).toEqual(["state_changed", 1]);
+    }
+  );
 
   test("is refused as an outage when the ledger does not say", async () => {
     const refused = { jsonrpc: "2.0", id: 1, error: { code: -32_600, message: "no" } };
