@@ -254,7 +254,7 @@ what bound it. A signed registry also cannot retract an address; removing one ne
 ## 6. Surface 4b: backend signing key (fee-bump sponsor)
 
 **Status: implemented (#164, epic #159).** This surface is specified in
-[Section 8.1](/architecture#81-sponsored-fees-closing-accounts-that-cannot-pay-their-own-way) of the
+[Section 8.1](/architecture#8-1-sponsored-fees-closing-accounts-that-cannot-pay-their-own-way) of the
 architecture doc and built in `apps/api/src/fee-bump/` (`fee-bump.controller.ts`,
 `fee-bump-validation.ts`) and `apps/api/src/lib/stellar/fee-account.ts`. Every row below has been
 re-verified against the running code, with test coverage listed in Section 12; two mitigations this

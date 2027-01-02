@@ -4,7 +4,7 @@ description: "Every file a new DeFi protocol exit touches, in the order to chang
 icon: "code-branch"
 ---
 
-A protocol exit lets LumenWipe close a position in a DeFi protocol before it merges the account. This page lists every place a new exit touches. The invariants an exit must satisfy are in [architecture section 9.9](/architecture#99-exit-adapter-invariants), and this page does not repeat them.
+A protocol exit lets LumenWipe close a position in a DeFi protocol before it merges the account. This page lists every place a new exit touches. The invariants an exit must satisfy are in [architecture section 9.9](/architecture#9-9-exit-adapter-invariants), and this page does not repeat them.
 
 <Warning>
   A protocol exit is security-sensitive: it constructs transactions that move funds and extends what
@@ -135,4 +135,4 @@ Use [Conventional Commits](https://www.conventionalcommits.org). The scope is th
 
 `xbull` and `xoxno` are not scopes. xBull and XOXNO are swap routers used for token conversion, not protocols with an exit, so changes to them use `api`, `registry` or `web`.
 
-In the pull request description, say which of the [section 9.9 invariants](/architecture#99-exit-adapter-invariants) the exit satisfies and how, and call out that the change is security-sensitive. One logical change per pull request is the rule in `CONTRIBUTING.md`.
+In the pull request description, say which of the [section 9.9 invariants](/architecture#9-9-exit-adapter-invariants) the exit satisfies and how, and call out that the change is security-sensitive. One logical change per pull request is the rule in `CONTRIBUTING.md`.

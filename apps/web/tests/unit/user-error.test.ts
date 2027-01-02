@@ -41,6 +41,8 @@ import {
   type CloseFailureStage,
   type ErrorContext,
 } from "@/lib/utils/user-error";
+import { rateLimitedResponse } from "@/lib/api/proxy-error";
+import { noticeText } from "@/lib/i18n/notice";
 import { en } from "./fixtures/notice";
 import type { PlannedStep, StepStatus, StepType } from "@/types/plan";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
@@ -348,6 +350,11 @@ describe("a busy or unavailable service", () => {
     [60, "Try again in about 1 minute."],
     [90, "Try again in about 2 minutes."],
     [600, "Try again in about 10 minutes."],
+    [3600, "Try again in about 60 minutes."],
+    [7199, "Try again in about 120 minutes."],
+    [7200, "Try again in about 2 hours."],
+    [7201, "Try again in about 3 hours."],
+    [86_400, "Try again in about 24 hours."],
   ])("a wait of %p seconds reads as %p", (seconds, phrase) => {
     expect(retryWhen(seconds)).toBe(phrase);
   });
@@ -395,6 +402,50 @@ describe("a busy or unavailable service", () => {
     expect(planRefreshFailure(new TypeError("Failed to fetch"))).toBe(en(PLAN_REFRESH_FAILED));
     expect(planRefreshFailure(new UserFacingError({ text: "Failed to connect" }))).toBe(
       en(PLAN_REFRESH_FAILED)
+    );
+  });
+});
+
+describe("a request over a limit", () => {
+  const limited = (seconds?: number): ApiRequestError =>
+    new ApiRequestError(429, "Too many requests.", "req", "rate_limited", seconds);
+
+  test.each([
+    [undefined, "Too many requests right now. Try again in a moment."],
+    [20, "Too many requests right now. Try again in about 20 seconds."],
+    [3599, "Too many requests right now. Try again in about 60 minutes."],
+    [3600, "The daily limit for these requests has been reached. Try again in about 60 minutes."],
+    [23_400, "The daily limit for these requests has been reached. Try again in about 7 hours."],
+  ])("a Retry-After of %p seconds reads as %p", (seconds, phrase) => {
+    for (const context of ["analyze", "review", "execute", "generic"] as const) {
+      expect(toUserMessage(limited(seconds), context)).toBe(phrase);
+    }
+  });
+
+  test("the daily limit answer of the web's own routes says when it ends, in both languages", async () => {
+    const err = await readApiError(rateLimitedResponse(new Date("2027-01-02T17:30:00Z")));
+    expect(toUserMessage(err, "analyze")).toBe(
+      "The daily limit for these requests has been reached. Try again in about 7 hours."
+    );
+    expect(noticeText(toUserMessageNotice(err, "analyze"), "es")).toBe(
+      "Se alcanzó el límite diario de estas solicitudes. Vuelve a intentarlo en unas 7 horas."
+    );
+  });
+
+  test("the SDK's own 429 carries its wait too", () => {
+    const err = new LumenWipeApiError(429, {}, new Headers({ "Retry-After": "40" }));
+    expect(toUserMessage(err, "execute")).toBe(
+      "Too many requests right now. Try again in about 40 seconds."
+    );
+  });
+
+  test("the review's check says signing has not started and when to try again", () => {
+    expect(planRefreshFailure(limited(23_400))).toBe(
+      "The plan could not be checked again, so signing has not started. The daily limit for these requests has been reached. Try again in about 7 hours."
+    );
+    expect(planRefreshFailure(limited(20))).toContain("Try again in about 20 seconds.");
+    expect(planRefreshFailure(new ApiRequestError(429, "", undefined, "plan_superseded"))).toBe(
+      en(PLAN_REFRESH_UNUSABLE)
     );
   });
 });

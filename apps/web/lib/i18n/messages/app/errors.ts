@@ -186,17 +186,21 @@ const en = {
   notAuthorized: "The service couldn't authorize this request. Please try again shortly.",
   notFoundOnNetwork:
     "We couldn't find that on this network. Check the address and the selected network.",
-  tooManyRequests: "Too many requests right now. Wait a moment and try again.",
+  tooManyRequests: "Too many requests right now.",
+  dailyLimitReached: "The daily limit for these requests has been reached.",
   unavailable: "The service is temporarily unavailable. Please try again in a moment.",
   providerBusy:
     "The service LumenWipe reads the Stellar network through is busy or not answering right now. This is not a problem with your connection.",
   refreshBusy:
     "The plan could not be checked again because the service LumenWipe reads the Stellar network through is busy or not answering, so signing has not started. This is not a problem with your connection.",
+  refreshLimited: "The plan could not be checked again, so signing has not started.",
   retryMoment: "Try again in a moment.",
   retrySeconds: ({ count }: { count: number }): string =>
     `Try again in about ${unit(count, "second", "seconds")}.`,
   retryMinutes: ({ count }: { count: number }): string =>
     `Try again in about ${unit(count, "minute", "minutes")}.`,
+  retryHours: ({ count }: { count: number }): string =>
+    `Try again in about ${unit(count, "hour", "hours")}.`,
   autoRetryNow: "LumenWipe will try again on its own now.",
   autoRetryIn: ({ count }: { count: number }): string =>
     `LumenWipe will try again on its own in about ${unit(count, "second", "seconds")}.`,
@@ -529,17 +533,19 @@ const es: ErrorCopy = {
     "Tu billetera está conectada en la otra red. Desconéctala y vuelve a conectarla aquí.",
   notAuthorized: "El servicio no pudo autorizar esta solicitud. Vuelve a intentarlo en breve.",
   notFoundOnNetwork: "No encontramos eso en esta red. Revisa la dirección y la red seleccionada.",
-  tooManyRequests:
-    "Hay demasiadas solicitudes en este momento. Espera un poco y vuelve a intentarlo.",
+  tooManyRequests: "Hay demasiadas solicitudes en este momento.",
+  dailyLimitReached: "Se alcanzó el límite diario de estas solicitudes.",
   unavailable: "El servicio no está disponible por ahora. Vuelve a intentarlo en un momento.",
   providerBusy:
     "El servicio con el que LumenWipe lee la red de Stellar está ocupado o no responde en este momento. No es un problema de tu conexión.",
   refreshBusy:
     "No se pudo volver a comprobar el plan porque el servicio con el que LumenWipe lee la red de Stellar está ocupado o no responde, así que la firma no empezó. No es un problema de tu conexión.",
+  refreshLimited: "No se pudo volver a comprobar el plan, así que la firma no empezó.",
   retryMoment: "Vuelve a intentarlo en un momento.",
   retrySeconds: ({ count }) =>
     `Vuelve a intentarlo en unos ${unitEs(count, "segundo", "segundos")}.`,
   retryMinutes: ({ count }) => `Vuelve a intentarlo en unos ${unitEs(count, "minuto", "minutos")}.`,
+  retryHours: ({ count }) => `Vuelve a intentarlo en unas ${unitEs(count, "hora", "horas")}.`,
   autoRetryNow: "LumenWipe volverá a intentarlo por su cuenta ahora.",
   autoRetryIn: ({ count }) =>
     `LumenWipe volverá a intentarlo por su cuenta en unos ${unitEs(count, "segundo", "segundos")}.`,
