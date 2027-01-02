@@ -48,21 +48,31 @@ export const BLOCKER_MESSAGES = {
     ({ count: n }: { count: number }) =>
       `This account pays the reserve of ${plural(n, "a claimable balance", `${n} claimable balances`)} ` +
       `that it can claim itself, and it cannot be closed while ${plural(n, "that balance exists", "they exist")}. ` +
-      `Claim ${plural(n, "it instead of leaving it", "them instead of leaving them")}.`,
+      `${plural(n, "It has", "They have")} to be claimed, not left.`,
     ({ count: n }) =>
       `Esta cuenta paga la reserva de ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)} ` +
       `que puede reclamar ella misma, y no se puede cerrar mientras ${plural(n, "ese saldo exista", "existan")}. ` +
-      `${plural(n, "Reclámalo en vez de dejarlo", "Reclámalos en vez de dejarlos")}.`
+      `Hay que ${plural(n, "reclamarlo, no dejarlo", "reclamarlos, no dejarlos")}.`
+  ),
+  "blocker.sponsoredBalanceNotAuthorized": message(
+    ({ count: n }: { count: number }) =>
+      `This account pays the reserve of ${plural(n, "a claimable balance", `${n} claimable balances`)} ` +
+      `in an asset whose issuer does not authorize its trustline, and it cannot be closed until ` +
+      `${plural(n, "that balance is", "they are")} claimed. Only the issuer can make that possible.`,
+    ({ count: n }) =>
+      `Esta cuenta paga la reserva de ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)} ` +
+      `en un activo cuyo emisor no autoriza su trustline, y no se puede cerrar hasta que se ` +
+      `${plural(n, "reclame", "reclamen")}. Solo el emisor puede hacerlo posible.`
   ),
   "blocker.sponsoredBalanceLater": message(
     ({ count: n, when }: { count: number; when: string }) =>
       `This account pays the reserve of ${plural(n, "a claimable balance", `${n} claimable balances`)} ` +
       `that it can only claim later, ${plural(n, "", "the last of them ")}from ${when} UTC, and it ` +
-      `cannot be closed before it claims ${plural(n, "it", "them")}.`,
+      `cannot be closed until ${plural(n, "that balance is", "they are")} claimed.`,
     ({ count: n, when }) =>
       `Esta cuenta paga la reserva de ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)} ` +
       `que solo puede reclamar más adelante, ${plural(n, "", "el último ")}a partir del ${when} UTC, y ` +
-      `no se puede cerrar antes de ${plural(n, "reclamarlo", "reclamarlos")}.`
+      `no se puede cerrar hasta que se ${plural(n, "reclame", "reclamen")}.`
   ),
   "sponsored.account": message(
     () => "an account creation",
@@ -208,6 +218,14 @@ export const BLOCKER_MESSAGES = {
       `This balance becomes claimable from ${when} UTC, so it cannot be claimed in this close.`,
     ({ when }) =>
       `Este saldo se puede reclamar a partir del ${when} UTC, así que no se puede reclamar en este cierre.`
+  ),
+  "claim.notAuthorized": message(
+    ({ asset }: Asset) =>
+      `The issuer of ${asset} does not authorize this account's trustline, so this balance cannot ` +
+      "be claimed now.",
+    ({ asset }) =>
+      `El emisor de ${asset} no autoriza la trustline de esta cuenta, así que este saldo no se ` +
+      "puede reclamar ahora."
   ),
   "blocker.claimPredicateBlocked": message(
     ({ note, amount, asset }: { note: string } & Amount) =>

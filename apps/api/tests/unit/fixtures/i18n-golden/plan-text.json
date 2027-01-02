@@ -2628,6 +2628,18 @@
     "steps": [
       {
         "index": 0,
+        "type": "REMOVE_TRUSTLINES",
+        "title": "Remove trustlines",
+        "description": "Remove 1 trustline to recover the base reserve.",
+        "operationCount": 1,
+        "estimatedFeeLumens": "0.00001",
+        "txXdr": null,
+        "status": "pending",
+        "txHash": null,
+        "error": null
+      },
+      {
+        "index": 1,
         "type": "MERGE",
         "title": "Merge account",
         "description": "Merge this account, transferring the XLM balance to the destination account and removing it from the Stellar ledger.",
@@ -2647,15 +2659,27 @@
       },
       {
         "code": "sponsorship_claimable_balance_unrevocable",
-        "message": "This account pays the reserve of a claimable balance that it can claim itself, and it cannot be closed while that balance exists. Claim it instead of leaving it."
+        "message": "This account pays the reserve of a claimable balance that it can claim itself, and it cannot be closed while that balance exists. It has to be claimed, not left."
       },
       {
         "code": "sponsorship_claimable_balance_unrevocable",
-        "message": "This account pays the reserve of a claimable balance that it can only claim later, from 2027-01-25 08:00 UTC, and it cannot be closed before it claims it."
+        "message": "This account pays the reserve of a claimable balance in an asset whose issuer does not authorize its trustline, and it cannot be closed until that balance is claimed. Only the issuer can make that possible."
+      },
+      {
+        "code": "sponsorship_claimable_balance_unrevocable",
+        "message": "This account pays the reserve of a claimable balance that it can only claim later, from 2027-01-25 08:00 UTC, and it cannot be closed until that balance is claimed."
       },
       {
         "code": "claimable_balance_unclaimable",
         "message": "This balance becomes claimable from 2027-01-25 08:00 UTC, so it cannot be claimed in this close. Closing the account now would make 4.0000000 native permanently inaccessible."
+      },
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "The issuer of USDC does not authorize this account's trustline, so this balance cannot be claimed now. Closing the account now would make 5.0000000 USDC permanently inaccessible."
+      },
+      {
+        "code": "claimable_balance_unclaimable",
+        "message": "The issuer of USDC does not authorize this account's trustline, so this balance cannot be claimed now. Closing the account now would make 6.0000000 USDC permanently inaccessible."
       }
     ],
     "estimate": {
@@ -2672,7 +2696,7 @@
       "transactions": [
         {
           "order": 0,
-          "covers": ["MERGE"]
+          "covers": ["REMOVE_TRUSTLINES", "MERGE"]
         }
       ]
     }

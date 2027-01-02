@@ -14,10 +14,10 @@ const BASE_RESERVE = BigInt(xlmToStroops(BASE_RESERVE_XLM.toFixed(7)));
 export interface SponsorshipAffordability {
   /** Entries confirmed still live-sponsored by the caller and whose owner can absorb the
    *  shifted reserve. Safe to build a REVOKE_SPONSORSHIP op for. */
-  revocable: SponsoredEntry[];
+  revocable: OwnedEntry[];
   /** owner address -> the entries this owner cannot yet absorb, plus how much more XLM
    *  the owner needs. Never includes claimable_balance entries (excluded by callers -
-   *  see the CAP-33 note in tx-builder/index.ts). */
+   *  see the CAP-33 note in tx-builder/sponsorship.ts). */
   unaffordableOwners: Map<string, { entries: SponsoredEntry[]; shortfallXlm: string }>;
   /** Owners whose live state could not be read, so neither the sponsorship nor the reserve could
    *  be checked. Never dropped: the account may still sponsor their entries, which would fail
@@ -36,7 +36,7 @@ export interface SponsorshipAffordability {
  * Decision granularity is per owner, not per entry: an owner's entries are all-revocable or
  * all-blocked together, based on the owner's TOTAL shifted reserve, so a build never leaves
  * one owner half-resolved. Excludes claimable_balance entries entirely - callers must filter
- * those out before calling (see the CAP-33 note in tx-builder/index.ts for why).
+ * those out before calling (see the CAP-33 note in tx-builder/sponsorship.ts for why).
  */
 export async function assessSponsorshipAffordability(
   address: string,
@@ -44,7 +44,7 @@ export async function assessSponsorshipAffordability(
   network: Network
 ): Promise<SponsorshipAffordability> {
   const owned = entries.filter((e): e is OwnedEntry => e.kind !== "claimable_balance");
-  const revocable: SponsoredEntry[] = [];
+  const revocable: OwnedEntry[] = [];
   const unaffordableOwners: SponsorshipAffordability["unaffordableOwners"] = new Map();
   if (owned.length === 0) return { revocable, unaffordableOwners, unverifiedOwners: [] };
 

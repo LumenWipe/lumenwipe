@@ -635,7 +635,14 @@ export async function readAccountStateFrom(
         options.liquidityPools
       ),
       source
-        ? enumerateSponsoredEntries(address, network, numSponsoring, numSponsoringKnown, source)
+        ? enumerateSponsoredEntries(
+            address,
+            network,
+            numSponsoring,
+            numSponsoringKnown,
+            source,
+            !options.buildsNothing
+          )
         : { sponsoredEntries: [], sponsorshipEnumerationIncomplete: numSponsoring > 0 },
     ])
   );

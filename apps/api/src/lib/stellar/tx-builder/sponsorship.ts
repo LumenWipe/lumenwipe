@@ -13,7 +13,8 @@ import { assetToSdkAsset } from "@/lib/utils/assets";
  * The claimable balances this account sponsors that the close does not claim. CAP-33 lets a
  * sponsor hand such a balance over to another one and never drop it, so only a claim ends the
  * sponsorship, and the merge fails while any of them is left. `claimed` holds the ids of those the
- * close claims, in rounds of their own before the merge.
+ * close claims, in rounds of their own before the merge. For the others, one line for each thing
+ * that has to happen first.
  */
 export function assessSponsoredBalanceBlockers(
   account: Pick<
@@ -26,6 +27,7 @@ export function assessSponsoredBalanceBlockers(
   const claimant = new Map(account.claimableBalances.map((b) => [b.id, b]));
   let byOthers = 0;
   let unclaimed = 0;
+  let notAuthorized = 0;
   const later: number[] = [];
   for (const entry of account.sponsoredEntries) {
     if (entry.kind !== "claimable_balance" || claimed.has(entry.balanceId)) continue;
@@ -33,10 +35,12 @@ export function assessSponsoredBalanceBlockers(
     const predicate = balance ? ownClaimPredicate(balance, account.address) : null;
     if (!balance || !predicate) {
       byOthers += 1;
-    } else if (
-      typeof evalEpoch !== "number" ||
-      claimStatus(balance, account, evalEpoch) !== "predicate_blocked"
-    ) {
+      continue;
+    }
+    const status = claimStatus(balance, account, evalEpoch);
+    if (status === "not_authorized") {
+      notAuthorized += 1;
+    } else if (status !== "predicate_blocked" || typeof evalEpoch !== "number") {
       unclaimed += 1;
     } else {
       const from = claimableFromEpoch(predicate, evalEpoch);
@@ -52,6 +56,9 @@ export function assessSponsoredBalanceBlockers(
   }
   if (unclaimed > 0) {
     blockers.push(blocker(text("blocker.sponsoredBalanceUnclaimed", { count: unclaimed })));
+  }
+  if (notAuthorized > 0) {
+    blockers.push(blocker(text("blocker.sponsoredBalanceNotAuthorized", { count: notAuthorized })));
   }
   if (later.length > 0) {
     const when = epochMinuteText(Math.max(...later));

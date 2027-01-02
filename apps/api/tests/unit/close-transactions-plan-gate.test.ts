@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Account, Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import type {
-  AccountState,
-  AquariusLpPosition,
-  PlanBlocker,
-  SponsoredEntry,
-  Trustline,
-} from "@lumenwipe/types";
+import type { AccountState, AquariusLpPosition, PlanBlocker, Trustline } from "@lumenwipe/types";
+import type { OwnedEntry } from "@/lib/stellar/sponsorship";
 import { mirrorSnapshot } from "./fixtures/ledger-trustlines";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubIssuance } from "./fixtures/issuance";
@@ -14,6 +9,7 @@ import { readsNoToken, stubLedgerConfirmation } from "./fixtures/ledger-confirma
 import * as rpcModule from "@/lib/stellar/rpc";
 import { ALL_ON } from "@/config/kill-switches";
 import { buildCloseTransactions, planRefusal } from "@/lib/close-api/build-transactions";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import { fakeRpcServer } from "../support/rpc-server";
 import { latestLedger } from "../support/rpc-fixtures";
 
@@ -29,7 +25,7 @@ const OWNER = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
 const USDC = `USDC:${ISSUER}`;
-const SPONSORED: SponsoredEntry = { kind: "trustline", owner: OWNER, asset: USDC };
+const SPONSORED: OwnedEntry = { kind: "trustline", owner: OWNER, asset: USDC };
 
 const sponsorshipAffordability = await import("@/lib/stellar/sponsorship-affordability");
 
@@ -281,6 +277,48 @@ describe("close/transactions and a sponsored account that could not be read", ()
     );
     expect(types).toContain("revokeTrustlineSponsorship");
     expect(types).toContain("accountMerge");
+  });
+});
+
+// The lists and the account are read one after the other, and the ledger moves in between.
+describe("close/transactions and a sponsorship no list showed", () => {
+  const revokes = (...revocable: OwnedEntry[]) =>
+    spyOn(sponsorshipAffordability, "assessSponsorshipAffordability").mockResolvedValue({
+      revocable,
+      unaffordableOwners: new Map(),
+      unverifiedOwners: [],
+    });
+  const cases: Array<[string, number, Parameters<typeof revokes>]> = [
+    ["nothing to revoke, and the account still sponsors one", 1, []],
+    ["one to revoke, and the account sponsors two", 2, [SPONSORED]],
+    ["one to revoke, and the account sponsors none any more", 0, [SPONSORED]],
+  ];
+  for (const [name, numSponsoring, revocable] of cases) {
+    test(`no merge is built: ${name}`, async () => {
+      stubRpc();
+      revokes(...revocable);
+      const held = state({ numSponsoring, sponsoredEntries: [SPONSORED] });
+      await expect(
+        buildCloseTransactions(ALL_ON, held, DEST, {}, "testnet")
+      ).rejects.toBeInstanceOf(AccountStateChangedError);
+    });
+  }
+
+  test("a pool share line counts for the two reserves it costs", async () => {
+    stubRpc();
+    const poolLine = {
+      kind: "pool_share_trustline",
+      owner: OWNER,
+      poolId: "ab".repeat(32),
+    } as const;
+    revokes(SPONSORED, poolLine);
+    const held = state({ numSponsoring: 3, sponsoredEntries: [SPONSORED, poolLine] });
+    const result = await buildCloseTransactions(ALL_ON, held, DEST, {}, "testnet");
+    expect(result.transactions.flatMap((t) => t.intent.operations.map((o) => o.type))).toEqual([
+      "revoke_sponsorship",
+      "revoke_sponsorship",
+      "account_merge",
+    ]);
   });
 });
 

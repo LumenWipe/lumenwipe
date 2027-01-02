@@ -22,6 +22,7 @@ const ACCOUNT = Keypair.random().publicKey();
 const OTHER = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
 const USDC = `USDC:${ISSUER}`;
+const EURC = `EURC:${ISSUER}`;
 const CODE = "sponsorship_claimable_balance_unrevocable" as const;
 /** 2027-01-01 00:00 UTC. */
 const NOW = Date.UTC(2027, 0, 1) / 1000;
@@ -72,10 +73,14 @@ const ONE_BY_OTHERS =
   "self-service action to take here.";
 const ONE_UNCLAIMED =
   "This account pays the reserve of a claimable balance that it can claim itself, and it cannot " +
-  "be closed while that balance exists. Claim it instead of leaving it.";
+  "be closed while that balance exists. It has to be claimed, not left.";
+const ONE_NOT_AUTHORIZED =
+  "This account pays the reserve of a claimable balance in an asset whose issuer does not " +
+  "authorize its trustline, and it cannot be closed until that balance is claimed. Only the " +
+  "issuer can make that possible.";
 const ONE_LATER =
   "This account pays the reserve of a claimable balance that it can only claim later, from " +
-  "2027-01-11 00:00 UTC, and it cannot be closed before it claims it.";
+  "2027-01-11 00:00 UTC, and it cannot be closed until that balance is claimed.";
 
 describe("assessSponsoredBalanceBlockers", () => {
   type Held = Pick<
@@ -137,9 +142,21 @@ describe("assessSponsoredBalanceBlockers", () => {
   });
 
   test("one that only lacks a trustline has to be claimed too", () => {
-    const held = { sponsoredEntries: sponsored(1), claimableBalances: [balance(1, USDC)] };
-    expect(messages(held)).toEqual([ONE_UNCLAIMED]);
-    expect(messages({ ...held, trustlines: [usdcLine(false)] })).toEqual([ONE_UNCLAIMED]);
+    expect(
+      messages({ sponsoredEntries: sponsored(1), claimableBalances: [balance(1, USDC)] })
+    ).toEqual([ONE_UNCLAIMED]);
+  });
+
+  // What is left of a pool share when an issuer withdraws its authorization: a balance of each
+  // asset, for the account alone, its reserve paid by the account.
+  test("one whose issuer does not authorize the account's trustline waits for the issuer", () => {
+    const held = {
+      sponsoredEntries: sponsored(1),
+      claimableBalances: [balance(1, USDC)],
+      trustlines: [usdcLine(false)],
+    };
+    expect(messages(held)).toEqual([ONE_NOT_AUTHORIZED]);
+    expect(messages({ ...held, ledgerCloseTime: undefined })).toEqual([ONE_NOT_AUTHORIZED]);
   });
 
   test("one under a time lock says from when it can be claimed", () => {
@@ -163,8 +180,26 @@ describe("assessSponsoredBalanceBlockers", () => {
       })
     ).toEqual([
       "This account pays the reserve of 3 claimable balances that it can only claim later, the " +
-        "last of them from 2027-01-11 00:00 UTC, and it cannot be closed before it claims them.",
+        "last of them from 2027-01-11 00:00 UTC, and it cannot be closed until they are claimed.",
     ]);
+  });
+
+  test("a second claimant does not change what the account itself can do", () => {
+    const shared = (predicate: ClaimPredicate): Partial<Held> => ({
+      sponsoredEntries: sponsored(1),
+      claimableBalances: [
+        {
+          ...balance(1, "native", ALWAYS, OTHER),
+          claimants: [
+            { destination: OTHER, predicate: ALWAYS },
+            { destination: ACCOUNT, predicate },
+          ],
+        },
+      ],
+    });
+    expect(messages(shared(ALWAYS))).toEqual([ONE_UNCLAIMED]);
+    expect(messages(shared(from(NOW + 10 * DAY)))).toEqual([ONE_LATER]);
+    expect(messages(shared(before(NOW - DAY)))).toEqual([ONE_BY_OTHERS]);
   });
 
   test("without the ledger's time no date is promised", () => {
@@ -180,7 +215,7 @@ describe("assessSponsoredBalanceBlockers", () => {
   test("a mix is one line for each reason, in order, each with its count", () => {
     const held = holding({
       sponsoredEntries: [
-        ...sponsored(1, 2, 3, 4, 5, 6, 7),
+        ...sponsored(1, 2, 3, 4, 5, 6, 7, 8, 9),
         { kind: "trustline", owner: OTHER, asset: USDC },
       ],
       claimableBalances: [
@@ -189,7 +224,10 @@ describe("assessSponsoredBalanceBlockers", () => {
         balance(3),
         balance(4, USDC),
         balance(5),
+        balance(8, EURC),
+        balance(9, EURC),
       ],
+      trustlines: [{ ...usdcLine(false), asset: EURC, code: "EURC" }],
     });
     const blockers = assessSponsoredBalanceBlockers(held, new Set([idOf(5)]));
     const inBoth = blockers.map((b: PlanBlocker) => {
@@ -207,16 +245,24 @@ describe("assessSponsoredBalanceBlockers", () => {
       ],
       [
         "This account pays the reserve of 2 claimable balances that it can claim itself, and it " +
-          "cannot be closed while they exist. Claim them instead of leaving them.",
+          "cannot be closed while they exist. They have to be claimed, not left.",
         "Esta cuenta paga la reserva de 2 saldos reclamables que puede reclamar ella misma, y no " +
-          "se puede cerrar mientras existan. Reclámalos en vez de dejarlos.",
+          "se puede cerrar mientras existan. Hay que reclamarlos, no dejarlos.",
+      ],
+      [
+        "This account pays the reserve of 2 claimable balances in an asset whose issuer does not " +
+          "authorize its trustline, and it cannot be closed until they are claimed. Only the " +
+          "issuer can make that possible.",
+        "Esta cuenta paga la reserva de 2 saldos reclamables en un activo cuyo emisor no " +
+          "autoriza su trustline, y no se puede cerrar hasta que se reclamen. Solo el emisor " +
+          "puede hacerlo posible.",
       ],
       [
         "This account pays the reserve of 2 claimable balances that it can only claim later, the " +
-          "last of them from 2027-01-11 00:00 UTC, and it cannot be closed before it claims them.",
+          "last of them from 2027-01-11 00:00 UTC, and it cannot be closed until they are claimed.",
         "Esta cuenta paga la reserva de 2 saldos reclamables que solo puede reclamar más " +
-          "adelante, el último a partir del 2027-01-11 00:00 UTC, y no se puede cerrar antes de " +
-          "reclamarlos.",
+          "adelante, el último a partir del 2027-01-11 00:00 UTC, y no se puede cerrar hasta que " +
+          "se reclamen.",
       ],
     ]);
   });
@@ -271,6 +317,33 @@ describe("the plan of an account that sponsors balances it can claim", () => {
     const held = { sponsoredEntries: sponsored(1), claimableBalances: [balance(1, USDC)] };
     expect(plan(held)[1]).toEqual([ONE_UNCLAIMED, "claimable_balance_unclaimable"]);
     expect(plan(held, { [idOf(1)]: "add_trustline_then_claim" })[1]).toEqual([]);
+  });
+
+  test("no answer gets past an issuer that does not authorize the trustline", () => {
+    const held = {
+      sponsoredEntries: sponsored(1, 2),
+      claimableBalances: [balance(1), balance(2, USDC)],
+      trustlines: [usdcLine(false)],
+      numSubEntries: 1,
+    };
+    for (const answer of [undefined, "add_trustline_then_claim"] as const) {
+      expect(plan(held, answer && { [idOf(2)]: answer })[1]).toEqual([
+        ONE_NOT_AUTHORIZED,
+        "claimable_balance_unclaimable",
+      ]);
+    }
+    expect(plan(held, { [idOf(2)]: "forfeit" })[1]).toEqual([
+      ONE_NOT_AUTHORIZED,
+      "claimable_balance_forfeited",
+    ]);
+  });
+
+  test("one in the asset the account issues is claimed without a trustline", () => {
+    const held = {
+      sponsoredEntries: sponsored(1),
+      claimableBalances: [balance(1, `OWN:${ACCOUNT}`)],
+    };
+    expect(plan(held)).toEqual([["CLAIM_BALANCES", "MERGE"], []]);
   });
 
   test("a time lock stops the plan whatever the answer, and names its date", () => {

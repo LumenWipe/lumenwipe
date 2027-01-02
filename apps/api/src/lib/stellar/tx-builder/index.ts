@@ -507,7 +507,7 @@ export function buildPlan(
       );
       continue;
     }
-    if (status === "predicate_blocked") {
+    if (status === "predicate_blocked" || status === "not_authorized") {
       const claimableFrom =
         evalEpoch === null || evalEpoch === undefined
           ? null
@@ -519,7 +519,10 @@ export function buildPlan(
         codedMessage(
           "claimable_balance_unclaimable",
           text("blocker.claimPredicateBlocked", {
-            note: predicateBlockedNote(evalEpoch, claimableFrom),
+            note:
+              status === "not_authorized"
+                ? text("claim.notAuthorized", { asset: code })
+                : predicateBlockedNote(evalEpoch, claimableFrom),
             amount: b.amount,
             asset: code,
           })

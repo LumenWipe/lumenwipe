@@ -22,6 +22,12 @@ export function formatAsset(assetStr: string): string {
   return code;
 }
 
+/** Whether `address` issues the asset. An issuer holds no trustline to its own asset, and retires
+ *  what it receives of it. */
+export function isIssuedBy(assetStr: string, address: string): boolean {
+  return parseAsset(assetStr).issuer === address;
+}
+
 export function isNativeAsset(assetStr: string): boolean {
   return assetStr === "native" || assetStr === "XLM";
 }
