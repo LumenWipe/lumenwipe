@@ -2,7 +2,6 @@ import type { Network } from "@/config/networks";
 import { mediatorAllowedFor } from "@/lib/exchange-registry";
 import { missingRequiredMemoError } from "@/lib/plan/memo-requirement";
 import { readApiError } from "@/lib/utils/user-error";
-import { retryOnceWhenBusy, type BusyRetryOptions } from "@/lib/api/busy-retry";
 import type { MediatorCheckResult } from "@/types/account";
 import type { Notice } from "@/lib/i18n/notice";
 import { appLocaleHeaders } from "@/lib/i18n/app-locale";
@@ -17,16 +16,14 @@ export async function destinationRefusal(
   network: Network,
   destination: string,
   memo: string,
-  busy?: BusyRetryOptions
+  signal?: AbortSignal
 ): Promise<Notice | null> {
-  const once = async (): Promise<MediatorCheckResult> => {
-    const res = await fetch(`/api/${network}/mediator/check/${destination}`, {
-      headers: appLocaleHeaders(),
-    });
-    if (!res.ok) throw await readApiError(res);
-    return (await res.json()) as MediatorCheckResult;
-  };
-  const check = await (busy ? retryOnceWhenBusy(once, busy) : once());
+  const res = await fetch(`/api/${network}/mediator/check/${destination}`, {
+    headers: appLocaleHeaders(),
+    signal,
+  });
+  if (!res.ok) throw await readApiError(res);
+  const check = (await res.json()) as MediatorCheckResult;
   const needsMediator = check.requiresMediator ?? false;
 
   // The browser decides the hand-off from its own bundled registry; an answer that disagrees

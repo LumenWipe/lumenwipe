@@ -1,3 +1,4 @@
+import type { PlanResponse } from "@lumenwipe/sdk";
 import type { PlanBlocker } from "@/types/plan";
 
 /**
@@ -131,4 +132,9 @@ export function displayBlockersOf<T extends Pick<PlanBlocker, "code">>(blockers:
 export function proceedError(blockers: PlanBlocker[]): string | null {
   const hard = hardBlockersOf(blockers);
   return hard.length > 0 ? hard.map((b) => b.message).join(" ") : null;
+}
+
+/** Nothing in this plan stops the press that asked for it. */
+export function goesOn(plan: Pick<PlanResponse, "status" | "blockers">): boolean {
+  return plan.status !== "needs_decisions" && proceedError(plan.blockers) === null;
 }

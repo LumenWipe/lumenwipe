@@ -12,11 +12,16 @@ import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import { readAccountState } from "@/lib/close-api/read-account";
 import { startRound } from "@/lib/close-api/round-start";
 import { validateTransferDestinations } from "@/lib/close-api/transfer-destinations";
-import { getRpcServer } from "@/lib/stellar/rpc";
+import { getRpcServer, lastTransactionLedger, noteAccountLedger } from "@/lib/stellar/rpc";
 import { readMemoRequired } from "@/lib/stellar/memo-required";
-import { readAccountSequence } from "@/lib/stellar/account-sequence";
+import {
+  readAccountOnLedger,
+  readAccountSequence,
+  type AccountOnLedger,
+} from "@/lib/stellar/account-sequence";
 import { submitAndWait, type SubmitResult } from "@/lib/stellar/submit";
 import { getMediatorKeypair } from "@/lib/stellar/mediator-server";
+import { text } from "@/i18n/text";
 
 export type Clock = () => Date;
 export const CLOCK = Symbol("CLOCK");
@@ -38,14 +43,28 @@ export type MemoRequiredReader = (address: string, network: Network) => Promise<
 const readMemoRequiredOnNetwork: MemoRequiredReader = (address, network) =>
   readMemoRequired(getRpcServer(network), address);
 
+export type MergedAccountReader = (
+  address: string,
+  network: Network
+) => Promise<AccountOnLedger | null>;
+/** From the RPC, which the transaction being co-signed was checked against, and from no ledger
+ *  before the account's last transaction. */
+const readMergedAccountOnNetwork: MergedAccountReader = (address, network) => {
+  const last = lastTransactionLedger(network, address);
+  if (last > 0) noteAccountLedger(network, last);
+  return readAccountOnLedger(getRpcServer(network), address, text("relay.accountToMerge"));
+};
+
 export interface AccountReaderPort {
   readNativeBalance: typeof readNativeBalance;
   readMemoRequired: MemoRequiredReader;
+  readMergedAccount: MergedAccountReader;
 }
 export const ACCOUNT_READER = Symbol("ACCOUNT_READER");
 export const defaultAccountReader: AccountReaderPort = {
   readNativeBalance,
   readMemoRequired: readMemoRequiredOnNetwork,
+  readMergedAccount: readMergedAccountOnNetwork,
 };
 
 export interface MediatorKeyProvider {

@@ -42,6 +42,8 @@ function stubFetch(plans: Answer[]): { planCalls: () => number } {
 const ok = () => Response.json(freshPlan([]));
 const down = () =>
   Response.json({ error: { code: "internal_error", message: "x" } }, { status: 500 });
+const replaced = () =>
+  Response.json({ error: { code: "plan_superseded", message: "x" } }, { status: 429 });
 
 function proceedButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: /review the full plan/i }) as HTMLButtonElement;
@@ -110,6 +112,21 @@ test("a retry that fails again keeps the plan held", async () => {
   expect(proceedButton().disabled).toBe(true);
 });
 
+test("a re-plan that the plan of a press took the place of says the plan may be stale, as no failure", async () => {
+  const fetched = await analyzeThenReplan([ok, replaced, ok]);
+
+  const banner = await screen.findByTestId("stale-plan");
+  expect(banner.textContent).toBe(`${STALE}Retry`);
+  expect(proceedButton().disabled).toBe(true);
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  });
+  await waitFor(() => expect(screen.queryByTestId("stale-plan")).toBeNull());
+  expect(fetched.planCalls()).toBe(3);
+  expect(reasons()).not.toContain(STALE);
+});
+
 test("a first load that works shows no stale banner", async () => {
   stubFetch([ok]);
   await act(async () => {
@@ -129,6 +146,7 @@ test("Retry is held while the plan it asked for is being fetched", async () => {
   });
 
   expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId("stale-plan").textContent).toContain("Updating the plan");
 });
 
 test("Retry is held while a refresh of the account runs", async () => {

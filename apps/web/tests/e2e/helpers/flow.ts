@@ -96,9 +96,10 @@ export const BUSY_RETRY_WAIT = 30_000;
 export const TESTNET_ANALYZE_TIMEOUT = 2 * API_REQUEST_DEADLINE + BUSY_RETRY_WAIT + 10_000;
 
 /**
- * Budget for a step that waits on two sequential API requests: analyze -> review (the
- * destination check, then the plan), and review -> execute, where `refreshReviewedPlan` reads the
- * account and plans again before the page moves on. Two requests at the 40 s deadline is 80 s,
+ * Budget for a step that waits on two API requests made at once: analyze -> review (the
+ * destination check and the plan), and review -> execute, where `refreshReviewedPlan` reads the
+ * account and plans again before the page moves on. They are asked for before the press, so an
+ * early one that ends badly at the 40 s deadline can come before the press's own: that is 80 s,
  * and one busy answer in the step adds the wait and one more request; the rest is navigation and
  * render. Normal on testnet is 6.4 to 7.5 s for analyze -> review and about 11 s for review ->
  * execute, so this only matters when an upstream is slow or busy.

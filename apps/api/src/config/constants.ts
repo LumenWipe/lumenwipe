@@ -135,3 +135,6 @@ export const FEE_BUMP_DAILY_BUDGET_TOTAL_STROOPS = 200_000_000; // 20 XLM
  *  is built with, plus slack for clock drift between the builder and the signer. */
 export const MAX_SIGNED_VALIDITY_SECONDS = TX_TIMEOUT_SECONDS + 30;
 export const MIN_MEDIATOR_FORWARD_STROOPS = 10_000_000n; // 1 XLM
+/** Most XLM a co-signed forward may leave in the mediator. Less than this goes unnoticed, so that
+ *  nobody can hold a close by sending the account a stroop at a time. */
+export const MAX_MEDIATOR_LEFTOVER_STROOPS = 100_000n; // 0.01 XLM

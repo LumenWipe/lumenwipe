@@ -190,14 +190,15 @@ interface DemolishState {
   setProgressNotSaved: (notSaved: boolean) => void;
   setSigningRun: (running: boolean) => void;
   setAccountState: (state: AccountState) => void;
-  /** Installs a plan, stamped as prepared now. A count or signature not given is cleared, so none
-   *  outlives the plan it came with. */
+  /** Installs a plan, stamped as prepared when it was asked for, or now. A count or signature not
+   *  given is cleared, so none outlives the plan it came with. */
   setPlan: (
     plan: PlannedStep[],
     planHash?: string,
     transactionCount?: number | null,
     signature?: PlanSignature,
-    transactions?: ExecutionTxBreakdown[] | null
+    transactions?: ExecutionTxBreakdown[] | null,
+    preparedAt?: number
   ) => void;
   setExpectedReceive: (expected: ExpectedReceive | null) => void;
   /** Called once a transaction of the close confirms: the account has changed on purpose, so the
@@ -498,7 +499,7 @@ export const useDemolishStore = create<DemolishState>((set) => ({
   // Reset the step pointer whenever a new plan is installed: a prior run may have
   // advanced currentStepIndex, and a new (often shorter) plan must start at step 0
   // so executionPlan[currentStepIndex] never points past the end.
-  setPlan: (executionPlan, planHash, transactionCount, signature, transactions) =>
+  setPlan: (executionPlan, planHash, transactionCount, signature, transactions, preparedAt) =>
     set({
       executionPlan,
       currentStepIndex: 0,
@@ -506,7 +507,7 @@ export const useDemolishStore = create<DemolishState>((set) => ({
       planHash: planHash ?? null,
       estimatedTransactionCount: transactionCount ?? null,
       planTransactions: transactions ?? null,
-      planPreparedAt: Date.now(),
+      planPreparedAt: preparedAt ?? Date.now(),
       planSignature: signature ?? null,
     }),
 
