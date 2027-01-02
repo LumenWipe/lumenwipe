@@ -57,8 +57,8 @@ export interface LiveLedger {
   offers: Map<string, LiveOffer>;
   /** By data entry name, the value in base64 as the Horizon-compatible read reports it. */
   data: Map<string, string>;
-  /** The oldest ledger any of the reads reflects. */
-  latestLedger?: number;
+  /** The oldest ledger any of the reads reflects, NaN when one of them does not say. */
+  latestLedger: number;
 }
 
 export function poolShareKey(poolId: string): string {
@@ -179,6 +179,7 @@ export async function readLiveLedger(
     trustlines: new Map(),
     offers: new Map(),
     data: new Map(),
+    latestLedger: Infinity,
   };
   for (let i = 0; i < wanted.length; i += RPC_LEDGER_KEY_LIMIT) {
     const chunk = wanted.slice(i, i + RPC_LEDGER_KEY_LIMIT).map((w) => w.key);
@@ -190,7 +191,7 @@ export async function readLiveLedger(
     }
     const { entries, latestLedger } = response;
     if (!Array.isArray(entries)) throw new LiveReadError(LIVE_LEDGER_LABEL);
-    live.latestLedger = Math.min(live.latestLedger ?? latestLedger, latestLedger);
+    live.latestLedger = Math.min(live.latestLedger, latestLedger);
     for (const entry of entries) {
       const target = byKey.get(entry.key.toXDR("base64"));
       if (!target) throw new LiveReadError(LIVE_LEDGER_LABEL);

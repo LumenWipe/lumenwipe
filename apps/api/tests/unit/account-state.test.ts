@@ -695,6 +695,7 @@ describe("signer types as Horizon names them", () => {
       trustlines: new Map(),
       offers: new Map(),
       data: new Map(),
+      latestLedger: 200,
     };
   }
 

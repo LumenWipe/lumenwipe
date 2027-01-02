@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Account, Keypair } from "@stellar/stellar-sdk";
 import type { AccountState } from "@lumenwipe/types";
+import { PATH_ROUTING_API_URLS } from "@/config/networks";
 import * as pathFinding from "@/lib/stellar/path-finding";
 import * as readAccount from "@/lib/close-api/read-account";
 import * as rpcModule from "@/lib/stellar/rpc";
@@ -391,6 +392,26 @@ describe("the plan's supply read", () => {
     );
     expect(asked).toEqual(["the first"]);
     expect(supplyBlockers(plan)).toEqual(["issuer_supply_not_acknowledged"]);
+  });
+
+  test("counts from any ledger, for nothing is built from a plan", async () => {
+    arrangePlan();
+    stubLedgerConfirmation();
+    let asked = 0;
+    spyOn(issuancePreflight, "assessIssuance").mockImplementation(async (_from, network, deps) => {
+      asked += 1;
+      deps!.horizon(network).onLedgerMissing!();
+      return ISSUING;
+    });
+    const configured = PATH_ROUTING_API_URLS.testnet;
+    PATH_ROUTING_API_URLS.testnet = "https://horizon.test";
+    try {
+      const plan = await buildAccountPlan(SOURCE, DEST, [], "testnet", ALL_ON);
+      expect(supplyBlockers(plan)).toEqual(["issuer_supply_not_acknowledged"]);
+      expect(asked).toBe(1);
+    } finally {
+      PATH_ROUTING_API_URLS.testnet = configured;
+    }
   });
 
   test("a snapshot from another provider takes that provider's answer, never the first one's", async () => {

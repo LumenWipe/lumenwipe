@@ -128,11 +128,10 @@ export async function confirmLedgerState(
   const live = await readLiveLedger(server, state);
   const { latestLedger } = live;
   const { snapshotLedger } = state;
-  const age =
-    latestLedger === undefined || snapshotLedger === undefined ? 0 : latestLedger - snapshotLedger;
+  const age = snapshotLedger === undefined ? 0 : latestLedger - snapshotLedger;
   if (age > MAX_PROVIDER_GAP_LEDGERS) throw new UpstreamError("unavailable", "horizon");
   const drift = findStateDrift(state, live);
-  if (drift === null) return { sequence: state.sequence, ledger: latestLedger ?? 0 };
+  if (drift === null) return { sequence: state.sequence, ledger: latestLedger };
   if (gateLateRpc && age < 0) throw new LiveReadError(LIVE_LEDGER_LABEL);
   throw new AccountStateChangedError(drift);
 }

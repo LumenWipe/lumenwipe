@@ -20,7 +20,12 @@ import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-error
 import { startRound } from "@/lib/close-api/round-start";
 import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
-import { getRpcServer, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
+import {
+  getRpcServer,
+  readLatestLedger,
+  requestLedger,
+  resetRpcProviders,
+} from "@/lib/stellar/rpc";
 import { AccountNotFoundError, AccountStateChangedError } from "@/lib/utils/errors";
 import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
@@ -241,7 +246,7 @@ describe("an early look at the account", () => {
     globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
     await inRequestContext(async () => {
       const round = startRound(HOLDER, DEST, "testnet");
-      expect((await readLatestLedger(getRpcServer("testnet"))).sequence).toBe(200);
+      expect((await requestLedger("testnet")).sequence).toBe(200);
       ledger = { ...HOLDS_NOTHING, number: 201 };
       round.onEntries(account());
       expect((await round.look(account())).latest.sequence).toBe(201);
@@ -349,6 +354,25 @@ describe("what the account has issued, asked for beside the account", () => {
       expect(asked).toHaveLength(requests);
     }
   );
+
+  test("an answer is as old as its oldest page", async () => {
+    const pages = [
+      { from: 199, records: Array.from({ length: 200 }, () => ISSUED) },
+      { from: 200, records: [] },
+    ];
+    let asked = 0;
+    globalThis.fetch = fakeFetch((url) => {
+      if (!url.includes("/assets?")) return new Response("no", { status: 400 });
+      const { from, records } = pages[asked++] ?? { from: 200, records: [ISSUED] };
+      return Response.json(
+        { _embedded: { records }, _links: { next: { href: `${url}&cursor=${asked}` } } },
+        { headers: { "Latest-Ledger": String(from) } }
+      );
+    });
+    const { issuance } = startRound(HOLDER, DEST, "testnet");
+    expect(await issuance(readFrom(200))).toEqual(SOMETHING);
+    expect(asked).toBe(3);
+  });
 
   test("a read that failed is made again, and only once the account is there", async () => {
     const asked = horizonFrom(200, 1);
