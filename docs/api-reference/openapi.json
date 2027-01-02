@@ -5801,6 +5801,47 @@
               }
             }
           },
+          "409": {
+            "description": "The account's balance changed after the transaction was built, so the forward is not what the merge delivers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "state_changed"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
           "413": {
             "description": "The request body is larger than 100 KB.",
             "content": {
@@ -5971,7 +6012,7 @@
             }
           },
           "503": {
-            "description": "Mediator flow not available on this server or paused, or the destination could not be read.",
+            "description": "Mediator flow not available on this server or paused, or the account or the destination could not be read.",
             "content": {
               "application/json": {
                 "schema": {

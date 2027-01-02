@@ -91,7 +91,7 @@ Branch on `code`. The `message` is written for people and may be reworded, and `
 | 401    | `unauthorized`   | The API key is missing or invalid.                                                                                                       |
 | 404    | `not_found`      | The route does not exist. Specific codes such as `account_not_found` name a missing account.                                             |
 | 409    | `quote_drifted`  | A conversion route disappeared between planning and building. Plan again.                                                                |
-| 409    | `state_changed`  | The account changed between the API's read and its build, or during an account read. Nothing was submitted. Plan or read again.          |
+| 409    | `state_changed`  | The account changed after the API had read it, or while it was being read. Nothing was submitted. Plan or read the account again.        |
 | 422    | specific code    | The request is valid but cannot be built, for example `destination_not_acknowledged` when an unrecognized destination was not confirmed. |
 | 429    | `rate_limited`   | Too many requests. Wait and retry.                                                                                                       |
 | 500    | `internal_error` | Something went wrong on the server. Retry.                                                                                               |
@@ -216,7 +216,7 @@ Each endpoint page lists the codes that endpoint can return. Every error respons
 | `sponsorship_unaffordable`                    | 422    | Revoking a sponsorship would leave the sponsored account below its minimum balance.                                            |
 | `sponsorship_unenumerated`                    | 422    | The account sponsors entries on other accounts that could not all be listed, so it cannot be merged yet.                       |
 | `sponsorship_unverified`                      | 422    | An account this one sponsors entries on could not be read, so the sponsorship cannot be revoked yet. Retry.                    |
-| `state_changed`                               | 409    | The account changed between reading and building. Nothing was submitted; plan again.                                           |
+| `state_changed`                               | 409    | The account changed while its close was being prepared. Nothing was submitted; plan again.                                     |
 | `stats_unavailable`                           | 503    | The stats store is unreachable. Retry.                                                                                         |
 | `subentries_unenumerated`                     | 422    | The account has entries that could not be listed, so the close cannot remove them.                                             |
 | `submit_failed`                               | 502    | The outcome is unknown. Look the transaction up by hash before retrying.                                                       |

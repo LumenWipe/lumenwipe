@@ -8,7 +8,10 @@ import {
   Operation,
 } from "@stellar/stellar-sdk";
 import { buildMediatorMergePaymentTx } from "@/lib/stellar/tx-builder/merge";
-import { forwardExceedsMergedBalance } from "@/mediator/mediator-validation";
+import {
+  forwardExceedsMergedBalance,
+  forwardLeavesBalanceBehind,
+} from "@/mediator/mediator-validation";
 
 const MEDIATOR = Keypair.random().publicKey();
 const EXCHANGE = Keypair.random().publicKey();
@@ -55,6 +58,16 @@ test("the real builder output is within bounds (not rejected)", () => {
   const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction;
   const payment = tx.operations[1] as Operation.Payment;
   expect(forwardExceedsMergedBalance(payment.amount, "50.0000000", Number(tx.fee))).toBe(false);
+  expect(forwardLeavesBalanceBehind(payment.amount, "50.0000000", Number(tx.fee))).toBe(false);
+  expect(forwardLeavesBalanceBehind(payment.amount, "50.0100001", Number(tx.fee))).toBe(true);
+});
+
+test("a forward may leave 0.01 XLM of what the merge delivers, and no more", () => {
+  // delivered = 50 - 0.00002 (200 stroops) = 49.9999800
+  expect(forwardLeavesBalanceBehind("49.9899800", "50.0000000", TX_FEE_STROOPS)).toBe(false);
+  expect(forwardLeavesBalanceBehind("49.9899799", "50.0000000", TX_FEE_STROOPS)).toBe(true);
+  // One above what the merge delivers leaves nothing: the other bound refuses it.
+  expect(forwardLeavesBalanceBehind("50.0000000", "50.0000000", TX_FEE_STROOPS)).toBe(false);
 });
 
 test("a tampered forward amount on the real tx is rejected", () => {

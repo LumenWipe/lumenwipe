@@ -105,8 +105,9 @@ export const STATE_CHANGED_REFETCH_DELAY_MS = 3000;
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Thrown when the account kept changing while the API prepared a round (`state_changed`).
- *  Nothing was submitted for that round; plan again and run the close from the new plan. */
+/** Thrown when the account kept changing while the API prepared a round, or when `prepare` was
+ *  refused because it had changed since (`state_changed`). Nothing was submitted for that round;
+ *  plan again and run the close from the new plan. */
 export class CloseStateChangedError extends Error {
   constructor(public readonly apiError: unknown) {
     super(
@@ -304,7 +305,8 @@ export interface CloseEngineDeps {
   /** Turns a signed envelope into the final one, adding any co-signature or sponsorship. Runs
    *  once per transaction: a resend never comes back here. It MUST keep the transaction it is
    *  given: with `transactionHash`, the engine checks `xdr` against the approved hash before this
-   *  call, and only this function can check what it returns. */
+   *  call, and only this function can check what it returns. An error it throws ends the run as it
+   *  is, but for one with the code `state_changed`, which ends it with `CloseStateChangedError`. */
   prepare?: (tx: CloseTransaction, xdr: string) => Promise<string>;
   /** Submits a transaction whose accumulated weight already meets its requirement; resolves
    *  to the tx hash. */
@@ -596,6 +598,15 @@ async function signOrThrow(
   await submitSigned(deps, tx, signedXdr, at);
 }
 
+async function prepared(deps: EngineRun, tx: CloseTransaction, signedXdr: string): Promise<string> {
+  if (!deps.prepare) return signedXdr;
+  try {
+    return await deps.prepare(tx, signedXdr);
+  } catch (error) {
+    throw hasCode(error, "state_changed") ? new CloseStateChangedError(error) : error;
+  }
+}
+
 async function submitSigned(
   deps: EngineRun,
   tx: CloseTransaction,
@@ -603,7 +614,7 @@ async function submitSigned(
   at: TxPosition
 ): Promise<void> {
   reportTx(deps, "submitting", at, tx.covers);
-  const finalXdr = deps.prepare ? await deps.prepare(tx, signedXdr) : signedXdr;
+  const finalXdr = await prepared(deps, tx, signedXdr);
   if (!deps.reconcile) {
     deps.onConfirmed?.(tx, await deps.submit(tx, finalXdr));
     reportTx(deps, "confirmed", at, tx.covers);

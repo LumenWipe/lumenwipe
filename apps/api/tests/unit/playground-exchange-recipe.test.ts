@@ -10,6 +10,7 @@ import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import { ALL_ON } from "@/config/kill-switches";
 import { defaultExchangeRegistry } from "@/common/ports";
 import { lookupExchange } from "@/lib/exchange-registry";
+import { xlmToStroops } from "@/lib/utils/amounts";
 import { MediatorSigningService } from "@/mediator/mediator-signing.service";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { mirrorSnapshot } from "./fixtures/ledger-trustlines";
@@ -105,7 +106,7 @@ const build = (state: AccountState) =>
     "id"
   );
 
-/** The API's mediator, holding the relay key, reading the merged demo's balance as it stands. */
+/** The API's mediator, holding the relay key, reading the merged demo as it stands. */
 function mediator(): MediatorSigningService {
   return new MediatorSigningService(
     { keypair: () => RELAY, configuredPublicKey: () => RELAY.publicKey() },
@@ -113,6 +114,10 @@ function mediator(): MediatorSigningService {
     () => new Date(BUILT_AT_SECONDS * 1000),
     {
       readNativeBalance: async () => ({ nativeBalanceLumens: AFTER_CLEANUP }),
+      readMergedAccount: async () => ({
+        sequence: 101n,
+        balanceStroops: BigInt(xlmToStroops(AFTER_CLEANUP)),
+      }),
       readMemoRequired: async () => false,
     }
   );

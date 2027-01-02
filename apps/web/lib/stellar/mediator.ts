@@ -1,5 +1,10 @@
 import type { Network } from "@/config/networks";
-import { readApiError } from "@/lib/utils/user-error";
+import {
+  isStateChanged,
+  readApiError,
+  RELAY_BALANCE_CHANGED,
+  UserFacingError,
+} from "@/lib/utils/user-error";
 import { appLocaleHeaders } from "@/lib/i18n/app-locale";
 
 /**
@@ -21,7 +26,10 @@ export async function requestMediatorCosignature(
     body: JSON.stringify({ transaction: userSignedXdr }),
   });
   if (!res.ok) {
-    throw await readApiError(res);
+    const refusal = await readApiError(res);
+    throw isStateChanged(refusal)
+      ? new UserFacingError(RELAY_BALANCE_CHANGED, refusal.requestId)
+      : refusal;
   }
   const { transaction } = (await res.json()) as { transaction: string };
   return transaction;
