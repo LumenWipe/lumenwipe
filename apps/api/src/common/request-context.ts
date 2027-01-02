@@ -43,15 +43,20 @@ export function currentDeadline(): Deadline | undefined {
   return storage.getStore()?.deadline;
 }
 
-const isOver = ({ isAnswered, deadline }: RequestContext): boolean =>
-  isAnswered?.() === true || deadline.remainingMs() === 0;
+const wasAnswered = (store: RequestContext | undefined): boolean => store?.isAnswered?.() === true;
 
-/** Whether nobody waits for the current request any more: it has been answered, its client left, or
+/** Whether the current request has been answered, or its client has left. One that has only used its
+ *  whole upstream budget still waits for what it asked. */
+export function isRequestAnswered(): boolean {
+  return wasAnswered(storage.getStore());
+}
+
+/** Whether nothing more is asked for the current request: it has been answered, its client has left, or
  *  it has used its whole upstream budget. What it left running waits for the next request: the
  *  process gets no processor time without one. */
 export function isRequestOver(): boolean {
   const store = storage.getStore();
-  return store !== undefined && isOver(store);
+  return wasAnswered(store) || store?.deadline.remainingMs() === 0;
 }
 
 /** What each read settled on, so one request stays on one provider; absent outside a request. */
@@ -93,14 +98,14 @@ export interface SharedWork<T> {
 
 /**
  * Starts work that other requests may join. It is over, as `isRequestOver` tells, once all of them
- * are, once the request that started it has used its whole upstream budget, or once it has ended.
+ * have been answered, once the request that started it has used its whole upstream budget, or once it
+ * has ended.
  * What this returns can be kept for later requests: it holds on to none of those that waited.
  */
 export function shareWork<T>(work: () => Promise<T>): SharedWork<T> {
   const starter = storage.getStore();
   let waiting: Array<RequestContext | undefined> | null = [starter];
-  const isAnswered = (): boolean =>
-    waiting?.every((store) => store !== undefined && isOver(store)) ?? true;
+  const isAnswered = (): boolean => waiting?.every(wasAnswered) ?? true;
   const result = starter ? storage.run({ ...starter, isAnswered }, work) : work();
   const letGo = (): void => {
     waiting = null;

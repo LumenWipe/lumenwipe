@@ -12,10 +12,12 @@
  * does not track an address is therefore its usual answer, and `askOctoPos` remembers it.
  */
 
-import { currentReadMemo, isRequestOver } from "@/common/request-context";
+import { currentReadMemo, isRequestAnswered } from "@/common/request-context";
 import { SharedReads } from "@/common/shared-reads";
 import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
 import { countedFetch, recordUpstream } from "@/lib/stellar/upstream-metrics";
+import { describeError } from "@/lib/utils/errors";
+import { withTimeout } from "@/lib/utils/with-timeout";
 import { saysUntracked } from "./octopos-adapter";
 
 export interface OctoPosDeps {
@@ -40,53 +42,77 @@ function normalizeBase(baseUrl: string): string {
 const MAX_RETRIES = 1;
 const BACKOFF_MS = 300;
 
+/** The longest anyone waits: for the headers and the body, twice, and for the pause between. */
+const OCTOPOS_WAIT_MS = (MAX_RETRIES + 1) * 2 * OCTOPOS_TIMEOUT_MS + BACKOFF_MS;
+
+/** How much longer an answer may take once every request that asked for it has been answered. */
+const LEFT_BEHIND_MS = 60_000;
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** How long OctoPos's word that it does not track an address counts, from when it was asked. */
 export const UNTRACKED_FOR_MS = 600_000;
 
-// Process-local: the addresses OctoPos does not track, and when it was asked about each.
-const untracked = new Map<string, number>();
+const UNTRACKED: OctoPosResult = {
+  ok: false,
+  reason: "untracked",
+  detail: "OctoPos does not track this address",
+};
+
+// Process-local: what OctoPos said of each address when it was last asked, without an API key.
+const newestAnswers = new Map<string, { askedAt: number; isUntracked: boolean }>();
 
 const sharedReads = new SharedReads();
 
-/** Test-only: forgets what OctoPos said, and the questions nobody waits for any more. */
+/** Test-only: forgets what OctoPos said, and lets nobody join a question that is on its way. */
 export function resetOctoPosAnswers(): void {
-  untracked.clear();
+  newestAnswers.clear();
   sharedReads.clear();
 }
 
-function noteUntracked(address: string, askedAt: number): void {
+/** Test-only: the addresses that are remembered. */
+export function rememberedAddresses(): string[] {
+  return [...newestAnswers.keys()];
+}
+
+function remember(address: string, askedAt: number, isUntracked: boolean): void {
   const expired = Date.now() - UNTRACKED_FOR_MS;
-  for (const [known, at] of untracked) {
-    if (at <= expired) untracked.delete(known);
+  for (const [known, answer] of newestAnswers) {
+    if (answer.askedAt <= expired) newestAnswers.delete(known);
   }
-  untracked.set(address, askedAt);
+  // A question that was left on its way can be answered after a newer one.
+  const newest = newestAnswers.get(address);
+  if (!newest || newest.askedAt <= askedAt) newestAnswers.set(address, { askedAt, isUntracked });
 }
 
 function isKnownUntracked(address: string): boolean {
-  const askedAt = untracked.get(address);
-  return askedAt !== undefined && Date.now() - askedAt < UNTRACKED_FOR_MS;
+  const newest = newestAnswers.get(address);
+  return newest?.isUntracked === true && Date.now() - newest.askedAt < UNTRACKED_FOR_MS;
 }
 
 /**
- * What OctoPos says of an address whose account is being read, or null when it has said in the last
- * `UNTRACKED_FOR_MS` that it does not track it. With an API key, which may have subscriptions of its
- * own, it is always asked. An analysis and a plan that begin together ask once.
+ * What OctoPos says of an address whose account is being read. Once it has said that it does not track
+ * it, it is not asked again for `UNTRACKED_FOR_MS`, unless there is an API key. An analysis and a plan
+ * that begin together ask once.
  */
-export async function askOctoPos(
-  address: string,
-  deps: OctoPosDeps
-): Promise<OctoPosResult | null> {
-  if (!deps.apiKey && isKnownUntracked(address)) return null;
-  return sharedReads.read(address, () => fetchOctoPosPortfolio(address, deps));
+export async function askOctoPos(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
+  if (isKnownUntracked(address)) return UNTRACKED;
+  const answer = sharedReads.read(address, () => fetchOctoPosPortfolio(address, deps));
+  // The question may be one that an earlier run of the status probe has left on its way.
+  return withTimeout(answer, OCTOPOS_WAIT_MS, `no answer in ${OCTOPOS_WAIT_MS} ms`).catch(
+    (err: unknown): OctoPosResult => ({
+      ok: false,
+      reason: "unavailable",
+      detail: `OctoPos request failed: ${describeError(err)}`,
+    })
+  );
 }
 
 /**
  * GETs an address's OctoPos portfolio. Retries a small, bounded number of times on 429/5xx -
  * short deliberately, since this is a non-essential enhancement that should fail fast into
- * degraded mode rather than stall an analyze call waiting on a third party. A request that is over
- * may have left this on its way: what arrives then still says whether the address is tracked.
+ * degraded mode rather than stall an analyze call waiting on a third party. A request that has been
+ * answered may have left this on its way: what arrives then still says whether the address is tracked.
  */
 export function fetchOctoPosPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
   const reads = currentReadMemo();
@@ -97,14 +123,29 @@ export function fetchOctoPosPortfolio(address: string, deps: OctoPosDeps): Promi
 async function readAndRecord(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
   const askedAt = Date.now();
   const result = await readPortfolio(address, deps);
-  if (result.ok && saysUntracked(result.raw)) {
-    noteUntracked(address, askedAt);
-    return { ok: false, reason: "untracked", detail: "OctoPos does not track this address" };
+  if (!result.ok) {
+    if (result.reason === "unavailable") recordUpstream("mainnet", "defi", "unavailable");
+    return result;
   }
-  if (!result.ok && result.reason === "unavailable") {
-    recordUpstream("mainnet", "defi", "unavailable");
-  }
-  return result;
+  const isUntracked = saysUntracked(result.raw);
+  // An API key may have subscriptions of its own, so with one OctoPos is asked every time.
+  if (!deps.apiKey) remember(address, askedAt, isUntracked);
+  return isUntracked ? UNTRACKED : result;
+}
+
+/**
+ * Cuts what `controller` holds when it takes longer than `OCTOPOS_TIMEOUT_MS`, and returns what calls
+ * that off. The process stands still between requests, so once the one that asked has been answered
+ * the time that has passed says nothing about OctoPos, whose answer may have been there all along: it
+ * gets `LEFT_BEHIND_MS` more.
+ */
+function cutWhenLate(controller: AbortController): () => void {
+  const cut = (): void => controller.abort();
+  let timer = setTimeout(() => {
+    if (!isRequestAnswered()) return cut();
+    timer = setTimeout(cut, LEFT_BEHIND_MS);
+  }, OCTOPOS_TIMEOUT_MS);
+  return () => clearTimeout(timer);
 }
 
 async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPosResult> {
@@ -116,7 +157,7 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
     };
   }
 
-  const doFetch = countedFetch("defi", "mainnet", deps.fetch ?? globalThis.fetch);
+  const doFetch = countedFetch("defi", "mainnet", deps.fetch ?? globalThis.fetch, false);
   const url = `${normalizeBase(deps.baseUrl)}/v1/positions/${address}`;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (deps.apiKey) headers["x-api-key"] = deps.apiKey;
@@ -124,21 +165,18 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     let res: Response;
     let body = "";
+    // Once the request has been answered there is nobody to ask again for.
+    const isLast = (): boolean => attempt === MAX_RETRIES || isRequestAnswered();
     const controller = new AbortController();
-    // The process stands still between requests, so once nobody waits the time that has passed says
-    // nothing about OctoPos, whose answer may have been there all along.
-    const cut = (): void => {
-      if (!isRequestOver()) controller.abort();
-    };
-    let timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
+    let callOff = cutWhenLate(controller);
     try {
       res = await doFetch(url, { headers, cache: "no-store", signal: controller.signal });
       // The body gets as long again: one that stalls after its headers would hold the read for good.
-      clearTimeout(timer);
-      timer = setTimeout(cut, OCTOPOS_TIMEOUT_MS);
+      callOff();
+      callOff = cutWhenLate(controller);
       if (res.ok) body = await res.text();
     } catch (err) {
-      if (attempt === MAX_RETRIES) {
+      if (isLast()) {
         return {
           ok: false,
           reason: "unavailable",
@@ -148,7 +186,7 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
       await sleep(BACKOFF_MS * 2 ** attempt);
       continue;
     } finally {
-      clearTimeout(timer);
+      callOff();
     }
 
     if (res.ok) {
@@ -164,7 +202,7 @@ async function readPortfolio(address: string, deps: OctoPosDeps): Promise<OctoPo
     }
 
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < MAX_RETRIES) {
+    if (retryable && !isLast()) {
       await sleep(BACKOFF_MS * 2 ** attempt);
       continue;
     }

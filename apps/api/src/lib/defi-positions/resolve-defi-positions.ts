@@ -16,8 +16,8 @@
  * - Once OctoPos has said that it does not track the account, nothing asks it again for ten minutes
  *   (`askOctoPos`) and the direct read decides, also for a round that builds.
  * - An analysis or a plan goes on as soon as the direct read has finished, and leaves the answer it
- *   asked for to arrive by itself. It waits for it when the direct read failed and when the registry
- *   is out of date. A round that builds waits for every answer it asks for.
+ *   asked for to arrive later. It waits for it when the direct read failed and when the registry is
+ *   out of date. A round that builds always waits for it.
  *
  * When OctoPos turns out to track the account, both count. The snapshot can be two minutes old, so
  * the ledger has the last word on every contract it shows a position at, and OctoPos adds the
@@ -46,6 +46,7 @@ import { Logger } from "@nestjs/common";
 import type { DefiPosition, DefiPositionsResult, Network } from "@lumenwipe/types";
 import { isRegistryFresh } from "@/lib/contract-registry";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { timed } from "@/lib/stellar/upstream-metrics";
 import { ahead } from "@/lib/utils/ahead";
 import { describeError } from "@/lib/utils/errors";
 import { withTimeout } from "@/lib/utils/with-timeout";
@@ -57,7 +58,7 @@ import { detectDefiPositionsViaDirectRead, type DirectReadDeps } from "./testnet
 export interface ResolveDefiPositionsDeps {
   octopos: OctoPosDeps;
   /** What `askOctoPos` gives, when a caller that waits for it has asked already. */
-  octoPosAnswer?: Promise<OctoPosResult | null>;
+  octoPosAnswer?: Promise<OctoPosResult>;
   directRead?: DirectReadDeps;
   /** The ledger reads that complete an indexer's LP positions; defaults to the network's RPC. */
   complete?: CompletePositionsDeps;
@@ -215,12 +216,12 @@ function octoPosAnswer(
   { octopos, octoPosAnswer: asked, mustFinish }: ResolveDefiPositionsDeps
 ): Promise<OctoPosResult | null> {
   const answer = asked ?? askOctoPos(address, octopos);
-  if (octopos.apiKey || mustFinish) return answer;
+  if (octopos.apiKey || mustFinish) return timed("defi", answer);
   const ledgerFirst = directRead.then(
     () => (isRegistryFresh() ? null : answer),
     () => answer
   );
-  return Promise.race([answer, ledgerFirst]);
+  return timed("defi", Promise.race([answer, ledgerFirst]));
 }
 
 export async function resolveDefiPositions(
@@ -248,10 +249,9 @@ export async function resolveDefiPositions(
   };
 
   const fetched = await octoPosAnswer(address, directRead, deps);
-  if (!fetched) return fromLedger();
-  // That OctoPos does not track the account carries the same "no confirmed snapshot" status as an
-  // outage (positions-gate.ts gates both identically), so it gets the same shot at a direct-read
-  // confirmation rather than a hard blocker with no on-chain check ever attempted.
+  // An account OctoPos does not track has no confirmed snapshot either, and positions-gate.ts judges
+  // it as it does an outage. But nothing failed: that is what OctoPos usually answers.
+  if (!fetched || (!fetched.ok && fetched.reason === "untracked")) return fromLedger();
   if (!fetched.ok) return degrade(`${fetched.reason}: ${fetched.detail}`);
 
   let normalized: DefiPositionsResult;

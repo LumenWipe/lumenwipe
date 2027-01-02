@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, test, expect, mock, spyOn } from "bun:test";
+import { afterEach, test, expect, mock, spyOn } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { ReadMemo } from "@/common/read-memo";
-import { runInOwnContext } from "@/common/request-context";
+import { currentUpstreamMs, runInOwnContext } from "@/common/request-context";
 import {
   DIRECT_READ_FALLBACK_TIMEOUT_MS,
   resolveDefiPositions,
@@ -21,12 +21,13 @@ import {
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
-import { fakeClock } from "./fixtures/fake-providers";
+import { after, fakeClock } from "./fixtures/fake-providers";
 import {
   contractInstanceEntry,
   mockRpc,
   phoenixLpEntries,
 } from "./fixtures/testnet-direct-read-helpers";
+import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch, neverAnswers } from "../support/fetch";
 import { inRequestContext, showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -45,8 +46,6 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
     ...init,
   });
 }
-
-beforeEach(resetOctoPosAnswers);
 
 // ─── testnet: designed primary path, never touches OctoPos ─────────────────
 
@@ -300,6 +299,45 @@ test("once OctoPos has said that it does not track the account, a round goes on 
   ).rejects.toBeInstanceOf(UpstreamError);
 });
 
+test("a request says how long it waited for OctoPos, whichever request asked", async () => {
+  const clock = virtualTime();
+  try {
+    let asked = 0;
+    const fetch = fakeFetch(() => {
+      asked++;
+      return after(600, jsonResponse({ ...TRACKED, source: "not-tracked", timestamp: null }));
+    });
+    const waited = (ledgerTakes: number) => () =>
+      showing(async () => {
+        await resolveDefiPositions(ADDRESS, "mainnet", {
+          octopos: { baseUrl: OCTOPOS_BASE, fetch },
+          directRead: {
+            rpc: fakeRpcServer({
+              getLedgerEntries: async (...keys) => {
+                await after(ledgerTakes, null);
+                return HELD.getLedgerEntries(...keys);
+              },
+            }),
+            registryEntries: [PHOENIX_ENTRY],
+          },
+        });
+        return currentUpstreamMs()?.get("defi");
+      });
+    const analysisAndPlan = (read: () => Promise<number | undefined>) =>
+      Promise.all([read(), read()]);
+    expect(await analysisAndPlan(waited(2_000))).toEqual([600, 600]);
+    expect(asked).toBe(1);
+    resetOctoPosAnswers();
+    const [analysis, plan] = await analysisAndPlan(waited(100));
+    // They went on with the ledger's word, long before OctoPos gave its own.
+    expect(analysis).toBeLessThan(600);
+    expect(plan).toBe(analysis!);
+    expect(asked).toBe(2);
+  } finally {
+    clock.restore();
+  }
+});
+
 test("an answer left on its way that later runs share is no outage for any of them", async () => {
   resetDegradedFallbackCount();
   const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
@@ -450,18 +488,23 @@ test("mainnet degrades when OctoPos returns a payload the adapter cannot recogni
 // OctoPos's genuine "not-tracked" response (a real 200, not a failure) carries exactly the
 // same "no confirmed snapshot" status as an outage - positions-gate.ts already treats both
 // identically - so it deserves the same chance at a direct-read confirmation rather than
-// going straight to the hard blocker with no on-chain check at all.
+// going straight to the hard blocker with no on-chain check at all. It counts as no failure.
 test("a genuine not-tracked OctoPos response also attempts a direct-read confirmation", async () => {
+  resetDegradedFallbackCount();
+  const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
   const raw = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
   const octoposFetch = fakeFetch(() => jsonResponse(raw));
 
   const result = await resolveDefiPositions(ADDRESS, "mainnet", {
     octopos: { baseUrl: OCTOPOS_BASE, fetch: octoposFetch },
     directRead: { rpc: mockRpc([]), registryEntries: [] },
+    mustFinish: true,
   });
 
   expect(result.source).toBe(DEGRADED_SOURCE_CONFIRMED);
   expect(result.timestamp).toBeNull();
+  expect(degradedFallbackCount()).toBe(0);
+  expect(warn).not.toHaveBeenCalled();
 });
 
 // A malicious or misbehaving OctoPos controls `raw.source` verbatim (normalizeOctoPosPortfolio
@@ -674,16 +717,24 @@ async function detect(
   rpc: ReturnType<typeof fakeRpcServer>,
   mustFinish: boolean
 ) {
+  // Every case asks for itself, also after one in which OctoPos does not track the account.
+  resetOctoPosAnswers();
+  let asked = 0;
+  const fetch = fakeFetch(() => {
+    asked++;
+    return octopos!();
+  });
   const clock = fakeClock(2 * DIRECT_READ_FALLBACK_TIMEOUT_MS);
   try {
     return await resolveDefiPositions(ADDRESS, "mainnet", {
-      octopos: octopos ? { baseUrl: OCTOPOS_BASE, fetch: fakeFetch(octopos) } : { baseUrl: "" },
+      octopos: { baseUrl: octopos ? OCTOPOS_BASE : "", fetch },
       directRead: { rpc, registryEntries: [PHOENIX_ENTRY] },
       complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
       mustFinish,
     });
   } finally {
     clock.restore();
+    expect(asked > 0).toBe(octopos !== null);
   }
 }
 

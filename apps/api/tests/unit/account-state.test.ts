@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { test, expect, describe } from "bun:test";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import {
   readAccountStateFrom,
@@ -18,7 +18,6 @@ import { OFFLINE_SOROBAN_TOKENS, fakeSorobanDeps } from "./fixtures/fake-soroban
 import { tokenAssetsById } from "@/lib/close-api/decisions";
 import { AccountNotFoundError, UnusableProviderResponseError } from "@/lib/utils/errors";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
-import { resetOctoPosAnswers } from "@/lib/defi-positions/octopos-http";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
@@ -46,8 +45,6 @@ const NO_DEFI: ResolveDefiPositionsDeps = {
   octopos: { baseUrl: "" },
   directRead: { registryEntries: [] },
 };
-
-beforeEach(resetOctoPosAnswers);
 
 function trustlineBalance(code: string) {
   return {
@@ -578,6 +575,53 @@ test("a round asks OctoPos nothing once an analysis has heard that it does not t
     clock.restore();
   }
 });
+
+test.each([
+  ["before the round has heard", 700],
+  ["after it", 2_400],
+])(
+  "a round keeps hearing what OctoPos reports when an older answer that knew of nothing arrives %s",
+  async (_when, older) => {
+    const clock = virtualTime();
+    try {
+      let asked = 0;
+      const octopos = fakeFetch(async () => {
+        if (++asked === 1) {
+          await after(older, undefined);
+          return Response.json({ positions: [], source: "not-tracked", timestamp: null });
+        }
+        await after(300, undefined);
+        const positions = [{ protocol: "fxdao", type: "VAULT_OF_TOMORROW" }];
+        return Response.json({
+          positions,
+          source: "snapshot",
+          timestamp: new Date().toISOString(),
+        });
+      });
+      const read = (buildsNothing: boolean) =>
+        readAccountStateFrom(
+          ADDRESS,
+          "mainnet",
+          stubProvider(accountBody()).deps,
+          {
+            octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+            directRead: { registryEntries: [] },
+          },
+          { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+        );
+      const shown = await read(true);
+      expect(shown.defiPositions?.unrecognizedPositions).toEqual([]);
+      for (const pause of [500, 5_000]) {
+        await after(pause, undefined);
+        const round = await read(false);
+        expect(round.defiPositions?.unrecognizedPositions).toHaveLength(1);
+      }
+      expect(asked).toBe(3);
+    } finally {
+      clock.restore();
+    }
+  }
+);
 
 test("a round hears of everything in the account that its state holds, but the tokens", async () => {
   const [cosigner, pool] = [Keypair.random().publicKey(), "ab".repeat(32)];

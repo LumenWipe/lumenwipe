@@ -7,7 +7,10 @@ if (process.env.LUMENWIPE_RUN_INTEGRATION) await import("./setup-env");
 const { afterEach } = await import("bun:test");
 const { resetUpstreamHolds } = await import("../src/lib/stellar/upstream-client");
 const { resetPathQuoteCache } = await import("../src/lib/stellar/path-quote-cache");
-// A 429 or a kept route answer in one test would otherwise reach every test after it.
+const { resetOctoPosAnswers } = await import("../src/lib/defi-positions/octopos-http");
+// A 429, a kept route answer or an address OctoPos does not track would otherwise reach every test
+// after the one that heard of it.
 afterEach(resetUpstreamHolds);
 afterEach(resetPathQuoteCache);
+afterEach(resetOctoPosAnswers);
 export {};

@@ -9,6 +9,7 @@ import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
 import {
   askOctoPos,
   fetchOctoPosPortfolio,
+  rememberedAddresses,
   resetOctoPosAnswers,
   UNTRACKED_FOR_MS,
   type OctoPosResult,
@@ -21,6 +22,11 @@ import { inRequestContext, requestPair, showing } from "../support/request-conte
 
 const BASE = "https://octopos.example";
 const ADDRESS = "GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3";
+const UNAVAILABLE: OctoPosResult = {
+  ok: false,
+  reason: "unavailable",
+  detail: expect.any(String),
+};
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -131,16 +137,19 @@ test("a 404 becomes an unavailable result rather than a rejection", async () => 
 });
 
 /** A body that arrives after `ms`, or never, and is cut with the request, as a real one is. */
-const bodyAfter = (ms: number | null, signal: AbortSignal) =>
+const bodyAfter = (ms: number | null, signal: AbortSignal, body: object = { positions: [] }) =>
   new ReadableStream({
     async start(stream) {
       signal.addEventListener("abort", () => stream.error(signal.reason));
       if (ms === null) return;
       await after(ms, null);
-      stream.enqueue(new TextEncoder().encode('{"positions":[]}'));
+      stream.enqueue(new TextEncoder().encode(JSON.stringify(body)));
       stream.close();
     },
   });
+
+/** A body that never arrives, for an answer whose headers do. */
+const stalls = (_url: string, init?: RequestInit) => new Response(bodyAfter(null, init!.signal!));
 
 test("a slow answer is taken while its headers and its body are each in time", async () => {
   const clock = fakeClock(60_000);
@@ -160,11 +169,9 @@ test("a slow answer is taken while its headers and its body are each in time", a
 test("an answer that stalls after its headers is cut like one that never came", async () => {
   const clock = fakeClock(60_000);
   try {
-    const { fetch, calls } = recordingFetch(
-      (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
-    );
+    const { fetch, calls } = recordingFetch(stalls);
     const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
-    expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
+    expect(result).toEqual(UNAVAILABLE);
     expect(calls).toHaveLength(2);
     expect(clock.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
   } finally {
@@ -194,7 +201,6 @@ function answeredAtOnce(run: () => void): void {
 describe("what OctoPos says of an address it does not track", () => {
   let time: ReturnType<typeof virtualTime>;
   beforeEach(() => {
-    resetOctoPosAnswers();
     time = virtualTime();
   });
   afterEach(() => time.restore());
@@ -207,7 +213,8 @@ describe("what OctoPos says of an address it does not track", () => {
     expect(await ask("GOTHER")).toEqual(IS_UNTRACKED);
     expect(calls).toHaveLength(2);
     await after(UNTRACKED_FOR_MS - 1 - time.elapsed(), null);
-    expect(await ask()).toBeNull();
+    expect(await ask()).toEqual(IS_UNTRACKED);
+    expect(calls).toHaveLength(2);
     await after(1, null);
     expect(await ask()).toEqual(IS_UNTRACKED);
     expect(await ask("GOTHER")).toEqual(IS_UNTRACKED);
@@ -224,10 +231,54 @@ describe("what OctoPos says of an address it does not track", () => {
   ])("is not remembered when %s", async (_when, answer) => {
     const { fetch, calls } = recordingFetch(answer);
     const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
-    expect(await ask()).not.toBeNull();
+    expect(await ask()).not.toEqual(IS_UNTRACKED);
     const asked = calls.length;
-    expect(await ask()).not.toBeNull();
+    expect(await ask()).not.toEqual(IS_UNTRACKED);
     expect(calls).toHaveLength(2 * asked);
+  });
+
+  test.each([
+    ["does", UNTRACKED, TRACKED, 3],
+    ["does not", TRACKED, UNTRACKED, 2],
+  ])(
+    "is weighed by when it was asked, not by when it arrives: OctoPos now %s track it",
+    async (_does, older, newer, asked) => {
+      for (const [olderTakes, newerTakes] of [
+        [300, 1_000],
+        [1_000, 300],
+      ] as const) {
+        resetOctoPosAnswers();
+        const { fetch, calls } = recordingFetch(() =>
+          calls.length === 1
+            ? after(olderTakes, jsonResponse(older))
+            : after(newerTakes, jsonResponse(newer))
+        );
+        const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+        const first = ask();
+        await after(100, null);
+        await Promise.all([first, ask()]);
+        expect(calls).toHaveLength(2);
+        await ask();
+        expect(calls).toHaveLength(asked);
+      }
+    }
+  );
+
+  test.each([
+    ["it tracks the address", TRACKED],
+    ["it does not", UNTRACKED],
+  ])("is forgotten once it no longer counts, whether %s", async (_whether, answer) => {
+    const { fetch } = recordingFetch(() => jsonResponse(answer));
+    const ask = (address: string) => askOctoPos(address, { baseUrl: BASE, fetch });
+    await ask("GFIRST");
+    await after(1, null);
+    await ask("GSECOND");
+    await after(UNTRACKED_FOR_MS - 2, null);
+    await ask("GTHIRD");
+    expect(rememberedAddresses()).toEqual(["GFIRST", "GSECOND", "GTHIRD"]);
+    await after(1, null);
+    await ask("GFOURTH");
+    expect(rememberedAddresses()).toEqual(["GSECOND", "GTHIRD", "GFOURTH"]);
   });
 
   test("does not count with an API key, which may have subscriptions of its own", async () => {
@@ -238,6 +289,7 @@ describe("what OctoPos says of an address it does not track", () => {
       );
       expect(calls).toHaveLength(asked);
     }
+    expect(rememberedAddresses()).toEqual([]);
   });
 
   test("is no newer for being given again by the status probe, which keeps it for longer", async () => {
@@ -274,48 +326,82 @@ describe("what OctoPos says of an address it does not track", () => {
 describe("an answer that nobody waits for any more", () => {
   let time: ReturnType<typeof virtualTime>;
   beforeEach(() => {
-    resetOctoPosAnswers();
     drainUpstreamCounts();
     time = virtualTime();
   });
   afterEach(() => time.restore());
 
-  test("is not cut, however late its headers and its body are, and is remembered", async () => {
-    const late = 4 * OCTOPOS_TIMEOUT_MS;
+  test("has a minute more for its headers, and for its body, and is remembered", async () => {
+    const late = OCTOPOS_TIMEOUT_MS + 60_000 - 1;
     const { fetch, calls } = recordingFetch(async (_url, init) => {
       await after(late, null);
-      if (init!.signal!.aborted) throw init!.signal!.reason;
-      return new Response(
-        new ReadableStream({
-          async start(stream) {
-            init!.signal!.addEventListener("abort", () => stream.error(init!.signal!.reason));
-            await after(late, null);
-            stream.enqueue(new TextEncoder().encode(JSON.stringify(UNTRACKED)));
-            stream.close();
-          },
-        })
-      );
+      init!.signal!.throwIfAborted();
+      return new Response(bodyAfter(late, init!.signal!, UNTRACKED));
     });
     const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
     answeredAtOnce(() => void runBuildingNothing(ask));
-    await after(3 * late, null);
-    expect(await inRequestContext(ask)).toBeNull();
+    await after(2 * late + 1, null);
+    expect(await inRequestContext(ask)).toEqual(IS_UNTRACKED);
     expect(calls).toHaveLength(1);
     const failures = drainUpstreamCounts().filter(({ metric }) => metric !== "requests");
     expect(failures).toEqual([]);
+  });
+
+  test.each([
+    ["its headers", neverAnswers],
+    ["its body", stalls],
+  ])("is given up when %s take longer, and not asked for again", async (_what, answer) => {
+    const { fetch, calls } = recordingFetch(answer);
+    answeredAtOnce(
+      () => void runBuildingNothing(() => askOctoPos(ADDRESS, { baseUrl: BASE, fetch }))
+    );
+    await after(OCTOPOS_TIMEOUT_MS + 60_000 - 1, null);
+    expect(calls[0].init?.signal?.aborted).toBe(false);
+    await after(1, null);
+    expect(calls[0].init?.signal?.aborted).toBe(true);
+    await after(60_000, null);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("is not asked for again when OctoPos fails", async () => {
+    const { fetch, calls } = recordingFetch(() => new Response("", { status: 503 }));
+    answeredAtOnce(
+      () => void runBuildingNothing(() => askOctoPos(ADDRESS, { baseUrl: BASE, fetch }))
+    );
+    await after(60_000, null);
+    expect(calls).toHaveLength(1);
   });
 
   test("is still cut while another request that asked with it waits", async () => {
     const { fetch, calls } = recordingFetch(neverAnswers);
     const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
     answeredAtOnce(() => void runBuildingNothing(ask));
-    expect(await showing(ask)).toEqual({
-      ok: false,
-      reason: "unavailable",
-      detail: expect.any(String),
-    });
+    expect(await showing(ask)).toEqual(UNAVAILABLE);
     // One question for both, and its one retry.
     expect(calls).toHaveLength(2);
     expect(time.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
+  });
+
+  test("is still cut for requests that have used their whole budget, as they wait for it", async () => {
+    const { fetch } = recordingFetch(neverAnswers);
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    for (const inRequest of [inRequestContext, showing]) {
+      const startedAt = time.elapsed();
+      const both = [inRequest(ask, 1_000), inRequest(ask, 1_000)];
+      expect(await Promise.all(both)).toEqual([UNAVAILABLE, UNAVAILABLE]);
+      expect(time.elapsed() - startedAt).toBe(5_300);
+    }
+  });
+
+  test("holds a later run of the status probe no longer than a question of its own could", async () => {
+    const { fetch, calls } = recordingFetch(neverAnswers);
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    const reads = new ReadMemo(UNTRACKED_FOR_MS);
+    await runInOwnContext(40_000, () => Promise.resolve(void ask()), reads);
+    await after(OCTOPOS_TIMEOUT_MS + 1, null);
+    const startedAt = time.elapsed();
+    expect(await runInOwnContext(40_000, ask, reads)).toEqual(UNAVAILABLE);
+    expect(time.elapsed() - startedAt).toBe(10_300);
+    expect(calls).toHaveLength(1);
   });
 });
