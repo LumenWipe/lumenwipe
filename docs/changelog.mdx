@@ -22,6 +22,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 - **API:** A round of `close/transactions` asks at once for everything that needs only the two addresses, and compares the account with the ledger while it reads the account's tokens, instead of making these reads one after the other. Before a merge it compares the two once more when a second has passed since, or the RPC has shown a later ledger.
 - **API:** A round of `close/transactions` is refused with `503 service_unavailable`, which is safe to retry, when its data provider does not give the list of what the account sponsors. It used to be `422 sponsorship_unenumerated`, which ended the close.
 - **API:** An analysis, a plan and a round of `close/transactions` read the account's DeFi positions from the ledger in less time. That read takes four calls to the data provider, and nearly everything it finds came in one of them, in an answer so large that it ended well after the others. Now each call brings a similar part.
+- **API:** Connections to the data providers stay open between requests, for up to four minutes, so the requests of one visit and the rounds of one close seldom wait for a new one.
 
 ### 2027-01-01
 

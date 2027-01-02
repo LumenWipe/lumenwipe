@@ -425,10 +425,12 @@ they reset on every cold start, and exist for compatibility.
 
 `GET /health/dependencies` reports `state`, `latencyMs`, `lastSuccessAt` and `lastErrorClass` per upstream. Each
 row is a separate cached and coalesced probe: 60 seconds for RPC and Horizon, 300 seconds for path finding, which
-spends third-party quota, and 1,800 seconds for the DeFi position provider, whose free tier is the smallest quota. Probes run only when the route is called. With a provider
-list, `degraded` means some of its providers answered. The body holds fixed values only, never a hostname, key or
-balance. Do not point a startup or liveness probe at it: `/health` stays dependency-free, and `/health/deep` stays
-the cheap RPC check.
+spends third-party quota, and 1,800 seconds for the DeFi position provider, whose free tier is the smallest quota.
+Probes run only when the route is called. An RPC or Horizon probe uses a connection the API already has open, when
+there is one, and asks once more when that one is gone. So it says that the provider answers, and not that it takes
+new connections. With a provider list, `degraded` means some of its providers answered. The body holds fixed values
+only, never a hostname, key or balance. Do not point a startup or liveness probe at it: `/health` stays
+dependency-free, and `/health/deep` stays the cheap RPC check.
 
 Every access log line carries `upstreamCalls`, the attempts that request made per upstream, so the cost of an
 analyze and of each build round can be read from the logs. An attempt that an analysis and a plan share
