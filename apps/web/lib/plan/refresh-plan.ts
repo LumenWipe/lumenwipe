@@ -1,6 +1,6 @@
 import type { Network } from "@/config/networks";
 import { readAccount } from "@/lib/api/analyze-client";
-import type { BusyRetryOptions, BusyWaitHooks } from "@/lib/api/busy-retry";
+import { waitOutBusy, type BusyRetryOptions, type BusyWaitHooks } from "@/lib/api/busy-retry";
 import { fetchClosePlan } from "@/lib/api/close-client";
 import { closeDecisions } from "@/lib/api/close-decisions";
 import type { Early, EarlyAnswer } from "@/lib/api/early-answer";
@@ -22,7 +22,7 @@ import {
   type PlanChange,
   type PlanSignature,
 } from "@/lib/plan/plan-freshness";
-import { proceedError } from "@/lib/plan/resolvable-blockers";
+import { goesOn, proceedError } from "@/lib/plan/resolvable-blockers";
 import type { Notice } from "@/lib/i18n/notice";
 import { appLocale } from "@/lib/i18n/app-locale";
 import type { Locale } from "@/lib/i18n/locale";
@@ -129,6 +129,28 @@ export function readReviewAhead(network: Network, early: EarlyAnswer<ReviewRead>
   if (asked) early.ask(JSON.stringify(asked), (signal) => readReview(asked, signal));
 }
 
+/** What `early` holds for these questions, or both reads made now. What was asked for ahead is the
+ *  first try of both: a busy answer to it is the one that is waited out. */
+async function readForConfirm(
+  asked: ReviewQuestions,
+  signal?: AbortSignal,
+  busy: BusyWaitHooks = {},
+  early?: EarlyAnswer<ReviewRead>
+): Promise<Early<ReviewRead>> {
+  const readNow = async (waits?: BusyWaitHooks): Promise<Early<ReviewRead>> => ({
+    askedAt: Date.now(),
+    value: await readReview(asked, signal, waits),
+  });
+  let ahead: Early<ReviewRead> | null | undefined;
+  try {
+    ahead = await early?.take(JSON.stringify(asked), signal, ({ plan }) => goesOn(plan));
+  } catch (err) {
+    await waitOutBusy(err, { signal, stop: busy.stop, onWait: busy.reporter?.() });
+    return readNow();
+  }
+  return ahead ?? readNow(busy);
+}
+
 /**
  * Plans the reviewed close again with the same answers, through the one path a plan is made by,
  * and compares it with the plan the user reviewed. Nothing is persisted: only the in-memory plan
@@ -152,10 +174,7 @@ export async function refreshReviewedPlan(
 
   let read: Early<ReviewRead>;
   try {
-    read = (await early?.take(JSON.stringify(asked), signal)) ?? {
-      askedAt: Date.now(),
-      value: await readReview(asked, signal, busy ?? {}),
-    };
+    read = await readForConfirm(asked, signal, busy, early);
   } catch (err) {
     return { kind: "failed", message: planRefreshFailure(err) };
   }

@@ -29,6 +29,8 @@ const DEST = Keypair.random().publicKey();
 const START = Date.parse("2027-01-02T12:00:00Z");
 // The time docs/architecture.md gives, written out so that a change of it is noticed here.
 const TEN_SECONDS = 10_000;
+/** How long a busy answer asks to be left alone. */
+const HALF_MINUTE = 30_000;
 
 const STEP: PlannedStep = {
   index: 0,
@@ -65,6 +67,12 @@ const busy = (): Response =>
     { status: 503, headers: { "Retry-After": "30" } }
   );
 const never = (): Promise<Response> => new Promise(() => {});
+/** An answer that comes when it is let go. */
+function held(answer: () => Response) {
+  let free!: () => void;
+  const until = new Promise<void>((resolve) => (free = resolve));
+  return { answer: () => until.then(answer), free: () => act(async () => free()) };
+}
 
 interface Sent {
   what: What;
@@ -315,6 +323,59 @@ test("one that found the service busy is not waited out before the confirm", asy
   expect(asked().length).toBe(4);
 });
 
+test("a busy answer that comes while the confirm waits is waited out once, then both are read again", async () => {
+  const first = held(busy);
+  const { asked } = api({ account: [account()], plan: [first.answer, plan("b")] });
+  await show();
+  await tick();
+  await press();
+  await first.free();
+  expect(screen.getByTestId("busy-retry")).toBeDefined();
+  await later(HALF_MINUTE - 1);
+  expect(asked().length).toBe(2);
+
+  await later(1);
+  expect(asked()).toEqual(["account", "plan", "account", "plan"]);
+  expect(screen.queryByTestId("busy-retry")).toBeNull();
+  expect(hash()).toBe("b".repeat(64));
+  expect(useDemolishStore.getState().planPreparedAt).toBe(START + HALF_MINUTE);
+  expect(pushed).toEqual(["/testnet/execute"]);
+});
+
+test("a service that is still busy after that ends the confirm", async () => {
+  const first = held(busy);
+  const { asked } = api({ account: [account()], plan: [first.answer, busy] });
+  await show();
+  await tick();
+  await press();
+  await first.free();
+  await later(HALF_MINUTE);
+
+  expect(screen.getByText(/is busy or not answering, so signing has not started/)).toBeDefined();
+  expect(phase()).toBe("PREFLIGHT_COMPLETE");
+  expect(pushed).toEqual([]);
+  await later(60_000);
+  expect(asked().length).toBe(4);
+});
+
+test.each<[string, Partial<PlanResponse>]>([
+  [
+    "a blocker",
+    { blockers: [{ code: "merge_destination_unusable", message: "It cannot receive this." }] },
+  ],
+  ["an open decision", { status: "needs_decisions" }],
+])("%s that was there before the confirm is asked about again", async (_case, stops) => {
+  const { asked } = api({ plan: [plan("a", stops), plan("b")] });
+  await show();
+  await tick();
+  await later(1_000);
+  await press();
+
+  expect(asked()).toEqual(["account", "plan", "account", "plan"]);
+  expect(hash()).toBe("b".repeat(64));
+  expect(pushed).toEqual(["/testnet/execute"]);
+});
+
 test("only giving the consent reads, and not twice in a row", async () => {
   const { asked } = api();
   await show();
@@ -394,6 +455,18 @@ test("leaving the review cancels what the consent asked for", async () => {
   await tick();
   shown.unmount();
   expect(sent.map(({ signal }) => signal?.aborted)).toEqual([true, true]);
+});
+
+test("leaving the review ends the wait for a busy service, and nothing is read after", async () => {
+  const first = held(busy);
+  const { asked } = api({ plan: [first.answer] });
+  const shown = await show();
+  await tick();
+  await press();
+  await first.free();
+  shown.unmount();
+  await later(HALF_MINUTE);
+  expect(asked().length).toBe(2);
 });
 
 test("leaving the review cancels what the confirm waits for, asked ahead or by itself", async () => {

@@ -4,13 +4,13 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import type { ClosePlanRequest, PlanResponse } from "@lumenwipe/sdk";
 import type { Network } from "@/config/networks";
 import { useEarlyAnswer } from "@/hooks/useEarlyAnswer";
-import type { BusyRetryOptions, BusyWaitHooks } from "@/lib/api/busy-retry";
+import { retryOnceWhenBusy, type BusyRetryOptions, type BusyWaitHooks } from "@/lib/api/busy-retry";
 import { fetchClosePlan } from "@/lib/api/close-client";
 import type { Early } from "@/lib/api/early-answer";
 import type { Locale } from "@/lib/i18n/locale";
 import type { Notice } from "@/lib/i18n/notice";
 import { destinationRefusal } from "@/lib/plan/destination-check";
-import { proceedError } from "@/lib/plan/resolvable-blockers";
+import { goesOn } from "@/lib/plan/resolvable-blockers";
 
 /** How long the page is left alone before it asks for what the press will need. */
 export const FINAL_ASK_DELAY_MS = 250;
@@ -51,16 +51,11 @@ const checkKey = ({ network, destination, memo }: FinalQuestions): string =>
 const planKey = ({ network, locale, plan }: FinalQuestions): string =>
   JSON.stringify([network, locale, plan]);
 
-/** Nothing in this plan stops the press. */
-const goesOn = (plan: PlanResponse): boolean =>
-  plan.status !== "needs_decisions" && proceedError(plan.blockers) === null;
-
 /**
  * Asks for what the press needs as soon as the page has everything to ask it with: `questions` is
  * null while it has not, and whatever was asked for until then is dropped. Nothing an early answer
- * says is shown before the press, which judges it as one it had asked for itself. What stops the
- * press is asked for again when it was there before, so the user never hears of something they have
- * put right since.
+ * says is shown before the press, which judges it as one it had asked for itself. What would stop
+ * the press is asked for again when it was there before, since the user may have put it right.
  */
 export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersAhead {
   const checks = useEarlyAnswer<Notice | null>(FINAL_ANSWERS_MAX_AGE_MS);
@@ -71,7 +66,9 @@ export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersA
   function reach(): void {
     if (questions === null || pressed.current) return;
     const { network, locale, destination, memo, plan } = questions;
-    checks.ask(checkKey(questions), () => destinationRefusal(network, destination, memo));
+    checks.ask(checkKey(questions), (signal) =>
+      destinationRefusal(network, destination, memo, signal)
+    );
     plans.ask(planKey(questions), (signal) =>
       fetchClosePlan(plan, network, signal, undefined, locale)
     );
@@ -98,22 +95,23 @@ export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersA
       stop: busy.stop,
       onWait: busy.reporter?.(),
     });
-    const refusal = checks
-      .take(checkKey(asked), over.signal, (refused) => refused === null)
-      .then((early) =>
-        early === null ? destinationRefusal(network, destination, memo, waits()) : early.value
-      );
+    // What was asked for ahead is the first try of each: a busy answer to it is waited out once.
+    const refusal = retryOnceWhenBusy(async () => {
+      const early = await checks.take(checkKey(asked), over.signal, (refused) => refused === null);
+      return early ? early.value : destinationRefusal(network, destination, memo, over.signal);
+    }, waits());
     const askPlan = async (now: FinalQuestions): Promise<Early<PlanResponse>> => ({
       askedAt: Date.now(),
-      value: await fetchClosePlan(now.plan, now.network, over.signal, waits(), now.locale),
+      value: await fetchClosePlan(now.plan, now.network, over.signal, undefined, now.locale),
     });
-    const planned = plans
-      .take(planKey(asked), over.signal, goesOn)
-      .then((early) => early ?? askPlan(asked));
+    const planned = retryOnceWhenBusy(
+      async () => (await plans.take(planKey(asked), over.signal, goesOn)) ?? askPlan(asked),
+      waits()
+    );
     // Nobody listens to the plan until the check has been heard, and a refusal ends it unheard.
     planned.catch(() => undefined);
     const plan = (now: FinalQuestions): Promise<Early<PlanResponse>> =>
-      planKey(now) === planKey(asked) ? planned : askPlan(now);
+      planKey(now) === planKey(asked) ? planned : retryOnceWhenBusy(() => askPlan(now), waits());
     const end = (): void => {
       pressed.current = false;
       over.abort();

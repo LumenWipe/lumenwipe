@@ -1,4 +1,3 @@
-import { isBusy } from "@/lib/api/busy-retry";
 import { ApiRequestError, isPlanSuperseded } from "@/lib/utils/user-error";
 
 /** An answer that was asked for before the press that needs it, and when it was asked for. */
@@ -16,17 +15,17 @@ interface Asked<T> {
   hasEnded: boolean;
 }
 
-/** The service was busy or not reached, or ran a newer plan of this account instead. */
+/** The service was not reached, or ran a newer plan of this account instead. */
 const askingAgainMayMend = (err: unknown): boolean =>
-  !(err instanceof ApiRequestError) || isBusy(err) || isPlanSuperseded(err);
+  !(err instanceof ApiRequestError) || isPlanSuperseded(err);
 
 /**
  * Keeps the answer to what a press is about to ask for. It is given once, and only for the very
  * request it was asked for, which `key` tells apart, at most `countsForMs` after it was asked for.
  *
  * One request is on its way at a time, also when its answer is of no use any more: the API goes on
- * with what the browser gives up on, and has few places for the plans of one account. So what is
- * asked ahead takes one of them at most, and never the one that the user waits for.
+ * with what the browser gives up on, and has few places for the plans of one account. What is asked
+ * ahead must not fill them, since the user may be about to wait for one.
  */
 export class EarlyAnswer<T> {
   private readonly countsForMs: number;
@@ -68,8 +67,8 @@ export class EarlyAnswer<T> {
    * The answer to `key`, waited for when it is still on its way; null when the caller has to ask.
    * From here on it is the caller's, and `signal` is what cancels it. What came or failed before is
    * not news: an answer is given only if it `stands`, since what it says may have been put right,
-   * and a failure never is. One that fails while the caller waits is the caller's own failure,
-   * unless asking again may mend it.
+   * and a failure never is. One that fails while the caller waits is the caller's own failure, a
+   * busy answer included, unless asking again at once may mend it.
    */
   async take(
     key: string,

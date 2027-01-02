@@ -211,19 +211,23 @@ test("one that failed before is not given, nor asked for again while it counts",
   expect(await early.take("a")).toBeNull();
 });
 
-test("one that fails while the caller waits is the caller's own failure", async () => {
+test.each([
+  ["is refused", new ApiRequestError(500, "no")],
+  [
+    "finds the service busy, which is for the caller to wait out,",
+    new ApiRequestError(503, "busy"),
+  ],
+])("one that %s while the caller waits is the caller's own failure", async (_case, err) => {
   const early = new EarlyAnswer<string>(COUNTS_FOR);
   const { made, asks } = requests();
-  const refused = new ApiRequestError(500, "no");
   early.ask("a", asks());
-  const taken = early.take("a").catch((err: unknown) => err);
-  made[0]!.fail(refused);
+  const taken = early.take("a").catch((reason: unknown) => reason);
+  made[0]!.fail(err);
 
-  expect(await taken).toBe(refused);
+  expect(await taken).toBe(err);
 });
 
 test.each([
-  ["the service was busy", new ApiRequestError(503, "busy")],
   ["a newer plan took its place", new ApiRequestError(429, "no", undefined, "plan_superseded")],
   ["the service was not reached", new TypeError("Failed to fetch")],
 ])("the caller asks by itself when one fails as it waits because %s", async (_case, err) => {

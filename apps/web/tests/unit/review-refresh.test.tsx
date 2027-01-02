@@ -758,6 +758,7 @@ test.each([
 ] as const)(
   "a busy provider on the %s says so, not the connection, and the close can be tried again",
   async (_case, failing) => {
+    jest.useFakeTimers();
     const save = spyOn(closeRecord, "saveCloseSession").mockResolvedValue("s");
     const stubs = stubUnchangedRefresh(
       freshAccount(SOURCE),
@@ -767,6 +768,10 @@ test.each([
     await show();
 
     await confirm();
+    expect(screen.getByTestId("busy-retry")).toBeDefined();
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
 
     const alert = screen.getByText(/busy or not answering/).textContent ?? "";
     expect(alert).toContain("signing has not started");
