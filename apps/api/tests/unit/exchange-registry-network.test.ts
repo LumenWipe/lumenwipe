@@ -215,6 +215,7 @@ describe("mediator", () => {
       defaultClock,
       {
         readNativeBalance: async () => ({ nativeBalanceLumens: "50.0000400" }),
+        readMergedAccount: async () => ({ sequence: 1n, balanceStroops: 500_000_400n }),
         readMemoRequired: async () => false,
       }
     );

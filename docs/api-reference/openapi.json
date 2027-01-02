@@ -5802,7 +5802,7 @@
             }
           },
           "409": {
-            "description": "The account received XLM after the transaction was built, which the forward would leave behind.",
+            "description": "The account's balance changed after the transaction was built, so the forward is not what the merge delivers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6012,7 +6012,7 @@
             }
           },
           "503": {
-            "description": "Mediator flow not available on this server or paused, or the destination could not be read.",
+            "description": "Mediator flow not available on this server or paused, or the account or the destination could not be read.",
             "content": {
               "application/json": {
                 "schema": {

@@ -118,6 +118,7 @@ async function makeController(configuredPublic = ""): Promise<MediatorController
         provide: ACCOUNT_READER,
         useValue: {
           readNativeBalance: async () => ({ nativeBalanceLumens: "50.0000400" }),
+          readMergedAccount: async () => ({ sequence: 1n, balanceStroops: 500_000_400n }),
           readMemoRequired: async () => false,
         } satisfies AccountReaderPort,
       },

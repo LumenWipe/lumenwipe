@@ -5357,12 +5357,12 @@
       }
     }
   },
-  "relay.sign.balanceGrew": {
+  "relay.sign.balanceChanged": {
     "status": 409,
     "body": {
       "error": {
         "code": "state_changed",
-        "message": "This account received XLM after the transaction was prepared. Nothing was submitted. Request a new one and sign it again."
+        "message": "The balance of this account changed after the transaction was prepared. Nothing was submitted. Request a new one and sign it again."
       }
     }
   },

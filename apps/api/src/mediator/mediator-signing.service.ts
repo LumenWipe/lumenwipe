@@ -16,7 +16,7 @@ import { fail } from "@/common/fail";
 import { english, localized, messageOf, text } from "@/i18n/text";
 import { readKillSwitches } from "@/config/kill-switches";
 import { MIN_MEDIATOR_FORWARD_STROOPS } from "@/config/constants";
-import { xlmToStroops } from "@/lib/utils/amounts";
+import { stroopsToXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { validityProblem, VALIDITY_MESSAGES } from "@/lib/stellar/validity-window";
 import {
   ACCOUNT_READER,
@@ -124,30 +124,38 @@ export class MediatorSigningService {
     // against an active adversary (see forwardExceedsMergedBalance for the TOCTOU limit);
     // the primary protection stays the operational invariant that the mediator holds no
     // surplus. Fail closed: if the balance can't be read, do not co-sign.
-    let mergedBalance: string;
-    try {
-      mergedBalance = (await this.accounts.readNativeBalance(mergedSource, network))
-        .nativeBalanceLumens;
-    } catch (err) {
-      if (err instanceof AccountNotFoundError) {
-        fail("merged_account_not_found", text("relay.mergedAccountNotFound"), 400);
+    const merged = await this.readOr503(() =>
+      this.accounts.readMergedAccount(mergedSource, network)
+    );
+    if (!merged) fail("merged_account_not_found", text("relay.mergedAccountNotFound"), 400);
+    if (mergedSource === tx.source) {
+      const builtOn = BigInt(tx.sequence) - 1n;
+      // A balance from before the account's last transaction is the provider's delay, not a change.
+      if (merged.sequence < builtOn) {
+        const behind = new LiveReadError(text("relay.accountToMerge"));
+        fail("service_unavailable", messageOf(behind), 503);
       }
-      throw err;
+      if (merged.sequence > builtOn) fail("state_changed", text("relay.balanceChanged"), 409);
     }
+    const mergedBalance = stroopsToXlm(merged.balanceStroops);
     if (forwardExceedsMergedBalance(transfer.amount, mergedBalance, Number(tx.fee))) {
       fail("forward_amount_exceeds_balance", text("relay.forwardExceedsBalance"), 400);
     }
     if (forwardLeavesBalanceBehind(transfer.amount, mergedBalance, Number(tx.fee))) {
-      fail("state_changed", text("relay.balanceGrew"), 409);
+      fail("state_changed", text("relay.balanceChanged"), 409);
     }
 
     tx.sign(mediatorKeypair);
     return { transaction: tx.toEnvelope().toXDR("base64") };
   }
 
-  private async memoRequiredOnChain(address: string, network: Network): Promise<boolean> {
+  private memoRequiredOnChain(address: string, network: Network): Promise<boolean> {
+    return this.readOr503(() => this.accounts.readMemoRequired(address, network));
+  }
+
+  private async readOr503<T>(read: () => Promise<T>): Promise<T> {
     try {
-      return await this.accounts.readMemoRequired(address, network);
+      return await read();
     } catch (err) {
       if (err instanceof LiveReadError) {
         fail("service_unavailable", messageOf(err), 503);

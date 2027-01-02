@@ -442,6 +442,39 @@ test("runClose › a round still refused as state_changed after the re-fetches a
   expect(submitted).toEqual([]);
 });
 
+test("runClose › a co-signature refused because the account changed submits nothing and is not asked for again", async () => {
+  const other = Object.assign(new Error("exchange_forward_paused"), {
+    code: "exchange_forward_paused",
+  });
+  for (const refusal of [stateChanged, other]) {
+    const asked = { rounds: 0, signatures: 0, prepared: 0 };
+    const submitted: number[] = [];
+    const run = engine(async () => {
+      asked.rounds++;
+      return resp([tx(0)], false);
+    }, submitted);
+    const err = await runClose({
+      ...run,
+      sign: async (t, xdr) => {
+        asked.signatures++;
+        return run.sign(t, xdr);
+      },
+      prepare: async () => {
+        asked.prepared++;
+        throw refusal;
+      },
+    }).catch((e: unknown) => e);
+    if (refusal === stateChanged) {
+      expect(err).toBeInstanceOf(CloseStateChangedError);
+      expect((err as CloseStateChangedError).apiError).toBe(stateChanged);
+    } else {
+      expect(err).toBe(other);
+    }
+    expect(asked).toEqual({ rounds: 1, signatures: 1, prepared: 1 });
+    expect(submitted).toEqual([]);
+  }
+});
+
 test("runClose › any other API error is not re-fetched", async () => {
   let calls = 0;
   const other = Object.assign(new Error("quote_drifted"), { code: "quote_drifted" });

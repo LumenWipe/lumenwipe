@@ -6,6 +6,10 @@ export const RELAY_MESSAGES = {
     () => "The account to sponsor",
     () => "la cuenta que se va a patrocinar"
   ),
+  "relay.accountToMerge": message(
+    () => "The account being closed",
+    () => "la cuenta que se está cerrando"
+  ),
   "relay.forwardPaused": message(
     () =>
       "Closing into an exchange is paused right now. Choose a wallet you control as the " +
@@ -42,12 +46,12 @@ export const RELAY_MESSAGES = {
     () => "Forward amount exceeds the merged balance",
     () => "El monto reenviado supera el saldo del merge"
   ),
-  "relay.balanceGrew": message(
+  "relay.balanceChanged": message(
     () =>
-      "This account received XLM after the transaction was prepared. Nothing was submitted. " +
-      "Request a new one and sign it again.",
+      "The balance of this account changed after the transaction was prepared. Nothing was " +
+      "submitted. Request a new one and sign it again.",
     () =>
-      "Esta cuenta recibió XLM después de que se preparó la transacción. No se envió nada. " +
+      "El saldo de esta cuenta cambió después de que se preparó la transacción. No se envió nada. " +
       "Pide una nueva y vuelve a firmarla."
   ),
   "relay.mustExpire": message(

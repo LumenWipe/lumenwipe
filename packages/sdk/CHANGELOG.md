@@ -11,6 +11,13 @@ version number before 0.4.0. Neither has a git tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- `runClose` throws `CloseStateChangedError` when `prepare` is refused with the code
+  `state_changed`, as `mediatorSign` now is when the account's balance changed after the
+  transaction was built. Nothing was submitted, and nothing is asked for again: the new amount
+  needs a new signature.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

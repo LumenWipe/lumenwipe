@@ -14,6 +14,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { MediatorController } from "@/mediator/mediator.controller";
 import { servedRegistry } from "@/lib/exchange-registry";
+import { xlmToStroops } from "@/lib/utils/amounts";
 import { AccountNotFoundError } from "@/lib/utils/errors";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { MAX_SIGNED_VALIDITY_SECONDS, TX_TIMEOUT_SECONDS } from "@/config/constants";
@@ -39,24 +40,34 @@ interface Fakes {
   keypair: Keypair | null;
   configuredPublic: string;
   balance: string | Error;
+  merged: Awaited<ReturnType<AccountReaderPort["readMergedAccount"]>> | Error;
   memoRequired: boolean | Error;
 }
+
+/** The merged account as the RPC reads it. `buildXdr` builds on sequence number 1. */
+const holding = (balance: string, sequence = 1n): Fakes["merged"] => ({
+  sequence,
+  balanceStroops: BigInt(xlmToStroops(balance)),
+});
 
 const DEFAULTS: Fakes = {
   keypair: MEDIATOR,
   configuredPublic: MEDIATOR.publicKey(),
+  balance: "50.0000000",
   // What the transaction of `buildXdr` forwards, and its fee.
-  balance: "50.0000400",
+  merged: holding("50.0000400"),
   memoRequired: false,
 };
 
 async function makeController(overrides: Partial<Fakes> = {}): Promise<{
   controller: MediatorController;
   balanceReads: string[];
+  mergedReads: string[];
   memoReads: string[];
 }> {
   const fakes = { ...DEFAULTS, ...overrides };
   const balanceReads: string[] = [];
+  const mergedReads: string[] = [];
   const memoReads: string[] = [];
   const module = await Test.createTestingModule({
     controllers: [MediatorController],
@@ -79,6 +90,11 @@ async function makeController(overrides: Partial<Fakes> = {}): Promise<{
             if (fakes.balance instanceof Error) throw fakes.balance;
             return { nativeBalanceLumens: fakes.balance };
           },
+          readMergedAccount: async (address: string) => {
+            mergedReads.push(address);
+            if (fakes.merged instanceof Error) throw fakes.merged;
+            return fakes.merged;
+          },
           readMemoRequired: async (address: string) => {
             memoReads.push(address);
             if (fakes.memoRequired instanceof Error) throw fakes.memoRequired;
@@ -88,7 +104,7 @@ async function makeController(overrides: Partial<Fakes> = {}): Promise<{
       },
     ],
   }).compile();
-  return { controller: module.get(MediatorController), balanceReads, memoReads };
+  return { controller: module.get(MediatorController), balanceReads, mergedReads, memoReads };
 }
 
 interface TxOptions {
@@ -323,7 +339,7 @@ describe("sign: structure", () => {
   });
 
   test("S6g a forward of 10000000 stroops is accepted", async () => {
-    const { controller } = await makeController({ balance: "1.0000400" });
+    const { controller } = await makeController({ merged: holding("1.0000400") });
     const transaction = buildXdr({
       ops: [merge(MEDIATOR.publicKey()), pay({ amount: "1.0000000" })],
     });
@@ -336,7 +352,7 @@ describe("sign: time bounds", () => {
   const nowSeconds = () => Math.floor(Date.now() / 1000);
 
   test("S13a an envelope that never expires is not co-signed", async () => {
-    const { controller, balanceReads } = await makeController();
+    const { controller, mergedReads } = await makeController();
     const transaction = buildXdr({ timebounds: { minTime: 0, maxTime: 0 } });
     await expectFail(
       controller.sign("testnet", { transaction }),
@@ -344,7 +360,7 @@ describe("sign: time bounds", () => {
       "time_bounds_required",
       `The transaction must expire within ${MAX_SIGNED_VALIDITY_SECONDS} seconds.`
     );
-    expect(balanceReads).toEqual([]);
+    expect(mergedReads).toEqual([]);
   });
 
   test("S13b an envelope valid for longer than one built now is not co-signed", async () => {
@@ -397,17 +413,22 @@ describe("sign: source rules", () => {
   });
 
   test("S7c a merged source that is not a plain G address is refused", async () => {
-    const { controller, balanceReads } = await makeController();
+    const { controller, mergedReads } = await makeController();
     const muxed = "MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAAAJLK";
     const transaction = buildXdr({ ops: [merge(MEDIATOR.publicKey(), muxed), pay({})] });
     await expectFail(controller.sign("testnet", { transaction }), 400, ...NOT_ALLOWED);
-    expect(balanceReads).toEqual([]);
+    expect(mergedReads).toEqual([]);
   });
 });
 
+const UNREAD = "The account being closed could not be read from the network. Retry in a moment.";
+const BALANCE_CHANGED =
+  "The balance of this account changed after the transaction was prepared. Nothing was submitted. " +
+  "Request a new one and sign it again.";
+
 describe("sign: balance bound", () => {
   test("S8 an unknown merged account is refused", async () => {
-    const { controller } = await makeController({ balance: new AccountNotFoundError(USER) });
+    const { controller } = await makeController({ merged: null });
     await expectFail(
       controller.sign("testnet", { transaction: buildXdr() }),
       400,
@@ -416,15 +437,50 @@ describe("sign: balance bound", () => {
     );
   });
 
-  test("S8b a failed balance read is rethrown, never co-signed", async () => {
-    const { controller } = await makeController({ balance: new Error("horizon down") });
+  test("S8b an account that cannot be read is an outage, never co-signed", async () => {
+    const { controller } = await makeController({
+      merged: new LiveReadError("The account being closed"),
+    });
+    await expectFail(
+      controller.sign("testnet", { transaction: buildXdr() }),
+      503,
+      "service_unavailable",
+      UNREAD
+    );
+  });
+
+  test("S8c any other failure of the read is rethrown, never co-signed", async () => {
+    const { controller } = await makeController({ merged: new Error("rpc client broke") });
     await expect(controller.sign("testnet", { transaction: buildXdr() })).rejects.toThrow(
-      "horizon down"
+      "rpc client broke"
+    );
+  });
+
+  test.each(["10.0000000", "50.0000400", "60.0000400"])(
+    "S8d a balance of %s from before the account's last transaction is an outage, never a change",
+    async (balance) => {
+      const { controller } = await makeController({ merged: holding(balance, 0n) });
+      await expectFail(
+        controller.sign("testnet", { transaction: buildXdr() }),
+        503,
+        "service_unavailable",
+        UNREAD
+      );
+    }
+  );
+
+  test("S8e an account that sent another transaction since is refused", async () => {
+    const { controller } = await makeController({ merged: holding("50.0000400", 2n) });
+    await expectFail(
+      controller.sign("testnet", { transaction: buildXdr() }),
+      409,
+      "state_changed",
+      BALANCE_CHANGED
     );
   });
 
   test("S9 a forward above the merged balance is refused", async () => {
-    const { controller } = await makeController({ balance: "10.0000000" });
+    const { controller } = await makeController({ merged: holding("10.0000000") });
     await expectFail(
       controller.sign("testnet", { transaction: buildXdr() }),
       400,
@@ -434,7 +490,7 @@ describe("sign: balance bound", () => {
   });
 
   test("S9c a forward one stroop above the balance minus the transaction fee is refused", async () => {
-    const { controller } = await makeController({ balance: "50.0000399" });
+    const { controller } = await makeController({ merged: holding("50.0000399") });
     await expectFail(
       controller.sign("testnet", { transaction: buildXdr() }),
       400,
@@ -444,24 +500,23 @@ describe("sign: balance bound", () => {
   });
 
   test("S9d a forward that would leave what the account received since is refused", async () => {
-    const { controller } = await makeController({ balance: "50.0100401" });
+    const { controller } = await makeController({ merged: holding("50.0100401") });
     await expectFail(
       controller.sign("testnet", { transaction: buildXdr() }),
       409,
       "state_changed",
-      "This account received XLM after the transaction was prepared. Nothing was submitted. " +
-        "Request a new one and sign it again."
+      BALANCE_CHANGED
     );
   });
 
   test("S9e a forward that leaves 0.01 XLM is accepted", async () => {
-    const { controller } = await makeController({ balance: "50.0100400" });
+    const { controller } = await makeController({ merged: holding("50.0100400") });
     const out = await controller.sign("testnet", { transaction: buildXdr() });
     expect(typeof out.transaction).toBe("string");
   });
 
   test("S9b a forward equal to the balance minus the transaction fee is accepted", async () => {
-    const { controller } = await makeController({ balance: "50.0000400" });
+    const { controller } = await makeController({ merged: holding("50.0000400") });
     const out = await controller.sign("testnet", { transaction: buildXdr() });
     expect(typeof out.transaction).toBe("string");
   });
@@ -470,22 +525,26 @@ describe("sign: balance bound", () => {
 describe("sign: success", () => {
   test("S10 co-signs with the mediator key and changes nothing else", async () => {
     const original = buildXdr();
-    const { controller, balanceReads } = await makeController();
+    const { controller, mergedReads, balanceReads } = await makeController();
     const out = await controller.sign("testnet", { transaction: original });
     const before = new Transaction(original, Networks.TESTNET);
     const after = new Transaction(out.transaction, Networks.TESTNET);
-    expect(balanceReads).toEqual([USER]);
+    expect([mergedReads, balanceReads]).toEqual([[USER], []]);
     expect(after.signatures).toHaveLength(1);
     expect(MEDIATOR.verify(after.hash(), after.signatures[0]!.signature)).toBe(true);
     expect(after.hash()).toEqual(before.hash());
     expect(after.operations).toEqual(before.operations);
   });
 
-  test("S10b the balance is read from the merge's own source when it has one", async () => {
-    const { controller, balanceReads } = await makeController();
+  test("S10b a merge with its own source is judged by that account, whose sequence says nothing of it", async () => {
     const transaction = buildXdr({ ops: [merge(MEDIATOR.publicKey(), OTHER), pay({})] });
-    await controller.sign("testnet", { transaction });
-    expect(balanceReads).toEqual([OTHER]);
+    for (const sequence of [0n, 1n, 77n]) {
+      const { controller, mergedReads } = await makeController({
+        merged: holding("50.0000400", sequence),
+      });
+      await controller.sign("testnet", { transaction });
+      expect(mergedReads).toEqual([OTHER]);
+    }
   });
 });
 
@@ -554,12 +613,12 @@ describe("sign: memo rules", () => {
   });
 
   test("S12f a forward to a muxed destination is refused before any ledger read", async () => {
-    const { controller, memoReads, balanceReads } = await makeController();
+    const { controller, memoReads, mergedReads } = await makeController();
     const muxed = "MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAAAJLK";
     const transaction = forwardTo(muxed, Memo.text("4411"));
     await expectFail(controller.sign("testnet", { transaction }), 400, ...NOT_ALLOWED);
     expect(memoReads).toEqual([]);
-    expect(balanceReads).toEqual([]);
+    expect(mergedReads).toEqual([]);
   });
 
   test("S12c a forward to an account with no memo requirement needs no memo", async () => {
@@ -569,7 +628,7 @@ describe("sign: memo rules", () => {
   });
 
   test("S12d an unreadable memo requirement is never co-signed", async () => {
-    const { controller, balanceReads } = await makeController({
+    const { controller, mergedReads } = await makeController({
       memoRequired: new LiveReadError("The destination's memo requirement"),
     });
     await expectFail(
@@ -578,7 +637,7 @@ describe("sign: memo rules", () => {
       "service_unavailable",
       "The destination's memo requirement could not be read from the network. Retry in a moment."
     );
-    expect(balanceReads).toEqual([]);
+    expect(mergedReads).toEqual([]);
   });
 });
 

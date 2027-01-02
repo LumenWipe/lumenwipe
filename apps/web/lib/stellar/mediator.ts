@@ -2,7 +2,7 @@ import type { Network } from "@/config/networks";
 import {
   isStateChanged,
   readApiError,
-  RELAY_BALANCE_GREW,
+  RELAY_BALANCE_CHANGED,
   UserFacingError,
 } from "@/lib/utils/user-error";
 import { appLocaleHeaders } from "@/lib/i18n/app-locale";
@@ -27,7 +27,9 @@ export async function requestMediatorCosignature(
   });
   if (!res.ok) {
     const refusal = await readApiError(res);
-    throw isStateChanged(refusal) ? new UserFacingError(RELAY_BALANCE_GREW) : refusal;
+    throw isStateChanged(refusal)
+      ? new UserFacingError(RELAY_BALANCE_CHANGED, refusal.requestId)
+      : refusal;
   }
   const { transaction } = (await res.json()) as { transaction: string };
   return transaction;

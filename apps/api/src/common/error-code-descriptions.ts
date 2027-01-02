@@ -139,7 +139,7 @@ export const ERROR_CODE_DESCRIPTIONS: Record<ErrorCode, string> = {
   sponsorship_unverified:
     "An account this one sponsors entries on could not be read, so the sponsorship cannot be revoked yet. Retry.",
   state_changed:
-    "The account changed between reading and building. Nothing was submitted; plan again.",
+    "The account changed while its close was being prepared. Nothing was submitted; plan again.",
   stats_unavailable: "The stats store is unreachable. Retry.",
   subentries_unenumerated:
     "The account has entries that could not be listed, so the close cannot remove them.",

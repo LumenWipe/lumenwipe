@@ -42,7 +42,7 @@ export class MediatorController {
   ])
   @ApiErrorResponse(
     409,
-    "The account received XLM after the transaction was built, which the forward would leave behind.",
+    "The account's balance changed after the transaction was built, so the forward is not what the merge delivers.",
     ["state_changed"]
   )
   @ApiErrorResponse(422, "The forward's memo does not meet the destination's memo rule.", [
@@ -52,7 +52,7 @@ export class MediatorController {
   ])
   @ApiErrorResponse(
     503,
-    "Mediator flow not available on this server or paused, or the destination could not be read.",
+    "Mediator flow not available on this server or paused, or the account or the destination could not be read.",
     [
       "mediator_not_configured",
       "exchange_forward_paused",

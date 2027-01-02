@@ -20,6 +20,7 @@ import type { AccountReaderPort, ExchangeRegistryPort, MediatorKeyProvider } fro
 import type { Network } from "@/config/networks";
 import type { RegistryEntry } from "@/lib/exchange-registry";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { xlmToStroops } from "@/lib/utils/amounts";
 import { AccountNotFoundError } from "@/lib/utils/errors";
 
 /** Deterministic keys: the co-signed and fee-bumped envelopes are recorded byte for byte. */
@@ -95,6 +96,12 @@ function mediatorService(keys: Keys = USABLE, reads: Reads = {}): MediatorSignin
       const balance = reads.balance ?? "50.0000400";
       if (balance instanceof Error) throw balance;
       return { nativeBalanceLumens: balance };
+    },
+    readMergedAccount: async () => {
+      const balance = reads.balance ?? "50.0000400";
+      if (balance instanceof AccountNotFoundError) return null;
+      if (balance instanceof Error) throw balance;
+      return { sequence: 1n, balanceStroops: BigInt(xlmToStroops(balance)) };
     },
     readMemoRequired: async () => {
       const required = reads.memoRequired ?? false;
@@ -305,7 +312,7 @@ export const RELAY_TEXT_SCENARIOS: Record<string, () => unknown> = {
     sign(relayXdr(), mediatorService(USABLE, { balance: new AccountNotFoundError(USER) })),
   "relay.sign.forwardExceedsBalance": () =>
     sign(relayXdr(), mediatorService(USABLE, { balance: "10.0000000" })),
-  "relay.sign.balanceGrew": () =>
+  "relay.sign.balanceChanged": () =>
     sign(relayXdr(), mediatorService(USABLE, { balance: "1000.0000000" })),
   "relay.sign.cosigned": () => sign(relayXdr()),
   "relay.check.exchange": () => check(TEXT_EXCHANGE),
