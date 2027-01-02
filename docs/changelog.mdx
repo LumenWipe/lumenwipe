@@ -23,6 +23,9 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 - **API:** A round of `close/transactions` is refused with `503 service_unavailable`, which is safe to retry, when its data provider does not give the list of what the account sponsors. It used to be `422 sponsorship_unenumerated`, which ended the close.
 - **API:** An analysis, a plan and a round of `close/transactions` read the account's DeFi positions from the ledger in less time. That read takes four calls to the data provider, and nearly everything it finds came in one of them, in an answer so large that it ended well after the others. Now each call brings a similar part.
 - **API:** Connections to the data providers stay open between requests, for up to four minutes, so the requests of one visit and the rounds of one close seldom wait for a new one.
+- **API:** `submit` asks every half second whether a transaction of a close is confirmed. It did so only for the one that merges the account, and every three seconds for the others. A round of `close/transactions` that is asked for right after one is confirmed waits for the account to show it, for up to five seconds, and is then built on it. It used to be refused with `state_changed` at once, and the client asked again three seconds later. It still is when no data provider shows the transaction in that time.
+- **API:** `submit` sends a transaction again when the node that refused it does not have the account's last transaction yet. That refusal could end a close whose transactions are signed together and sent one right after the other.
+- **API:** A round of `close/transactions` that has to ask twice which assets the account has issued takes the second answer only from the account's ledger or a later one, as it did with the first. Without one in five seconds it is refused with `503 issuer_read_failed`, which is safe to retry.
 
 ### 2027-01-01
 

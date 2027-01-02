@@ -1,8 +1,10 @@
+import { HORIZON_BEHIND_RETRY_MS, HORIZON_CATCH_UP_MS } from "@/config/constants";
 import { PATH_ROUTING_API_URLS, type Network } from "@/config/networks";
 import { xlmToStroops } from "@/lib/utils/amounts";
 import { horizonDepsFor } from "@/lib/stellar/account-state";
 import { horizonPaginate, type HorizonDeps } from "@/lib/stellar/horizon-http";
 import { pinnedHorizonSource } from "@/lib/stellar/provider-failover";
+import { pause, resolveDeadline } from "@/lib/stellar/upstream-client";
 import { ahead } from "@/lib/utils/ahead";
 import { english, localized, text } from "@/i18n/text";
 
@@ -104,39 +106,58 @@ export async function assessIssuance(
 export interface EarlyIssuance {
   /** Whether its answer will do for an account read at ledger `since`, `Infinity` when none will. */
   standsFor: (since: number) => Promise<boolean>;
-  /** That answer when it will, and the one to another question when not. */
-  answerFor: (since: number) => Promise<IssuanceSummary | null>;
+  /** That answer when it will, and the one to another question when not, which has to come from
+   *  `ledger` or a later one too. */
+  answerFor: (since: number, ledger?: number) => Promise<IssuanceSummary | null>;
 }
 
 /**
  * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
  * comes from, which is not known yet. Once the account has been read, its answer will not do when that
  * turned out to be another one, when the read failed, or when it does not say it comes from the
- * account's ledger or a later one: the account may have issued since.
+ * account's ledger or a later one: the account may have issued since. The next answer can come from
+ * another node of the provider, one that is behind, so it is held to the account's ledger as well.
  */
 export function startIssuanceRead(source: string, network: Network): EarlyIssuance {
   const provider = (): string =>
     pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
-  const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
-  const asked = provider();
   const { horizon } = defaultIssuanceDeps();
-  let oldest = Infinity;
-  const onLedger = (ledger: number): void => {
-    oldest = Math.min(oldest, ledger);
+  const ask = async (): Promise<{ issued: IssuanceSummary | null; oldest: number }> => {
+    let oldest = Infinity;
+    const onLedger = (ledger: number): void => {
+      oldest = Math.min(oldest, ledger);
+    };
+    const noted = { onLedger, onLedgerMissing: () => onLedger(0) };
+    const issued = await assessIssuance(source, network, {
+      horizon: (n) => ({ ...horizon(n), ...noted }),
+    });
+    return { issued, oldest };
   };
-  const noted = { onLedger, onLedgerMissing: () => onLedger(0) };
-  const early = ahead(
-    assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), ...noted }) })
-  );
+  const asked = provider();
+  const early = ahead(ask());
   const standsFor = async (since: number): Promise<boolean> =>
     since !== Infinity &&
     provider() === asked &&
     early.then(
-      () => oldest >= since,
+      ({ oldest }) => oldest >= since,
       () => false
     );
+  const askUntilFrom = async (ledger: number): Promise<IssuanceSummary | null> => {
+    const until = Date.now() + HORIZON_CATCH_UP_MS;
+    for (;;) {
+      const { issued, oldest } = await ask();
+      if (oldest >= ledger) return issued;
+      if (Date.now() >= until) throw new IssuerReadError();
+      await pause(HORIZON_BEHIND_RETRY_MS, resolveDeadline().signal);
+    }
+  };
   return {
     standsFor,
-    answerFor: (since) => ahead(standsFor(since).then((stands) => (stands ? early : ask()))),
+    answerFor: (since, ledger = 0) =>
+      ahead(
+        standsFor(since).then(async (stands) =>
+          stands ? (await early).issued : askUntilFrom(ledger)
+        )
+      ),
   };
 }

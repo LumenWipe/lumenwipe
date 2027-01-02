@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { HttpException, Logger } from "@nestjs/common";
-import { Keypair } from "@stellar/stellar-sdk";
-import type { AccountState } from "@lumenwipe/types";
+import { Keypair, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import type { AccountState, TransactionsResponse } from "@lumenwipe/types";
 import { CloseService } from "@/close/close.service";
 import {
   defaultClock,
@@ -13,7 +13,13 @@ import {
   type CloseBuilderPort,
   type CloseReaderPort,
 } from "@/common/ports";
-import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/networks";
+import { HORIZON_CATCH_UP_MS, HORIZON_CATCH_UP_RETRY_MS } from "@/config/constants";
+import {
+  HORIZON_FALLBACKS,
+  PATH_ROUTING_API_URLS,
+  RPC_FALLBACKS,
+  RPC_URLS,
+} from "@/config/networks";
 import * as contractRegistry from "@/lib/contract-registry";
 import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
@@ -22,6 +28,7 @@ import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import {
   getRpcServer,
+  noteTransactionLedger,
   readLatestLedger,
   requestLedger,
   resetRpcProviders,
@@ -71,12 +78,12 @@ afterAll(() => {
   RPC_FALLBACKS.testnet = saved.fallbacks;
 });
 
-const isForHorizon = (url: string): boolean => new URL(url).origin === HORIZON;
+const isForHorizon = (url: string): boolean => new URL(url).hostname.startsWith("horizon");
 
 /** What both providers say about `ledger`. */
 const answerFrom = (ledger: LedgerState, url: string, init?: RequestInit): Response =>
   isForHorizon(url)
-    ? horizonAnswer(url.slice(HORIZON.length), ledger)
+    ? horizonAnswer(url.slice(new URL(url).origin.length), ledger)
     : rpcAnswer(String(init?.body), ledger);
 
 const close = (
@@ -153,6 +160,270 @@ describe("the requests of a round that merges", () => {
       sent.find(({ what, body }) => what === "rpc" && isMeant(body))?.at;
     expect(firstAt((body) => body.includes("simulateTransaction"))).toBe(6 * ANSWER_MS);
     expect(firstAt(asksForTheAccount)).toBe(6 * ANSWER_MS);
+  });
+});
+
+describe("a round that comes right after a transaction of its account", () => {
+  const SENT_ONE: LedgerState = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+
+  /** What a provider has `ms` after the round began. */
+  type View = (ms: number) => LedgerState;
+  const always =
+    (ledger: LedgerState): View =>
+    () =>
+      ledger;
+  const lateBy =
+    (lagMs: number, ledger = SENT_ONE): View =>
+    (ms) =>
+      ms < lagMs ? HOLDS_NOTHING : ledger;
+
+  interface Sent {
+    at: number;
+    url: string;
+    body: string;
+  }
+
+  interface Scene {
+    horizon: View;
+    rpc?: View;
+    /** The ledger this process knows the transaction is in, null when it does not. */
+    sentIn?: number | null;
+    answerMs?: number;
+    rpcMs?: number;
+    /** Takes the place of the provider's own answer. */
+    instead?: (request: Sent) => Response | undefined;
+    ask?: () => Promise<string>;
+  }
+
+  /** Builds a round, and says which sequence number it is for. */
+  async function build(): Promise<string> {
+    const { transactions } = (await close()) as TransactionsResponse;
+    const built = TransactionBuilder.fromXDR(transactions[0]!.xdr, Networks.TESTNET) as Transaction;
+    return built.sequence;
+  }
+
+  /** How the round ends, when, and when each request left. */
+  async function play({
+    horizon,
+    rpc = always(SENT_ONE),
+    sentIn = SENT_ONE.number,
+    answerMs = 100,
+    rpcMs = answerMs,
+    instead = () => undefined,
+    ask = build,
+  }: Scene): Promise<{ ends: unknown; took: number; sent: Sent[] }> {
+    resetRpcProviders();
+    const clock = virtualTime();
+    const sent: Sent[] = [];
+    globalThis.fetch = fakeFetch(async (url, init) => {
+      const request = { at: clock.elapsed(), url, body: String(init?.body) };
+      sent.push(request);
+      const [view, takes] = isForHorizon(url) ? [horizon, answerMs] : [rpc, rpcMs];
+      await new Promise((resolve) => setTimeout(resolve, takes));
+      const ledger = view(request.at);
+      return instead(request) ?? answerFrom(ledger, url, init);
+    });
+    try {
+      if (sentIn !== null) noteTransactionLedger("testnet", HOLDER, sentIn);
+      const round = inRequestContext(ask);
+      const ends = await round.catch(() => codeOf(round));
+      return { ends, took: clock.elapsed(), sent };
+    } finally {
+      clock.restore();
+    }
+  }
+
+  const asksHorizonForIt = ({ url }: Sent): boolean => url === `${HORIZON}/accounts/${HOLDER}`;
+  const bodiesAskedAt = (sent: Sent[]): number[] => sent.filter(asksHorizonForIt).map((r) => r.at);
+
+  test.each([1, 1_300, 3_200, HORIZON_CATCH_UP_MS - 100])(
+    "waits for a Horizon that is %d ms late and is built on that transaction",
+    async (lagMs) => {
+      const inTime = await play({ horizon: always(SENT_ONE) });
+      expect(inTime.ends).toBe("102");
+      const late = await play({ horizon: lateBy(lagMs) });
+      expect(late.ends).toBe("102");
+      const waited = late.took - inTime.took;
+      expect(waited).toBeGreaterThanOrEqual(lagMs);
+      expect(waited).toBeLessThanOrEqual(lagMs + HORIZON_CATCH_UP_RETRY_MS + 200);
+    }
+  );
+
+  test("waits for one that is two ledgers behind", async () => {
+    const now = { ...SENT_ONE, number: 202 };
+    const { ends } = await play({ horizon: lateBy(700, now), rpc: always(now), sentIn: 202 });
+    expect(ends).toBe("102");
+  });
+
+  test("asks for nothing more than any other round when Horizon is there", async () => {
+    await play({ horizon: always(SENT_ONE) });
+    const other = await play({ horizon: always(SENT_ONE), sentIn: null });
+    const { sent, took } = await play({ horizon: always(SENT_ONE) });
+    expect([sent.length, took]).toEqual([other.sent.length, other.took]);
+  });
+
+  test("asks for the account alone until it is there, and only then for what it holds", async () => {
+    const now = { ...SENT_ONE, number: 202 };
+    const { ends, sent } = await play({ horizon: lateBy(700, now), rpc: always(now) });
+    expect(ends).toBe("102");
+    expect(bodiesAskedAt(sent)).toEqual([0, 400, 800]);
+    expect(sent.filter(({ at }) => at > 0 && at < 900).every(asksHorizonForIt)).toBe(true);
+    const lists = sent.filter(({ url }) => /\/offers\?|\/claimable_balances\?/.test(url));
+    expect(lists.map(({ at }) => at)).toEqual([900, 900]);
+  });
+
+  test.each([100, 1_000, 2_000])(
+    "is refused five seconds later when Horizon does not get there, with answers that take %d ms",
+    async (answerMs) => {
+      const { ends, took } = await play({ horizon: always(HOLDS_NOTHING), answerMs });
+      expect(ends).toBe("state_changed");
+      expect(took).toBeGreaterThanOrEqual(HORIZON_CATCH_UP_MS);
+      expect(took).toBeLessThan(HORIZON_CATCH_UP_MS + HORIZON_CATCH_UP_RETRY_MS + answerMs);
+    }
+  );
+
+  test("learns that the account is gone when that transaction closed it", async () => {
+    const { ends, sent } = await play({
+      horizon: lateBy(700),
+      instead: (request) =>
+        asksHorizonForIt(request) && request.at >= 700
+          ? new Response("", { status: 404 })
+          : undefined,
+    });
+    expect(ends).toBe("account_not_found");
+    expect(bodiesAskedAt(sent)).toEqual([0, 400, 800]);
+  });
+
+  test("is not built on a used sequence number when the RPC is late too", async () => {
+    const late = await play({ horizon: lateBy(700), rpc: lateBy(1_500) });
+    expect(late.ends).toBe("102");
+    // Nothing says then that what Horizon has is from before it, but the RPC.
+    const unsaid = ({ url }: Sent): Response | undefined => {
+      if (!isForHorizon(url)) return undefined;
+      const { body, status } = answerFrom(HOLDS_NOTHING, url);
+      return new Response(body, { status });
+    };
+    const silent = await play({
+      horizon: always(HOLDS_NOTHING),
+      rpc: lateBy(3_000),
+      instead: unsaid,
+    });
+    expect([silent.ends, bodiesAskedAt(silent.sent)]).toEqual(["state_changed", [0]]);
+    const farBehind = await play({
+      horizon: always(HOLDS_NOTHING),
+      rpc: lateBy(3_000, { ...SENT_ONE, number: 203 }),
+      rpcMs: 200,
+      sentIn: 203,
+    });
+    expect([farBehind.ends, bodiesAskedAt(farBehind.sent)]).toEqual(["state_changed", [0]]);
+  });
+
+  describe("with a second RPC provider, which has the first reads wait for the probe", () => {
+    beforeAll(() => {
+      RPC_FALLBACKS.testnet = [{ url: "https://rpc-b.test", headers: {} }];
+    });
+    afterAll(() => {
+      RPC_FALLBACKS.testnet = [];
+    });
+
+    test("is not built on a used sequence number when Horizon is three ledgers behind", async () => {
+      const { ends } = await play({
+        horizon: always(HOLDS_NOTHING),
+        rpc: lateBy(3_000, { ...SENT_ONE, number: 203 }),
+        rpcMs: 200,
+        sentIn: 203,
+      });
+      expect(ends).not.toBe("101");
+    });
+  });
+
+  test("takes nothing from before the account when that is from after the transaction", async () => {
+    const [then, now] = [202, 203].map((number) => ({ ...SENT_ONE, number }));
+    const { ends, took } = await play({
+      horizon: always(now!),
+      rpc: (ms) => (ms < 1_500 ? then! : now!),
+    });
+    expect(ends).toBe("102");
+    expect(took).toBeGreaterThanOrEqual(1_500);
+  });
+
+  test("does not wait when nobody told this process about it, which is refused for now", async () => {
+    const { ends, sent } = await play({ horizon: always(HOLDS_NOTHING), sentIn: null });
+    expect([ends, bodiesAskedAt(sent)]).toEqual(["state_changed", [0]]);
+  });
+
+  test("waits for the second provider when the first one does not answer", async () => {
+    const fallbacks = HORIZON_FALLBACKS.testnet;
+    HORIZON_FALLBACKS.testnet = [{ url: "https://horizon-b.test", headers: {} }];
+    try {
+      const { ends } = await play({
+        horizon: lateBy(700),
+        instead: ({ url }) =>
+          new URL(url).origin === HORIZON ? new Response("", { status: 503 }) : undefined,
+      });
+      expect(ends).toBe("102");
+    } finally {
+      HORIZON_FALLBACKS.testnet = fallbacks;
+    }
+  });
+
+  test("does not hold up what only shows the account", async () => {
+    const show = { buildsNothing: true };
+    const { ends, sent } = await play({
+      horizon: always(HOLDS_NOTHING),
+      ask: async () =>
+        (await defaultCloseReader.readAccountState(HOLDER, "testnet", [], show)).sequence,
+    });
+    expect([ends, bodiesAskedAt(sent)]).toEqual(["100", [0]]);
+  });
+
+  describe("with two nodes behind one Horizon address", () => {
+    const isAbout = ({ url }: Sent, path: string): boolean => url.includes(path);
+
+    /** Horizon's answers for the account come from a node that has the transaction, and the ones about
+     *  `path` from one that gets there `lagMs` after the round began. */
+    const withOneBehind = (path: string, lagMs: number, had = HOLDS_NOTHING): Scene => ({
+      horizon: always(SENT_ONE),
+      instead: (request) =>
+        isForHorizon(request.url) && isAbout(request, path) && request.at < lagMs
+          ? answerFrom(had, request.url)
+          : undefined,
+    });
+
+    test.each([
+      { lagMs: 900, ends: "102" },
+      { lagMs: 3_900, ends: "102" },
+      { lagMs: 10_000, ends: "service_unavailable" },
+    ])("lists that are $lagMs ms behind it: $ends", async ({ lagMs, ends }) => {
+      const round = await play(withOneBehind("/claimable_balances?", lagMs));
+      expect(round.ends).toBe(ends);
+      expect(round.took).toBeLessThan(HORIZON_CATCH_UP_MS + 2_000);
+    });
+
+    test("an account that comes from the one behind once its lists do not", async () => {
+      const { ends } = await play({
+        horizon: always(SENT_ONE),
+        instead: (request) => {
+          const { at, url } = request;
+          const isBehind = asksHorizonForIt(request)
+            ? at > 0 && at < 1_700
+            : isAbout(request, "/claimable_balances?") && at < 900;
+          return isBehind ? answerFrom(HOLDS_NOTHING, url) : undefined;
+        },
+      });
+      expect(ends).toBe("102");
+    });
+
+    test.each([
+      { lagMs: 900, ends: "102" },
+      { lagMs: 3_900, ends: "102" },
+      { lagMs: 10_000, ends: "issuer_read_failed" },
+    ])("what it issued, $lagMs ms behind it: $ends", async ({ lagMs, ends }) => {
+      const round = await play(withOneBehind("/assets?", lagMs));
+      expect(round.ends).toBe(ends);
+      expect(round.took).toBeLessThan(HORIZON_CATCH_UP_MS + 2_000);
+      expect(round.sent.filter((request) => isAbout(request, "/assets?")).length).toBeLessThan(8);
+    });
   });
 });
 
@@ -543,7 +814,10 @@ describe("what the account has issued, asked for beside the account", () => {
       globalThis.fetch = fakeFetch((url, init) => {
         if (!url.includes("/assets?")) return new Response("no", { status: 400 });
         if (++asked === 1) return neverAnswers(url, init);
-        return Response.json({ _embedded: { records: [ISSUED] } });
+        return Response.json(
+          { _embedded: { records: [ISSUED] } },
+          { headers: { "Latest-Ledger": "200" } }
+        );
       });
       const { issuance } = startRound(HOLDER, DEST, "testnet");
       await new Promise((resolve) => setTimeout(resolve, 1_000));

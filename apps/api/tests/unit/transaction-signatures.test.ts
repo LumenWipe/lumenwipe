@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 import { HttpException } from "@nestjs/common";
 import {
   Account,
@@ -20,6 +20,7 @@ import {
   defaultExchangeRegistry,
   submitterFor,
 } from "@/common/ports";
+import { resetRpcProviders } from "@/lib/stellar/rpc";
 import { checkTransactionSignatures, InvalidSignatureError } from "@/lib/stellar/signature";
 import { submitAndWait } from "@/lib/stellar/submit";
 import type { StatsService } from "@/stats/stats.service";
@@ -28,6 +29,8 @@ import { fakeRpcServer } from "../support/rpc-server";
 
 const SOURCE = Keypair.random();
 const OTHER = Keypair.random();
+
+beforeEach(resetRpcProviders);
 
 function unsigned(): Transaction {
   return new TransactionBuilder(new Account(SOURCE.publicKey(), "1"), {

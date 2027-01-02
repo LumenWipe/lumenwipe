@@ -12,12 +12,8 @@ export const CLAIM_PREDICATE_MARGIN_SECONDS = TX_TIMEOUT_SECONDS + 60;
 // Sized against the SDK's 25-round ceiling: 15 claim rounds plus the close leaves headroom.
 export const CLAIMABLE_BALANCE_READ_CEILING = 1500;
 export const CLAIM_ROUND_BATCH_SIZE = 100;
-// How often a submit asks whether its transaction is on the ledger. The next round reads the account
-// from Horizon, which can show a ledger a second or two after the RPC does, and a round that starts
-// before that is refused.
-export const POLL_INTERVAL_MS = 3000;
-// The same for a transaction that closes its account: nothing of the close comes after it.
-export const MERGE_POLL_INTERVAL_MS = 500;
+// How often a submit asks whether its transaction is on the ledger.
+export const POLL_INTERVAL_MS = 500;
 // The whole of one submit, by-hash reads and sends included. It stays under the SDK timeout in
 // apps/web/lib/api/server-client.ts, which stays under the route's maxDuration, which stays under
 // the browser's timeout in submit-via-api.ts, so the API always gets to name the outcome.
@@ -49,6 +45,11 @@ export const RPC_BEHIND_WAIT_MS = 5_000;
 export const RPC_BEHIND_RETRY_MS = 500;
 // How long a round waits before it reads an account again because its lists came from before it.
 export const HORIZON_BEHIND_RETRY_MS = 1_000;
+// How long a round asks Horizon again for what is from before the account's last transaction, or from
+// before the account it gave. On mainnet Horizon shows a ledger one to three seconds after the RPC.
+export const HORIZON_CATCH_UP_MS = 5_000;
+// The pause between two looks for that transaction.
+export const HORIZON_CATCH_UP_RETRY_MS = 300;
 // How far apart Horizon and the RPC may say the network is, about a minute. A round takes seconds, so
 // beyond this one of the two is wrong about it.
 export const MAX_PROVIDER_GAP_LEDGERS = 12;
