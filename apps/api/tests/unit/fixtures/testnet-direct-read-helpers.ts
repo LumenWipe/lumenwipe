@@ -8,7 +8,7 @@
  * a value (as opposed to a storage *key*, which this fixture set doesn't need to fabricate: real
  * lookups always go through the production key builders in testnet-direct-read.ts).
  */
-import { Address, Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, nativeToScVal, xdr, type rpc } from "@stellar/stellar-sdk";
 import { ledgerKeyId } from "@/lib/stellar/contract-instance";
 import type { getRpcServer } from "@/lib/stellar/rpc";
 import { fakeRpcServer } from "../../support/rpc-server";
@@ -150,6 +150,47 @@ export function poolUserVal(
 export const addressListVal = (addresses: string[]): xdr.ScVal =>
   xdr.ScVal.scvVec(addresses.map((a) => new Address(a).toScVal()));
 
+/** The event the network records when a contract changes its code, as the SDK parses it. */
+export const codeChangeEvent = (contract: string, ledger: number): rpc.Api.EventResponse => ({
+  id: `${BigInt(ledger) << 32n}-${contract}`,
+  type: "system",
+  ledger,
+  ledgerClosedAt: "2026-12-30T00:00:00Z",
+  transactionIndex: 1,
+  operationIndex: 0,
+  inSuccessfulContractCall: true,
+  txHash: "0".repeat(64),
+  contractId: new Contract(contract),
+  topic: [xdr.ScVal.scvSymbol("executable_update")],
+  value: xdr.ScVal.scvVec([]),
+});
+
+/** How many ledgers a node looks at in one events call. */
+export const LEDGERS_PER_EVENTS_CALL = 10_000;
+
+/** The events answer of a node whose newest ledger is `latestLedger`. What it did not look at only
+ *  shows in the cursor: the last event of a full page, or else the end of the last ledger. */
+export function eventsAnswer(
+  recorded: rpc.Api.EventResponse[],
+  latestLedger: number,
+  { startLedger = 1, limit = Infinity }: { startLedger?: number; limit?: number } = {}
+): rpc.Api.GetEventsResponse {
+  if (startLedger > latestLedger) throw new Error("startLedger must be within the ledger range");
+  const last = Math.min(latestLedger, startLedger + LEDGERS_PER_EVENTS_CALL - 1);
+  const events = recorded
+    .filter(({ ledger }) => ledger >= startLedger && ledger <= last)
+    .slice(0, limit);
+  return {
+    events,
+    cursor:
+      events.length === limit ? events.at(-1)!.id : `${(BigInt(last + 1) << 32n) - 1n}-4294967295`,
+    latestLedger,
+    oldestLedger: 1,
+    latestLedgerCloseTime: "0",
+    oldestLedgerCloseTime: "0",
+  };
+}
+
 export function mockRpc(entries: LedgerEntry[], latestLedger = 1): RpcServer {
   const getLedgerEntries = async (...keys: xdr.LedgerKey[]) => {
     const wanted = new Set(keys.map((k) => k.toXdr("base64")));
@@ -160,7 +201,10 @@ export function mockRpc(entries: LedgerEntry[], latestLedger = 1): RpcServer {
       latestLedger,
     };
   };
-  return fakeRpcServer({ getLedgerEntries });
+  return fakeRpcServer({
+    getLedgerEntries,
+    getEvents: async (ask) => eventsAnswer([], latestLedger, ask),
+  });
 }
 
 /** A Phoenix LP holding as the ledger keeps it: the pool's persistent `CONFIG` naming its share

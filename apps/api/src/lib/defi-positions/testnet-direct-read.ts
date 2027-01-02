@@ -41,11 +41,22 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { UserBalance } from "@blend-capital/blend-sdk";
-import { Address, Contract, hash, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Logger } from "@nestjs/common";
+import {
+  Address,
+  Contract,
+  hash,
+  nativeToScVal,
+  scValToNative,
+  xdr,
+  type rpc as stellarRpc,
+} from "@stellar/stellar-sdk";
 import { SharedReads } from "@/common/shared-reads";
 import { getRpcServer } from "@/lib/stellar/rpc";
+import { withTimeout } from "@/lib/utils/with-timeout";
 import {
   codeRefOf,
+  externalRefTagKey,
   ledgerKeyId,
   resolveCodeRefs,
   type CodeIdentity,
@@ -83,13 +94,16 @@ import {
 } from "@/lib/defi-exits/phoenix";
 import { AnswerLedgers, idsFor, SweepReads, withoutAccount, type SweptKeys } from "./sweep-reads";
 
+const logger = new Logger("testnet-direct-read");
+
 type RpcServer = ReturnType<typeof getRpcServer>;
 
 // Blend ships its own copy of the Stellar SDK, so its XDR objects only cross over as bytes.
 const backstopBalanceKey = (backstop: string, pool: string, user: string): xdr.LedgerKey =>
   xdr.LedgerKey.fromXdr(UserBalance.ledgerKey(backstop, pool, user).toXDR("base64"), "base64");
-/** Everything below needs exactly one RPC method, so the real server and a stub both fit. */
+/** What the reads below need of an RPC server, so the real one and a stub both fit. */
 type LedgerReader = LedgerEntriesReader;
+type SweepReader = LedgerReader & Pick<RpcServer, "getEvents">;
 
 /**
  * How many `getLedgerEntries` calls this process keeps in flight at once against one RPC
@@ -173,11 +187,6 @@ export interface DirectReadDeps {
   rpc?: RpcServer;
   /** Overridable for tests; defaults to the real registry's entries for the target network. */
   registryEntries?: ContractRegistryEntry[];
-  /** Whether the lists of AMM pools may come from a sweep of the last `POOL_CATALOGUE_TTL_MS`.
-   *  Balances, and every contract the account holds a position in, are read live either way.
-   *  Default false: a close round builds what gets signed, so it reads every pool, in a sweep of
-   *  its own. */
-  rememberedPools?: boolean;
 }
 
 // ─── ScVal / ledger-key construction ─────────────────────────────────────────
@@ -541,21 +550,27 @@ async function readBlendBackstopPositions(
 // ─── the lists of pools ──────────────────────────────────────────────────────
 
 /** How long a full sweep's lists of pools may stand in for reading every pool again. */
-export const POOL_CATALOGUE_TTL_MS = 10 * 60_000;
+export const POOL_CATALOGUE_TTL_MS = 60 * 60_000;
 
 /**
  * The pools a full sweep found, kept only when it read every factory and router without a gap: a
- * sweep that finds a list missing here reads all of it, and would do so out of its turn. The indexes
- * behind the lists only grow (the factory's `PairAddressesNIndexed`, the router's `TokensSet`), so
- * entries past a remembered list are the new ones. A pool created in a token set already listed
- * moves the router's `PoolCounter`, and which pools the sets have is then read again. A pool the
- * router took out since moves nothing, and is reported until this expires. A pool's own instance can
- * go stale too. One the account holds something in, by the remembered share token or in the pool's
- * own storage, is read again; any other is taken as it was until this expires. Only an upgrade can
- * change which of the two it is, or the share token, which a pool writes once, at creation.
+ * sweep that finds a list missing here reads all of it, and would do so out of its turn. Whoever uses
+ * the lists checks them against the ledger in the same round of reads:
+ *
+ * - The indexes behind them only grow (the factory's `PairAddressesNIndexed`, the router's
+ *   `TokensSet`), so entries past a remembered list are the new ones. A pool created in a token set
+ *   already listed moves the router's `PoolCounter`, and which pools the sets have is then read again.
+ * - Where a pool keeps the account's share, its share token or its own storage, is written once, at
+ *   creation. Only another code could change it, and `codesStand` sees whether one has run there
+ *   since. That holds for the codes the registry knows. A pool that runs any other is read again.
+ *
+ * A pool the router took out since moves nothing, and is reported until this expires.
  */
 interface PoolCatalogue {
   readAt: number;
+  /** The oldest and the newest ledger behind it. A code that changed after the oldest may be in it or
+   *  not. */
+  ledgers: { oldest: number; newest: number };
   /** A Soroswap factory's pairs, in index order. */
   pairs: Map<string, string[]>;
   /** An Aquarius router's token sets and pools. */
@@ -565,13 +580,109 @@ interface PoolCatalogue {
 interface PoolLists {
   /** What this sweep may take as read; null when it reads every pool itself. */
   known: PoolCatalogue | null;
-  /** What this sweep read. */
-  learned: PoolCatalogue;
-  /** Set when a pool the account holds is no longer what `known` says. */
+  /** What this sweep found. */
+  learned: Pick<PoolCatalogue, "pairs" | "routers">;
+  /** Set when a pool is no longer what `known` says. */
   outdated: boolean;
   /** Reads what a list needs and nothing else does. */
   read: LedgerBatchReader;
   answers: AnswerLedgers;
+}
+
+/** The events the network records when a contract changes its code. They are `system` events, which no
+ *  contract can send. */
+export const CODE_CHANGES: stellarRpc.Api.EventFilter = {
+  type: "system",
+  topics: [[xdr.ScVal.scvSymbol("executable_update").toXdr("base64"), "**"]],
+};
+
+/** How many of them one answer may hold. */
+export const MAX_CODE_CHANGES = 1_000;
+
+/** How long the provider may take to say what changed. After that, reading every pool is sooner. */
+export const CODE_CHECK_TIMEOUT_MS = 3_000;
+
+/** The last ledger whose events an answer holds whole. One call looks at 10,000 ledgers at most and
+ *  a full page ends at its last event, and neither says so: the cursor is where it stopped. */
+export function eventsThrough({ events, cursor }: stellarRpc.Api.GetEventsResponse): number {
+  const ledger = Number(BigInt(cursor.split("-")[0]!) >> 32n);
+  return cursor === events.at(-1)?.id ? ledger - 1 : ledger;
+}
+
+/** The entries that name the code of the pools that take theirs from another contract. That contract
+ *  can write another one there, and the pool records no event. */
+function codeTags(pools: Iterable<AquariusPoolView>): xdr.LedgerKey[] {
+  const keys = new Map<string, xdr.LedgerKey>();
+  for (const { code } of pools) {
+    if (code?.kind !== "external-ref") continue;
+    const name = `${code.owner}\n${code.tag}`;
+    if (!keys.has(name)) keys.set(name, externalRefTagKey(code.owner, code.tag));
+  }
+  return [...keys.values()];
+}
+
+/** What the provider says of the codes behind a remembered list. */
+interface CodeCheck {
+  /** Whether a listed pool, or what lists it, got another code after the list was read. */
+  changed: boolean;
+  /** The last ledger it looked at. */
+  through: number;
+}
+
+/** Null when the provider does not say. */
+async function checkCodes(
+  rpc: SweepReader,
+  { ledgers, pairs, routers }: PoolCatalogue
+): Promise<CodeCheck | null> {
+  const pools = [...routers.values()].flatMap((router) => [...router.pools.values()]);
+  const listed = new Set([...pairs.keys(), ...routers.keys(), ...pools.map(({ pool }) => pool)]);
+  if (listed.size === 0) return { changed: false, through: Infinity };
+  const tags = codeTags(pools);
+  const readIn = ledgers.oldest;
+  try {
+    const [changes, named] = await withTimeout(
+      Promise.all([
+        rpc.getEvents({ startLedger: readIn, filters: [CODE_CHANGES], limit: MAX_CODE_CHANGES }),
+        tags.length > 0 ? rpc.getLedgerEntries(...tags) : null,
+      ]),
+      CODE_CHECK_TIMEOUT_MS,
+      "the provider did not say which codes changed"
+    );
+    const upgraded = changes.events.some(({ ledger, contractId }) => {
+      const contract = contractId?.contractId();
+      // One that leaves out its contract or its ledger can be about any of them.
+      return !(ledger <= readIn) && (contract === undefined || listed.has(contract));
+    });
+    const unmoved = (named?.entries ?? []).filter(
+      ({ lastModifiedLedgerSeq = Infinity }) => lastModifiedLedgerSeq <= readIn
+    );
+    return {
+      changed: upgraded || unmoved.length < tags.length,
+      through: Math.min(eventsThrough(changes), named ? named.latestLedger : Infinity),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether every pool a sweep took from a remembered list ran one code in all the ledgers the list and
+ * the sweep's own answers came from. Null when that cannot be told: the provider does not say, or an
+ * answer is older than the list, which may name a share token that did not hold the shares yet.
+ */
+async function codesStand(
+  rpc: SweepReader,
+  known: PoolCatalogue,
+  answers: AnswerLedgers,
+  asked: Promise<CodeCheck | null>
+): Promise<boolean | null> {
+  let check = await asked;
+  const newest = Math.max(answers.newest, known.ledgers.newest);
+  // A ledger that closed meanwhile can be in the balances and not in this answer.
+  if (check && !check.changed && check.through < newest) check = await checkCodes(rpc, known);
+  if (check?.changed) return false;
+  const isWhole = check !== null && check.through >= newest;
+  return isWhole && answers.oldest >= known.ledgers.oldest ? true : null;
 }
 
 /** The start of an append-only index that need not be read again. An index shorter than what was
@@ -884,6 +995,14 @@ export function enumerateAquariusPools(
   ).then((list) => (list === null ? null : [...list.pools.values()]));
 }
 
+/** The router codes known to raise `PoolCounter` with every pool they create: each of the three ways
+ *  to create one was run with them on the ledger's state. */
+const COUNTS_EVERY_POOL: ReadonlySet<string> = new Set([
+  "b369fb31aea78d4bae7678405b1b46fe6349ea1b9997cf643fb23ffe72865442",
+  "279e70c6e54208ba7b0825d0f3658dda5488a1d606133d7caa2178d146b42993",
+  "820868745cb6e8738ce98e15bea140b3037015ab33a9b4c09561eb0b4df10439",
+]);
+
 async function enumerateRouterPools(
   read: LedgerBatchReader,
   router: ContractRegistryEntry,
@@ -894,8 +1013,8 @@ async function enumerateRouterPools(
   const readForList = lists?.read ?? read;
   const routerKey = instanceKey(router.address);
   const routerVal = (await read([routerKey])).get(ledgerKeyId(routerKey));
-  const counters = routerVal ? parseInstance(routerVal).storage : null;
-  const count = counters ? asU128(counters.get('["TokensSetCounter"]')) : null;
+  const { ref, storage: counters } = routerVal ? parseInstance(routerVal) : {};
+  const count = asU128(counters?.get('["TokensSetCounter"]'));
   if (count === null) {
     flag(
       "router-unreadable",
@@ -911,7 +1030,8 @@ async function enumerateRouterPools(
     return null;
   }
 
-  const created = asU128(counters?.get('["PoolCounter"]'));
+  const countsEveryPool = ref?.kind === "wasm" && COUNTS_EVERY_POOL.has(ref.wasmHash);
+  const created = countsEveryPool ? asU128(counters?.get('["PoolCounter"]')) : null;
   if (
     known &&
     created !== null &&
@@ -1078,11 +1198,14 @@ async function readAquariusRouterPools(
     /** The entry that says what the account has in the pool. */
     key: xdr.LedgerKey;
   }> = [];
+  /** The pools whose instance is read again: what the list says of them is not enough. */
+  const doubted = new Set<AquariusPoolView>();
   for (const view of list.pools.values()) {
     const code = view.code;
     const type = code
       ? knownCodes.find(({ entry }) => codeMatchesEntry(entry, code))?.type
       : undefined;
+    if (!type) doubted.add(view);
     if (type === "concentrated") {
       const key = contractDataKey(view.pool, rangesOfAccount);
       readable.push({ view, type, key });
@@ -1116,17 +1239,15 @@ async function readAquariusRouterPools(
       );
     } else if (holding.open) {
       held.push({ ...pool, amount: holding.amount });
+      doubted.add(pool.view);
     }
   }
   // Answered from the list's own read when this sweep made it, so only a remembered pool can differ.
   const live = await readPoolViews(
     read,
-    held.map(({ view }) => view.pool)
+    Array.from(doubted, ({ pool }) => pool)
   );
-  if (
-    lists.known &&
-    held.some(({ view }) => !isDeepStrictEqual(live.get(view.pool), list.pools.get(view.pool)))
-  ) {
+  if (lists.known && [...doubted].some((view) => !isDeepStrictEqual(live.get(view.pool), view))) {
     lists.outdated = true;
   }
 
@@ -1399,7 +1520,7 @@ function probedEntries(entries: ContractRegistryEntry[]): ContractRegistryEntry[
 /** What the sweeps against one reader and registry share. Once a sweep ends, nothing here names the
  *  account it read, though the keys kept can include a pool that account held. */
 interface SweepMemory {
-  /** The sweeps that may use remembered pools, by network and address. */
+  /** The sweeps other requests may join, by network and address. */
   inFlight: SharedReads;
   /** What the last sweep of each network and kind asked for, so the next one asks at once. */
   swept: Map<string, SweptKeys>;
@@ -1433,9 +1554,9 @@ function memoryFor(rpc: LedgerReader, registry: object): SweepMemory {
 
 /**
  * Detections of one account on one network against the same reader and registry share a single sweep,
- * as `SharedReads` says, so an analysis and a plan read together cost one. A detection that may not
- * use remembered pools is for a round that builds: it shares nothing, because a sweep already on its
- * way can hold answers older than the account read that round started from.
+ * as `SharedReads` says, so an analysis and a plan read together cost one. A round that builds shares
+ * nothing: a sweep already on its way can hold answers older than the account read that round started
+ * from.
  */
 export function detectDefiPositionsViaDirectRead(
   address: string,
@@ -1446,7 +1567,6 @@ export function detectDefiPositionsViaDirectRead(
   const memory = memoryFor(rpc, deps.registryEntries ?? BUNDLED_REGISTRY);
   const entries = deps.registryEntries ?? entriesForNetwork(network);
   const target: SweepTarget = { address, network, rpc, entries, memory };
-  if (!deps.rememberedPools) return sweepInTurn(target, false);
   return memory.inFlight.read(`${network}\n${address}`, () => {
     const known = recentCatalogue(target);
     return known ? sweep(target, known) : sweepInTurn(target, true);
@@ -1456,7 +1576,7 @@ export function detectDefiPositionsViaDirectRead(
 interface SweepTarget {
   address: string;
   network: Network;
-  rpc: LedgerReader;
+  rpc: SweepReader;
   entries: ContractRegistryEntry[];
   memory: SweepMemory;
 }
@@ -1466,7 +1586,10 @@ function recentCatalogue({ network, memory }: SweepTarget): PoolCatalogue | null
   return last && Date.now() - last.readAt < POOL_CATALOGUE_TTL_MS ? last : null;
 }
 
-const namesEveryList = ({ pairs, routers }: PoolCatalogue, probed: ContractRegistryEntry[]) =>
+const namesEveryList = (
+  { pairs, routers }: PoolLists["learned"],
+  probed: ContractRegistryEntry[]
+): boolean =>
   probed
     .filter(({ kind }) => kind === "factory" || kind === "router")
     .every(({ address }) => pairs.has(address) || routers.has(address));
@@ -1504,11 +1627,12 @@ async function sweep(
   const probed = probedEntries(entries);
   const lists: PoolLists = {
     known,
-    learned: { readAt: Date.now(), pairs: new Map(), routers: new Map() },
+    learned: { pairs: new Map(), routers: new Map() },
     outdated: false,
     read: reads.readForList,
     answers,
   };
+  const check = known && checkCodes(rpc, known);
   const everyPool = `${network}\nevery pool`;
   const rememberedPools = `${network}\nremembered pools`;
   const kind = known ? rememberedPools : everyPool;
@@ -1549,14 +1673,22 @@ async function sweep(
       readEntry(read, entry, instanceOf(i), liveCodeOf(i), entries, address, verifiedStakes, lists)
     )
   );
-  if (lists.outdated) {
-    memory.catalogues.delete(network);
+  const stands = known && check && (await codesStand(rpc, known, answers, check));
+  const isLatest = known === null || memory.catalogues.get(network) === known;
+  if (known && (lists.outdated || !stands)) {
+    const why = lists.outdated || stands === false ? "a code changed" : "the provider did not say";
+    logger.warn(`remembered pools read again on ${network}: ${why}`);
+    // Not being able to tell is no reason for the others to read every pool too.
+    if (isLatest && (lists.outdated || stands === false)) memory.catalogues.delete(network);
     return sweepInTurn(target, false);
   }
   memory.swept.set(kind, withoutAccount(address, reads.asked));
-  if (!known) {
-    if (namesEveryList(lists.learned, probed)) memory.catalogues.set(network, lists.learned);
-    memory.swept.set(rememberedPools, withoutAccount(address, reads.askedEveryTime));
+  if (!known) memory.swept.set(rememberedPools, withoutAccount(address, reads.askedEveryTime));
+  if (isLatest && namesEveryList(lists.learned, probed)) {
+    // What this sweep took from the list before stands in its own ledgers too.
+    const { oldest, newest } = answers;
+    const readAt = known?.readAt ?? Date.now();
+    memory.catalogues.set(network, { readAt, ledgers: { oldest, newest }, ...lists.learned });
   }
   const positions = outcomes.flatMap((o) => o.positions);
   const unrecognized = outcomes.flatMap((o) => o.unrecognized);

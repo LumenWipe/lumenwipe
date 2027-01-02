@@ -629,11 +629,15 @@ const entriesAt = (latestLedger?: number): Reply => ({ result: { entries: [], la
 const simulatedAt = (latestLedger: number): Reply => ({
   result: { latestLedger, error: "HostError: synthetic" },
 });
+const eventsAt = (latestLedger: number): Reply => ({
+  result: { events: [], latestLedger, cursor: "" },
+});
 const transactionAt = (latestLedger: number): Reply => ({
   result: { status: "NOT_FOUND", latestLedger, oldestLedger: 1 },
 });
 const entries = () => getRpcServer("testnet").getLedgerEntries(KEY);
 const simulation = () => getRpcServer("testnet").simulateTransaction(signedTransaction());
+const events = () => getRpcServer("testnet").getEvents({ startLedger: 90, filters: [] });
 const byHash = () => getRpcServer("testnet").getTransaction("00".repeat(32));
 
 /** Each method answered in turn from a list of its own, and any other as `provider` would. */
@@ -665,6 +669,12 @@ test("what the ledger holds is not read from before what the provider had alread
       reads: [entries, simulation],
       answers: { getLedgerEntries: [entriesAt(100)], simulateTransaction: [simulatedAt(99)] },
       last: "refused",
+    },
+    {
+      shown: "by entries, before events, which say themselves how far they go",
+      reads: [entries, events],
+      answers: { getLedgerEntries: [entriesAt(100)], getEvents: [eventsAt(99)] },
+      last: 99,
     },
     {
       shown: "by a simulation, before entries",
@@ -740,6 +750,7 @@ test("what the ledger holds is not read from before the account the round builds
     { account: [same], read: entries, answered: 100 },
     { account: [newer], read: entries, answered: "refused" },
     { account: [newer], read: simulation, answered: "refused" },
+    { account: [newer], read: events, answered: 100 },
     // The round builds on the body it read last.
     { account: [newer, older], read: entries, answered: 100 },
     { account: [older, newer], read: entries, answered: "refused" },
@@ -750,6 +761,7 @@ test("what the ledger holds is not read from before the account the round builds
   const answers = {
     getLedgerEntries: [entriesAt(100)],
     simulateTransaction: [simulatedAt(100)],
+    getEvents: [eventsAt(100)],
     getTransaction: [transactionAt(100)],
   };
   for (const setup of [useLoneProvider, () => (useProviders(A, B), A)]) {

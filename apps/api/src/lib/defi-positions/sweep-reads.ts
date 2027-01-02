@@ -84,7 +84,9 @@ export class SweepReads {
  * what one of them says of an entry may already count something another does not show.
  */
 export class AnswerLedgers {
-  private oldest = Infinity;
+  /** The oldest and the newest ledger any answer so far came from. */
+  oldest = Infinity;
+  newest = 0;
   /** The latest ledger any answer names as the last to change each entry, by its key's id. */
   private readonly changed = new Map<string, number>();
 
@@ -94,6 +96,7 @@ export class AnswerLedgers {
       getLedgerEntries: async (...keys) => {
         const answer = await rpc.getLedgerEntries(...keys);
         this.oldest = Math.min(this.oldest, answer.latestLedger);
+        this.newest = Math.max(this.newest, answer.latestLedger);
         for (const { key, lastModifiedLedgerSeq = Infinity } of answer.entries ?? []) {
           const id = ledgerKeyId(key);
           this.changed.set(id, Math.max(this.changed.get(id) ?? 0, lastModifiedLedgerSeq));

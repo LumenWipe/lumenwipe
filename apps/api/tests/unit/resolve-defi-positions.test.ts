@@ -1,6 +1,6 @@
 import { afterEach, test, expect, mock, spyOn } from "bun:test";
 import { Logger } from "@nestjs/common";
-import { Address, Contract, Keypair, xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { ReadMemo } from "@/common/read-memo";
 import { runInOwnContext } from "@/common/request-context";
 import {
@@ -28,6 +28,7 @@ import {
   phoenixLpEntries,
 } from "./fixtures/testnet-direct-read-helpers";
 import { fakeFetch, neverAnswers } from "../support/fetch";
+import { inRequestContext, showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
 import { unhandledDuring } from "../support/unhandled-rejections";
 
@@ -336,21 +337,19 @@ test.each([
   expect(result.timestamp).toBe(TRACKED.timestamp);
 });
 
-test("the mainnet direct read remembers pools only for a caller that allows it", async () => {
-  const pool = newPool();
-  const poolKey = new Contract(pool.address).getFootprint().toXdr("base64");
-  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(pool)] });
-  const readsThePool = async (rememberedPools?: boolean): Promise<boolean> => {
+test("the mainnet direct read joins another one only when neither builds anything", async () => {
+  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(newPool())] });
+  const directRead = { rpc: server.rpc, registryEntries: AMM_REGISTRY };
+  const callsOfTwo = async (inRequest: typeof showing): Promise<number> => {
     server.reset();
-    await resolveDefiPositions(ADDRESS, "mainnet", {
-      octopos: { baseUrl: "" },
-      directRead: { rpc: server.rpc, registryEntries: AMM_REGISTRY, rememberedPools },
-    });
-    return server.asked().has(poolKey);
+    const read = () =>
+      resolveDefiPositions(ADDRESS, "mainnet", { octopos: { baseUrl: "" }, directRead });
+    await Promise.all([inRequest(read), inRequest(read)]);
+    return server.calls();
   };
-  expect(await readsThePool()).toBe(true);
-  expect(await readsThePool(true)).toBe(false);
-  expect(await readsThePool()).toBe(true);
+  await callsOfTwo(inRequestContext);
+  expect(await callsOfTwo(inRequestContext)).toBe(2);
+  expect(await callsOfTwo(showing)).toBe(1);
 });
 
 test("a direct read that never ends is given up on, and confirms nothing", async () => {

@@ -19,6 +19,7 @@ import {
   tokenDecisionId,
   TRANSFER_CHOICE,
 } from "@/lib/close-api/decisions";
+import { POOL_CATALOGUE_TTL_MS } from "@/lib/defi-positions/testnet-direct-read";
 import { resetRpcProviders } from "@/lib/stellar/rpc";
 import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
@@ -29,6 +30,7 @@ import {
   horizonAnswer,
   PAID_TOKEN,
   rpcAnswer,
+  UPGRADED_IN,
   type LedgerState,
 } from "./fixtures/changing-ledger";
 
@@ -55,7 +57,19 @@ const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
   "it entered a pool": { ...PUT_IN, now: { ...PUT_IN.now, sequence: 101 } },
   "somebody else put its tokens into a pool": PUT_IN,
   "somebody else put their own into a pool for it": { ...PUT_IN, before: IN_NONE },
+  ...Object.fromEntries(
+    (["of the pool", "of what names its code"] as const).map((ammUpgrade) => [
+      `an upgrade ${ammUpgrade} moved its shares`,
+      {
+        before: { ...IN_NONE, ammShares: 7n },
+        now: { ...IN_NONE, number: UPGRADED_IN, ammShares: 7n, ammUpgrade },
+      },
+    ])
+  ),
 };
+
+/** How much later than now it is for the service. */
+let elapsedMs = 0;
 
 const saved = {
   fetch: globalThis.fetch,
@@ -65,6 +79,8 @@ const saved = {
 };
 
 beforeAll(() => {
+  const now = Date.now.bind(Date);
+  spyOn(Date, "now").mockImplementation(() => now() + elapsedMs);
   spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
   spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
   PATH_ROUTING_API_URLS.testnet = HORIZON;
@@ -88,6 +104,8 @@ interface Views {
 
 interface Played {
   requests: number;
+  /** Whether its first look at the positions took the list of pools from an earlier round. */
+  remembers: boolean;
   /** The RPC request that first asks how much of the token the account holds. */
   tokenAskedAt: number;
   merge: Transaction | undefined;
@@ -98,11 +116,14 @@ interface Played {
 async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Played> {
   resetRpcProviders();
   let requests = 0;
+  let remembers = false;
   let tokenAskedAt = Infinity;
   globalThis.fetch = fakeFetch((url, init) => {
     if (new URL(url).origin === HORIZON) return horizonAnswer(url.slice(HORIZON.length), horizon);
     const body = String(init?.body);
     if (asksForTheToken(body)) tokenAskedAt = Math.min(tokenAskedAt, requests);
+    // A list is checked with this. The round's second look does it too, with the list of its first.
+    if (tokenAskedAt === Infinity && body.includes('"getEvents"')) remembers = true;
     return rpcAnswer(body, rpc(requests++));
   });
   const service = new CloseService(
@@ -132,64 +153,104 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
   const merge = (round?.transactions ?? [])
     .map(({ xdr }) => TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction)
     .find((tx) => tx.operations.some(({ type }) => type === "accountMerge"));
-  return { requests, tokenAskedAt, merge, built: round !== null };
+  return { requests, remembers, tokenAskedAt, merge, built: round !== null };
 }
 
-/** Plays the round once for each place `viewsAt` can put a change at, as long as it falls inside the
- *  round, and gives those that led to a merge which goes through and leaves something behind. */
-async function leavingAt(
-  now: LedgerState,
-  viewsAt: (request: number) => Views
-): Promise<{ played: number; leaving: number[] }> {
-  const leaving: number[] = [];
-  for (let request = 0; ; request++) {
-    // With so little time a read is not asked again, so each round either ends or goes on with it.
-    const { requests, merge } = await play(viewsAt(request), RPC_BEHIND_RETRY_MS);
-    if (merge?.sequence === String(now.sequence + 1)) leaving.push(request);
-    if (request >= requests) return { played: request, leaving };
+/** The list of pools a round starts with: none, one read well before the change, or one read right after
+ *  it. */
+const LISTS = { none: null, old: 150, new: 200 };
+
+/** Leaves the process with that list, as an earlier round on that ledger would. */
+async function startWithList(ledger: number | null, now: LedgerState): Promise<void> {
+  elapsedMs += POOL_CATALOGUE_TTL_MS;
+  if (ledger === null) return;
+  const ammUpgrade = ledger < now.number ? undefined : now.ammUpgrade;
+  const earlier = { ...IN_NONE, number: ledger, ammUpgrade };
+  await play({ horizon: earlier, rpc: () => earlier });
+}
+
+/** One place in the round where the ledger can change, and how the round played with it ended. */
+interface Place {
+  list: string;
+  request: number;
+  /** Whether the round had asked about the token by then. */
+  afterToken: boolean;
+  /** Whether it led to a merge that goes through and leaves something behind. */
+  leaves: boolean;
+}
+
+/** Plays the round for each place `viewsAt` can put a change at, as long as it falls inside the
+ *  round, with each of the lists. */
+async function placesIn(now: LedgerState, viewsAt: (request: number) => Views): Promise<Place[]> {
+  const places: Place[] = [];
+  for (const [list, ledger] of Object.entries(LISTS)) {
+    for (let request = 0, last = false; !last; request++) {
+      await startWithList(ledger, now);
+      // With so little time a read is not asked again, so each round either ends or goes on with it.
+      const round = await play(viewsAt(request), RPC_BEHIND_RETRY_MS);
+      expect({ list, request, remembers: round.remembers }).toEqual({
+        list,
+        request,
+        remembers: ledger !== null,
+      });
+      places.push({
+        list,
+        request,
+        afterToken: request > round.tokenAskedAt,
+        leaves: round.merge?.sequence === String(now.sequence + 1),
+      });
+      last = request >= round.requests;
+    }
   }
+  return places;
 }
 
-const NOTHING_LEFT = { played: expect.any(Number), leaving: [] };
+const leaving = (places: Place[]): Place[] => places.filter(({ leaves }) => leaves);
+const PLACES_AT_LEAST = 10 * Object.keys(LISTS).length;
 
 test("answers from a node a ledger behind never lead to a merge that leaves something there", async () => {
   for (const [change, { before, now }] of Object.entries(CHANGES)) {
-    const one = await leavingAt(now, (late) => ({
+    const one = await placesIn(now, (late) => ({
       horizon: now,
       rpc: (request) => (request === late ? before : now),
     }));
-    const first = await leavingAt(now, (last) => ({
+    const first = await placesIn(now, (last) => ({
       horizon: now,
       rpc: (request) => (request <= last ? before : now),
     }));
-    expect({ change, one, first }).toEqual({ change, one: NOTHING_LEFT, first: NOTHING_LEFT });
-    expect(one.played).toBeGreaterThan(10);
+    expect({ change, one: leaving(one), first: leaving(first) }).toEqual({
+      change,
+      one: [],
+      first: [],
+    });
+    expect(one.length).toBeGreaterThan(PLACES_AT_LEAST);
   }
 });
 
 test("a position somebody else takes out before Horizon shows it leaves nothing behind", async () => {
   const { before, now } = TAKEN_OUT;
-  const whileBuilding = await leavingAt(now, (landsAt) => ({
+  const whileBuilding = await placesIn(now, (landsAt) => ({
     horizon: before,
     rpc: (request) => (request < landsAt ? before : now),
   }));
-  const one = await leavingAt(now, (late) => ({
+  const one = await placesIn(now, (late) => ({
     horizon: before,
     rpc: (request) => (request === late ? before : now),
   }));
-  expect({ whileBuilding, one }).toEqual({ whileBuilding: NOTHING_LEFT, one: NOTHING_LEFT });
-  expect(whileBuilding.played).toBeGreaterThan(10);
+  expect(leaving(whileBuilding)).toEqual([]);
+  expect(leaving(one)).toEqual([]);
+  expect(whileBuilding.length).toBeGreaterThan(PLACES_AT_LEAST);
 });
 
 test("tokens a round has seen never go into a pool behind its back", async () => {
   const { before, now } = PUT_IN;
-  const { played, leaving } = await leavingAt(now, (landsAt) => ({
+  const places = await placesIn(now, (landsAt) => ({
     horizon: before,
     rpc: (request) => (request < landsAt ? before : now),
   }));
-  const { tokenAskedAt } = await play({ horizon: before, rpc: () => before });
-  expect(leaving.filter((landsAt) => landsAt > tokenAskedAt)).toEqual([]);
-  expect(played).toBeGreaterThan(tokenAskedAt + 5);
+  const afterToken = places.filter((place) => place.afterToken);
+  expect(leaving(afterToken)).toEqual([]);
+  expect(afterToken.length).toBeGreaterThan(5 * Object.keys(LISTS).length);
 });
 
 test("a round goes on once the node that was behind has caught up", async () => {

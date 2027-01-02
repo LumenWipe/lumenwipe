@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { Address, Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import * as contractRegistry from "@/lib/contract-registry";
 import { entriesForNetwork, type ContractRegistryEntry } from "@/lib/contract-registry";
@@ -7,6 +7,7 @@ import {
   aquariusTokensHash,
   detectDefiPositionsViaDirectRead,
   LEDGER_KEYS_PER_CALL,
+  POOL_CATALOGUE_TTL_MS,
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
 import {
@@ -154,6 +155,7 @@ function budgetedRpc(budget: number) {
       if (sizes.length > budget) throw rateLimited();
       return inner.getLedgerEntries(...keys);
     },
+    getEvents: (ask) => inner.getEvents(ask),
   });
   return { rpc, sizes };
 }
@@ -176,6 +178,7 @@ beforeEach(() => {
 
 afterEach(() => {
   mock.restore();
+  setSystemTime();
 });
 
 test("a first mainnet-shaped sweep merges its reads into 12 calls, none above the key cap", async () => {
@@ -211,38 +214,35 @@ test("a first mainnet-shaped sweep merges its reads into 12 calls, none above th
   expect(sizes.reduce((a, b) => a + b, 0)).toBe(keys);
 });
 
-test("the sweeps after it ask for everything at once: 11 calls, 4 with remembered pools", async () => {
+test("the sweeps after it ask for everything at once: 4 calls, 11 once the pools are read again", async () => {
   const { rpc, sizes } = budgetedRpc(Infinity);
-  const callsOf = async (rememberedPools: boolean): Promise<number> => {
+  const callsOf = async (): Promise<number> => {
     sizes.length = 0;
     const account = Keypair.random().publicKey();
-    const result = await detectDefiPositionsViaDirectRead(account, "mainnet", {
-      rpc,
-      rememberedPools,
-    });
+    const result = await detectDefiPositionsViaDirectRead(account, "mainnet", { rpc });
     expect(result.positions).toEqual([]);
     expect(result.unrecognizedPositions).toEqual([]);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(LEDGER_KEYS_PER_CALL);
     return sizes.length;
   };
-  await callsOf(false);
-  expect(await callsOf(false)).toBe(11);
-  expect(await callsOf(true)).toBe(4);
-  expect(await callsOf(true)).toBe(4);
+  await callsOf();
+  expect(await callsOf()).toBe(4);
+  expect(await callsOf()).toBe(4);
+  setSystemTime(Date.now() + POOL_CATALOGUE_TTL_MS);
+  expect(await callsOf()).toBe(11);
+  expect(await callsOf()).toBe(4);
 });
 
 test("a sweep that fetches ahead turns no key into text twice", async () => {
   const { rpc } = budgetedRpc(Infinity);
-  const sweep = (rememberedPools: boolean) =>
-    detectDefiPositionsViaDirectRead(Keypair.random().publicKey(), "mainnet", {
-      rpc,
-      rememberedPools,
-    });
-  await sweep(false);
+  const sweep = () =>
+    detectDefiPositionsViaDirectRead(Keypair.random().publicKey(), "mainnet", { rpc });
+  await sweep();
   const toText = spyOn(xdr.LedgerKey.prototype, "toXdr");
-  for (const rememberedPools of [false, true]) {
+  for (const passed of [0, POOL_CATALOGUE_TTL_MS]) {
+    setSystemTime(Date.now() + passed);
     toText.mockClear();
-    await sweep(rememberedPools);
+    await sweep();
     const times = new Map<unknown, number>();
     for (const key of toText.mock.contexts) times.set(key, (times.get(key) ?? 0) + 1);
     expect(times.size).toBeGreaterThan(1_000);

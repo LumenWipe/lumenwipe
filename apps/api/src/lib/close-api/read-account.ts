@@ -21,7 +21,7 @@ import { defaultSorobanTokensDeps, discoverSorobanTokens } from "@/lib/stellar/s
 export const CLOSE_ROUND_TOKENS_BUDGET_MS = 8_000;
 
 /** `buildsNothing` is for a plan. A round that builds leaves it out, so what gets signed rests on the
- *  account, its positions and its token balances read in that order, and on no remembered pool. */
+ *  account, its positions and its token balances read in that order. */
 export async function readAccountState(
   address: string,
   network: Network,

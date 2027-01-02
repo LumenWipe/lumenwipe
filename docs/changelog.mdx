@@ -12,6 +12,10 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 
 ## 2027-01
 
+### 2027-01-02
+
+- **API:** `close/transactions` no longer reads every AMM pool of the network again for each round. Like an analysis or a plan, it works from the list of pools the API remembers. All three check that list against the ledger in the same step. They add the pools that are new, and read every pool again when a contract was upgraded or the provider does not say. Before, an analysis or a plan could work for up to ten minutes from the list as it was before a pool's upgrade.
+
 ### 2027-01-01
 
 - **API:** `close/plan` and `close/transactions` offer the exit of a DeFi position only when the account authorizes nothing but the exit: its own call and, at most, the one payment it needs (the LP share a withdrawal gives up, or the asset a repay spends). For any other, `close/plan` gives the blocker `exit_moves_other_funds`, which says not to withdraw the position anywhere else, and the user can choose to leave it behind. `close/transactions` refuses it with `defi_exit_blocked`. The decision about a position that can be left behind carries the blocker's `code` in its `subject`.

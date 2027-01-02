@@ -1,7 +1,8 @@
 /**
  * A ledger that holds one account, answered as Horizon and RPC would on `fetch`, for playing whole
- * close rounds while it changes. What the account can hold is shares of a Phoenix pool and a balance
- * of the contract token that leaving the pool pays out.
+ * close rounds while it changes. What the account can hold is shares of a Phoenix pool, a balance of
+ * the contract token that leaving the pool pays out, and shares of the one pool of the Aquarius
+ * router.
  */
 import {
   Address,
@@ -11,46 +12,70 @@ import {
   SorobanDataBuilder,
   TransactionBuilder,
   xdr,
+  type rpc,
   type Transaction,
 } from "@stellar/stellar-sdk";
 import * as contractRegistry from "@/lib/contract-registry";
-import { variantVal } from "@/lib/defi-positions/testnet-direct-read";
+import {
+  addressVal,
+  aquariusTokensHash,
+  variantVal,
+} from "@/lib/defi-positions/testnet-direct-read";
 import { accountLedgerEntry } from "./live-ledger";
 import {
+  addressListVal,
+  codeChangeEvent,
   contractDataEntry,
   contractInstanceEntry,
+  eventsAnswer,
+  executableTagEntry,
+  externalRefInstanceEntry,
   i128Val,
   phoenixLpEntries,
+  structVal,
+  type LedgerEntry,
 } from "./testnet-direct-read-helpers";
+
+/** How the Aquarius pool came to run a code that keeps its shares in another token: by changing its
+ *  own, or because the contract it takes it from names a new one. */
+export type Upgrade = "of the pool" | "of what names its code";
 
 export interface LedgerState {
   number: number;
   sequence: number;
   shares: bigint;
   tokens: bigint;
+  /** Shares of the Aquarius pool, none when absent. */
+  ammShares?: bigint;
+  /** In the ledger numbered `UPGRADED_IN`. */
+  ammUpgrade?: Upgrade;
 }
 
+export const UPGRADED_IN = 200;
 export const HOLDER = Keypair.random().publicKey();
 const contract = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
 export const PAID_TOKEN = contract(3);
 const SHARE = contract(4);
+const AMM_POOL = contract(5);
+const AMM_TOKENS = [contract(6), contract(7)];
+const AMM_SHARE = { before: contract(8), after: contract(9) };
 
 const REGISTRY = contractRegistry.entriesForNetwork("testnet").filter((e) => e.wasmHash !== null);
 const POOL = REGISTRY.find((e) => e.protocol === "phoenix" && e.kind === "pool")!;
+const AMM_ROUTER = REGISTRY.find((e) => e.protocol === "aquarius" && e.kind === "router")!.address;
+const AMM_CODE = REGISTRY.find((e) => e.executableOwner && e.version === "constant_product")!;
 
-/** The counters and lists a sweep of the positions needs from each protocol, all empty. */
-function emptyStorageOf({
-  protocol,
-  kind,
-}: (typeof REGISTRY)[number]): Array<[xdr.ScVal, xdr.ScVal]> {
-  const none = nativeToScVal(0n, { type: "u128" });
+/** The counters and lists a sweep of the positions needs from each protocol. Only the Aquarius router
+ *  has anything in them, one pool. */
+function storageOf({ protocol, kind }: (typeof REGISTRY)[number]): Array<[xdr.ScVal, xdr.ScVal]> {
   if (protocol === "soroswap" && kind === "factory") {
     return [[variantVal("TotalPairs"), xdr.ScVal.scvU32(0)]];
   }
   if (protocol === "aquarius" && kind === "router") {
+    const one = nativeToScVal(1n, { type: "u128" });
     return [
-      [variantVal("TokensSetCounter"), none],
-      [variantVal("PoolCounter"), none],
+      [variantVal("TokensSetCounter"), one],
+      [variantVal("PoolCounter"), one],
     ];
   }
   if (protocol !== "fxdao") return [];
@@ -60,23 +85,58 @@ function emptyStorageOf({
 }
 
 const CONTRACTS = [
-  ...REGISTRY.map((e) => contractInstanceEntry(e.address, e.wasmHash!, emptyStorageOf(e))),
+  ...REGISTRY.map((e) => contractInstanceEntry(e.address, e.wasmHash!, storageOf(e))),
   contractInstanceEntry(PAID_TOKEN, "07".repeat(32)),
   contractInstanceEntry(SHARE, "08".repeat(32)),
   // The pool's total shares and its two reserves, which the exit reads before the account's part.
   ...[1_000n, 5_000n, 5_000n].map((amount, slot) =>
     contractDataEntry(POOL.address, xdr.ScVal.scvU32(slot), i128Val(amount))
   ),
+  contractDataEntry(
+    AMM_ROUTER,
+    variantVal("TokensSet", nativeToScVal(0n, { type: "u128" })),
+    addressListVal(AMM_TOKENS)
+  ),
+  contractDataEntry(
+    AMM_ROUTER,
+    variantVal("TokensSetPools", xdr.ScVal.scvBytes(aquariusTokensHash(AMM_TOKENS))),
+    xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvBytes(Buffer.alloc(32, 1)),
+        val: structVal({ address: addressVal(AMM_POOL), pool_type: xdr.ScVal.scvU32(1) }),
+      }),
+    ])
+  ),
 ];
 
-function entriesOf({ sequence, shares }: LedgerState): Map<string, xdr.LedgerEntryData> {
-  const entries = [
+/** The Aquarius pool, what the account holds of it, and the entry that names its code. */
+function ammEntriesOf({ ammShares = 0n, ammUpgrade }: LedgerState) {
+  const share = ammUpgrade ? AMM_SHARE.after : AMM_SHARE.before;
+  const { executableOwner: owner, executableTag: tag, wasmHash } = AMM_CODE;
+  return [
+    externalRefInstanceEntry(AMM_POOL, owner!, tag!, [
+      [variantVal("TokenA"), addressVal(AMM_TOKENS[0]!)],
+      [variantVal("TokenB"), addressVal(AMM_TOKENS[1]!)],
+      [variantVal("TokenShare"), addressVal(share)],
+    ]),
+    contractDataEntry(share, variantVal("Balance", addressVal(HOLDER)), i128Val(ammShares)),
+    {
+      ...executableTagEntry(owner!, tag!, wasmHash!),
+      lastModifiedLedgerSeq: ammUpgrade === "of what names its code" ? UPGRADED_IN : 100,
+    },
+  ];
+}
+
+function entriesOf(ledger: LedgerState): Map<string, LedgerEntry> {
+  const { sequence, shares } = ledger;
+  const entries: LedgerEntry[] = [
     ...CONTRACTS,
     // Leaving a pool whole leaves a share balance of zero on the ledger, not none.
     ...phoenixLpEntries(POOL.address, POOL.wasmHash!, SHARE, HOLDER, shares),
+    ...ammEntriesOf(ledger),
     accountLedgerEntry(HOLDER, { sequence: String(sequence), numSubEntries: 0 }),
   ];
-  return new Map(entries.map((e) => [e.key.toXDR("base64"), e.val]));
+  return new Map(entries.map((e) => [e.key.toXDR("base64"), e]));
 }
 
 export function horizonAnswer(path: string, { number, sequence }: LedgerState): Response {
@@ -146,8 +206,16 @@ function simulated(envelope: string, { shares, tokens }: LedgerState): Record<st
 interface RpcRequest {
   id: number;
   method: string;
-  params?: { keys?: string[]; transaction?: string };
+  params?: { keys?: string[]; transaction?: string; startLedger?: number };
 }
+
+/** An event as the provider sends it, before the SDK reads it. */
+const rawEvent = ({ topic, value, contractId, ...rest }: rpc.Api.EventResponse) => ({
+  ...rest,
+  contractId: contractId!.contractId(),
+  topic: topic.map((part) => part.toXDR("base64")),
+  value: value.toXDR("base64"),
+});
 
 /** Whether an RPC request asks how much of the token the account holds. */
 export function asksForTheToken(body: string): boolean {
@@ -178,10 +246,17 @@ const RPC_ANSWERS: Record<
     const held = entriesOf(ledger);
     return {
       entries: keys.flatMap((key) => {
-        const val = held.get(key);
-        return val ? [{ key, xdr: val.toXDR("base64"), lastModifiedLedgerSeq: 100 }] : [];
+        const entry = held.get(key);
+        if (!entry) return [];
+        const { val, lastModifiedLedgerSeq = 100 } = entry;
+        return [{ key, xdr: val.toXDR("base64"), lastModifiedLedgerSeq }];
       }),
     };
+  },
+  getEvents: ({ startLedger }, { number, ammUpgrade }) => {
+    const upgrades = ammUpgrade === "of the pool" ? [codeChangeEvent(AMM_POOL, UPGRADED_IN)] : [];
+    const { events, cursor } = eventsAnswer(upgrades, number, { startLedger });
+    return { events: events.map(rawEvent), cursor, oldestLedger: 1 };
   },
   simulateTransaction: ({ transaction }, ledger) => simulated(transaction!, ledger),
   getFeeStats: () => ({ sorobanInclusionFee: FEES, inclusionFee: FEES }),

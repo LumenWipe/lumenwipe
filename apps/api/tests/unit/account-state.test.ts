@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { Contract, Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import {
   readAccountStateFrom,
   readNativeBalance,
@@ -22,6 +22,7 @@ import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
 import { fakeFetch } from "../support/fetch";
+import { inRequestContext, showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
 
 // Every fixture below reports `num_sponsoring: 0`, which `enumerateSponsoredEntries` treats as
@@ -110,29 +111,30 @@ test("one account read makes a constant number of upstream calls, whatever the a
   expect(heavy.calls).toHaveLength(3);
 });
 
-// A round that builds what gets signed leaves the option out, so it must read every pool.
-test("detection remembers pools only for a read that builds nothing", async () => {
-  const pool = newPool();
-  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(pool)] });
-  const poolKey = new Contract(pool.address).getFootprint().toXdr("base64");
-  const readsThePool = async (option: { buildsNothing?: boolean }): Promise<boolean> => {
+// A round that builds what gets signed leaves the option out, so what it reads must be its own.
+test("detection joins another request's only for a read that builds nothing", async () => {
+  const server = ammRpc({ pairs: [], tokenSets: [newTokenSet(newPool())] });
+  const callsOfTwo = async (buildsNothing?: boolean): Promise<number> => {
+    const inRequest = buildsNothing ? showing : inRequestContext;
+    const read = () =>
+      readAccountStateFrom(
+        ADDRESS,
+        "testnet",
+        stubProvider(accountBody()).deps,
+        {
+          octopos: { baseUrl: "" },
+          directRead: { rpc: server.rpc, registryEntries: AMM_REGISTRY },
+        },
+        { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+      );
     server.reset();
-    await readAccountStateFrom(
-      ADDRESS,
-      "testnet",
-      stubProvider(accountBody()).deps,
-      {
-        octopos: { baseUrl: "" },
-        directRead: { rpc: server.rpc, registryEntries: AMM_REGISTRY },
-      },
-      { ...OFFLINE_SOROBAN_TOKENS, ...option }
-    );
-    return server.asked().has(poolKey);
+    await Promise.all([inRequest(read), inRequest(read)]);
+    return server.calls();
   };
-  expect(await readsThePool({})).toBe(true);
-  expect(await readsThePool({ buildsNothing: true })).toBe(false);
-  expect(await readsThePool({ buildsNothing: false })).toBe(true);
-  expect(await readsThePool({})).toBe(true);
+  await callsOfTwo();
+  expect(await callsOfTwo()).toBe(2);
+  expect(await callsOfTwo(true)).toBe(1);
+  expect(await callsOfTwo(false)).toBe(2);
 });
 
 test("balances, data entries, signers and thresholds all come from the single account call", async () => {
