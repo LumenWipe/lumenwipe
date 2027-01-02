@@ -11,9 +11,16 @@ import {
   submitterFor,
 } from "@/common/ports";
 import { RPC_BEHIND_RETRY_MS } from "@/config/constants";
-import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/networks";
-import * as contractRegistry from "@/lib/contract-registry";
 import {
+  MEDIATOR_PUBLIC_KEYS,
+  PATH_ROUTING_API_URLS,
+  RPC_FALLBACKS,
+  RPC_URLS,
+} from "@/config/networks";
+import * as contractRegistry from "@/lib/contract-registry";
+import * as exchangeRegistry from "@/lib/exchange-registry";
+import {
+  assetDecisionId,
   DESTINATION_ACK_CHOICE,
   destinationDecisionId,
   tokenDecisionId,
@@ -31,7 +38,9 @@ import {
   asksForTheToken,
   HOLDER,
   horizonAnswer,
+  LINE_ASSET,
   PAID_TOKEN,
+  RECEIVER,
   rpcAnswer,
   UPGRADED_IN,
   type LedgerState,
@@ -40,7 +49,8 @@ import {
 const HORIZON = "https://horizon.test";
 const RPC = "https://rpc-a.test";
 const DEST = Keypair.random().publicKey();
-const WALLET = Keypair.random().publicKey();
+/** Is paid by the relay account, into which the account merges. */
+const EXCHANGE = Keypair.random().publicKey();
 
 /** What the last ledger brought, and how the one before it still shows the account. */
 const IN_THE_POOL = { number: 199, sequence: 100, shares: 7n, tokens: 0n };
@@ -54,7 +64,15 @@ const PUT_IN = {
   before: { ...IN_NONE, tokens: 500n },
   now: { number: 200, sequence: 100, shares: 7n, tokens: 0n },
 };
-const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
+
+interface Change {
+  before: LedgerState;
+  now: LedgerState;
+  /** Where the account's XLM goes, `DEST` when absent. */
+  destination?: string;
+}
+
+const CHANGES: Record<string, Change> = {
   "it left its pool": { ...TAKEN_OUT, now: { ...TAKEN_OUT.now, sequence: 101 } },
   "somebody else took it out of its pool": TAKEN_OUT,
   "it entered a pool": { ...PUT_IN, now: { ...PUT_IN.now, sequence: 101 } },
@@ -71,19 +89,25 @@ const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
   ),
 };
 
+const PAID_IN_XLM = {
+  before: IN_THE_POOL,
+  now: { number: 200, sequence: 100, shares: 0n, tokens: 0n, xlm: 90 },
+};
+const SENT_XLM = { before: IN_NONE, now: { ...IN_NONE, number: 200, xlm: 90 } };
+
 /** Changes the account's own entry shows. What a pool pays in XLM shows nowhere else. */
-const IN_THE_ACCOUNT: typeof CHANGES = {
+const IN_THE_ACCOUNT: Record<string, Change> = {
   "it left its pool": CHANGES["it left its pool"]!,
   "it entered a pool": CHANGES["it entered a pool"]!,
-  ...Object.fromEntries(
-    [
-      { change: "it took XLM out of its pool", sequence: 101 },
-      { change: "somebody else took XLM out of its pool", sequence: 100 },
-    ].map(({ change, sequence }) => [
-      change,
-      { before: IN_THE_POOL, now: { number: 200, sequence, shares: 0n, tokens: 0n, xlm: 90 } },
-    ])
-  ),
+  "it took XLM out of its pool": { ...PAID_IN_XLM, now: { ...PAID_IN_XLM.now, sequence: 101 } },
+  "somebody else took XLM out of its pool": PAID_IN_XLM,
+  "somebody else did, and it closes to an exchange": { ...PAID_IN_XLM, destination: EXCHANGE },
+  // Nothing has to be taken out first here, so a round nobody tells of these does merge.
+  "it was sent XLM, and it closes to an exchange": { ...SENT_XLM, destination: EXCHANGE },
+  "it was sent XLM, and has a trustline to empty": {
+    before: { ...SENT_XLM.before, line: 30 },
+    now: { ...SENT_XLM.now, line: 30 },
+  },
 };
 
 /** How much later than now it is for the service. From the start, more than a list of pools lasts that
@@ -95,13 +119,21 @@ const saved = {
   horizon: PATH_ROUTING_API_URLS.testnet,
   rpc: RPC_URLS.testnet,
   fallbacks: RPC_FALLBACKS.testnet,
+  relay: MEDIATOR_PUBLIC_KEYS.testnet,
+  relaySecret: process.env.MEDIATOR_SECRET_TESTNET,
 };
 
 beforeAll(() => {
   const now = Date.now.bind(Date);
   spyOn(Date, "now").mockImplementation(() => now() + elapsedMs);
   spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(true);
+  spyOn(exchangeRegistry, "requiresMediatorForAddress").mockImplementation(
+    (address) => address === EXCHANGE
+  );
   spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  const relay = Keypair.random();
+  MEDIATOR_PUBLIC_KEYS.testnet = relay.publicKey();
+  process.env.MEDIATOR_SECRET_TESTNET = relay.secret();
   PATH_ROUTING_API_URLS.testnet = HORIZON;
   RPC_URLS.testnet = RPC;
   RPC_FALLBACKS.testnet = [];
@@ -113,6 +145,9 @@ afterAll(() => {
   PATH_ROUTING_API_URLS.testnet = saved.horizon;
   RPC_URLS.testnet = saved.rpc;
   RPC_FALLBACKS.testnet = saved.fallbacks;
+  MEDIATOR_PUBLIC_KEYS.testnet = saved.relay;
+  if (saved.relaySecret === undefined) delete process.env.MEDIATOR_SECRET_TESTNET;
+  else process.env.MEDIATOR_SECRET_TESTNET = saved.relaySecret;
 });
 
 interface Views {
@@ -131,8 +166,12 @@ interface Played {
   built: boolean;
 }
 
-/** One whole round. */
-async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Played> {
+/** One whole round of a close to `destination`, which sends what else the account holds to `RECEIVER`. */
+async function play(
+  { horizon, rpc }: Views,
+  deadlineMs?: number,
+  destination = DEST
+): Promise<Played> {
   resetRpcProviders();
   let requests = 0;
   let remembers = false;
@@ -153,18 +192,16 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
     defaultExchangeRegistry,
     defaultClock
   );
+  const keep = { choice: TRANSFER_CHOICE, params: { destination: RECEIVER } };
   const round = await inRequestContext(
     () =>
       service.transactions("testnet", {
         source: HOLDER,
-        destination: DEST,
+        destination,
         decisions: [
-          { id: destinationDecisionId(DEST), choice: DESTINATION_ACK_CHOICE },
-          {
-            id: tokenDecisionId(PAID_TOKEN),
-            choice: TRANSFER_CHOICE,
-            params: { destination: WALLET },
-          },
+          { id: destinationDecisionId(destination), choice: DESTINATION_ACK_CHOICE },
+          { id: tokenDecisionId(PAID_TOKEN), ...keep },
+          { id: assetDecisionId(LINE_ASSET.toString()), ...keep },
         ],
       }),
     deadlineMs
@@ -205,13 +242,17 @@ interface Place {
 
 /** Plays the round for each place `viewsAt` can put a change at, as long as it falls inside the
  *  round, with each of the lists. */
-async function placesIn(now: LedgerState, viewsAt: (request: number) => Views): Promise<Place[]> {
+async function placesIn(
+  now: LedgerState,
+  viewsAt: (request: number) => Views,
+  destination?: string
+): Promise<Place[]> {
   const places: Place[] = [];
   for (const [list, ledger] of Object.entries(LISTS)) {
     for (let request = 0, last = false; !last; request++) {
       await startWithList(ledger, now);
       // With so little time a read is not asked again, so each round either ends or goes on with it.
-      const round = await play(viewsAt(request), RPC_BEHIND_RETRY_MS);
+      const round = await play(viewsAt(request), RPC_BEHIND_RETRY_MS, destination);
       expect({ list, request, remembers: round.remembers }).toEqual({
         list,
         request,
@@ -280,17 +321,24 @@ test("tokens a round has seen never go into a pool behind its back", async () =>
 });
 
 test("a round never merges once an answer came from after the account changed", async () => {
-  for (const [change, { before, now }] of Object.entries(IN_THE_ACCOUNT)) {
-    const places = await placesIn(now, (landsAt) => ({
-      horizon: before,
-      rpc: (request) => (request < landsAt ? before : now),
-    }));
+  for (const [change, { before, now, destination }] of Object.entries(IN_THE_ACCOUNT)) {
+    const places = await placesIn(
+      now,
+      (landsAt) => ({ horizon: before, rpc: (request) => (request < landsAt ? before : now) }),
+      destination
+    );
     const told = places.filter((place) => place.isTold);
     expect({ change, merges: told.filter((place) => place.merges) }).toEqual({
       change,
       merges: [],
     });
     expect(told.length).toBeGreaterThan(PLACES_AT_LEAST);
+    const untold = places.filter((place) => !place.isTold);
+    const mergesUntold = before.shares + before.tokens === 0n;
+    expect({ change, merges: untold.map((place) => place.merges) }).toEqual({
+      change,
+      merges: Object.keys(LISTS).map(() => mergesUntold),
+    });
   }
 });
 

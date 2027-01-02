@@ -1,11 +1,12 @@
 /**
  * A ledger that holds one account, answered as Horizon and RPC would on `fetch`, for playing whole
  * close rounds while it changes. What the account can hold is shares of a Phoenix pool, a balance of
- * the contract token that leaving the pool pays out, and shares of the one pool of the Aquarius
- * router.
+ * the contract token that leaving the pool pays out, shares of the one pool of the Aquarius router,
+ * and a classic asset.
  */
 import {
   Address,
+  Asset,
   Keypair,
   nativeToScVal,
   Networks,
@@ -21,7 +22,7 @@ import {
   aquariusTokensHash,
   variantVal,
 } from "@/lib/defi-positions/testnet-direct-read";
-import { accountLedgerEntry } from "./live-ledger";
+import { accountLedgerEntry, trustlineLedgerEntry } from "./live-ledger";
 import {
   addressListVal,
   codeChangeEvent,
@@ -51,10 +52,15 @@ export interface LedgerState {
   readonly ammShares?: bigint;
   /** In the ledger numbered `UPGRADED_IN`. */
   readonly ammUpgrade?: Upgrade;
+  /** Units of `LINE_ASSET`, whose trustline it does not have when absent. */
+  readonly line?: number;
 }
 
 export const UPGRADED_IN = 200;
 export const HOLDER = Keypair.random().publicKey();
+export const LINE_ASSET = new Asset("KEEP", Keypair.random().publicKey());
+/** Has a trustline for `LINE_ASSET` too. */
+export const RECEIVER = Keypair.random().publicKey();
 const contract = (n: number): string => Address.contract(Buffer.alloc(32, n)).toString();
 export const PAID_TOKEN = contract(3);
 const SHARE = contract(4);
@@ -87,6 +93,7 @@ function storageOf({ protocol, kind }: (typeof REGISTRY)[number]): Array<[xdr.Sc
 }
 
 const CONTRACTS = [
+  trustlineLedgerEntry(RECEIVER, LINE_ASSET, 0n),
   ...REGISTRY.map((e) => contractInstanceEntry(e.address, e.wasmHash!, storageOf(e))),
   contractInstanceEntry(PAID_TOKEN, "07".repeat(32)),
   contractInstanceEntry(SHARE, "08".repeat(32)),
@@ -136,7 +143,7 @@ const entriesByLedger = new WeakMap<LedgerState, Entries>();
 function entriesOf(ledger: LedgerState): Entries {
   const known = entriesByLedger.get(ledger);
   if (known) return known;
-  const { sequence, shares, xlm = 50 } = ledger;
+  const { sequence, shares, xlm = 50, line } = ledger;
   const entries: LedgerEntry[] = [
     ...CONTRACTS,
     // Leaving a pool whole leaves a share balance of zero on the ledger, not none.
@@ -144,24 +151,41 @@ function entriesOf(ledger: LedgerState): Entries {
     ...ammEntriesOf(ledger),
     accountLedgerEntry(HOLDER, {
       sequence: String(sequence),
-      numSubEntries: 0,
+      numSubEntries: line === undefined ? 0 : 1,
       balance: BigInt(xlm) * 10_000_000n,
     }),
+    ...(line === undefined
+      ? []
+      : [trustlineLedgerEntry(HOLDER, LINE_ASSET, BigInt(line) * 10_000_000n)]),
   ];
   const byKey = new Map(entries.map((e) => [e.key.toXDR("base64"), e]));
   entriesByLedger.set(ledger, byKey);
   return byKey;
 }
 
-export function horizonAnswer(path: string, { number, sequence, xlm = 50 }: LedgerState): Response {
+/** The trustline of `LINE_ASSET` with `line` units, as Horizon lists it. */
+const lineRecord = (line: number) => ({
+  asset_type: "credit_alphanum4",
+  asset_code: LINE_ASSET.getCode(),
+  asset_issuer: LINE_ASSET.getIssuer(),
+  balance: `${line}.0000000`,
+  limit: "922337203685.4775807",
+  is_authorized: true,
+  is_authorized_to_maintain_liabilities: true,
+});
+
+export function horizonAnswer(path: string, ledger: LedgerState): Response {
+  const { number, sequence, xlm = 50, line: held } = ledger;
   const account = /^\/accounts\/(G[A-Z0-9]{55})$/.exec(path)?.[1];
+  const line = account === HOLDER ? held : account === RECEIVER ? 0 : undefined;
+  const lines = line === undefined ? [] : [lineRecord(line)];
   const body = account
     ? {
         sequence: account === HOLDER ? String(sequence) : "7",
-        subentry_count: 0,
+        subentry_count: lines.length,
         thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
         signers: [{ key: account, weight: 1, type: "ed25519_public_key" }],
-        balances: [{ asset_type: "native", balance: `${xlm}.0000000` }],
+        balances: [...lines, { asset_type: "native", balance: `${xlm}.0000000` }],
         data: {},
         flags: { auth_immutable: false },
         num_sponsoring: 0,
