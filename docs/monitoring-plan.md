@@ -440,8 +440,9 @@ request waited on each of `horizon`, `paths`, `defi`, `indexer`, `soroswap`, `xb
 other as `rpc.other`), and in `rpc.paced` the milliseconds its RPC calls waited for their turn before they were sent. Each value is the summed wall-clock time of that key's calls, so concurrent calls can add up
 to more than the request's `latencyMs`. A request that waited for the call of another one counts that wait, its turn
 included, under the call's own key. One that waited for another's whole read of the account's positions counts none.
-`defi` is how long the request waited until it had OctoPos's answer or went on without it: next to nothing when the
-process still knew that OctoPos does not track the account.
+`defi` is how long the request waited until it had OctoPos's answer or went on without it. That is next to nothing when
+the answer was there before the request needed it, and when the process still knew that OctoPos does not track the
+account. In the second case `upstreamCalls` has no `defi`.
 
 ### Status page probes
 

@@ -307,22 +307,25 @@ test("a request says how long it waited for OctoPos, whichever request asked", a
       asked++;
       return after(600, jsonResponse({ ...TRACKED, source: "not-tracked", timestamp: null }));
     });
-    const waited = (ledgerTakes: number) => () =>
-      showing(async () => {
-        await resolveDefiPositions(ADDRESS, "mainnet", {
-          octopos: { baseUrl: OCTOPOS_BASE, fetch },
-          directRead: {
-            rpc: fakeRpcServer({
-              getLedgerEntries: async (...keys) => {
-                await after(ledgerTakes, null);
-                return HELD.getLedgerEntries(...keys);
-              },
-            }),
-            registryEntries: [PHOENIX_ENTRY],
-          },
+    const waited =
+      (ledgerTakes: number, mustFinish = false) =>
+      () =>
+        (mustFinish ? inRequestContext : showing)(async () => {
+          await resolveDefiPositions(ADDRESS, "mainnet", {
+            mustFinish,
+            octopos: { baseUrl: OCTOPOS_BASE, fetch },
+            directRead: {
+              rpc: fakeRpcServer({
+                getLedgerEntries: async (...keys) => {
+                  await after(ledgerTakes, null);
+                  return HELD.getLedgerEntries(...keys);
+                },
+              }),
+              registryEntries: [PHOENIX_ENTRY],
+            },
+          });
+          return currentUpstreamMs()?.get("defi");
         });
-        return currentUpstreamMs()?.get("defi");
-      });
     const analysisAndPlan = (read: () => Promise<number | undefined>) =>
       Promise.all([read(), read()]);
     expect(await analysisAndPlan(waited(2_000))).toEqual([600, 600]);
@@ -333,6 +336,8 @@ test("a request says how long it waited for OctoPos, whichever request asked", a
     expect(analysis).toBeLessThan(600);
     expect(plan).toBe(analysis!);
     expect(asked).toBe(2);
+    expect(await waited(100, true)()).toBe(600);
+    expect(asked).toBe(3);
   } finally {
     clock.restore();
   }

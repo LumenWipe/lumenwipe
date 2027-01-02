@@ -400,5 +400,7 @@ describe("an answer that nobody waits for any more", () => {
     expect(await runInOwnContext(40_000, ask, reads)).toEqual(UNAVAILABLE);
     expect(time.elapsed() - startedAt).toBe(10_300);
     expect(calls).toHaveLength(1);
+    // Until it is cut, it would be answered in the next test.
+    await after(60_000, null);
   });
 });

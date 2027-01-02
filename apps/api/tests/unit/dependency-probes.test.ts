@@ -10,6 +10,7 @@ import {
   liveDependencyProbes,
   type DependencyProbe,
 } from "@/health/dependency-probes";
+import { currentUpstreamMs } from "@/common/request-context";
 import { HealthController } from "@/health/health.controller";
 import {
   HORIZON_FALLBACKS,
@@ -19,7 +20,10 @@ import {
 } from "@/config/networks";
 import * as accountState from "@/lib/stellar/account-state";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
+import { after } from "./fixtures/fake-providers";
+import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch } from "../support/fetch";
+import { inRequestContext } from "../support/request-context";
 
 function probe(run: DependencyProbe["run"], ttlMs = 1000): DependencyProbe {
   return { upstream: "horizon", network: "testnet", ttlMs, run };
@@ -224,6 +228,27 @@ test("OctoPos is up whatever it says of the address, and is asked at each run", 
     states.push((await new DependencyProbes(probes).statuses())[0]?.state);
   }
   expect(states).toEqual(answers.map(([, state]) => state));
+});
+
+test("the request whose probe asks OctoPos says how long it waited for it", async () => {
+  const time = virtualTime();
+  try {
+    const answer = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
+    spyOn(accountState, "defiPositionsDepsFor").mockReturnValue({
+      octopos: {
+        baseUrl: "https://octopos.example",
+        fetch: fakeFetch(() => after(600, Response.json(answer))),
+      },
+    });
+    const probes = liveDependencyProbes().filter(({ upstream }) => upstream === "defi");
+    const waited = await inRequestContext(async () => {
+      await new DependencyProbes(probes).statuses();
+      return currentUpstreamMs()?.get("defi");
+    });
+    expect(waited).toBe(600);
+  } finally {
+    time.restore();
+  }
 });
 
 describe("a live probe", () => {
