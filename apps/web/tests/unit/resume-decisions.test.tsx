@@ -28,6 +28,7 @@ import { RECORD_VERSION, type SavedDecisions, type SessionRecord } from "@/types
 import { freshAccount } from "./fixtures/account";
 import { fakeFetch } from "./fixtures/fetch";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { fakeRouter } from "./fixtures/navigation";
 import { en } from "./fixtures/notice";
 
 const SOURCE = Keypair.random().publicKey();
@@ -130,8 +131,8 @@ beforeEach(() => {
   useNetworkStore.setState({ network: "testnet" });
   account = () => afterClaim();
   push = mock(() => {});
-  const router = { push, replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter({ push });
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );

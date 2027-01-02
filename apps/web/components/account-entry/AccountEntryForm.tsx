@@ -7,6 +7,7 @@ import type { Network } from "@/config/networks";
 import { isValidGAddress } from "@/lib/utils/validation";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
+import { WHOLE_PAGE } from "@/hooks/usePageAhead";
 import { useWalletKitConnection } from "@/hooks/useWalletKitConnection";
 import { AddressField } from "@/components/ui/address-field";
 import WalletConnectPanel from "@/components/wallet/WalletConnectPanel";
@@ -19,11 +20,6 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { ENTRY } from "@/lib/i18n/messages/app/entry";
 import { noticeText } from "@/lib/i18n/notice";
 import type { SessionRecord } from "@/types/session";
-
-type PrefetchOptions = NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>;
-
-/** A plain prefetch of a page rendered per request stops at its loading state, without its code. */
-const WHOLE_PAGE = { kind: "full" } as PrefetchOptions;
 
 function shortKey(key: string): string {
   return `${key.slice(0, 4)}…${key.slice(-4)}`;

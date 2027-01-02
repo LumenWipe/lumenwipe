@@ -10,6 +10,7 @@ import { freshAccount } from "./fixtures/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
+import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 // The defaults are checked by the page's own plan, asked with them, never by a request of their
@@ -51,8 +52,6 @@ async function analyzed(): Promise<void> {
   await waitFor(() => expect(screen.getByText("Account analyzed")).toBeTruthy());
 }
 
-const replanned = () => act(() => Bun.sleep(REPLAN_DELAY_MS + 200));
-
 beforeEach(() => {
   stubSavedCloses();
   plans.length = 0;
@@ -61,8 +60,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
-  const router = { push: () => {}, replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter();
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );
@@ -94,7 +93,6 @@ test("the page's own plan asks with the defaults and settles them, with no reque
     );
 
   act(() => useDemolishStore.getState().reconcileDefaultTransfers(WALLET, [NORT, AQUA]));
-  await replanned();
   await waitFor(() => expect(useDemolishStore.getState().transferDefaults[NORT]?.check).toBe("ok"));
 
   expect(plans.length).toBe(before + 1);
@@ -121,7 +119,6 @@ test("a plan answered for answers that have changed since settles nothing", asyn
     return undefined as never;
   };
   act(() => useDemolishStore.getState().reconcileDefaultTransfers(WALLET, [NORT]));
-  await replanned();
   await waitFor(() => expect(plansHeld.length).toBe(1));
   act(() => useDemolishStore.getState().reconcileDefaultTransfers(WALLET, [NORT, AQUA]));
   release();
@@ -139,9 +136,8 @@ test("a plan the API superseded with a newer one shows no error and is not asked
       { status: 429 }
     );
   act(() => useDemolishStore.getState().acknowledgeDefiPositions(SOURCE));
-  await replanned();
   await waitFor(() => expect(plans.length).toBe(before + 1));
-  await act(() => Bun.sleep(300));
+  await act(() => Bun.sleep(REPLAN_DELAY_MS + 200));
   expect(plans.length).toBe(before + 1);
   expect(screen.queryByText(/Too many requests/i)).toBeNull();
   expect(screen.queryByRole("button", { name: /Try again/i })).toBeNull();

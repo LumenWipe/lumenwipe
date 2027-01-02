@@ -26,6 +26,7 @@ import { freshAccount } from "./fixtures/account";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan, stubUnchangedRefresh } from "./fixtures/fresh-plan";
+import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
@@ -65,9 +66,7 @@ async function switchTo(name: "Español" | "English"): Promise<void> {
 beforeEach(() => {
   stubSavedCloses();
   window.localStorage.clear();
-  spyOn(navigation, "useRouter").mockImplementation(
-    () => ({ push: () => {}, replace: () => {} }) as never
-  );
+  spyOn(navigation, "useRouter").mockImplementation(() => fakeRouter());
   spyOn(navigation, "usePathname").mockImplementation(() => "/testnet");
 });
 

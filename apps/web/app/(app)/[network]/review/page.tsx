@@ -9,6 +9,7 @@ import { useNetworkStore } from "@/store/network";
 import { NOTHING_SAVED, readDecisions, savedSource } from "@/lib/session/decision-snapshot";
 import { REVIEW_RESTORED, reviewResetNotice } from "@/lib/utils/user-error";
 import { useKeepDecisions } from "@/hooks/useKeepDecisions";
+import { usePageAhead } from "@/hooks/usePageAhead";
 import { goBackToAnalyze } from "@/lib/plan/confirm-plan";
 import { routeForPhase } from "@/lib/journey/route-for-phase";
 import NothingRunYet from "@/components/review/NothingRunYet";
@@ -60,6 +61,7 @@ export default function ReviewPage({ params }: { params: Promise<{ network: Netw
   }, [route, network, router, sourceAddress, networkReady, setReloadNotice]);
 
   useKeepDecisions(network, route === "review" ? sourceAddress : null);
+  usePageAhead(route === "review" ? `/${network}/execute` : null);
 
   if (!sourceAddress || route !== "review") return <ReviewSkeleton />;
 

@@ -9,6 +9,7 @@ import { useDemolishStore } from "@/store/demolish";
 import { routeForPhase } from "@/lib/journey/route-for-phase";
 import ExecutionWizard from "@/components/execution/ExecutionWizard";
 import { useLeaveGuard } from "@/components/layout/LeaveGuard";
+import { usePageAhead } from "@/hooks/usePageAhead";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
@@ -19,6 +20,7 @@ export default function ExecutePage({ params }: { params: Promise<{ network: Net
   const T = EXECUTE[useLocale()].page;
   const { executionPlan, sourceAddress, phase, planChangedNotice } = useDemolishStore();
   const { rule, requestLeaveTo } = useLeaveGuard();
+  usePageAhead(sourceAddress && executionPlan.length > 0 ? `/${network}/complete` : null);
 
   // Checked once at mount, not on every phase change: STEP_EXECUTING legitimately moves
   // through STEP_CONFIRMED/STEP_FAILED/COMPLETE while this page stays mounted during a

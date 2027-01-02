@@ -30,6 +30,7 @@ import type { SessionRecord } from "@/types/session";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
+import { fakeRouter } from "./fixtures/navigation";
 import { REVIEW_RESTORED } from "@/lib/utils/user-error";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
@@ -148,8 +149,8 @@ beforeEach(() => {
   useNetworkStore.setState({ network: "testnet" });
   accountRead = async () => Response.json(account());
   replace = mock(() => {});
-  const router = { push: () => {}, replace };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter({ replace });
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );

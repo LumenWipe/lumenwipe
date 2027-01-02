@@ -53,6 +53,7 @@ import { closeExecution as closeExecutionState } from "./fixtures/close-executio
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeFetch } from "./fixtures/fetch";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
+import { fakeRouter } from "./fixtures/navigation";
 import { walletConnection } from "./fixtures/wallet-connection";
 import { VARIAL_ID } from "@creit-tech/stellar-wallets-kit/modules/varial";
 import { EXECUTE } from "@/lib/i18n/messages/app/execute";
@@ -799,9 +800,7 @@ beforeEach(() => {
   spyOn(navigation, "useParams").mockImplementation((() => ({
     network: "testnet",
   })) as typeof navigation.useParams);
-  spyOn(navigation, "useRouter").mockImplementation(
-    () => ({ push: () => {}, replace: () => {} }) as never
-  );
+  spyOn(navigation, "useRouter").mockImplementation(() => fakeRouter());
   spyOn(navigation, "useSearchParams").mockImplementation(() => new URLSearchParams() as never);
   spyOn(sessionStore, "listSessions").mockResolvedValue([]);
   spyOn(sessionStore, "loadSession").mockResolvedValue(undefined as never);
