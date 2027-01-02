@@ -45,6 +45,8 @@ export interface LedgerState {
   readonly sequence: number;
   readonly shares: bigint;
   readonly tokens: bigint;
+  /** What the account has in XLM, 50 when absent. */
+  readonly xlm?: number;
   /** Shares of the Aquarius pool, none when absent. */
   readonly ammShares?: bigint;
   /** In the ledger numbered `UPGRADED_IN`. */
@@ -134,20 +136,24 @@ const entriesByLedger = new WeakMap<LedgerState, Entries>();
 function entriesOf(ledger: LedgerState): Entries {
   const known = entriesByLedger.get(ledger);
   if (known) return known;
-  const { sequence, shares } = ledger;
+  const { sequence, shares, xlm = 50 } = ledger;
   const entries: LedgerEntry[] = [
     ...CONTRACTS,
     // Leaving a pool whole leaves a share balance of zero on the ledger, not none.
     ...phoenixLpEntries(POOL.address, POOL.wasmHash!, SHARE, HOLDER, shares),
     ...ammEntriesOf(ledger),
-    accountLedgerEntry(HOLDER, { sequence: String(sequence), numSubEntries: 0 }),
+    accountLedgerEntry(HOLDER, {
+      sequence: String(sequence),
+      numSubEntries: 0,
+      balance: BigInt(xlm) * 10_000_000n,
+    }),
   ];
   const byKey = new Map(entries.map((e) => [e.key.toXDR("base64"), e]));
   entriesByLedger.set(ledger, byKey);
   return byKey;
 }
 
-export function horizonAnswer(path: string, { number, sequence }: LedgerState): Response {
+export function horizonAnswer(path: string, { number, sequence, xlm = 50 }: LedgerState): Response {
   const account = /^\/accounts\/(G[A-Z0-9]{55})$/.exec(path)?.[1];
   const body = account
     ? {
@@ -155,7 +161,7 @@ export function horizonAnswer(path: string, { number, sequence }: LedgerState): 
         subentry_count: 0,
         thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
         signers: [{ key: account, weight: 1, type: "ed25519_public_key" }],
-        balances: [{ asset_type: "native", balance: "50.0000000" }],
+        balances: [{ asset_type: "native", balance: `${xlm}.0000000` }],
         data: {},
         flags: { auth_immutable: false },
         num_sponsoring: 0,

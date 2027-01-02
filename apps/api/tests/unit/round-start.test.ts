@@ -17,7 +17,7 @@ import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/network
 import * as contractRegistry from "@/lib/contract-registry";
 import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { startRound } from "@/lib/close-api/round-start";
+import { confirmIfLater, startRound } from "@/lib/close-api/round-start";
 import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import {
@@ -210,9 +210,13 @@ describe("an early look at the account", () => {
     });
   });
 
-  /** How often the ledger is asked for the account, when each answer takes `answerMs` and the round
-   *  builds `buildsAfterMs` after the first question. */
-  async function looksWith(answerMs: number, buildsAfterMs: number): Promise<number> {
+  /** How often the ledger is asked for the account before the round builds and in all, when each
+   *  answer takes `answerMs` and the round builds `buildsAfterMs` after it heard of the entries. */
+  async function looksWith(
+    answerMs: number,
+    buildsAfterMs: number,
+    numSponsoring = 0
+  ): Promise<[early: number, all: number]> {
     resetRpcProviders();
     const clock = virtualTime();
     try {
@@ -222,23 +226,29 @@ describe("an early look at the account", () => {
         await new Promise((resolve) => setTimeout(resolve, answerMs));
         return answerFrom(HOLDS_NOTHING, url, init);
       });
+      const holder = { ...account(), numSponsoring };
       const round = startRound(HOLDER, DEST, "testnet");
-      round.onEntries(account());
+      round.onEntries(holder);
       await new Promise((resolve) => setTimeout(resolve, buildsAfterMs));
-      await round.look(account());
-      return looks;
+      const early = looks;
+      await outcomeOf(round.look(holder));
+      return [early, looks];
     } finally {
       clock.restore();
     }
   }
 
   test("is as old as its question, however late the answer", async () => {
-    expect(await inRequestContext(() => looksWith(600, 999))).toBe(1);
-    expect(await inRequestContext(() => looksWith(600, 1_000))).toBe(2);
+    expect(await inRequestContext(() => looksWith(600, 999))).toEqual([1, 1]);
+    expect(await inRequestContext(() => looksWith(600, 1_000))).toEqual([1, 2]);
   });
 
   test("is made again when nothing says which ledger is the newest", async () => {
-    expect(await looksWith(1, 1)).toBe(2);
+    expect(await looksWith(1, 1)).toEqual([1, 2]);
+  });
+
+  test("waits for the build when the account sponsors others, whom that reads beside it", async () => {
+    expect(await inRequestContext(() => looksWith(1, 100, 1))).toEqual([0, 1]);
   });
 
   test.each([
@@ -269,6 +279,47 @@ describe("an early look at the account", () => {
       round.onEntries(account());
       expect((await round.look(account())).latest.sequence).toBe(201);
     });
+  });
+});
+
+describe("the last look before a merge", () => {
+  const LATER = { ...HOLDS_NOTHING, number: 201 };
+
+  /** How it ends, and how often it asked the ledger for the account, when the round looked at ledger
+   *  `looked` and something it read after that came from `later`. */
+  async function lastLook(looked: number, later: LedgerState): Promise<[unknown, number]> {
+    resetRpcProviders();
+    let looks = 0;
+    globalThis.fetch = fakeFetch((url, init) => {
+      if (!isForHorizon(url) && asksForTheAccount(String(init?.body))) looks += 1;
+      return answerFrom(later, url, init);
+    });
+    return inRequestContext(async () => {
+      await readLatestLedger(getRpcServer("testnet"));
+      const outcome = await confirmIfLater(account(), { ledger: looked }, "testnet").then(
+        () => "goes on",
+        (error: unknown) => (error as Error).name
+      );
+      return [outcome, looks];
+    });
+  }
+
+  test("is the one the round has made while nothing newer has come", async () => {
+    expect(await lastLook(200, { ...LATER, number: 200, xlm: 90 })).toEqual(["goes on", 0]);
+    expect(await lastLook(201, { ...LATER, xlm: 90 })).toEqual(["goes on", 0]);
+  });
+
+  test("is another one when something came from a later ledger", async () => {
+    expect(await lastLook(200, LATER)).toEqual(["goes on", 1]);
+    expect(await lastLook(200, { ...LATER, xlm: 90 })).toEqual(["AccountStateChangedError", 1]);
+    expect(await lastLook(200, { ...LATER, sequence: 101 })).toEqual([
+      "AccountStateChangedError",
+      1,
+    ]);
+  });
+
+  test("is another one when the first did not say its ledger", async () => {
+    expect(await lastLook(NaN, { ...LATER, xlm: 90 })).toEqual(["AccountStateChangedError", 1]);
   });
 });
 

@@ -21,14 +21,38 @@ export interface LedgerLook {
   latest: LatestLedger;
 }
 
+const holdToLedger = (
+  entries: AccountEntries,
+  network: Network
+): ReturnType<typeof confirmLedgerState> =>
+  confirmLedgerState(entries, getRpcServer(network), rpcProviders(network).length > 1);
+
 /** Holds the enumerated entries to the ledger, and asks which ledger is the newest. */
 export async function lookAtLedger(entries: AccountEntries, network: Network): Promise<LedgerLook> {
-  const server = getRpcServer(network);
   const [confirmed, latest] = await Promise.all([
-    confirmLedgerState(entries, server, rpcProviders(network).length > 1),
-    readLatestLedger(server),
+    holdToLedger(entries, network),
+    readLatestLedger(getRpcServer(network)),
   ]);
   return { ...confirmed, latest };
+}
+
+/** Whether `look` is the newest thing the request knows. An answer from a later ledger can hold what
+ *  the account did in between: a transaction that used its sequence number, or a call it signed and
+ *  somebody else sent, which moves its XLM without one. */
+const isNewest = (look: Pick<LedgerLook, "ledger">, network: Network): boolean =>
+  look.ledger >= newestLedgerShown(network);
+
+/**
+ * Holds the entries to the ledger once more when something read since `look` came from a later one.
+ * For the moment before a merge is built, with nothing left to read: the merge goes through whatever
+ * arrived in between, and what is forwarded after it is the balance the round knows.
+ */
+export async function confirmIfLater(
+  entries: AccountEntries,
+  look: Pick<LedgerLook, "ledger">,
+  network: Network
+): Promise<void> {
+  if (!isNewest(look, network)) await holdToLedger(entries, network);
 }
 
 /** How long a look stands for the round that is being read. Most are built before it is over, and a
@@ -51,9 +75,7 @@ export interface RoundStart {
  * when they were made in line, so a round is refused for the same reason in the same order.
  *
  * The look at the ledger leaves with the last reads of the account, and stands only while it is the
- * newest thing the round knows. An answer from a later ledger can hold what the account did in
- * between: a transaction that used the sequence number, or a call it signed and somebody else sent,
- * which moves its XLM without one. So the round then looks again.
+ * newest thing the round knows. After that the round looks again.
  */
 export function startRound(source: string, destination: string, network: Network): RoundStart {
   const issuance = startIssuanceRead(source, network);
@@ -61,6 +83,8 @@ export function startRound(source: string, destination: string, network: Network
   let early: { at: number; look: Promise<LedgerLook> } | null = null;
   return {
     onEntries: (entries) => {
+      // Building reads the accounts it sponsors, so its look waits to leave beside that.
+      if (entries.numSponsoring > 0) return;
       early = { at: Date.now(), look: ahead(lookAtLedger(entries, network)) };
     },
     mergeProblems,
@@ -68,7 +92,7 @@ export function startRound(source: string, destination: string, network: Network
     look: async (state) => {
       if (early && Date.now() - early.at < LOOK_COUNTS_FOR_MS) {
         const look = await early.look;
-        if (look.ledger >= newestLedgerShown(network)) return look;
+        if (isNewest(look, network)) return look;
       }
       return lookAtLedger(state, network);
     },

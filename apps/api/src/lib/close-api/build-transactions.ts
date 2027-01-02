@@ -96,7 +96,7 @@ import {
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { readTokensAgain } from "@/lib/close-api/read-account";
 import { assertNothingTaken, confirmTokenBalances } from "@/lib/close-api/state-drift";
-import { lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
+import { confirmIfLater, lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { reservesOf } from "@/lib/stellar/sponsorship";
@@ -367,13 +367,14 @@ export async function buildCloseTransactions(
   const nonClaimableSponsoredEntries = accountState.sponsoredEntries.filter(
     (e) => e.kind !== "claimable_balance"
   );
-  const [{ sequence, latest }, issuance, sponsorshipAffordability] = await Promise.all([
+  const [look, issuance, sponsorshipAffordability] = await Promise.all([
     round.look?.(accountState) ?? lookAtLedger(accountState, network),
     round.issuance?.(accountState) ?? assessIssuance(accountState.address, network, issuer.deps),
     accountState.sponsorshipEnumerationIncomplete
       ? Promise.resolve({ revocable: [], unverifiedOwners: [], unaffordableOwners: new Map() })
       : assessSponsorshipAffordability(accountState.address, nonClaimableSponsoredEntries, network),
   ]);
+  const { sequence, latest } = look;
   const issuanceBlockers = assessIssuanceBlockers(issuance, issuer.acknowledged ?? false);
   if (issuanceBlockers.length > 0) {
     throw new CloseBuildError(issuanceBlockers[0]!.code, messageOf(issuanceBlockers[0]!), 422);
@@ -873,6 +874,10 @@ export async function buildCloseTransactions(
       )
     )
   );
+
+  // The last read. What came after the first look, such as a position that turned out to be gone,
+  // may come from a ledger in which the account holds something else.
+  await confirmIfLater(accountState, look, network);
 
   // A listed exchange's memo type is the registry's; any other destination's is the caller's.
   const exchange = lookupExchange(destinationAddress, network);
