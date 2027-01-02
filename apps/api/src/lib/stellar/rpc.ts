@@ -300,6 +300,14 @@ export function pinnedRpcProvider(network: Network): ProviderEndpoint {
   return entry?.probing.settled?.endpoint ?? rpcProviders(network)[0]!;
 }
 
+const newestLedgerKey = (url: URL): string => `newest-ledger:${String(url)}`;
+
+/** The newest ledger any answer of its RPC provider has shown this request, 0 when none has. */
+export function newestLedgerShown(network: Network): number {
+  const key = newestLedgerKey(new URL(pinnedRpcProvider(network).url));
+  return (currentProviderPins()?.get(key) as number | undefined) ?? 0;
+}
+
 const ledgerKey = (network: Network): string => `ledger:${network}`;
 
 /**
@@ -791,7 +799,7 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   const client = server.httpClient;
   const post = client.post.bind(client) as (...args: unknown[]) => Promise<RpcResponse>;
   const url = String(server.serverURL);
-  const newestKey = `newest-ledger:${url}`;
+  const newestKey = newestLedgerKey(server.serverURL);
   const provider = `${url}\n${JSON.stringify(opts?.provider?.headers)}`;
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);

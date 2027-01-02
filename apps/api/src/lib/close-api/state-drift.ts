@@ -110,7 +110,8 @@ export function findStateDrift(state: AccountEntries, live: LiveLedger): string 
 }
 
 /**
- * Confirms the enumerated state against the ledger over RPC and returns the sequence to build on.
+ * Confirms the enumerated state against the ledger over RPC, and returns the sequence to build on
+ * with the ledger it holds in, 0 when the answer does not say.
  * Throws `AccountStateChangedError` on any disagreement and `LiveReadError` when the read fails.
  * With `gateLateRpc`, a disagreement from an RPC still behind the snapshot is that same failed
  * read: the provider has not reached the state, which says nothing about the account.
@@ -123,7 +124,7 @@ export async function confirmLedgerState(
   state: AccountEntries,
   server: Pick<ReturnType<typeof getRpcServer>, "getLedgerEntries">,
   gateLateRpc = false
-): Promise<string> {
+): Promise<{ sequence: string; ledger: number }> {
   const live = await readLiveLedger(server, state);
   const { latestLedger } = live;
   const { snapshotLedger } = state;
@@ -131,7 +132,7 @@ export async function confirmLedgerState(
     latestLedger === undefined || snapshotLedger === undefined ? 0 : latestLedger - snapshotLedger;
   if (age > MAX_PROVIDER_GAP_LEDGERS) throw new UpstreamError("unavailable", "horizon");
   const drift = findStateDrift(state, live);
-  if (drift === null) return state.sequence;
+  if (drift === null) return { sequence: state.sequence, ledger: latestLedger ?? 0 };
   if (gateLateRpc && age < 0) throw new LiveReadError(LIVE_LEDGER_LABEL);
   throw new AccountStateChangedError(drift);
 }
@@ -161,10 +162,10 @@ export async function confirmTokenBalances(
 }
 
 /**
- * Refuses the round when it finds nothing left of a balance it read a moment ago. No read of a round
- * comes from before its account, so what the account's own transactions had moved was gone by the
- * first one. Something else took this since: a call the account signed and a relayer sent, say, which
- * may have put it into a position the round no longer looks for.
+ * Refuses the round when it finds nothing left of a balance it read a moment ago. No balance of a
+ * round comes from before its account, so what the account's own transactions had moved was gone by
+ * the first one. Something else took this since: a call the account signed and a relayer sent, say,
+ * which may have put it into a position the round no longer looks for.
  */
 export function assertStillHeld(asset: string, before: bigint, now: bigint): void {
   if (before > 0n && now <= 0n) throw new AccountStateChangedError(`${asset} is gone`);

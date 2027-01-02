@@ -103,13 +103,14 @@ export async function assessIssuance(
 /**
  * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
  * comes from, which is not known yet: the returned function, called once the account has been read,
- * asks again when that turned out to be another one, or when the early read failed. With a ledger it
- * asks again also when the early answer comes from before it: the account may have issued since.
+ * asks again when that turned out to be another one, or when the early read failed. It asks again too
+ * unless the early answer says it comes from the ledger given or a later one: the account may have
+ * issued since.
  */
 export function startIssuanceRead(
   source: string,
   network: Network
-): (since?: number) => Promise<IssuanceSummary | null> {
+): (since: number) => Promise<IssuanceSummary | null> {
   const provider = (): string =>
     pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
   const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
@@ -119,10 +120,11 @@ export function startIssuanceRead(
   const onLedger = (ledger: number): void => {
     oldest = Math.min(oldest, ledger);
   };
+  const noted = { onLedger, onLedgerMissing: () => onLedger(0) };
   const early = ahead(
-    assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), onLedger }) })
+    assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), ...noted }) })
   );
-  return (since = 0) => {
+  return (since) => {
     if (provider() !== asked) return ahead(ask());
     return ahead(early.then((summary) => (oldest < since ? ask() : summary), ask));
   };

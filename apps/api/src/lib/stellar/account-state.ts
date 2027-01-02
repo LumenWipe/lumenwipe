@@ -554,6 +554,9 @@ async function finishTokenReads(
   }
 }
 
+/** How long before a round's positions OctoPos may have been asked about them. */
+const OCTOPOS_AHEAD_FOR_MS = 1_000;
+
 /**
  * With `buildsNothing`, every read that needs only the address starts at once. A round that builds
  * reads in order: the account's body, then its collections and its positions, then its tokens.
@@ -586,18 +589,20 @@ export async function readAccountStateFrom(
       ? (options.referenceLedger ?? (() => rpcReferenceLedger(network)))()
       : Promise.resolve(null)
   );
-  // OctoPos's snapshot is older than the account whenever it is asked for, so nothing is lost by
-  // asking a round's before the body.
-  const octoPosAnswer =
+  // OctoPos's snapshot is older than the account whenever it is asked for, so a round asks for it
+  // before the body. A body that took long gets a newer one.
+  const octoPos =
     options.buildsNothing || network === "testnet"
-      ? undefined
-      : fetchOctoPosPortfolio(address, defiDeps.octopos);
+      ? null
+      : { askedAt: Date.now(), answer: fetchOctoPosPortfolio(address, defiDeps.octopos) };
+  const octoPosAnswer = (): ReturnType<typeof fetchOctoPosPortfolio> | undefined =>
+    octoPos && Date.now() - octoPos.askedAt < OCTOPOS_AHEAD_FOR_MS ? octoPos.answer : undefined;
   const detectPositions = (): Detection =>
     ahead(
       Promise.all([
         resolveDefiPositions(address, network, {
           ...defiDeps,
-          octoPosAnswer,
+          octoPosAnswer: octoPosAnswer(),
           mustFinish: !options.buildsNothing,
         }),
         (options.ledgerCloseTime ?? (() => readLedgerCloseTime(network)))(),
