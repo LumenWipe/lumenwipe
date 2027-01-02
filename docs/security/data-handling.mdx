@@ -63,6 +63,11 @@ The API keeps no record of a close in progress. What it does keep is in Firestor
 | Usage                   | Per key owner and UTC day: the number of requests, per route and per key, and the number refused with `429` per key. Separately, per day, request counts to each upstream provider, with no account data.                                                                                                                              | `apps/api/src/metering/usage-store.ts#FirestoreUsageStore`                    |
 | Used sign-in challenges | For each sign-in challenge exchanged for a session: the SHA-256 of its nonce (a contract account's) or of its message (a wallet's) and when the challenge expires. No address.                                                                                                                                                         | `apps/api/src/integrator/used-challenge-store.ts#FirestoreUsedChallengeStore` |
 
+After an instance has submitted a transaction, it remembers in memory which account it was for and which ledger took
+it, so that the next round of a close does not rest on an older answer
+(`apps/api/src/lib/stellar/rpc.ts#noteTransactionLedger`). That counts for a minute. It leaves the memory with the
+next transaction the instance submits after that, or when the instance ends, and is written nowhere.
+
 The API's own rate limiter counts requests per API key, or per client address for a request without a valid key,
 in the memory of the instance that served it for the length of the throttle window, and writes neither to
 Firestore (`apps/api/src/auth/rate-limiter.ts#clientIdentity`, `apps/api/src/app.module.ts`). Signing in to

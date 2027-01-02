@@ -373,7 +373,8 @@ provider in the configured Horizon-compatible list, on testnet and on mainnet, i
 headers the API reads: the account (`subentry_count`, `flags`, signers, thresholds, sequence, balances, data and
 sponsorship counts), offers by seller and by sponsor, claimable balances by claimant and by sponsor, accounts by
 sponsor, account operations, strict-send paths and asset statistics by issuer, that an unknown account answers 404,
-and `Latest-Ledger` on the three routes a snapshot is judged by. Every record of a list by sponsor has to name the
+and `Latest-Ledger` on the three routes a snapshot is judged by and on the asset statistics, which a round takes
+only from the account's ledger or a later one. Every record of a list by sponsor has to name the
 sponsor asked for, because the API counts no other. The records come from what each network currently holds, not
 from pinned fixtures, so a testnet reset cannot break it. An account that pays for others is found among the
 holders of the network's USDC, a list the API itself does not read. Mainnet is read as a read-only fixture. The
