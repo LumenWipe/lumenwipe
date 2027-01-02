@@ -118,12 +118,13 @@ describe("a refusal keeps its text whoever raises it", () => {
   });
 
   test("a live read names what it read in the request's language", () => {
-    const error = new LiveReadError(text("live.balance", { code: "USDC" }));
-    expect(error.message).toBe(
-      "The USDC balance could not be read from the network. Retry in a moment."
+    const what = text("live.destinationTrustline", { code: "USDC", destination: "GABC" });
+    expect(new LiveReadError(what).message).toBe(
+      "The USDC trustline of GABC could not be read from the network. Retry in a moment."
     );
-    expect(
-      render(text("live.readFailed", { what: text("live.balance", { code: "USDC" }) }), "es")
-    ).toBe("No fue posible leer el saldo de USDC desde la red. Vuelve a intentarlo en un momento.");
+    expect(render(text("live.readFailed", { what }), "es")).toBe(
+      "No fue posible leer la trustline de USDC de GABC desde la red. " +
+        "Vuelve a intentarlo en un momento."
+    );
   });
 });

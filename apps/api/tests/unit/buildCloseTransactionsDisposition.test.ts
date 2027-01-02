@@ -12,6 +12,8 @@ import {
 import { AssetRouteLostError } from "@/lib/utils/errors";
 import type { AccountState, Trustline } from "@lumenwipe/types";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
+import { MissingTransferDestinationError } from "@/lib/close-api/decisions";
+import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { ledgerEntries, ledgerRpcServer } from "./fixtures/ledger-trustlines";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
@@ -48,7 +50,7 @@ function trustline(over: Partial<Trustline> = {}): Trustline {
   };
 }
 
-function accountState(): AccountState {
+function accountState(trustlines = [trustline()]): AccountState {
   return {
     address: SOURCE,
     network: "testnet",
@@ -57,11 +59,11 @@ function accountState(): AccountState {
     dataEntries: [],
     signers: [{ key: SOURCE, weight: 1, type: "ed25519_public_key" }],
     thresholds: { low: 0, med: 1, high: 1 },
-    numSubEntries: 1,
+    numSubEntries: trustlines.length,
     numSponsoring: 0,
     sponsoredBy: null,
     authImmutable: false,
-    trustlines: [trustline()],
+    trustlines,
     openOffers: [],
     poolShares: [],
     claimableBalances: [],
@@ -72,9 +74,6 @@ function accountState(): AccountState {
     defiPositionsWarnings: [],
   };
 }
-
-// A live trustline balance read that mirrors the scan-time balance: the asset is
-// funded, so the close must dispose of it (it cannot just be removed).
 
 afterEach(() => {
   mock.restore();
@@ -152,6 +151,71 @@ function routeAt(destMin: string): PathResult {
     },
   };
 }
+
+test("close build › each line goes as its own answer says, in the account's order, and all are removed", async () => {
+  const lineOf = (code: string, balance: string): Trustline =>
+    trustline({ asset: `${code}:${ISSUER}`, code, balance });
+  const lines = [
+    lineOf("FIRST", "1.0000000"),
+    lineOf("BACK", "2.0000000"),
+    lineOf("EMPTY", "0.0000000"),
+    lineOf("LAST", "3.0000000"),
+  ];
+  const asked = spyOn(pathFinding, "fetchConversionPath").mockImplementation(
+    async (fromAsset, amount) => ({
+      kind: "route",
+      path: { fromAsset, toAsset: "native", path: [], estimatedReceive: amount, destMin: amount },
+    })
+  );
+  spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
+    ledgerRpcServer(SOURCE, ledgerEntries({}))
+  );
+  const { transactions } = await buildCloseTransactions(
+    ALL_ON,
+    accountState(lines),
+    DEST,
+    { [`FIRST:${ISSUER}`]: "convert", [`BACK:${ISSUER}`]: "issuer", [`LAST:${ISSUER}`]: "convert" },
+    "testnet"
+  );
+  expect(asked.mock.calls.map(([asset, amount]) => [asset.split(":")[0], amount])).toEqual([
+    ["FIRST", "1.0000000"],
+    ["LAST", "3.0000000"],
+  ]);
+  const ops = opsOf(transactions[0]!.xdr);
+  const spent = ops.flatMap((o) => {
+    if (o.type === "payment") return [[o.asset.getCode(), o.amount]];
+    return o.type === "pathPaymentStrictSend"
+      ? [[o.sendAsset.getCode(), o.sendAmount, o.destMin]]
+      : [];
+  });
+  expect(spent).toEqual([
+    ["FIRST", "1.0000000", "1.0000000"],
+    ["BACK", "2.0000000"],
+    ["LAST", "3.0000000", "3.0000000"],
+  ]);
+  expect(ops.filter((o) => o.type === "changeTrust")).toHaveLength(lines.length);
+});
+
+test("close build › a transfer with nowhere to go is refused before any route is judged", async () => {
+  spyOn(pathFinding, "fetchConversionPath").mockRejectedValue(
+    new UpstreamError("unavailable", "paths")
+  );
+  spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
+    ledgerRpcServer(SOURCE, ledgerEntries({}))
+  );
+  const [sold, sent] = ["SOLD", "SENT"].map((code) =>
+    trustline({ asset: `${code}:${ISSUER}`, code })
+  );
+  await expect(
+    buildCloseTransactions(
+      ALL_ON,
+      accountState([sold!, sent!]),
+      DEST,
+      { [sold!.asset]: "convert", [sent!.asset]: "transfer" },
+      "testnet"
+    )
+  ).rejects.toThrow(MissingTransferDestinationError);
+});
 
 test("close build › a conversion is refused when the route no longer clears the minimum the plan showed", async () => {
   spyOn(pathFinding, "fetchConversionPath").mockResolvedValue(routeAt("4.9999999"));

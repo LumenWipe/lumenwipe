@@ -25,7 +25,7 @@ import { deriveDecisionPoints, assetDecisionId } from "@/lib/close-api/decisions
 import * as rpcModule from "@/lib/stellar/rpc";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { authorizationOf } from "./fixtures/trustline";
-import { ledgerRpcServer, mirrorSnapshot } from "./fixtures/ledger-trustlines";
+import { ledgerRpcServer, mirrorSnapshot, type LineSpec } from "./fixtures/ledger-trustlines";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
 import { poolIdOf, poolShare, poolState, withPools } from "./fixtures/liquidity-pools";
@@ -345,13 +345,16 @@ describe("the pool round", () => {
   });
   afterEach(() => mock.restore());
 
-  function serve(pools: Parameters<typeof withPools>[0]): void {
+  function serve(
+    pools: Parameters<typeof withPools>[0],
+    othersLines: Record<string, LineSpec> = {}
+  ): void {
     spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
       ledgerRpcServer(
         SOURCE,
         withPools(
           pools,
-          mirrorSnapshot(SOURCE, () => snapshot)
+          mirrorSnapshot(SOURCE, () => snapshot, othersLines)
         )
       )
     );
@@ -438,6 +441,37 @@ describe("the pool round", () => {
     await expect(
       buildCloseTransactions(ALL_ON, state, DEST, { [USDC]: "transfer" }, "testnet")
     ).rejects.toThrow(/requires the account to send it to/);
+  });
+
+  test("a transfer needs room for what the pool pays in and what the line already holds", async () => {
+    const receiver = Keypair.random().publicKey();
+    // The pool pays 50 into a line that holds 10.
+    const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
+    const state = makeState({
+      numSubEntries: 3,
+      trustlines: [line(USDC, "10.0000000")],
+      poolShares: [poolShare(XLM_USDC, "70.0000000")],
+    });
+    snapshot = state.trustlines;
+    const buildWithRoomFor = (limit: bigint): Promise<unknown> => {
+      serve([XLM_USDC], { [`${receiver}|${USDC}`]: { balance: 0n, limit } });
+      const answers = [{ [USDC]: "transfer" as const }, { [USDC]: receiver }] as const;
+      const [dispositions, destinations] = answers;
+      return buildCloseTransactions(
+        ALL_ON,
+        state,
+        DEST,
+        dispositions,
+        "testnet",
+        null,
+        {},
+        destinations
+      );
+    };
+    expect(await buildWithRoomFor(600_000_000n)).toMatchObject({ requiresAnotherCall: true });
+    await expect(buildWithRoomFor(599_999_999n)).rejects.toMatchObject({
+      code: "transfer_destination_unusable",
+    });
   });
 
   test("an account that cannot pay the pool round itself is refused, sponsor or not", async () => {

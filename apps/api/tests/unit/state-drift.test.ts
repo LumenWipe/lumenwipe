@@ -10,7 +10,6 @@ import * as issuance from "@/lib/close-api/issuance-preflight";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
 import {
-  assertNothingTaken,
   assertStillHeld,
   confirmLedgerState,
   confirmTokenBalances,
@@ -372,30 +371,18 @@ describe("confirmTokenBalances", () => {
   });
 });
 
-test("a token that is gone, or any part of a classic asset, is a change of state", () => {
-  for (const [before, now, tokenGoesOn, classicGoesOn] of [
-    [0n, 0n, true, true],
-    [0n, 5n, true, true],
-    [5n, 5n, true, true],
-    [1n, 5n, true, true],
-    [5n, 4n, true, false],
-    [5n, 1n, true, false],
-    [1n, 0n, false, false],
-    [5n, 0n, false, false],
+test("a token that is gone is a change of state, and one of which less is left is not", () => {
+  for (const [before, now] of [
+    [0n, 0n],
+    [0n, 5n],
+    [5n, 5n],
+    [1n, 5n],
+    [5n, 1n],
   ] as const) {
-    const goesOn = (check: typeof assertStillHeld): boolean => {
-      try {
-        check("it", before, now);
-        return true;
-      } catch (e) {
-        expect(e).toBeInstanceOf(AccountStateChangedError);
-        return false;
-      }
-    };
-    expect([goesOn(assertStillHeld), goesOn(assertNothingTaken)]).toEqual([
-      tokenGoesOn,
-      classicGoesOn,
-    ]);
+    expect(() => assertStillHeld("it", before, now)).not.toThrow();
+  }
+  for (const before of [1n, 5n]) {
+    expect(() => assertStillHeld("it", before, 0n)).toThrow(AccountStateChangedError);
   }
 });
 

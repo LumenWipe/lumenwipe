@@ -1375,11 +1375,6 @@
     {
       "code": "service_unavailable",
       "status": 503,
-      "message": "The USDC balance could not be read from the network. Retry in a moment."
-    },
-    {
-      "code": "service_unavailable",
-      "status": 503,
       "message": "The claimable balances could not be read from the network. Retry in a moment."
     },
     {
