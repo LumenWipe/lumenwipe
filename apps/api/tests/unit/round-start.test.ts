@@ -250,7 +250,7 @@ describe("a whole round whose account the ledger does not confirm", () => {
     return [await codeOf(inRequestContext(() => close())), looks];
   }
 
-  test("is refused when it has moved on and Horizon does not show it yet", async () => {
+  test("is refused when it has moved on though Horizon does not show it yet", async () => {
     const moved = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
     expect(await refusal((body) => rpcAnswer(body, moved))).toEqual(["state_changed", 1]);
   });

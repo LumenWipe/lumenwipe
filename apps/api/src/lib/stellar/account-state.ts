@@ -276,9 +276,9 @@ export interface AccountReadOptions {
    *  alongside the rest). The analysis asks for it; a close round's re-read does not. */
   recentCloseActivity?: boolean;
   /** The caller shows what it reads and builds nothing from it. Positions and tokens are then read
-   *  beside the account instead of after it, RPC reads may start before the provider's health check
-   *  has answered, and a detection that failed is an unconfirmed result instead of a failed read.
-   *  Default false; see `readAccountStateFrom`. */
+   *  beside the account instead of after it, an RPC answer may be a few ledgers older than what the
+   *  provider's health check saw, and a detection that failed is an unconfirmed result instead of a
+   *  failed read. Default false; see `readAccountStateFrom`. */
   buildsNothing?: boolean;
   /** Where the account is read from when every Horizon-compatible provider is down. Used only with
    *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
