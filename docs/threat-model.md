@@ -168,6 +168,11 @@ forward) still pays the amount that was valid at co-sign time.
 | The shared mediator is funded to its base reserve only and holds no spendable surplus, so a successful drain has nothing to forward beyond dust                                                                                                                                                                                                                                                                    | Operational | Planned for mainnet, where the mediator is not deployed yet ([monitoring plan](/monitoring-plan), Section 1). The testnet mediator holds friendbot XLM above it | Not testable in code; the balance-floor monitor below is what detects a breach                                                         |
 | A balance-floor check on the mediator, scheduled hourly,, and a forward check that fires when a transaction debits the mediator by more than the merge credited ([`service-accounts.ts`](https://github.com/LumenWipe/lumenwipe/blob/main/apps/api/scripts/monitors/service-accounts.ts), `.github/workflows/onchain-monitors.yml`)                                                                                | Detection   | Running on testnet. Planned for mainnet: the monitored account list gains the mainnet mediator when it is deployed                                              | `apps/api/tests/unit/service-account-monitors.test.ts`                                                                                 |
 
+A forward of less than the merge delivers leaves the difference in the mediator, a surplus for the next drain and
+a loss for the user who was closing. The forward's amount is fixed when its transaction is built, so XLM that
+reaches the account while the user signs is such a difference. `forwardLeavesBalanceBehind` refuses to co-sign one
+of more than 0.01 XLM, against the same balance read at co-sign time.
+
 No code-level control closes the window today. The checks in code raise the bar for the active case and the time bound caps how long it stays open, and on
 mainnet the funding policy bounds it. On testnet the mediator holds friendbot XLM, which has no
 value, so the window is accepted there as is. The balance-floor monitor compares against the base reserve

@@ -3,7 +3,7 @@ import { Transaction } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASES, type Network } from "@/config/networks";
 import { isValidGAddress } from "@/lib/utils/validation";
 import { AccountNotFoundError } from "@/lib/utils/errors";
-import { forwardExceedsMergedBalance } from "./mediator-validation";
+import { forwardExceedsMergedBalance, forwardLeavesBalanceBehind } from "./mediator-validation";
 import {
   envelopeMemoProblem,
   envelopeMemoSatisfiesAccountRule,
@@ -136,6 +136,9 @@ export class MediatorSigningService {
     }
     if (forwardExceedsMergedBalance(transfer.amount, mergedBalance, Number(tx.fee))) {
       fail("forward_amount_exceeds_balance", text("relay.forwardExceedsBalance"), 400);
+    }
+    if (forwardLeavesBalanceBehind(transfer.amount, mergedBalance, Number(tx.fee))) {
+      fail("state_changed", text("relay.balanceGrew"), 409);
     }
 
     tx.sign(mediatorKeypair);

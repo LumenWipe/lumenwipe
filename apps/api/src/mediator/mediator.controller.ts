@@ -40,6 +40,11 @@ export class MediatorController {
     "transaction_expired",
     "invalid_body",
   ])
+  @ApiErrorResponse(
+    409,
+    "The account received XLM after the transaction was built, which the forward would leave behind.",
+    ["state_changed"]
+  )
   @ApiErrorResponse(422, "The forward's memo does not meet the destination's memo rule.", [
     "memo_required",
     "unsupported_memo_type",

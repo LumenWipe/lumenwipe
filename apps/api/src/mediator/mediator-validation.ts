@@ -1,4 +1,11 @@
+import { MAX_MEDIATOR_LEFTOVER_STROOPS } from "@/config/constants";
 import { xlmToStroops } from "@/lib/utils/amounts";
+
+/** What the merge (op0) delivers into the mediator: the whole native balance, since the reserves
+ *  are freed as the account is deleted, minus the transaction's fee. */
+function deliveredStroops(mergedNativeBalanceLumens: string, txFeeStroops: number): bigint {
+  return BigInt(xlmToStroops(mergedNativeBalanceLumens)) - BigInt(txFeeStroops);
+}
 
 /**
  * True when the mediator forward payment (op1) would send out more than the account
@@ -24,7 +31,26 @@ export function forwardExceedsMergedBalance(
   mergedNativeBalanceLumens: string,
   txFeeStroops: number
 ): boolean {
-  const forward = BigInt(xlmToStroops(forwardAmountLumens));
-  const delivered = BigInt(xlmToStroops(mergedNativeBalanceLumens)) - BigInt(txFeeStroops);
-  return forward > delivered;
+  return (
+    BigInt(xlmToStroops(forwardAmountLumens)) >
+    deliveredStroops(mergedNativeBalanceLumens, txFeeStroops)
+  );
+}
+
+/**
+ * True when the merge (op0) would deliver more than the forward payment (op1) sends on, by more
+ * than `MAX_MEDIATOR_LEFTOVER_STROOPS`. The forward's amount is fixed when the transaction is
+ * built, so XLM that reaches the account while the user signs would stay in the mediator. Like the
+ * bound above, it is checked against the balance at co-sign time: what arrives between the co-sign
+ * and the ledger is not seen.
+ */
+export function forwardLeavesBalanceBehind(
+  forwardAmountLumens: string,
+  mergedNativeBalanceLumens: string,
+  txFeeStroops: number
+): boolean {
+  const left =
+    deliveredStroops(mergedNativeBalanceLumens, txFeeStroops) -
+    BigInt(xlmToStroops(forwardAmountLumens));
+  return left > MAX_MEDIATOR_LEFTOVER_STROOPS;
 }

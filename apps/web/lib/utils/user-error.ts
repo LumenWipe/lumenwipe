@@ -82,6 +82,8 @@ export const KEPT_ROUND_TIMED_OUT: Notice = { key: "keptRoundTimedOut" };
 /** A partly signed transaction passed its time limit before it had enough signing weight. */
 export const PENDING_ROUND_EXPIRED: Notice = { key: "pendingRoundExpired" };
 export const MERGE_CONFIRM_EXPIRED: Notice = { key: "mergeConfirmExpired" };
+/** The relay account did not sign: the account received XLM the prepared payment does not carry. */
+export const RELAY_BALANCE_GREW: Notice = { key: "relayBalanceGrew" };
 /** A run whose signer the screen dropped, stopped before its next signature. */
 export const SIGNER_RELEASED: Notice = { key: "signerReleased" };
 
@@ -516,6 +518,7 @@ const SCOPED: ReadonlySet<string> = new Set([
   "declinedTransaction",
   "verificationFailed",
   "walletTimedOut",
+  "relayBalanceGrew",
 ]);
 
 /**

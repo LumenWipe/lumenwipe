@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { requestMediatorCosignature } from "@/lib/stellar/mediator";
-import { ApiRequestError } from "@/lib/utils/user-error";
+import { ApiRequestError, closeFailureMessage } from "@/lib/utils/user-error";
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -27,4 +27,14 @@ test("a refused co-signature throws the API's error and returns no envelope", as
   expect(error).toBeInstanceOf(ApiRequestError);
   expect(error).toMatchObject({ status: 422, code: "mediator_refused" });
   expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/mainnet/mediator/sign");
+});
+
+test("a forward that would leave what the account received since is said as such, with a retry", async () => {
+  fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+    json({ error: { code: "state_changed", message: "This account received XLM." } }, 409)
+  );
+  const error = await requestMediatorCosignature("USER-SIGNED", "mainnet").catch((e: unknown) => e);
+  expect(closeFailureMessage(error, "before-submit", [])).toEqual({
+    parts: [{ key: "relayBalanceGrew" }, { key: "safeToRetry" }],
+  });
 });

@@ -45,7 +45,8 @@ interface Fakes {
 const DEFAULTS: Fakes = {
   keypair: MEDIATOR,
   configuredPublic: MEDIATOR.publicKey(),
-  balance: "100.0000000",
+  // What the transaction of `buildXdr` forwards, and its fee.
+  balance: "50.0000400",
   memoRequired: false,
 };
 
@@ -322,7 +323,7 @@ describe("sign: structure", () => {
   });
 
   test("S6g a forward of 10000000 stroops is accepted", async () => {
-    const { controller } = await makeController();
+    const { controller } = await makeController({ balance: "1.0000400" });
     const transaction = buildXdr({
       ops: [merge(MEDIATOR.publicKey()), pay({ amount: "1.0000000" })],
     });
@@ -440,6 +441,23 @@ describe("sign: balance bound", () => {
       "forward_amount_exceeds_balance",
       "Forward amount exceeds the merged balance"
     );
+  });
+
+  test("S9d a forward that would leave what the account received since is refused", async () => {
+    const { controller } = await makeController({ balance: "50.0100401" });
+    await expectFail(
+      controller.sign("testnet", { transaction: buildXdr() }),
+      409,
+      "state_changed",
+      "This account received XLM after the transaction was prepared. Nothing was submitted. " +
+        "Request a new one and sign it again."
+    );
+  });
+
+  test("S9e a forward that leaves 0.01 XLM is accepted", async () => {
+    const { controller } = await makeController({ balance: "50.0100400" });
+    const out = await controller.sign("testnet", { transaction: buildXdr() });
+    expect(typeof out.transaction).toBe("string");
   });
 
   test("S9b a forward equal to the balance minus the transaction fee is accepted", async () => {

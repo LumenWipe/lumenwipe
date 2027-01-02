@@ -214,7 +214,7 @@ describe("mediator", () => {
       port,
       defaultClock,
       {
-        readNativeBalance: async () => ({ nativeBalanceLumens: "100.0000000" }),
+        readNativeBalance: async () => ({ nativeBalanceLumens: "50.0000400" }),
         readMemoRequired: async () => false,
       }
     );

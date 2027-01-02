@@ -42,6 +42,14 @@ export const RELAY_MESSAGES = {
     () => "Forward amount exceeds the merged balance",
     () => "El monto reenviado supera el saldo del merge"
   ),
+  "relay.balanceGrew": message(
+    () =>
+      "This account received XLM after the transaction was prepared. Nothing was submitted. " +
+      "Request a new one and sign it again.",
+    () =>
+      "Esta cuenta recibió XLM después de que se preparó la transacción. No se envió nada. " +
+      "Pide una nueva y vuelve a firmarla."
+  ),
   "relay.mustExpire": message(
     ({ seconds }: { seconds: number }) => `The transaction must expire within ${seconds} seconds.`,
     ({ seconds }) => `La transacción debe vencer en ${seconds} segundos como máximo.`

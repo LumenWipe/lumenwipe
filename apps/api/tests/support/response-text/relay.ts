@@ -92,7 +92,7 @@ function mediatorService(keys: Keys = USABLE, reads: Reads = {}): MediatorSignin
   };
   const accounts = {
     readNativeBalance: async () => {
-      const balance = reads.balance ?? "100.0000000";
+      const balance = reads.balance ?? "50.0000400";
       if (balance instanceof Error) throw balance;
       return { nativeBalanceLumens: balance };
     },
@@ -305,6 +305,8 @@ export const RELAY_TEXT_SCENARIOS: Record<string, () => unknown> = {
     sign(relayXdr(), mediatorService(USABLE, { balance: new AccountNotFoundError(USER) })),
   "relay.sign.forwardExceedsBalance": () =>
     sign(relayXdr(), mediatorService(USABLE, { balance: "10.0000000" })),
+  "relay.sign.balanceGrew": () =>
+    sign(relayXdr(), mediatorService(USABLE, { balance: "1000.0000000" })),
   "relay.sign.cosigned": () => sign(relayXdr()),
   "relay.check.exchange": () => check(TEXT_EXCHANGE),
   "relay.check.directExchange": () => check(DIRECT_EXCHANGE),
