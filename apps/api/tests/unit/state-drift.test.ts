@@ -400,6 +400,15 @@ test("a token that is gone, or any part of a classic asset, is a change of state
 });
 
 describe("readLiveLedger", () => {
+  const offers = Array.from({ length: RPC_LEDGER_KEY_LIMIT }, (_, i) => ({
+    id: String(i + 1),
+    selling: `USDC:${ISSUER}`,
+    buying: "native",
+    amount: "1.0000000",
+    price: "1",
+  }));
+  const oneKeyTooMany = state({ numSubEntries: offers.length, openOffers: offers });
+
   test("reads every entry of a plan within the key limit in one call", async () => {
     const server = ledgerServer(() => fullLedger());
     await readLiveLedger(server, fullState());
@@ -408,23 +417,24 @@ describe("readLiveLedger", () => {
 
   test("chunks the keys beyond the limit", async () => {
     expect(RPC_LEDGER_KEY_LIMIT).toBe(200);
-    const offers = Array.from({ length: RPC_LEDGER_KEY_LIMIT }, (_, i) => ({
-      id: String(i + 1),
-      selling: `USDC:${ISSUER}`,
-      buying: "native",
-      amount: "1.0000000",
-      price: "1",
-    }));
     const server = ledgerServer(() => [
       accountLedgerEntry(SOURCE, { ...agreeing, numSubEntries: offers.length }),
       ...offers.map((o) =>
         offerLedgerEntry(SOURCE, BigInt(o.id), USDC, Asset.native(), 10_000_000n)
       ),
     ]);
-    const enumerated = state({ numSubEntries: offers.length, openOffers: offers });
-    const live = await readLiveLedger(server, enumerated);
+    const live = await readLiveLedger(server, oneKeyTooMany);
     expect(server.calls).toEqual([RPC_LEDGER_KEY_LIMIT, 1]);
-    expect(findStateDrift(enumerated, live)).toBeNull();
+    expect(findStateDrift(oneKeyTooMany, live)).toBeNull();
+  });
+
+  test.each([
+    [1_000, 1_001],
+    [1_001, 1_000],
+  ])("is as old as its oldest chunk, read from ledgers %d and %d", async (first, second) => {
+    const answers = [first, second].map((latestLedger) => ({ entries: [], latestLedger }));
+    const server = fakeRpcServer({ getLedgerEntries: () => Promise.resolve(answers.shift()!) });
+    expect((await readLiveLedger(server, oneKeyTooMany)).latestLedger).toBe(1_000);
   });
 
   test("a failed read is a retryable error, never an unchanged account", async () => {

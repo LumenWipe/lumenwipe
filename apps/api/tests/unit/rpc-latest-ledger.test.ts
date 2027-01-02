@@ -1,10 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
+import { Contract, type rpc } from "@stellar/stellar-sdk";
 import { inRequestContext } from "../support/request-context";
 import { healthAnswer, latestLedger } from "../support/rpc-fixtures";
 import { fakeRpcServer } from "../support/rpc-server";
 import { fakeFetch } from "../support/fetch";
 import { RPC_FALLBACKS, RPC_HEADERS, RPC_URLS } from "@/config/networks";
-import { pinRpcProvider, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
+import {
+  getRpcServer,
+  newestLedgerShown,
+  pinRpcProvider,
+  readLatestLedger,
+  resetRpcProviders,
+} from "@/lib/stellar/rpc";
 import { providerFailoverCount, resetProviderFailoverCount } from "@/lib/stellar/provider-failover";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 
@@ -74,6 +81,36 @@ afterEach(() => {
   RPC_FALLBACKS.testnet = realFallbacks;
   RPC_HEADERS.testnet = realHeaders;
   resetRpcProviders();
+});
+
+const ENTRY = new Contract(
+  "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA"
+).getFootprint();
+
+const askForEvents = (server: rpc.Server): Promise<unknown> =>
+  server.getEvents({ startLedger: 1, filters: [] });
+
+test.each<[string, (server: rpc.Server) => Promise<unknown>]>([
+  ["ledger entries", (server) => server.getLedgerEntries(ENTRY)],
+  ["events", askForEvents],
+  ["the provider's health", (server) => server.getHealth()],
+])("the newest ledger of a request counts the answers about %s", async (_what, ask) => {
+  RPC_URLS.testnet = A;
+  RPC_FALLBACKS.testnet = [];
+  let ledger = 700;
+  globalThis.fetch = fakeFetch(() => {
+    const result = { ...healthAnswer(ledger), entries: [], events: [] };
+    return Response.json({ jsonrpc: "2.0", id: 1, result });
+  });
+  await inRequestContext(async () => {
+    const server = getRpcServer("testnet");
+    expect(newestLedgerShown("testnet")).toBe(Infinity);
+    await ask(server);
+    expect(newestLedgerShown("testnet")).toBe(700);
+    ledger = 699;
+    await askForEvents(server);
+    expect(newestLedgerShown("testnet")).toBe(700);
+  });
 });
 
 test("a provider answering unhealthy, or failing its health read, is passed over by the probe", async () => {
