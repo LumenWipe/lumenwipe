@@ -68,8 +68,8 @@ export class HealthController {
       "requests the provider refused with 429 since this process started - a rising value is " +
       "the signal to point PATH_ROUTING_API_* at a provider with more headroom. The second is " +
       "how many DeFi-position reads fell back to a direct on-chain sweep because OctoPos was " +
-      "unavailable, unrecognizable, not tracking the address, or answered without a snapshot " +
-      "time. `octoposConfigured` is a plain " +
+      "unconfigured, unavailable or unrecognizable, or answered without a snapshot time. That it " +
+      "does not track an address is its usual answer and is not counted. `octoposConfigured` is a plain " +
       "deploy-time fact - false means OCTOPOS_API_URL_MAINNET was never set on this revision, " +
       "so every mainnet DeFi read is degrading by design, not because OctoPos is having an " +
       "outage. All three are weeks-early operational signals, not something discovered from a " +

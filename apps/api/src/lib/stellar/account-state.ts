@@ -44,7 +44,7 @@ import {
   resolveDefiPositions,
   type ResolveDefiPositionsDeps,
 } from "@/lib/defi-positions/resolve-defi-positions";
-import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
+import { askOctoPos } from "@/lib/defi-positions/octopos-http";
 import { enrichDefiPositions, knownTokensFor } from "@/lib/defi-positions/enrich";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { parseLedgerCloseTime } from "./claim-predicates";
@@ -639,8 +639,8 @@ export async function readAccountStateFrom(
   const octoPos =
     options.buildsNothing || network === "testnet"
       ? null
-      : { askedAt: Date.now(), answer: fetchOctoPosPortfolio(address, defiDeps.octopos) };
-  const octoPosAnswer = (): ReturnType<typeof fetchOctoPosPortfolio> | undefined =>
+      : { askedAt: Date.now(), answer: askOctoPos(address, defiDeps.octopos) };
+  const octoPosAnswer = (): ReturnType<typeof askOctoPos> | undefined =>
     octoPos && Date.now() - octoPos.askedAt < OCTOPOS_AHEAD_FOR_MS ? octoPos.answer : undefined;
   const detectPositions = (): Detection =>
     ahead(

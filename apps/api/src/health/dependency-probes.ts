@@ -23,6 +23,7 @@ import {
   upstreamGetJson,
   type UpstreamErrorKind,
 } from "@/lib/stellar/upstream-client";
+import { timed } from "@/lib/stellar/upstream-metrics";
 import { withTimeout } from "@/lib/utils/with-timeout";
 
 export const PROBE_TIMEOUT_MS = 3_000;
@@ -98,8 +99,8 @@ async function defiProbe(): Promise<Array<UpstreamErrorKind | null>> {
   // The body is discarded, and the address is a public issuer rather than anyone's wallet.
   const read = fetchOctoPosPortfolio(WELL_KNOWN_ISSUERS.mainnet, octopos);
   try {
-    const result = await withTimeout(read, PROBE_TIMEOUT_MS, "timed out");
-    return [result.ok ? null : "unavailable"];
+    const result = await timed("defi", withTimeout(read, PROBE_TIMEOUT_MS, "timed out"));
+    return [result.ok || result.reason === "untracked" ? null : "unavailable"];
   } catch {
     return ["timeout"];
   }

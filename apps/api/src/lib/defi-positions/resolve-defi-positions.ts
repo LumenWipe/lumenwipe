@@ -11,10 +11,13 @@
  * the rest of it.
  *
  * On mainnet the direct read starts beside OctoPos, not after it. OctoPos keeps data only for the
- * addresses subscribed to it, and the API subscribes none, so an analysis or a plan drops the request
- * and goes on as soon as the direct read has finished. OctoPos is waited for when there is a key,
- * which may have subscriptions of its own, when the caller builds a round, when the direct read
- * failed and when the registry is out of date.
+ * addresses subscribed to it, and the API subscribes none. So, without an API key, which may have
+ * subscriptions of its own:
+ * - Once OctoPos has said that it does not track the account, nothing asks it again for ten minutes
+ *   (`askOctoPos`) and the direct read decides, also for a round that builds.
+ * - An analysis or a plan goes on as soon as the direct read has finished, and leaves the answer it
+ *   asked for to arrive later. It waits for it when the direct read failed and when the registry is
+ *   out of date. A round that builds always waits for it.
  *
  * When OctoPos turns out to track the account, both count. The snapshot can be two minutes old, so
  * the ledger has the last word on every contract it shows a position at, and OctoPos adds the
@@ -43,23 +46,18 @@ import { Logger } from "@nestjs/common";
 import type { DefiPosition, DefiPositionsResult, Network } from "@lumenwipe/types";
 import { isRegistryFresh } from "@/lib/contract-registry";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { timed } from "@/lib/stellar/upstream-metrics";
 import { ahead } from "@/lib/utils/ahead";
 import { describeError } from "@/lib/utils/errors";
 import { withTimeout } from "@/lib/utils/with-timeout";
-import { NO_LONGER_NEEDED } from "@/lib/stellar/upstream-metrics";
 import { completePositionsFromLedger, type CompletePositionsDeps } from "./complete-positions";
-import {
-  fetchOctoPosPortfolio,
-  OCTOPOS_DROPPED,
-  type OctoPosDeps,
-  type OctoPosResult,
-} from "./octopos-http";
+import { askOctoPos, type OctoPosDeps, type OctoPosResult } from "./octopos-http";
 import { namesUnmappedProtocol, normalizeOctoPosPortfolio } from "./octopos-adapter";
 import { detectDefiPositionsViaDirectRead, type DirectReadDeps } from "./testnet-direct-read";
 
 export interface ResolveDefiPositionsDeps {
   octopos: OctoPosDeps;
-  /** OctoPos's answer, when a caller that waits for it has asked already. */
+  /** What `askOctoPos` gives, when a caller that waits for it has asked already. */
   octoPosAnswer?: Promise<OctoPosResult>;
   directRead?: DirectReadDeps;
   /** The ledger reads that complete an indexer's LP positions; defaults to the network's RPC. */
@@ -209,26 +207,21 @@ function withLedgerPositions(
   };
 }
 
-/** What OctoPos answers, or `dropped` when it was cut before it did: the direct read decides then.
- *  A round is never without the answer, so it can refuse for a position that only OctoPos reports and
- *  that a plan did not show. With an API key a plan waits for it too. */
+/** What OctoPos answers, or null when the direct read decides without it. A round waits for what it
+ *  asks, so it can refuse for a position that only OctoPos reports and that a plan did not show. With
+ *  an API key a plan waits for it too. */
 function octoPosAnswer(
   address: string,
   directRead: Promise<DefiPositionsResult>,
   { octopos, octoPosAnswer: asked, mustFinish }: ResolveDefiPositionsDeps
-): Promise<OctoPosResult> {
-  if (octopos.apiKey || mustFinish) return asked ?? fetchOctoPosPortfolio(address, octopos);
-  const drop = new AbortController();
-  const answer = fetchOctoPosPortfolio(address, octopos, drop.signal);
+): Promise<OctoPosResult | null> {
+  const answer = asked ?? askOctoPos(address, octopos);
+  if (octopos.apiKey || mustFinish) return timed("defi", answer);
   const ledgerFirst = directRead.then(
-    () => {
-      if (!isRegistryFresh()) return answer;
-      drop.abort(NO_LONGER_NEEDED);
-      return OCTOPOS_DROPPED;
-    },
+    () => (isRegistryFresh() ? null : answer),
     () => answer
   );
-  return Promise.race([answer, ledgerFirst]);
+  return timed("defi", Promise.race([answer, ledgerFirst]));
 }
 
 export async function resolveDefiPositions(
@@ -256,10 +249,10 @@ export async function resolveDefiPositions(
   };
 
   const fetched = await octoPosAnswer(address, directRead, deps);
-  if (!fetched.ok) {
-    const { reason, detail } = fetched;
-    return reason === "dropped" ? fromLedger() : degrade(`${reason}: ${detail}`);
-  }
+  // An account OctoPos does not track has no confirmed snapshot either, and positions-gate.ts judges
+  // it as it does an outage. But nothing failed: that is what OctoPos usually answers.
+  if (!fetched || (!fetched.ok && fetched.reason === "untracked")) return fromLedger();
+  if (!fetched.ok) return degrade(`${fetched.reason}: ${fetched.detail}`);
 
   let normalized: DefiPositionsResult;
   try {
@@ -268,13 +261,7 @@ export async function resolveDefiPositions(
     const message = err instanceof Error ? err.message : String(err);
     return degrade(`unrecognizable response: ${message}`);
   }
-  // OctoPos's genuine "not-tracked" carries the same "no confirmed snapshot" status as an
-  // outage (positions-gate.ts already gates both identically), so it gets the same shot at a
-  // direct-read confirmation rather than a hard blocker with no on-chain check ever attempted.
-  if (normalized.source === "not-tracked") {
-    return degrade("not-tracked by OctoPos");
-  }
-  // Any other answer without a snapshot time confirms as little. One that names a position is left
+  // An answer without a snapshot time confirms no more than that. One that names a position is left
   // to the gate, which holds the close; one that names nothing leaves the ledger to decide, unless
   // it lists a protocol the ledger read does not cover: then the user is asked as well.
   const namesNothing =

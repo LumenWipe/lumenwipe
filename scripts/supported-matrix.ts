@@ -488,7 +488,7 @@ export const ENVIRONMENT: Record<EnvApp, Record<string, EnvironmentFacts>> = {
       false
     ),
     OCTOPOS_API_KEY: optional(
-      "Raises OctoPos to its authenticated rate tier, and makes every mainnet analysis and plan wait for its answer",
+      "Raises OctoPos to its authenticated rate tier, and makes every mainnet analysis, plan and round wait for its answer",
       true
     ),
     STELLARINDEX_API_KEY: optional(

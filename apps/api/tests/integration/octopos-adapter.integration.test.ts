@@ -9,18 +9,30 @@ import { normalizeOctoPosPortfolio } from "@/lib/defi-positions/octopos-adapter"
 const RUN_INTEGRATION = !!process.env.LUMENWIPE_RUN_INTEGRATION;
 
 const OCTOPOS_MAINNET_URL = "https://api-octopos-mainnet.untangled.finance";
-// A real mainnet address confirmed (by manual curl during development of #146) to hold no
-// DeFi positions - this is a canary for upstream contract drift, not a positions-parsing test.
+// A real mainnet address that holds no DeFi positions and that OctoPos does not track, like every
+// account the API reads - this is a canary for upstream contract drift, not a positions-parsing test.
 const CLEAN_ADDRESS = "GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3";
 
 test.skipIf(!RUN_INTEGRATION)(
-  "the live OctoPos portfolio shape still normalizes without throwing",
+  "the live OctoPos answer still says it does not track an address, and still normalizes",
   async () => {
-    const result = await fetchOctoPosPortfolio(CLEAN_ADDRESS, { baseUrl: OCTOPOS_MAINNET_URL });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
+    let raw: unknown;
+    const keepsTheAnswer = async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ): Promise<Response> => {
+      const res = await fetch(input, init);
+      raw = await res.clone().json();
+      return res;
+    };
 
-    const normalized = normalizeOctoPosPortfolio(result.raw, CLEAN_ADDRESS, "mainnet");
+    const result = await fetchOctoPosPortfolio(CLEAN_ADDRESS, {
+      baseUrl: OCTOPOS_MAINNET_URL,
+      fetch: Object.assign(keepsTheAnswer, { preconnect: fetch.preconnect }),
+    });
+    expect(result).toMatchObject({ ok: false, reason: "untracked" });
+
+    const normalized = normalizeOctoPosPortfolio(raw, CLEAN_ADDRESS, "mainnet");
     expect(normalized.address).toBe(CLEAN_ADDRESS);
     expect(Array.isArray(normalized.positions)).toBe(true);
     expect(Array.isArray(normalized.unrecognizedPositions)).toBe(true);

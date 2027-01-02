@@ -538,6 +538,91 @@ test("OctoPos is asked again for an account that took a second or more to answer
   }
 });
 
+test("a round asks OctoPos nothing once an analysis has heard that it does not track the account", async () => {
+  const clock = virtualTime();
+  try {
+    let asked = 0;
+    const octopos = fakeFetch(async () => {
+      asked++;
+      await after(600, undefined);
+      return Response.json({ positions: [], source: "not-tracked", timestamp: null });
+    });
+    const read = async (takes: number, buildsNothing: boolean): Promise<number> => {
+      const { deps } = stubProvider(accountBody());
+      const slowHorizon = fakeFetch(async (url, init) => {
+        if (url.endsWith(ADDRESS)) await after(takes, undefined);
+        return deps.fetch(url, init);
+      });
+      const startedAt = clock.elapsed();
+      await readAccountStateFrom(
+        ADDRESS,
+        "mainnet",
+        { ...deps, fetch: slowHorizon },
+        {
+          octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+          directRead: { registryEntries: [] },
+        },
+        { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+      );
+      return clock.elapsed() - startedAt;
+    };
+    expect(await read(100, true)).toBe(100);
+    await after(600, undefined);
+    // Neither beside the account nor after one that took more than a second.
+    for (const takes of [100, 1_500]) expect(await read(takes, false)).toBe(takes);
+    expect(asked).toBe(1);
+  } finally {
+    clock.restore();
+  }
+});
+
+test.each([
+  ["before the round has heard", 700],
+  ["after it", 2_400],
+])(
+  "a round keeps hearing what OctoPos reports when an older answer that knew of nothing arrives %s",
+  async (_when, older) => {
+    const clock = virtualTime();
+    try {
+      let asked = 0;
+      const octopos = fakeFetch(async () => {
+        if (++asked === 1) {
+          await after(older, undefined);
+          return Response.json({ positions: [], source: "not-tracked", timestamp: null });
+        }
+        await after(300, undefined);
+        const positions = [{ protocol: "fxdao", type: "VAULT_OF_TOMORROW" }];
+        return Response.json({
+          positions,
+          source: "snapshot",
+          timestamp: new Date().toISOString(),
+        });
+      });
+      const read = (buildsNothing: boolean) =>
+        readAccountStateFrom(
+          ADDRESS,
+          "mainnet",
+          stubProvider(accountBody()).deps,
+          {
+            octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+            directRead: { registryEntries: [] },
+          },
+          { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+        );
+      const shown = await read(true);
+      expect(shown.defiPositions?.unrecognizedPositions).toEqual([]);
+      for (const pause of [500, 5_000]) {
+        await after(pause, undefined);
+        const round = await read(false);
+        expect(round.defiPositions?.unrecognizedPositions).toHaveLength(1);
+      }
+      expect(asked).toBe(3);
+    } finally {
+      clock.restore();
+    }
+  }
+);
+
 test("a round hears of everything in the account that its state holds, but the tokens", async () => {
   const [cosigner, pool] = [Keypair.random().publicKey(), "ab".repeat(32)];
   const body = accountBody({
