@@ -16,7 +16,7 @@ import { copy, copyIn, E2E_LOCALE } from "./copy";
 const RISK_ACCEPTED_KEY = "lumenwipe_risk_accepted";
 
 /**
- * Dismisses the beta-risk notice, worded in `locale`.
+ * Dismisses the risk notice, worded in `locale`.
  *
  * Waits rather than probing. A bare `isVisible()` does not auto-wait, so it can run before the
  * notice hydrates and return false - leaving the overlay up, silently intercepting clicks on
@@ -32,7 +32,9 @@ export async function dismissRiskModal(page: Page, locale: Locale = E2E_LOCALE):
   );
   if (accepted) return;
 
-  const notice = page.getByRole("heading", { name: copyIn(locale, "LumenWipe is in beta") });
+  const notice = page.getByRole("heading", {
+    name: copyIn(locale, "Closing an account cannot be undone"),
+  });
 
   // Only this wait is allowed to fail quietly, for a page that has no notice.
   await notice.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});

@@ -20,8 +20,7 @@ const en = {
     recoveredShort: "recovered on mainnet",
   },
   risk: {
-    title: "LumenWipe is in beta",
-    permanent: "Closing an account cannot be undone.",
+    title: "Closing an account cannot be undone",
     rest: "Before you sign, we show you each step and you check where your XLM goes.",
     whatWorks: "See what works today",
     works: [
@@ -71,8 +70,7 @@ const es: ShellCopy = {
     recoveredShort: "recuperados en mainnet",
   },
   risk: {
-    title: "LumenWipe está en beta",
-    permanent: "Cerrar una cuenta no se puede deshacer.",
+    title: "Cerrar una cuenta no se puede deshacer",
     rest: "Antes de firmar te mostramos cada paso y revisas a dónde va tu XLM.",
     whatWorks: "Ver qué funciona hoy",
     works: [

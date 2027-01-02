@@ -64,9 +64,7 @@ export default function RiskDisclaimerModal({ children }: { children: ReactNode 
             {T.title}
           </DialogTitle>
           <DialogBody className="space-y-3 px-6 pt-3 pb-2 text-base leading-relaxed">
-            <DialogDescription className="text-fg-muted">
-              <span className="font-semibold text-white">{T.permanent}</span> {T.rest}
-            </DialogDescription>
+            <DialogDescription className="text-fg-muted">{T.rest}</DialogDescription>
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-2 font-semibold text-accent [&::-webkit-details-marker]:hidden">
                 {T.whatWorks}
