@@ -252,21 +252,26 @@ describe("an early look at the account", () => {
   });
 
   test.each([
-    { shown: 200, outcome: "100" },
-    { shown: 201, outcome: "AccountStateChangedError" },
-  ])("from ledger 200, when another answer came from $shown: $outcome", async (played) => {
-    resetRpcProviders();
-    let ledger = HOLDS_NOTHING;
-    globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
-    await inRequestContext(async () => {
-      const round = startRound(HOLDER, DEST, "testnet");
-      round.onEntries(account());
-      expect(await outcomeOf(round.look(account()))).toBe("100");
-      ledger = { ...MOVED, number: played.shown };
-      await readLatestLedger(getRpcServer("testnet"));
-      expect(await outcomeOf(round.look(account()))).toBe(played.outcome);
-    });
-  });
+    { shown: 200, lists: 200, outcome: "100" },
+    { shown: 201, lists: 200, outcome: "AccountStateChangedError" },
+    { shown: 200, lists: 201, outcome: "AccountStateChangedError" },
+  ])(
+    "from ledger 200, with another answer from $shown and the account's lists from $lists: $outcome",
+    async ({ shown, lists, outcome }) => {
+      resetRpcProviders();
+      let ledger = HOLDS_NOTHING;
+      globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
+      const holder = { ...account(), snapshotLedger: lists };
+      await inRequestContext(async () => {
+        const round = startRound(HOLDER, DEST, "testnet");
+        round.onEntries(holder);
+        expect(await outcomeOf(round.look(holder))).toBe("100");
+        ledger = { ...MOVED, number: shown };
+        await readLatestLedger(getRpcServer("testnet"));
+        expect(await outcomeOf(round.look(holder))).toBe(outcome);
+      });
+    }
+  );
 
   test("names the newest ledger there is by then, not the one the round began on", async () => {
     resetRpcProviders();
@@ -286,8 +291,12 @@ describe("the last look before a merge", () => {
   const LATER = { ...HOLDS_NOTHING, number: 201 };
 
   /** How it ends, and how often it asked the ledger for the account, when the round looked at ledger
-   *  `looked` and something it read after that came from `later`. */
-  async function lastLook(looked: number, later: LedgerState): Promise<[unknown, number]> {
+   *  `looked`, something it read after that came from `later` and the account's lists from `lists`. */
+  async function lastLook(
+    looked: number,
+    later: LedgerState,
+    lists: number | null = 200
+  ): Promise<[unknown, number]> {
     resetRpcProviders();
     let looks = 0;
     globalThis.fetch = fakeFetch((url, init) => {
@@ -296,7 +305,8 @@ describe("the last look before a merge", () => {
     });
     return inRequestContext(async () => {
       await readLatestLedger(getRpcServer("testnet"));
-      const outcome = await confirmIfLater(account(), { ledger: looked }, "testnet").then(
+      const holder = { ...account(), snapshotLedger: lists ?? undefined };
+      const outcome = await confirmIfLater(holder, { ledger: looked }, "testnet").then(
         () => "goes on",
         (error: unknown) => (error as Error).name
       );
@@ -318,8 +328,16 @@ describe("the last look before a merge", () => {
     ]);
   });
 
-  test("is another one when the first did not say its ledger", async () => {
-    expect(await lastLook(NaN, { ...LATER, xlm: 90 })).toEqual(["AccountStateChangedError", 1]);
+  test("is another one when the account's own lists are from a later ledger", async () => {
+    const taken = { ...LATER, number: 200, xlm: 90 };
+    expect(await lastLook(200, taken, 201)).toEqual(["AccountStateChangedError", 1]);
+    expect(await lastLook(201, taken, 201)).toEqual(["goes on", 0]);
+  });
+
+  test("is another one when the first did not say its ledger, or the lists theirs", async () => {
+    const taken = { ...LATER, number: 200, xlm: 90 };
+    expect(await lastLook(NaN, taken)).toEqual(["AccountStateChangedError", 1]);
+    expect(await lastLook(200, taken, null)).toEqual(["AccountStateChangedError", 1]);
   });
 });
 
@@ -423,6 +441,19 @@ describe("what the account has issued, asked for beside the account", () => {
       expect(asked).toHaveLength(requests);
     }
   );
+
+  test.each([
+    { age: 999, requests: 1, answer: null },
+    { age: 1_000, requests: 2, answer: SOMETHING },
+  ])("an answer asked for $age ms before the build: $requests", async (played) => {
+    const asked = horizonFrom(200);
+    const now = new Date();
+    setSystemTime(now);
+    const { issuance } = startRound(HOLDER, DEST, "testnet");
+    setSystemTime(new Date(now.getTime() + played.age));
+    expect(await issuance(readFrom(200))).toEqual(played.answer);
+    expect(asked).toHaveLength(played.requests);
+  });
 
   test("an answer is as old as its oldest page", async () => {
     const pages = [

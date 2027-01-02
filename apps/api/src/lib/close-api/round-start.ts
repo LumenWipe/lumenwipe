@@ -36,11 +36,15 @@ export async function lookAtLedger(entries: AccountEntries, network: Network): P
   return { ...confirmed, latest };
 }
 
-/** Whether `look` is the newest thing the request knows. An answer from a later ledger can hold what
- *  the account did in between: a transaction that used its sequence number, or a call it signed and
- *  somebody else sent, which moves its XLM without one. */
-const isNewest = (look: Pick<LedgerLook, "ledger">, network: Network): boolean =>
-  look.ledger >= newestLedgerShown(network);
+/** Whether `look` is the newest thing the request knows, the account's own lists included. An answer
+ *  from a later ledger, or from nobody knows which, can hold what the account did in between: a
+ *  transaction that used its sequence number, or a call it signed and somebody else sent, which moves
+ *  its XLM without one. */
+const isNewest = (
+  look: Pick<LedgerLook, "ledger">,
+  { snapshotLedger = Infinity }: AccountEntries,
+  network: Network
+): boolean => look.ledger >= Math.max(newestLedgerShown(network), snapshotLedger);
 
 /**
  * Holds the entries to the ledger once more when something read since `look` came from a later one.
@@ -52,12 +56,14 @@ export async function confirmIfLater(
   look: Pick<LedgerLook, "ledger">,
   network: Network
 ): Promise<void> {
-  if (!isNewest(look, network)) await holdToLedger(entries, network);
+  if (!isNewest(look, entries, network)) await holdToLedger(entries, network);
 }
 
-/** How long a look stands for the round that is being read. Most are built before it is over, and a
- *  slower one looks again. */
-export const LOOK_COUNTS_FOR_MS = 1_000;
+/** How long an answer asked for early stands for the round that is being read. Most are built before
+ *  it is over, and a slower one asks again. */
+export const EARLY_ANSWER_COUNTS_FOR_MS = 1_000;
+
+const stillCounts = (askedAt: number): boolean => Date.now() - askedAt < EARLY_ANSWER_COUNTS_FOR_MS;
 
 /** The reads of a round that builds, and that need less than the whole account. */
 export interface RoundStart {
@@ -75,9 +81,11 @@ export interface RoundStart {
  * when they were made in line, so a round is refused for the same reason in the same order.
  *
  * The look at the ledger leaves with the last reads of the account, and stands only while it is the
- * newest thing the round knows. After that the round looks again.
+ * newest thing the round knows. After that the round looks again. Nothing in the account shows what
+ * it has issued, so only its age tells whether that answer still counts.
  */
 export function startRound(source: string, destination: string, network: Network): RoundStart {
+  const startedAt = Date.now();
   const issuance = startIssuanceRead(source, network);
   const mergeProblems = startMergePreflight(source, destination, network);
   let early: { at: number; look: Promise<LedgerLook> } | null = null;
@@ -88,11 +96,12 @@ export function startRound(source: string, destination: string, network: Network
       early = { at: Date.now(), look: ahead(lookAtLedger(entries, network)) };
     },
     mergeProblems,
-    issuance: ({ snapshotLedger }) => issuance(snapshotLedger ?? Infinity),
+    issuance: ({ snapshotLedger = Infinity }) =>
+      issuance(stillCounts(startedAt) ? snapshotLedger : Infinity),
     look: async (state) => {
-      if (early && Date.now() - early.at < LOOK_COUNTS_FOR_MS) {
+      if (early && stillCounts(early.at)) {
         const look = await early.look;
-        if (isNewest(look, network)) return look;
+        if (isNewest(look, state, network)) return look;
       }
       return lookAtLedger(state, network);
     },
