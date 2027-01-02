@@ -14,6 +14,8 @@ import { fakeFetch } from "../support/fetch";
 const SELLER = Keypair.random().publicKey();
 const CLAIMANT = Keypair.random().publicKey();
 const SPONSOR = Keypair.random().publicKey();
+const HOLDER = Keypair.random().publicKey();
+const PAYER = Keypair.random().publicKey();
 const LINKS = { next: { href: "https://provider.example/next?cursor=2" } };
 
 const OFFER = {
@@ -42,6 +44,9 @@ const ACCOUNT = {
   num_sponsoring: 0,
   num_sponsored: 0,
 };
+/** A holder of the asset, whose line another account pays for. */
+const LINE = { asset_type: "credit_alphanum4", sponsor: PAYER };
+const SPONSORED = { ...ACCOUNT, account_id: HOLDER, balances: [LINE], num_sponsored: 1 };
 const ASSET = {
   num_claimable_balances: 0,
   num_liquidity_pools: 0,
@@ -68,9 +73,11 @@ function healthy(path: string): Answer {
     return { body: page({ type: "payment", source_account: SELLER }), hasLatestLedger: false };
   }
   if (path.startsWith("/accounts/")) return null;
+  if (path.startsWith("/accounts?asset=")) return withHeader(page(SPONSORED));
   if (path.startsWith("/accounts?sponsor=")) {
-    return withHeader(page({ ...ACCOUNT, account_id: SELLER }));
+    return withHeader(path.includes(PAYER) ? page(SPONSORED) : page());
   }
+  if (path.startsWith("/offers?sponsor=")) return withHeader(page());
   if (path.startsWith("/offers")) return withHeader(page(OFFER));
   if (path.startsWith("/claimable_balances")) return withHeader(page(BALANCE));
   if (path.startsWith("/assets")) return withHeader(page(ASSET));
@@ -108,9 +115,11 @@ test("a missing required field reads as a diff naming route, field and type", as
 });
 
 test("an account listed by sponsor without its address is drift", async () => {
+  const nameless: Partial<typeof SPONSORED> = { ...SPONSORED };
+  delete nameless.account_id;
   const unnamed = provider((path) =>
     path.startsWith("/accounts?sponsor=")
-      ? { body: page(ACCOUNT), hasLatestLedger: true }
+      ? { body: page(nameless), hasLatestLedger: true }
       : undefined
   );
   expect(await checkProviderContract("testnet", unnamed.get)).toEqual([
@@ -142,7 +151,7 @@ test.each([
 
 test("an empty collection is a finding, never a skip", async () => {
   const broken = provider((path) =>
-    path.startsWith("/offers") ? { body: page(), hasLatestLedger: true } : undefined
+    path.startsWith("/offers?limit") ? { body: page(), hasLatestLedger: true } : undefined
   );
   expect(await checkProviderContract("testnet", broken.get)).toEqual([
     "/offers: no record to check against",
@@ -154,7 +163,6 @@ test.each([
   ["/claimable_balances?claimant", "/claimable_balances?claimant="],
   ["/claimable_balances?sponsor", "/claimable_balances?sponsor="],
   ["/offers?sponsor", "/offers?sponsor="],
-  ["/accounts?sponsor", "/accounts?sponsor="],
 ])("%s may be emptied by live data between requests", async (_, prefix) => {
   const emptied = provider((path) =>
     path.startsWith(prefix) ? { body: page(), hasLatestLedger: true } : undefined
@@ -210,22 +218,128 @@ test("an emptied derived route still needs Latest-Ledger where a snapshot reads 
   ]);
 });
 
-test("the sponsor routes run on the sponsor, or on the claimant when there is none", async () => {
-  const sponsored = provider();
-  await checkProviderContract("mainnet", sponsored.get);
-  expect(sponsored.paths).toContain(`/claimable_balances?sponsor=${SPONSOR}&limit=1`);
-  expect(sponsored.paths).toContain(`/offers?sponsor=${SPONSOR}&limit=1`);
-  expect(sponsored.paths).toContain(`/accounts?sponsor=${SPONSOR}&order=asc&limit=200`);
+/** The lists by sponsor the check asked for, as the API asks for them. */
+const listsBySponsor = (paths: string[]): string[] => paths.filter((p) => p.includes("?sponsor="));
 
-  const unsponsored: Partial<typeof BALANCE> = { ...BALANCE };
-  delete unsponsored.sponsor;
-  const plain = provider((path) =>
-    path.startsWith("/claimable_balances")
-      ? { body: page(unsponsored), hasLatestLedger: true }
+test("each list by sponsor is asked about someone a record of its own kind names", async () => {
+  const offerPayer = Keypair.random().publicKey();
+  const offer = { ...OFFER, sponsor: offerPayer };
+  const sponsored = provider((path) =>
+    path.startsWith("/offers?")
+      ? {
+          body: path.includes("limit=200&order=desc") ? page(OFFER, offer) : page(offer),
+          hasLatestLedger: true,
+        }
       : undefined
   );
+  expect(await checkProviderContract("mainnet", sponsored.get)).toEqual([]);
+  expect(listsBySponsor(sponsored.paths)).toEqual([
+    `/claimable_balances?sponsor=${SPONSOR}&order=asc&limit=200`,
+    `/accounts?sponsor=${PAYER}&order=asc&limit=200`,
+    `/offers?sponsor=${offerPayer}&order=asc&limit=200`,
+  ]);
+});
+
+test("without such a record a list is asked about someone else, for its page alone", async () => {
+  const unsponsored: Partial<typeof BALANCE> = { ...BALANCE };
+  delete unsponsored.sponsor;
+  const plain = provider((path) => {
+    if (path.startsWith("/claimable_balances?limit")) {
+      return { body: page(unsponsored), hasLatestLedger: true };
+    }
+    if (path.startsWith("/claimable_balances?sponsor="))
+      return { body: page(), hasLatestLedger: true };
+    if (!path.startsWith("/accounts?asset=")) return undefined;
+    return { body: page({ ...ACCOUNT, account_id: HOLDER }), hasLatestLedger: true };
+  });
   expect(await checkProviderContract("mainnet", plain.get)).toEqual([]);
-  expect(plain.paths).toContain(`/claimable_balances?sponsor=${CLAIMANT}&limit=1`);
+  expect(listsBySponsor(plain.paths)).toEqual([
+    `/claimable_balances?sponsor=${CLAIMANT}&order=asc&limit=200`,
+    `/offers?sponsor=${CLAIMANT}&order=asc&limit=200`,
+  ]);
+});
+
+test("the sponsor asked about is the one the fewest holders share", async () => {
+  const [large, small] = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+  const paidBy = (sponsor: string, over: Record<string, unknown> = {}): unknown => ({
+    ...SPONSORED,
+    balances: [{ ...LINE, sponsor }],
+    ...over,
+  });
+  // The small one pays for three entries of one holder, which still is one holder.
+  const holders = [
+    paidBy(large),
+    paidBy(large),
+    paidBy(small, { signers: [{ key: HOLDER, sponsor: small }], sponsor: small }),
+  ];
+  const several = provider((path) => {
+    if (path.startsWith("/accounts?asset="))
+      return { body: page(...holders), hasLatestLedger: true };
+    if (!path.startsWith("/accounts?sponsor=")) return undefined;
+    return { body: page(holders[2]), hasLatestLedger: true };
+  });
+  expect(await checkProviderContract("mainnet", several.get)).toEqual([]);
+  expect(listsBySponsor(several.paths)).toContain(`/accounts?sponsor=${small}&order=asc&limit=200`);
+});
+
+const NOT_THEIRS = "a record does not name the sponsor asked for";
+test.each([
+  ["/claimable_balances?sponsor", { ...BALANCE, sponsor: CLAIMANT }],
+  ["/offers?sponsor", { ...OFFER, sponsor: CLAIMANT }],
+  ["/offers?sponsor", OFFER],
+  ["/accounts?sponsor", { ...SPONSORED, balances: [{ ...LINE, sponsor: CLAIMANT }] }],
+  ["/accounts?sponsor", { ...SPONSORED, balances: [{ asset_type: "native" }] }],
+])(
+  "%s: a provider that ignores the filter, or drops the sponsor, is drift",
+  async (route, record) => {
+    const theirs = route.startsWith("/accounts")
+      ? SPONSORED
+      : route.startsWith("/offers")
+        ? { ...OFFER, sponsor: PAYER }
+        : BALANCE;
+    const broken = provider((path) =>
+      path.startsWith(`${route}=`)
+        ? { body: page(theirs, record), hasLatestLedger: true }
+        : undefined
+    );
+    expect(await checkProviderContract("mainnet", broken.get)).toEqual([`${route}: ${NOT_THEIRS}`]);
+  }
+);
+
+test.each([
+  ["a pool share line", { balances: [{ asset_type: "liquidity_pool_shares" }] }],
+  ["a data entry", { balances: [], data: { a: "eA==" } }],
+])(
+  "an account listed by sponsor for %s, which Horizon does not attribute, is not drift",
+  async (_, held) => {
+    const unattributed = provider((path) =>
+      path.startsWith("/accounts?sponsor=")
+        ? { body: page(SPONSORED, { ...SPONSORED, ...held }), hasLatestLedger: true }
+        : undefined
+    );
+    expect(await checkProviderContract("mainnet", unattributed.get)).toEqual([]);
+  }
+);
+
+test("a list of accounts by sponsor without the account it was found in is drift", async () => {
+  const empty = provider((path) =>
+    path.startsWith("/accounts?sponsor=") ? { body: page(), hasLatestLedger: true } : undefined
+  );
+  expect(await checkProviderContract("testnet", empty.get)).toEqual([
+    "/accounts?sponsor: no record to check against",
+  ]);
+});
+
+test("accounts that others pay for and that name nobody are drift", async () => {
+  const nameless = { ...SPONSORED, balances: [{ asset_type: "credit_alphanum4" }] };
+  const broken = provider((path) =>
+    path.startsWith("/accounts?asset=")
+      ? { body: page(nameless), hasLatestLedger: true }
+      : undefined
+  );
+  expect(await checkProviderContract("testnet", broken.get)).toEqual([
+    "/accounts?asset: a sponsored account names no sponsor",
+  ]);
 });
 
 test.each([
@@ -233,18 +347,22 @@ test.each([
   ["seller", `${SELLER}?x=1`],
   ["claimant", "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA"],
   ["sponsor", "not-an-address"],
+  ["offer's sponsor", "not-an-address"],
+  ["line's sponsor", "../../admin"],
 ])("a discovered %s of %s is refused, never requested or echoed", async (field, value) => {
-  const record =
-    field === "seller"
-      ? { ...OFFER, seller: value }
-      : field === "claimant"
-        ? { ...BALANCE, claimants: [{ destination: value }] }
-        : { ...BALANCE, sponsor: value };
-  const collection = field === "seller" ? "/offers" : "/claimable_balances";
+  const found: Record<string, [route: string, record: unknown]> = {
+    seller: ["/offers?limit", { ...OFFER, seller: value }],
+    claimant: ["/claimable_balances?limit", { ...BALANCE, claimants: [{ destination: value }] }],
+    sponsor: ["/claimable_balances?limit", { ...BALANCE, sponsor: value }],
+    "offer's sponsor": ["/offers?limit", { ...OFFER, sponsor: value }],
+    "line's sponsor": [
+      "/accounts?asset",
+      { ...SPONSORED, balances: [{ ...LINE, sponsor: value }] },
+    ],
+  };
+  const [route, record] = found[field]!;
   const broken = provider((path) =>
-    path.startsWith(`${collection}?limit`)
-      ? { body: page(record), hasLatestLedger: true }
-      : undefined
+    path.startsWith(route) ? { body: page(record), hasLatestLedger: true } : undefined
   );
   const lines = await checkProviderContract("mainnet", broken.get);
   expect(lines.join("\n")).toContain("is not a valid account address");

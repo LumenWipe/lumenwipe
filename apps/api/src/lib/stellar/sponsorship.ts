@@ -1,6 +1,6 @@
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { Logger } from "@nestjs/common";
-import { createDeadline, type Deadline } from "@/common/deadline";
+import { createDeadline, untilOver, type Deadline } from "@/common/deadline";
 import { PATH_ROUTING_API_HEADERS, PATH_ROUTING_API_URLS } from "@/config/networks";
 import type { Network } from "@/config/networks";
 import { SPONSORED_RESERVES_LISTED_MAX } from "@/config/constants";
@@ -93,16 +93,20 @@ function listingDeadline(): Deadline {
   return { ...own, signal: AbortSignal.any([request.signal, own.signal]) };
 }
 
+/** A provider, and the time these reads have with it. */
+type ListingSource = HorizonDeps & { deadline: Deadline };
+
 /** The provider the account snapshot came from when there is one, the primary otherwise: these
- *  reads complete that snapshot, so they never move to another provider on their own. */
-function horizonOf(network: Network, explicit?: HorizonSource): HorizonDeps {
-  const source = explicit ??
+ *  reads complete that snapshot, so they never move to another provider on their own. That is why
+ *  they leave out the source's own retry policy, which is none while another provider can follow. */
+function horizonOf(network: Network, explicit?: HorizonSource): ListingSource {
+  const source: HorizonSource = explicit ??
     pinnedHorizonSource(network) ?? {
       baseUrl: PATH_ROUTING_API_URLS[network],
-      network,
       headers: PATH_ROUTING_API_HEADERS[network],
     };
-  return { ...source, deadline: listingDeadline() };
+  const { baseUrl, headers, fetch } = source;
+  return { baseUrl, network, headers, fetch, deadline: listingDeadline() };
 }
 
 /**
@@ -236,10 +240,17 @@ function ledgerKey(entry: LedgerEntryAsked): xdr.LedgerKey {
 async function sponsoredOnLedger(
   sponsor: string,
   network: Network,
-  entries: LedgerEntryAsked[]
+  entries: LedgerEntryAsked[],
+  deadline: Deadline
 ): Promise<LedgerEntryAsked[]> {
   if (entries.length === 0) return [];
-  const sponsors = await readLedgerSponsors(getRpcServer(network), entries.map(ledgerKey));
+  const sponsors = await untilOver(
+    readLedgerSponsors(getRpcServer(network), entries.map(ledgerKey)),
+    deadline,
+    () => {
+      throw new UpstreamError("timeout", "rpc");
+    }
+  );
   return entries.filter((_, i) => sponsors[i] === sponsor);
 }
 
@@ -285,7 +296,8 @@ export async function enumerateSponsoredEntries(
     ];
     const claimants = balances.reduce((sum, balance) => sum + balance.claimants.length, 0);
     if (claimants + reservesOf(owned) < numSponsoring) {
-      owned.push(...(await sponsoredOnLedger(address, network, accounts.flatMap(entriesUnnamed))));
+      const unnamed = accounts.flatMap(entriesUnnamed);
+      owned.push(...(await sponsoredOnLedger(address, network, unnamed, horizon.deadline)));
     }
     return {
       sponsoredEntries: [
@@ -355,13 +367,18 @@ export async function readSponsoredOwners(
     sponsoredOnLedger(
       sponsor,
       network,
-      unnamed.filter((entry) => asked.has(keyOf(entry)))
+      unnamed.filter((entry) => asked.has(keyOf(entry))),
+      horizon.deadline
     ),
-    mapConcurrent([...sellers], SELLER_READ_CONCURRENCY, (seller) =>
-      horizonGet<HorizonOwner>(`/accounts/${seg(seller)}`, horizon)
-    ),
+    mapConcurrent([...sellers], SELLER_READ_CONCURRENCY, async (seller) => {
+      const owner = await horizonGet<HorizonOwner>(`/accounts/${seg(seller)}`, horizon);
+      // The list has just shown an offer of theirs: an account that is not there is another node's
+      // answer, and not one about who still holds the offer.
+      if (!owner) throw new UpstreamError("bad_response", "horizon");
+      return owner;
+    }),
   ]);
-  for (const owner of unlisted) if (owner) owners.set(owner.account_id, owner);
+  for (const owner of unlisted) owners.set(owner.account_id, owner);
 
   const still = new Set(
     [

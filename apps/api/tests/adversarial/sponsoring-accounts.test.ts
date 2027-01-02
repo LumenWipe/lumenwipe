@@ -1,10 +1,9 @@
 /**
  * Adversarial coverage: sponsoring accounts (docs/architecture.md §17, issue #167).
  *
- * The bulk of this hostile state is already thoroughly covered elsewhere -
- * sponsorship-affordability.test.ts, sponsorship-reconcile.test.ts, sponsorship-io.test.ts, and
- * tx-builder-sponsorship.test.ts - and this file does not duplicate that. It targets the one gap
- * research for #167 found: apps/api/src/lib/close-api/build-transactions.ts calls
+ * The bulk of this hostile state is already thoroughly covered elsewhere - sponsorship.test.ts,
+ * sponsorship-affordability.test.ts and tx-builder-sponsorship.test.ts - and this file does not
+ * duplicate that. It targets the one gap research for #167 found: build-transactions.ts calls
  * `assessSponsorshipAffordability` a second time, independently of `buildPlan()`'s own call, per
  * its own comment ("Live re-read immediately before build... a deliberate, separate call, not a
  * reuse of the plan-time result"). Only the plan-time call site had test coverage before this file -

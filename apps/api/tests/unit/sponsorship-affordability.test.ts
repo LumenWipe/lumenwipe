@@ -60,6 +60,24 @@ test("assessSponsorshipAffordability › exactly enough is enough", async () => 
   expect((await assess([line()])).revocable).toEqual([line()]);
 });
 
+test("assessSponsorshipAffordability › exactly enough is enough for amounts a double cannot hold", async () => {
+  // In doubles, 1.7 - 1.0 - 0.2 is a little under the 0.5 needed.
+  live({
+    [OWNER]: {
+      reserve: reserve("1.7000000", { sellingLiabilities: "0.2000000" }),
+      sponsored: [line()],
+    },
+  });
+  expect((await assess([line()])).revocable).toEqual([line()]);
+  live({
+    [OWNER]: {
+      reserve: reserve("1.6999999", { sellingLiabilities: "0.2000000" }),
+      sponsored: [line()],
+    },
+  });
+  expect((await assess([line()])).unaffordableOwners.get(OWNER)?.shortfallXlm).toBe("0.0000001");
+});
+
 test("assessSponsorshipAffordability › owner with sufficient raw balance but selling liabilities eating the margin → entry is unaffordable", async () => {
   // 1.0 XLM above the minimum, 0.6 of it promised to an open offer: 0.4 is left for the 0.5 needed.
   live({

@@ -40,6 +40,7 @@ import {
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeSorobanDeps, OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
 import { after, fakeClock, fakeProviders, hang, type FakeAnswer } from "./fixtures/fake-providers";
+import { virtualTime } from "./fixtures/virtual-time";
 
 const ADDRESS = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -294,6 +295,32 @@ test("a sponsor's lists without Latest-Ledger are neither a lag verdict nor a fa
   expect(state.snapshotLedger).toBe(110);
   expect(state.sponsorshipEnumerationIncomplete).toBe(false);
   expect(state.sponsoredEntries).toHaveLength(1);
+});
+
+test("a sponsor's list that fails once is asked again of the snapshot's provider, which another one follows", async () => {
+  const clock = virtualTime();
+  const warned = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  try {
+    let failures = 0;
+    const sponsoring = healthy(110, { num_sponsoring: 2 });
+    const owner = { ...accountBody({ num_sponsoring: 0 }), account_id: ISSUER, sponsor: ADDRESS };
+    const fake = fakeProviders({
+      a: (path) => {
+        if (!path.startsWith("/accounts?sponsor=")) return sponsoring(path);
+        failures += 1;
+        return failures === 1 ? down() : { body: { _embedded: { records: [owner] } }, ledger: 110 };
+      },
+      b: healthy(110),
+    });
+    const [a, b] = ["a", "b"].map((host) => ({ baseUrl: `https://${host}`, fetch: fake.fetch }));
+    const state = await read([a!, b!]);
+    expect(state.sponsorshipEnumerationIncomplete).toBe(false);
+    expect(state.sponsoredEntries).toEqual([{ kind: "account", owner: ISSUER }]);
+    expect(fake.callsOn("b")).toHaveLength(0);
+  } finally {
+    warned.mockRestore();
+    clock.restore();
+  }
 });
 
 test("a state change seen by a fresh provider is terminal: the next one is never asked", async () => {

@@ -24,15 +24,25 @@ export const BLOCKER_MESSAGES = {
       `Esta cuenta patrocina ${count(n, "entrada", "entradas")} en otras cuentas. Hay que ` +
       "revocar todos los patrocinios antes de poder hacer el merge de la cuenta."
   ),
+  "blocker.sponsorshipUnknown": message(
+    () =>
+      "What this account sponsors on other accounts could not be read. All sponsorships must be " +
+      "revoked before the account can be merged. Retry in a moment.",
+    () =>
+      "No se pudo leer qué patrocina esta cuenta en otras cuentas. Hay que revocar todos los " +
+      "patrocinios antes de poder hacer el merge de la cuenta. Vuelve a intentarlo en un momento."
+  ),
   "blocker.sponsorshipClaimableBalance": message(
-    () =>
-      "This account sponsors a claimable balance, which cannot be revoked without a " +
-      "cooperating new sponsor. It resolves automatically once a claimant claims the " +
-      "balance - there is no self-service action to take here.",
-    () =>
-      "Esta cuenta patrocina un saldo reclamable, que no se puede revocar sin un nuevo " +
-      "patrocinador que colabore. Se resuelve solo cuando un reclamante reclama el saldo: no " +
-      "hay nada que puedas hacer desde aquí."
+    ({ count: n }: { count: number }) =>
+      `This account sponsors ${plural(n, "a claimable balance", `${n} claimable balances`)}, ` +
+      "which cannot be revoked without a cooperating new sponsor. It resolves automatically " +
+      `once a claimant claims ${plural(n, "the balance", "them")} - there is no self-service ` +
+      "action to take here.",
+    ({ count: n }) =>
+      `Esta cuenta patrocina ${plural(n, "un saldo reclamable", `${n} saldos reclamables`)}, que ` +
+      `no se ${plural(n, "puede", "pueden")} revocar sin un nuevo patrocinador que colabore. Se ` +
+      `resuelve solo cuando un reclamante ${plural(n, "reclama el saldo", "los reclama")}: no hay ` +
+      "nada que puedas hacer desde aquí."
   ),
   "sponsored.account": message(
     () => "an account creation",
@@ -62,6 +72,10 @@ export const BLOCKER_MESSAGES = {
     () => "a claimable balance",
     () => "un saldo reclamable"
   ),
+  "sponsored.entries": message(
+    ({ count: n }: { count: number }) => `${n} entries`,
+    ({ count: n }) => `${n} entradas`
+  ),
   "blocker.sponsorshipUnaffordable": message(
     ({ entry, owner, xlm }: { entry: string; owner: string } & Xlm) =>
       `Revoking sponsorship of ${entry} on ${owner} would ` +
@@ -70,6 +84,15 @@ export const BLOCKER_MESSAGES = {
       `Revocar el patrocinio de ${entry} en ${owner} dejaría esa cuenta por debajo de su saldo ` +
       `mínimo: primero necesita ${xlm} XLM más.`
   ),
+  "blocker.sponsorshipUnaffordableRest": message(
+    ({ count: n, xlm }: { count: number } & Xlm) =>
+      `${plural(n, "1 more account", `${n} more accounts`)} would fall below ` +
+      `${plural(n, "its", "their")} minimum balance the same way - ` +
+      `${plural(n, "it needs", "together they need")} ${xlm} more XLM first.`,
+    ({ count: n, xlm }) =>
+      `${plural(n, "Otra cuenta quedaría", `Otras ${n} cuentas quedarían`)} igual por debajo de su ` +
+      `saldo mínimo: primero ${plural(n, "necesita", "necesitan entre todas")} ${xlm} XLM más.`
+  ),
   "blocker.sponsorshipUnverified": message(
     ({ owner }: { owner: string }) =>
       `${owner}, an account this one sponsors entries on, could not be read, so ` +
@@ -77,6 +100,14 @@ export const BLOCKER_MESSAGES = {
     ({ owner }) =>
       `No se pudo leer ${owner}, una cuenta en la que esta patrocina entradas, así que no se ` +
       "sabe si esos patrocinios se pueden revocar. Vuelve a intentarlo en un momento."
+  ),
+  "blocker.sponsorshipsUnverified": message(
+    ({ count: n }: { count: number }) =>
+      `The ${n} accounts this one sponsors entries on could not be read, so whether those ` +
+      "sponsorships can be revoked is unknown. Retry in a moment.",
+    ({ count: n }) =>
+      `No se pudieron leer las ${n} cuentas en las que esta patrocina entradas, así que no se sabe ` +
+      "si esos patrocinios se pueden revocar. Vuelve a intentarlo en un momento."
   ),
   "blocker.subentriesUnenumerated": message(
     () =>

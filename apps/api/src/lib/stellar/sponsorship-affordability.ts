@@ -6,7 +6,10 @@ import {
   type OwnedEntry,
   type SponsoredOwner,
 } from "@/lib/stellar/sponsorship";
+import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import type { SponsoredEntry } from "@lumenwipe/types";
+
+const BASE_RESERVE = BigInt(xlmToStroops(BASE_RESERVE_XLM.toFixed(7)));
 
 export interface SponsorshipAffordability {
   /** Entries confirmed still live-sponsored by the caller and whose owner can absorb the
@@ -55,19 +58,19 @@ export async function assessSponsorshipAffordability(
   }
 
   for (const [owner, { reserve, sponsored }] of live) {
-    const totalMult = sponsored.reduce((sum, e) => sum + RESERVES_PER_ENTRY[e.kind], 0);
-    const currentMinBalance =
-      (2 + reserve.numSubEntries + reserve.numSponsoring - reserve.numSponsored) * BASE_RESERVE_XLM;
-    const availableBalance =
-      Number(reserve.balanceLumens) - currentMinBalance - Number(reserve.sellingLiabilities);
-    const neededXlm = totalMult * BASE_RESERVE_XLM;
+    const moved = sponsored.reduce((sum, e) => sum + RESERVES_PER_ENTRY[e.kind], 0);
+    const own = 2 + reserve.numSubEntries + reserve.numSponsoring - reserve.numSponsored;
+    const spendable =
+      BigInt(xlmToStroops(reserve.balanceLumens)) -
+      BigInt(xlmToStroops(reserve.sellingLiabilities));
+    const shortfall = BigInt(own + moved) * BASE_RESERVE - spendable;
 
-    if (availableBalance >= neededXlm) {
+    if (shortfall <= 0n) {
       revocable.push(...sponsored);
     } else {
       unaffordableOwners.set(owner, {
         entries: sponsored,
-        shortfallXlm: (neededXlm - availableBalance).toFixed(7),
+        shortfallXlm: stroopsToFixedXlm(shortfall),
       });
     }
   }

@@ -12,6 +12,7 @@ import { Logger } from "@nestjs/common";
 import { SPONSORED_RESERVES_LISTED_MAX } from "@/config/constants";
 import { poolShareTrustlineKey } from "@/lib/stellar/live-ledger";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
+import type { HorizonDeps } from "@/lib/stellar/horizon-http";
 import type { HorizonSource } from "@/lib/stellar/provider-failover";
 import * as providerFailover from "@/lib/stellar/provider-failover";
 import * as rpcModule from "@/lib/stellar/rpc";
@@ -22,7 +23,7 @@ import {
   RESERVES_PER_ENTRY,
 } from "@/lib/stellar/sponsorship";
 import { revokeSponsorshipOps } from "@/lib/stellar/tx-builder/sponsorship";
-import { resetUpstreamHolds } from "@/lib/stellar/upstream-client";
+import { resetUpstreamHolds, UpstreamError } from "@/lib/stellar/upstream-client";
 import type { SponsoredEntry } from "@lumenwipe/types";
 import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch, neverAnswers } from "../support/fetch";
@@ -556,6 +557,27 @@ test("enumerateSponsoredEntries › one failed answer per list is asked again", 
   expect(result.sponsorshipEnumerationIncomplete).toBe(false);
 });
 
+test("enumerateSponsoredEntries › it is asked again also when the account's own read would not have been", async () => {
+  // A provider that another one can follow is read without retries, and the account read hands over
+  // the source it used.
+  const once = { maxRetries: 0, perAttemptMs: 1_000 };
+  const failed = new Set<string>();
+  const good = horizon({ balances: [{ id: "00aa", claimants: 1, sponsor: SPONSOR }] });
+  const { source, asked } = asking((url) => {
+    const { pathname } = new URL(url);
+    if (failed.has(pathname)) return good(url);
+    failed.add(pathname);
+    return json({}, 503);
+  });
+  const snapshotSource: HorizonDeps = { ...source, client: { policy: once } };
+  const result = await enumerateSponsoredEntries(SPONSOR, "testnet", 1, true, snapshotSource);
+  expect(result).toEqual({
+    sponsoredEntries: [{ kind: "claimable_balance", balanceId: "00aa" }],
+    sponsorshipEnumerationIncomplete: false,
+  });
+  expect(asked).toHaveLength(6);
+});
+
 test("enumerateSponsoredEntries › a list that never ends is left in time to answer without it", async () => {
   for (const list of LISTS) {
     const good = horizon({});
@@ -572,6 +594,23 @@ test("enumerateSponsoredEntries › a list that never ends is left in time to an
     ).toEqual({ sponsoredEntries: [], sponsorshipEnumerationIncomplete: true });
     expect(clock.elapsed() - startedAt).toBe(LISTING_BUDGET_MS);
   }
+});
+
+/** A ledger that takes the question and never answers it. */
+function silentLedger(): void {
+  spyOn(rpcModule, "getRpcServer").mockReturnValue({
+    _getLedgerEntries: () => new Promise(() => undefined),
+  } as unknown as ReturnType<typeof rpcModule.getRpcServer>);
+}
+
+test("enumerateSponsoredEntries › a ledger that does not answer is left in the same time as a list", async () => {
+  silentLedger();
+  const startedAt = clock.elapsed();
+  expect(await enumerate({ holders: [{ id: address(), data: { theirs: SPONSOR } }] }, 1)).toEqual({
+    sponsoredEntries: [],
+    sponsorshipEnumerationIncomplete: true,
+  });
+  expect(clock.elapsed() - startedAt).toBe(LISTING_BUDGET_MS);
 });
 
 test("enumerateSponsoredEntries › a sponsor the ledger does not answer for makes it incomplete", async () => {
@@ -723,7 +762,6 @@ test("readSponsoredOwners › an offer's seller that holds nothing else sponsore
       offers: [
         { id: 7, seller, sponsor: SPONSOR },
         { id: 8, seller, sponsor: OTHER },
-        { id: 9, seller: gone, sponsor: SPONSOR },
       ],
     },
     [
@@ -736,7 +774,27 @@ test("readSponsoredOwners › an offer's seller that holds nothing else sponsore
   expect([...read.keys()]).toEqual([seller]);
   expect(read.get(seller)?.reserve.balanceLumens).toBe("9.0000000");
   expect(read.get(seller)?.sponsored).toEqual([{ kind: "offer", owner: seller, offerId: "7" }]);
-  expect(asked.slice(2).sort()).toEqual([`/accounts/${seller}`, `/accounts/${gone}`].sort());
+  expect(asked.slice(2)).toEqual([`/accounts/${seller}`]);
+});
+
+test("readSponsoredOwners › a seller whose offer is listed and whose account is not there fails the read", async () => {
+  // Two nodes of one provider: the offer is still sponsored, so its owner is not one that is gone.
+  const seller = address();
+  const { owners } = readAgain({ offers: [{ id: 7, seller, sponsor: SPONSOR }] }, [
+    { kind: "offer", owner: seller, offerId: "7" },
+  ]);
+  await expect(owners).rejects.toThrow(UpstreamError);
+});
+
+test("readSponsoredOwners › a ledger that does not answer fails it in the time of a list", async () => {
+  const owner = address();
+  silentLedger();
+  const startedAt = clock.elapsed();
+  const { owners } = readAgain({ holders: [{ id: owner, data: { a: SPONSOR } }] }, [
+    { kind: "data_entry", owner, name: "a" },
+  ]);
+  await expect(owners).rejects.toThrow(UpstreamError);
+  expect(clock.elapsed() - startedAt).toBe(LISTING_BUDGET_MS);
 });
 
 test("readSponsoredOwners › a list that cannot be read fails it: nobody is taken for gone", async () => {

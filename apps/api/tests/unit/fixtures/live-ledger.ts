@@ -13,6 +13,24 @@ export interface AccountEntrySpec {
   /** master, low, med, high */
   thresholds?: [number, number, number, number];
   signers?: Array<{ key: string; weight: number }>;
+  /** The base reserves it pays for others. Absent, the entry has no such extension. */
+  numSponsoring?: number;
+}
+
+function sponsorshipExtension(numSponsoring: number): xdr.AccountEntryExt {
+  return xdr.AccountEntryExt.v1(
+    new xdr.AccountEntryExtensionV1({
+      liabilities: new xdr.Liabilities({ buying: 0n, selling: 0n }),
+      ext: xdr.AccountEntryExtensionV1Ext.v2(
+        new xdr.AccountEntryExtensionV2({
+          numSponsored: 0,
+          numSponsoring,
+          signerSponsoringIDs: [],
+          ext: xdr.AccountEntryExtensionV2Ext.v0(),
+        })
+      ),
+    })
+  );
 }
 
 export function accountLedgerEntry(address: string, spec: AccountEntrySpec): LedgerEntryFixture {
@@ -36,7 +54,10 @@ export function accountLedgerEntry(address: string, spec: AccountEntrySpec): Led
               weight: s.weight,
             })
         ),
-        ext: xdr.AccountEntryExt.v0(),
+        ext:
+          spec.numSponsoring === undefined
+            ? xdr.AccountEntryExt.v0()
+            : sponsorshipExtension(spec.numSponsoring),
       })
     ),
   };
