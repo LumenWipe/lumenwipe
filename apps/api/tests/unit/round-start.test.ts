@@ -455,6 +455,25 @@ describe("what the account has issued, asked for beside the account", () => {
     expect(asked).toHaveLength(played.requests);
   });
 
+  test.each([
+    { age: 999, requests: 1, answer: null },
+    { age: 1_000, requests: 2, answer: SOMETHING },
+  ])(
+    "an answer asked for $age ms before the last reads of the account leave: $requests",
+    async ({ age, requests, answer }) => {
+      const asked = horizonFrom(200);
+      const now = new Date();
+      setSystemTime(now);
+      const round = startRound(HOLDER, DEST, "testnet");
+      setSystemTime(new Date(now.getTime() + age));
+      round.onEntries(account());
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(asked).toHaveLength(requests);
+      expect(await round.issuance(readFrom(200))).toEqual(answer);
+      expect(asked).toHaveLength(requests);
+    }
+  );
+
   test("an answer is as old as its oldest page", async () => {
     const pages = [
       { from: 199, records: Array.from({ length: 200 }, () => ISSUED) },

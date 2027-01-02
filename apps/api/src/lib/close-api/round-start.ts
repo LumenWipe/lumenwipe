@@ -82,22 +82,27 @@ export interface RoundStart {
  *
  * The look at the ledger leaves with the last reads of the account, and stands only while it is the
  * newest thing the round knows. After that the round looks again. Nothing in the account shows what
- * it has issued, so only its age tells whether that answer still counts.
+ * it has issued, so only its age says whether that answer still counts, and one that no longer does
+ * is asked for again beside those last reads.
  */
 export function startRound(source: string, destination: string, network: Network): RoundStart {
-  const startedAt = Date.now();
-  const issuance = startIssuanceRead(source, network);
+  const askIssuance = (): { at: number; since: ReturnType<typeof startIssuanceRead> } => ({
+    at: Date.now(),
+    since: startIssuanceRead(source, network),
+  });
+  let issued = askIssuance();
   const mergeProblems = startMergePreflight(source, destination, network);
   let early: { at: number; look: Promise<LedgerLook> } | null = null;
   return {
     onEntries: (entries) => {
+      if (!stillCounts(issued.at)) issued = askIssuance();
       // Building reads the accounts it sponsors, so its look waits to leave beside that.
       if (entries.numSponsoring > 0) return;
       early = { at: Date.now(), look: ahead(lookAtLedger(entries, network)) };
     },
     mergeProblems,
     issuance: ({ snapshotLedger = Infinity }) =>
-      issuance(stillCounts(startedAt) ? snapshotLedger : Infinity),
+      issued.since(stillCounts(issued.at) ? snapshotLedger : Infinity),
     look: async (state) => {
       if (early && stillCounts(early.at)) {
         const look = await early.look;
