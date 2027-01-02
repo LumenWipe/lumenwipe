@@ -22,7 +22,7 @@ async function bootstrap(): Promise<void> {
     console.error(formatEnvFailure(problems));
     process.exit(1);
   }
-  keepProviderConnections();
+  const connectionsWarning = keepProviderConnections();
 
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: new JsonLogger() });
   const bootLogger = new Logger("bootstrap");
@@ -30,6 +30,7 @@ async function bootstrap(): Promise<void> {
   // should learn it here rather than from a user hitting the disabled path.
   for (const w of warnings) bootLogger.warn(w.message);
   for (const w of deprecatedEnvWarnings) bootLogger.warn(w);
+  if (connectionsWarning) bootLogger.warn(connectionsWarning);
   for (const hosts of effectiveEndpointHosts()) bootLogger.log(hosts);
   const databaseLine = firestoreDatabaseLine();
   if (databaseLine) bootLogger.log(databaseLine);

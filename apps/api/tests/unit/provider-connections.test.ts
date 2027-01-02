@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
 import { HORIZON_FALLBACKS, PATH_ROUTING_API_URLS } from "@/config/networks";
-import { idleLimitMs } from "@/lib/utils/provider-connections";
+import {
+  idleLimitMs,
+  keepProviderConnections,
+  takesDispatchers,
+} from "@/lib/utils/provider-connections";
 
 // That Node's fetch keeps and resumes connections is checked in the built image, by
 // scripts/check-provider-connections.sh: under Bun the undici package does nothing.
@@ -32,5 +37,19 @@ describe("how long a connection nobody uses is kept", () => {
     HORIZON_FALLBACKS.mainnet = [{ url: "second.example.org", headers: {} }];
     expect(idleLimitMs("https://rpc.example.org")).toBe(240_000);
     expect(idleLimitMs("https://horizon.example.org")).toBeLessThan(60_000);
+  });
+});
+
+describe("on a Node that brings another undici", () => {
+  const packaged = createRequire(import.meta.url)("undici/package.json") as { version: string };
+
+  test("its fetch is given our connections only when the major version is the same", () => {
+    expect(takesDispatchers(packaged.version)).toBe(true);
+    for (const own of ["6.29.2", "7.30.4", "80.0.0"]) expect(takesDispatchers(own)).toBe(false);
+  });
+
+  test("the API starts with a warning that says which one it has", () => {
+    expect(keepProviderConnections("7.30.4")).toContain("this Node has undici 7.30.4");
+    expect(keepProviderConnections(packaged.version)).toBeNull();
   });
 });
