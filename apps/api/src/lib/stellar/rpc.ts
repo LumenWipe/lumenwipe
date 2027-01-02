@@ -230,6 +230,7 @@ export function resetRpcProviders(): void {
   overdue.clear();
   sharedReads.clear();
   lastLedgers.clear();
+  transactionLedgers.clear();
 }
 
 /** The providers to probe: the ones not cooling down first, the cooling ones only after them. */
@@ -344,6 +345,36 @@ const accountLedgerKey = (network: Network): string => `account-ledger:${network
  */
 export function noteAccountLedger(network: Network, ledger: number): void {
   currentProviderPins()?.set(accountLedgerKey(network), ledger);
+}
+
+/** How long the ledger of a transaction is remembered. A close asks for its next round as soon as one
+ *  is on the ledger, and a provider that does not show that ledger a minute later has an outage. */
+const TRANSACTION_LEDGER_TTL_MS = 60_000;
+
+// Process-local: the ledger of each account's last transaction, and until when it counts.
+const transactionLedgers = new Map<string, { ledger: number; until: number }>();
+
+const transactionKey = (network: Network, account: string): string => `${network}\n${account}`;
+
+/** Remembers for a minute which ledger took a transaction of `account`. */
+export function noteTransactionLedger(network: Network, account: string, ledger: number): void {
+  const isNewer = ledger > lastTransactionLedger(network, account);
+  if (!isNewer) return;
+  const now = Date.now();
+  for (const [key, { until }] of transactionLedgers) {
+    if (until <= now) transactionLedgers.delete(key);
+  }
+  transactionLedgers.set(transactionKey(network, account), {
+    ledger,
+    until: now + TRANSACTION_LEDGER_TTL_MS,
+  });
+}
+
+/** The ledger of the last transaction this process saw through for `account`, 0 when there was none
+ *  in the last minute. */
+export function lastTransactionLedger(network: Network, account: string): number {
+  const last = transactionLedgers.get(transactionKey(network, account));
+  return last && last.until > Date.now() ? last.ledger : 0;
 }
 
 /** The ledger a Horizon-compatible snapshot is judged against. */

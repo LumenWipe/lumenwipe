@@ -138,6 +138,7 @@ test.each([
   ["/accounts/{id}", (p: string) => p === `/accounts/${SELLER}`],
   ["/accounts/{id}/offers", (p: string) => p.startsWith(`/accounts/${SELLER}/offers`)],
   ["/claimable_balances?claimant", (p: string) => p.includes("claimant=")],
+  ["/assets?asset_issuer", (p: string) => p.startsWith("/assets?asset_issuer=")],
 ])("%s must carry Latest-Ledger", async (route, matches) => {
   const broken = provider((path) => {
     if (!matches(path)) return undefined;

@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { Address, Keypair } from "@stellar/stellar-sdk";
-import { MAX_PROVIDER_GAP_LEDGERS } from "@/config/constants";
+import {
+  HORIZON_CATCH_UP_MS,
+  HORIZON_CATCH_UP_RETRY_MS,
+  MAX_PROVIDER_GAP_LEDGERS,
+} from "@/config/constants";
 import { inRequestContext } from "../support/request-context";
 import { unhandledDuring } from "../support/unhandled-rejections";
 import {
@@ -29,6 +33,7 @@ import {
   resetProviderFailoverCount,
   withHorizonFailover,
 } from "@/lib/stellar/provider-failover";
+import { noteTransactionLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
 import { readSponsoredOwners } from "@/lib/stellar/sponsorship";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
@@ -177,6 +182,39 @@ test("a lagging provider is an outage on the next one's behalf, not a change", a
   const fake = fakeProviders({ a: healthy(100), b: healthy(109) });
   const state = await read(chain(fake.fetch, "a", "b"));
   expect(state.snapshotLedger).toBe(109);
+});
+
+/** What a round's read of the account ends in, and when, if this process knows that the account's last
+ *  transaction is in `sentIn` and the providers stay where they are. */
+async function readAfterSending(sentIn: number, first: number, second: number) {
+  const clock = virtualTime();
+  try {
+    noteTransactionLedger("testnet", ADDRESS, sentIn);
+    const fake = fakeProviders({ a: healthy(first), b: healthy(second) });
+    const ends: unknown = await read(chain(fake.fetch, "a", "b")).catch((e: unknown) => e);
+    return { ends, took: clock.elapsed() };
+  } finally {
+    clock.restore();
+    resetRpcProviders();
+  }
+}
+
+test.each([
+  { first: REFERENCE - 1, sentIn: REFERENCE },
+  { first: REFERENCE - 2, sentIn: REFERENCE },
+  { first: REFERENCE - 10, sentIn: REFERENCE - 8 },
+])(
+  "a provider that stays at $first, before the last transaction in $sentIn, is left for the next one",
+  async ({ first, sentIn }) => {
+    const { ends } = await readAfterSending(sentIn, first, REFERENCE);
+    expect(ends).toMatchObject({ snapshotLedger: REFERENCE });
+  }
+);
+
+test("the wait for that transaction is one for the whole list, and the last provider has the client ask again", async () => {
+  const { ends, took } = await readAfterSending(REFERENCE, REFERENCE - 1, REFERENCE - 1);
+  expect(ends).toBeInstanceOf(AccountStateChangedError);
+  expect(took).toBeLessThan(HORIZON_CATCH_UP_MS + HORIZON_CATCH_UP_RETRY_MS);
 });
 
 test("lag at the tolerance passes and one ledger past it does not", async () => {

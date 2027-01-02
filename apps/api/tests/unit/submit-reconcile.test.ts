@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
   Account,
   Asset,
@@ -12,12 +12,12 @@ import type { rpc, Transaction } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  MERGE_POLL_INTERVAL_MS,
   POLL_INTERVAL_MS,
   RPC_READ_TIMEOUT_MS,
   SETTLE_WINDOW_MS,
   SUBMIT_BUDGET_MS,
 } from "@/config/constants";
+import { lastTransactionLedger, noteTransactionLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { serializeResultXdr, submitAndWait, type SubmitClock } from "@/lib/stellar/submit";
 import { TxPendingError, TxSubmitError, TxUnsettledError } from "@/lib/utils/errors";
 import {
@@ -344,14 +344,15 @@ describe("the budget", () => {
   });
 });
 
-describe("how soon a verdict is given", () => {
-  const sponsored = (tx: Transaction): string => {
-    const sponsor = Keypair.random();
-    const bumped = TransactionBuilder.buildFeeBumpTransaction(sponsor, "200", tx, Networks.TESTNET);
-    bumped.sign(sponsor);
-    return bumped.toXDR();
-  };
+/** `tx` with its fee paid by another account. */
+function sponsored(tx: Transaction): string {
+  const sponsor = Keypair.random();
+  const bumped = TransactionBuilder.buildFeeBumpTransaction(sponsor, "200", tx, Networks.TESTNET);
+  bumped.sign(sponsor);
+  return bumped.toXDR();
+}
 
+describe("how soon a verdict is given", () => {
   /** When a transaction that shows up `after` ms after its send is answered for. */
   async function answeredAt(
     signed: string,
@@ -386,6 +387,8 @@ describe("how soon a verdict is given", () => {
     ["a merge and the payment a relay makes with it", signedWith(MERGE, RELAYED).toXDR()],
     ["a cleanup, a merge and that payment", signedWith(BUMP, MERGE, RELAYED).toXDR()],
     ["a merge with a sponsored fee", sponsored(signedWith(MERGE, RELAYED))],
+    ["a transaction that more of the close comes after", ENVELOPE.signed],
+    ["one of those with a sponsored fee", sponsored(signedWith(BUMP))],
   ])("%s is asked for every half second", async (_which, signed) => {
     for (const after of [400, 3_100, 5_900]) {
       expect((await answeredAt(signed, after)) - after).toBeLessThanOrEqual(500);
@@ -394,16 +397,8 @@ describe("how soon a verdict is given", () => {
     }
   });
 
-  test.each<[string, string]>([
-    ["any other", ENVELOPE.signed],
-    ["any other with a sponsored fee", sponsored(signedWith(BUMP))],
-  ])("%s is asked for every three seconds", async (_which, signed) => {
-    expect(await answeredAt(signed, 3_100)).toBe(2 * POLL_INTERVAL_MS);
-    expect(await answeredAt(signed, 3_100, new Error("socket hang up"))).toBe(6_000);
-  });
-
   test("a merge is looked for until the time of its submit is up", async () => {
-    const lastRead = SUBMIT_BUDGET_MS - MERGE_POLL_INTERVAL_MS;
+    const lastRead = SUBMIT_BUDGET_MS - POLL_INTERVAL_MS;
     expect(await answeredAt(signedWith(MERGE).toXDR(), lastRead)).toBe(lastRead);
   });
 
@@ -419,8 +414,81 @@ describe("how soon a verdict is given", () => {
         fakeClock()
       )
     ).rejects.toBeInstanceOf(TxPendingError);
-    expect(counts.reads).toBeLessThanOrEqual(1 + SUBMIT_BUDGET_MS / MERGE_POLL_INTERVAL_MS);
-    expect(MERGE_POLL_INTERVAL_MS).toBeGreaterThanOrEqual(500);
+    expect(counts.reads).toBeLessThanOrEqual(1 + SUBMIT_BUDGET_MS / POLL_INTERVAL_MS);
+    expect(POLL_INTERVAL_MS).toBeGreaterThanOrEqual(500);
+  });
+});
+
+describe("the ledger of the last transaction of an account", () => {
+  const landed = (ledger: number): Script => ({
+    reads: [successfulTransaction({ ledger })],
+    sends: [new Error("must not send")],
+  });
+  const failure = failedTransaction({ ledger: 77 });
+  const known = (): number => lastTransactionLedger("testnet", SOURCE.publicKey());
+
+  beforeEach(resetRpcProviders);
+  afterEach(() => void setSystemTime());
+
+  test.each<[string, Script]>([
+    ["had landed before", landed(77)],
+    ["had failed before", { reads: [failure], sends: [new Error("must not send")] }],
+    ["shows up later", { reads: [notFound, notFound, success], sends: [pending] }],
+    ["shows up as failed", { reads: [notFound, failure], sends: [pending] }],
+    [
+      "was sent with no answer",
+      { reads: [notFound, success], sends: [new Error("socket closed")] },
+    ],
+    ["is refused the second time", { reads: [notFound, success], sends: [rejected("txBadSeq")] }],
+    [
+      "a busy node puts off",
+      { reads: [notFound, success], sends: [sendResult("TRY_AGAIN_LATER")] },
+    ],
+  ])("is known when it %s", async (_how, script) => {
+    await run(script).result.catch(() => undefined);
+    expect(known()).toBe(77);
+  });
+
+  test("is known for the account whose transaction it was, whoever paid its fee", async () => {
+    const { server } = stub(landed(77));
+    await submitAndWait(
+      sponsored(signedWith(BUMP)),
+      "testnet",
+      undefined,
+      () => server,
+      () => null,
+      fakeClock()
+    );
+    expect(known()).toBe(77);
+  });
+
+  test("is not known when nobody has seen the transaction", async () => {
+    await run({ reads: [notFound], sends: [pending] }).result.catch(() => undefined);
+    expect(known()).toBe(0);
+  });
+
+  test("does not go back when an older transaction is sent again", async () => {
+    await run(landed(77)).result;
+    await run(landed(70)).result;
+    expect(known()).toBe(77);
+  });
+
+  test("is one for each account and network", async () => {
+    await run(landed(77)).result;
+    expect(lastTransactionLedger("testnet", RELAY)).toBe(0);
+    noteTransactionLedger("testnet", RELAY, 78);
+    expect([known(), lastTransactionLedger("testnet", RELAY)]).toEqual([77, 78]);
+    expect(lastTransactionLedger("mainnet", SOURCE.publicKey())).toBe(0);
+  });
+
+  test("is known for a minute", async () => {
+    const now = Date.now();
+    setSystemTime(now);
+    await run(landed(77)).result;
+    setSystemTime(now + 59_999);
+    expect(known()).toBe(77);
+    setSystemTime(now + 60_000);
+    expect(known()).toBe(0);
   });
 });
 

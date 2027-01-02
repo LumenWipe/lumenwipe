@@ -1,6 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { Address, Contract, Keypair } from "@stellar/stellar-sdk";
-import { HORIZON_BEHIND_RETRY_MS, RPC_REFUSED_RETRY_MS } from "@/config/constants";
+import { createDeadline } from "@/common/deadline";
+import {
+  HORIZON_BEHIND_RETRY_MS,
+  HORIZON_CATCH_UP_MS,
+  RPC_REFUSED_RETRY_MS,
+} from "@/config/constants";
 import { RPC_FALLBACKS, RPC_URLS } from "@/config/networks";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { MAX_SNAPSHOT_LEDGER_SPAN, readAccountStateFrom } from "@/lib/stellar/account-state";
@@ -9,8 +14,8 @@ import { getRpcServer, resetRpcProviders } from "@/lib/stellar/rpc";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import { AccountStateChangedError } from "@/lib/utils/errors";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
-import { fakeClock } from "./fixtures/fake-providers";
 import { OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
+import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext } from "../support/request-context";
 
@@ -149,34 +154,49 @@ test("a list from before the account's body is read again along with it, a momen
   }
 });
 
-test("the wait for a provider that is behind ends with the request", async () => {
-  const { deps } = provider((url) => (url.includes("/claimable_balances") ? 499 : 500));
-  for (const [budget, took] of [
-    [HORIZON_BEHIND_RETRY_MS * 2, HORIZON_BEHIND_RETRY_MS],
-    [HORIZON_BEHIND_RETRY_MS / 2, HORIZON_BEHIND_RETRY_MS / 2],
-  ] as const) {
-    const clock = fakeClock(budget);
-    try {
-      const { deadline } = clock;
-      await expect(read({ ...deps, client: undefined, deadline })).rejects.toBeInstanceOf(
-        UpstreamError
-      );
-      expect(clock.elapsed()).toBe(took);
-    } finally {
-      clock.restore();
-    }
+/** How a read in a request with `budgetMs` ends, and after how long, when `/claimable_balances` comes
+ *  from before the account for its first `behindMs`. */
+async function readWithOneBehind(behindMs: number, budgetMs: number) {
+  const clock = virtualTime();
+  try {
+    const { deps, calls } = provider((url) =>
+      url.includes("/claimable_balances") && clock.elapsed() < behindMs ? 499 : 500
+    );
+    const deadline = createDeadline(budgetMs);
+    const ends = await read({ ...deps, client: undefined, deadline }).then(
+      ({ snapshotLedger }) => snapshotLedger,
+      (error: unknown) => error
+    );
+    return { ends, took: clock.elapsed(), reads: calls.length / 4 };
+  } finally {
+    clock.restore();
   }
+}
+
+test("a provider whose lists are behind its account is asked again for five seconds", async () => {
+  expect(await readWithOneBehind(HORIZON_CATCH_UP_MS, 40_000)).toEqual({
+    ends: 500,
+    took: HORIZON_CATCH_UP_MS,
+    reads: 1 + HORIZON_CATCH_UP_MS / HORIZON_BEHIND_RETRY_MS,
+  });
 });
 
 test("a provider whose lists stay behind its account is an outage, not a changed account", async () => {
-  const { deps, calls, waits } = provider((url) =>
-    url.includes("/claimable_balances") ? 499 : 500
-  );
-  const failure = await read(deps).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(UpstreamError);
-  expect(failure).toMatchObject({ kind: "unavailable", target: "horizon" });
-  expect(calls).toHaveLength(8);
-  expect(waits).toHaveLength(1);
+  const { ends, took, reads } = await readWithOneBehind(Infinity, 40_000);
+  expect(ends).toBeInstanceOf(UpstreamError);
+  expect(ends).toMatchObject({ kind: "unavailable", target: "horizon" });
+  expect([took, reads]).toEqual([
+    HORIZON_CATCH_UP_MS,
+    1 + HORIZON_CATCH_UP_MS / HORIZON_BEHIND_RETRY_MS,
+  ]);
+});
+
+test("the wait for a provider that is behind ends with the request", async () => {
+  for (const budgetMs of [HORIZON_BEHIND_RETRY_MS / 2, HORIZON_BEHIND_RETRY_MS * 2.5]) {
+    const { ends, took } = await readWithOneBehind(Infinity, budgetMs);
+    expect(ends).toBeInstanceOf(UpstreamError);
+    expect(took).toBe(budgetMs);
+  }
 });
 
 test("a read that builds nothing takes its lists as they come", async () => {

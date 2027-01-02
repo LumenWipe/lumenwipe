@@ -314,7 +314,7 @@ export async function checkProviderContract(network: Network, get: ContractGet):
     "/assets?asset_issuer",
     `/assets?asset_issuer=${issuer}&limit=1`,
     ASSET_STATS,
-    { discovery: true }
+    { discovery: true, ledger: true }
   );
   await check.collection(
     "/paths/strict-send",

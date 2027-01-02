@@ -111,7 +111,7 @@ export function startRound(source: string, destination: string, network: Network
       early = ahead(lookAtLedger(entries, network));
     },
     mergeProblems,
-    issuance: (state) => issued.read.answerFor(issuedSince(state)),
+    issuance: (state) => issued.read.answerFor(issuedSince(state), state.snapshotLedger),
     look: async (state) => {
       if (early && (await issued.read.standsFor(issuedSince(state)))) {
         const look = await early;
