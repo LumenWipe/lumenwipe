@@ -100,17 +100,21 @@ export async function assessIssuance(
   }
 }
 
+/** An issuance read that left before the account was there. */
+export interface EarlyIssuance {
+  /** Whether its answer will do for an account read at ledger `since`, `Infinity` when none will. */
+  standsFor: (since: number) => Promise<boolean>;
+  /** That answer when it will, and the one to another question when not. */
+  answerFor: (since: number) => Promise<IssuanceSummary | null>;
+}
+
 /**
  * Starts the issuance read beside the account's. It belongs to the provider the account snapshot
- * comes from, which is not known yet: the returned function, called once the account has been read,
- * asks again when that turned out to be another one, or when the early read failed. It asks again too
- * unless the early answer says it comes from the ledger given or a later one: the account may have
- * issued since.
+ * comes from, which is not known yet. Once the account has been read, its answer will not do when that
+ * turned out to be another one, when the read failed, or when it does not say it comes from the
+ * account's ledger or a later one: the account may have issued since.
  */
-export function startIssuanceRead(
-  source: string,
-  network: Network
-): (since: number) => Promise<IssuanceSummary | null> {
+export function startIssuanceRead(source: string, network: Network): EarlyIssuance {
   const provider = (): string =>
     pinnedHorizonSource(network)?.baseUrl ?? PATH_ROUTING_API_URLS[network];
   const ask = (): Promise<IssuanceSummary | null> => assessIssuance(source, network);
@@ -124,8 +128,15 @@ export function startIssuanceRead(
   const early = ahead(
     assessIssuance(source, network, { horizon: (n) => ({ ...horizon(n), ...noted }) })
   );
-  return (since) => {
-    if (provider() !== asked) return ahead(ask());
-    return ahead(early.then((summary) => (oldest < since ? ask() : summary), ask));
+  const standsFor = async (since: number): Promise<boolean> =>
+    since !== Infinity &&
+    provider() === asked &&
+    early.then(
+      () => oldest >= since,
+      () => false
+    );
+  return {
+    standsFor,
+    answerFor: (since) => ahead(standsFor(since).then((stands) => (stands ? early : ask()))),
   };
 }

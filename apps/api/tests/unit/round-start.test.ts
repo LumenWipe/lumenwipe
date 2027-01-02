@@ -17,7 +17,7 @@ import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/network
 import * as contractRegistry from "@/lib/contract-registry";
 import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { confirmIfLater, startRound } from "@/lib/close-api/round-start";
+import { confirmIfStale, startRound } from "@/lib/close-api/round-start";
 import { pinHorizonSource } from "@/lib/stellar/provider-failover";
 import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
 import {
@@ -28,7 +28,7 @@ import {
 } from "@/lib/stellar/rpc";
 import { AccountNotFoundError, AccountStateChangedError } from "@/lib/utils/errors";
 import { inertStats } from "../support/close-controller";
-import { fakeFetch } from "../support/fetch";
+import { fakeFetch, neverAnswers } from "../support/fetch";
 import { inRequestContext } from "../support/request-context";
 import { quietRound } from "../support/round-start";
 import { unhandledDuring } from "../support/unhandled-rejections";
@@ -210,24 +210,39 @@ describe("an early look at the account", () => {
     });
   });
 
-  /** How often the ledger is asked for the account before the round builds and in all, when each
-   *  answer takes `answerMs` and the round builds `buildsAfterMs` after it heard of the entries. */
-  async function looksWith(
-    answerMs: number,
-    buildsAfterMs: number,
-    numSponsoring = 0
-  ): Promise<[early: number, all: number]> {
+  interface Timing {
+    /** How long each answer takes. */
+    answerMs?: number;
+    /** And the one about what the account issued. */
+    issuedMs?: number;
+    /** How long after its start the round hears of the entries. */
+    hearsAfterMs?: number;
+    /** And how long after that it builds. */
+    buildsAfterMs: number;
+    numSponsoring?: number;
+  }
+
+  /** How often the ledger is asked for the account before the round builds, and in all. */
+  async function looksWith({
+    answerMs = 1,
+    issuedMs = answerMs,
+    hearsAfterMs = 0,
+    buildsAfterMs,
+    numSponsoring = 0,
+  }: Timing): Promise<[early: number, all: number]> {
     resetRpcProviders();
     const clock = virtualTime();
     try {
       let looks = 0;
       globalThis.fetch = fakeFetch(async (url, init) => {
         if (!isForHorizon(url) && asksForTheAccount(String(init?.body))) looks += 1;
-        await new Promise((resolve) => setTimeout(resolve, answerMs));
+        const takes = url.includes("/assets?") ? issuedMs : answerMs;
+        await new Promise((resolve) => setTimeout(resolve, takes));
         return answerFrom(HOLDS_NOTHING, url, init);
       });
       const holder = { ...account(), numSponsoring };
       const round = startRound(HOLDER, DEST, "testnet");
+      await new Promise((resolve) => setTimeout(resolve, hearsAfterMs));
       round.onEntries(holder);
       await new Promise((resolve) => setTimeout(resolve, buildsAfterMs));
       const early = looks;
@@ -238,18 +253,55 @@ describe("an early look at the account", () => {
     }
   }
 
+  const looksInARequest = (timing: Timing): Promise<[number, number]> =>
+    inRequestContext(() => looksWith(timing));
+
   test("is as old as its question, however late the answer", async () => {
-    expect(await inRequestContext(() => looksWith(600, 999))).toEqual([1, 1]);
-    expect(await inRequestContext(() => looksWith(600, 1_000))).toEqual([1, 2]);
+    expect(await looksInARequest({ answerMs: 600, buildsAfterMs: 999 })).toEqual([1, 1]);
+    expect(await looksInARequest({ answerMs: 600, buildsAfterMs: 1_000 })).toEqual([1, 2]);
   });
 
   test("is made again when nothing says which ledger is the newest", async () => {
-    expect(await looksWith(1, 1)).toEqual([1, 2]);
+    expect(await looksWith({ buildsAfterMs: 1 })).toEqual([1, 2]);
   });
 
   test("waits for the build when the account sponsors others, whom that reads beside it", async () => {
-    expect(await inRequestContext(() => looksWith(1, 100, 1))).toEqual([0, 1]);
+    expect(await looksInARequest({ buildsAfterMs: 100, numSponsoring: 1 })).toEqual([0, 1]);
   });
+
+  test("is made again beside a question about what it issued that the build waits for", async () => {
+    expect(await looksInARequest({ hearsAfterMs: 998, buildsAfterMs: 1 })).toEqual([1, 1]);
+    expect(await looksInARequest({ hearsAfterMs: 999, buildsAfterMs: 1 })).toEqual([1, 2]);
+    // Asked again already, beside the last reads, so the build has nothing to wait for.
+    expect(await looksInARequest({ hearsAfterMs: 1_000, buildsAfterMs: 1 })).toEqual([1, 1]);
+  });
+
+  test("is made again when the build had to wait for what it issued until a second later", async () => {
+    expect(await looksInARequest({ issuedMs: 999, buildsAfterMs: 1 })).toEqual([1, 1]);
+    expect(await looksInARequest({ issuedMs: 1_000, buildsAfterMs: 1 })).toEqual([1, 2]);
+  });
+
+  test.each([
+    { issued: 200, looks: 1 },
+    { issued: 199, looks: 2 },
+  ])(
+    "with the lists from ledger 200 and what it issued from $issued: $looks",
+    async ({ issued, looks }) => {
+      resetRpcProviders();
+      let asked = 0;
+      globalThis.fetch = fakeFetch((url, init) => {
+        if (!isForHorizon(url) && asksForTheAccount(String(init?.body))) asked += 1;
+        const number = url.includes("/assets?") ? issued : 200;
+        return answerFrom({ ...HOLDS_NOTHING, number }, url, init);
+      });
+      await inRequestContext(async () => {
+        const round = startRound(HOLDER, DEST, "testnet");
+        round.onEntries(account());
+        expect(await outcomeOf(round.look(account()))).toBe("100");
+      });
+      expect(asked).toBe(looks);
+    }
+  );
 
   test.each([
     { shown: 200, lists: 200, outcome: "100" },
@@ -291,11 +343,13 @@ describe("the last look before a merge", () => {
   const LATER = { ...HOLDS_NOTHING, number: 201 };
 
   /** How it ends, and how often it asked the ledger for the account, when the round looked at ledger
-   *  `looked`, something it read after that came from `later` and the account's lists from `lists`. */
+   *  `looked` `age` ms ago, something it read after that came from `later` and the account's lists
+   *  from `lists`. */
   async function lastLook(
     looked: number,
     later: LedgerState,
-    lists: number | null = 200
+    lists: number | null = 200,
+    age = 0
   ): Promise<[unknown, number]> {
     resetRpcProviders();
     let looks = 0;
@@ -306,7 +360,9 @@ describe("the last look before a merge", () => {
     return inRequestContext(async () => {
       await readLatestLedger(getRpcServer("testnet"));
       const holder = { ...account(), snapshotLedger: lists ?? undefined };
-      const outcome = await confirmIfLater(holder, { ledger: looked }, "testnet").then(
+      setSystemTime(new Date());
+      const look = { ledger: looked, askedAt: Date.now() - age };
+      const outcome = await confirmIfStale(holder, look, "testnet").then(
         () => "goes on",
         (error: unknown) => (error as Error).name
       );
@@ -332,6 +388,12 @@ describe("the last look before a merge", () => {
     const taken = { ...LATER, number: 200, xlm: 90 };
     expect(await lastLook(200, taken, 201)).toEqual(["AccountStateChangedError", 1]);
     expect(await lastLook(201, taken, 201)).toEqual(["goes on", 0]);
+  });
+
+  test("is another one when the first was asked for a second ago", async () => {
+    const taken = { ...LATER, number: 200, xlm: 90 };
+    expect(await lastLook(200, taken, 200, 999)).toEqual(["goes on", 0]);
+    expect(await lastLook(200, taken, 200, 1_000)).toEqual(["AccountStateChangedError", 1]);
   });
 
   test("is another one when the first did not say its ledger, or the lists theirs", async () => {
@@ -474,6 +536,25 @@ describe("what the account has issued, asked for beside the account", () => {
     }
   );
 
+  test("a question that is a second old is not waited for", async () => {
+    const clock = virtualTime();
+    try {
+      let asked = 0;
+      globalThis.fetch = fakeFetch((url, init) => {
+        if (!url.includes("/assets?")) return new Response("no", { status: 400 });
+        if (++asked === 1) return neverAnswers(url, init);
+        return Response.json({ _embedded: { records: [ISSUED] } });
+      });
+      const { issuance } = startRound(HOLDER, DEST, "testnet");
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const builds = Date.now();
+      expect(await issuance(readFrom(200))).toEqual(SOMETHING);
+      expect(Date.now() - builds).toBe(0);
+    } finally {
+      clock.restore();
+    }
+  });
+
   test("an answer is as old as its oldest page", async () => {
     const pages = [
       { from: 199, records: Array.from({ length: 200 }, () => ISSUED) },
@@ -576,7 +657,8 @@ function refusedFrom(first: number): Promise<unknown> {
             (await merge) ? [{ code: "destination_missing", message: "It is not there." }] : [],
           look: async ({ sequence }) => {
             if (await moved) throw new AccountStateChangedError("its sequence moved");
-            return { sequence, ledger: 200, latest: { sequence: 200, closeTime: "0" } };
+            const latest = { sequence: 200, closeTime: "0" };
+            return { sequence, ledger: 200, latest, askedAt: Date.now() };
           },
         });
       },

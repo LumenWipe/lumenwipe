@@ -17,6 +17,7 @@ export function quietRound(over: Partial<RoundStart> = {}): RoundStart {
       sequence,
       ledger: 1,
       latest: { sequence: 1, closeTime: "0" },
+      askedAt: Date.now(),
     }),
     ...over,
   };

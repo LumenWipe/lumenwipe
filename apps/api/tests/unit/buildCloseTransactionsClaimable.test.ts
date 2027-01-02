@@ -345,7 +345,12 @@ test("buildCloseTransactions › the newest ledger says what can be claimed by n
   });
   const latest = { sequence: 5_000, closeTime: String(opensAt + 3_600) };
   const round = {
-    look: async () => ({ sequence: state.sequence, ledger: 5_000, latest }),
+    look: async () => ({
+      sequence: state.sequence,
+      ledger: 5_000,
+      latest,
+      askedAt: Date.now(),
+    }),
     issuance: async () => null,
   };
   const { transactions } = await buildCloseTransactions(

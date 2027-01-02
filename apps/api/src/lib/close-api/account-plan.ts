@@ -228,7 +228,7 @@ export async function buildAccountPlan(
     { buildsNothing: true }
   );
   // Nothing is built from a plan, so an answer from before the account's ledger will do.
-  const issuancePromise = issuanceRead(0);
+  const issuancePromise = issuanceRead.answerFor(0);
   const mediatorRequired = destination ? requiresMediatorForAddress(destination, network) : false;
   const exitPreflightPromise = exitPreflightFor(
     accountState,

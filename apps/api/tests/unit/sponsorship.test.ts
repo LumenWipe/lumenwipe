@@ -542,8 +542,10 @@ test("enumerateSponsoredEntries › a provider that always has another page is l
 
 const LISTS = ["/accounts", "/offers", "/claimable_balances"] as const;
 
-test("enumerateSponsoredEntries › a list that cannot be read, or is not one, makes it incomplete", async () => {
-  const balances = [{ id: "00aa", claimants: 1, sponsor: SPONSOR }];
+/** An account that sponsors something, each time with another of its lists that cannot be read, or is
+ *  not one. */
+function withABadList(): HorizonDeps[] {
+  const good = horizon({ balances: [{ id: "00aa", claimants: 1, sponsor: SPONSOR }] });
   const bad: Array<() => Response> = [
     () => json({}, 503),
     () => json({}, 404),
@@ -551,15 +553,26 @@ test("enumerateSponsoredEntries › a list that cannot be read, or is not one, m
     () => json({ _embedded: {} }),
     () => new Response("<html>", { status: 200, headers: { "Content-Type": "text/html" } }),
   ];
-  for (const list of LISTS) {
-    for (const answer of bad) {
-      const good = horizon({ balances });
-      const { source } = asking((url) => (new URL(url).pathname === list ? answer() : good(url)));
-      expect(await enumerateSponsoredEntries(SPONSOR, "testnet", 1, true, source)).toEqual({
-        sponsoredEntries: [],
-        sponsorshipEnumerationIncomplete: true,
-      });
-    }
+  return LISTS.flatMap((list) =>
+    bad.map(
+      (answer) => asking((url) => (new URL(url).pathname === list ? answer() : good(url))).source
+    )
+  );
+}
+
+test("enumerateSponsoredEntries › a list that cannot be read, or is not one, makes it incomplete", async () => {
+  for (const source of withABadList()) {
+    expect(await enumerateSponsoredEntries(SPONSOR, "testnet", 1, true, source)).toEqual({
+      sponsoredEntries: [],
+      sponsorshipEnumerationIncomplete: true,
+    });
+  }
+});
+
+test("enumerateSponsoredEntries › a round is refused for the outage of a list, not for its sponsorships", async () => {
+  for (const source of withABadList()) {
+    const listed = enumerateSponsoredEntries(SPONSOR, "testnet", 1, true, source, true);
+    await expect(listed).rejects.toBeInstanceOf(UpstreamError);
   }
 });
 

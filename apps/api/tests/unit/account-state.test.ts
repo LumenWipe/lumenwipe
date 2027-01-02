@@ -75,11 +75,10 @@ function stubProvider(account: Record<string, unknown>) {
   const fetch = fakeFetch(async (input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input.toString();
     calls.push(url);
-    const body = url.includes("/offers")
+    const lists = ["/offers", "/claimable_balances", "/accounts?"];
+    const body = lists.some((list) => url.includes(list))
       ? { _embedded: { records: [] } }
-      : url.includes("/claimable_balances")
-        ? { _embedded: { records: [] } }
-        : account;
+      : account;
     return new Response(JSON.stringify(body), { status: 200 });
   });
   return { deps: { baseUrl: BASE, fetch }, calls };

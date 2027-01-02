@@ -96,7 +96,7 @@ import {
 import { assessIssuanceBlockers } from "@/lib/close-api/issuance-blocker";
 import { readTokensAgain } from "@/lib/close-api/read-account";
 import { assertNothingTaken, confirmTokenBalances } from "@/lib/close-api/state-drift";
-import { confirmIfLater, lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
+import { confirmIfStale, lookAtLedger, type RoundStart } from "@/lib/close-api/round-start";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
 import { reservesOf } from "@/lib/stellar/sponsorship";
@@ -809,8 +809,9 @@ export async function buildCloseTransactions(
     // forfeited/unresolved; fall through and build the close now.
   }
 
-  // Re-read every trustline's live balance: a line empty at scan but funded since must
-  // still be disposed of, or the atomic close fails at its trustline-removal op.
+  // Re-read every trustline's live balance. One that grew since the account was read ends the round at
+  // the last look below: a line that was empty then has to be disposed of too, or the atomic close
+  // fails at its trustline-removal op.
   const withActions = await Promise.all(
     accountState.trustlines.map(async (tl): Promise<AssetAction | null> => {
       const liveBalance = await fetchLiveTrustlineBalance(tl, accountState.address, server);
@@ -877,7 +878,7 @@ export async function buildCloseTransactions(
 
   // The last read. What came after the first look, such as a position that turned out to be gone,
   // may come from a ledger in which the account holds something else.
-  await confirmIfLater(accountState, look, network);
+  await confirmIfStale(accountState, look, network);
 
   // A listed exchange's memo type is the registry's; any other destination's is the caller's.
   const exchange = lookupExchange(destinationAddress, network);
