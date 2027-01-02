@@ -342,6 +342,7 @@ const SAMPLE: Record<string, unknown> = {
   walletNetworkUnconfirmed: { network: "TESTNET" },
   retrySeconds: { count: 30 },
   retryMinutes: { count: 2 },
+  retryHours: { count: 7 },
   autoRetryIn: { count: 30 },
   reviewReset: { reason: "unreadable" },
   choicesReset: { reason: "otherAccount" },

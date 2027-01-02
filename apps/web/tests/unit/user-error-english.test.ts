@@ -149,6 +149,8 @@ const ERRORS: Record<string, unknown> = {
   forbidden: new ApiRequestError(403, "x"),
   notFound: new ApiRequestError(404, "x"),
   tooMany: new ApiRequestError(429, "x"),
+  tooMany30: new ApiRequestError(429, "x", undefined, "rate_limited", 30),
+  tooManyToday: new ApiRequestError(429, "x", undefined, "rate_limited", 23_400),
   badPlain: new ApiRequestError(400, "Choose a destination first."),
   badRaw: new ApiRequestError(422, "TypeError: x"),
   teapot: new ApiRequestError(418, "x"),
@@ -218,7 +220,7 @@ function produced(): Record<string, string> {
   out["wallet.locked"] = english(toUserMessage(new Error("locked"), "wallet"));
   out["wallet.missing"] = english(toUserMessage(new Error("no wallet"), "wallet"));
   out["wallet.slow"] = english(toUserMessage(new Error("timed out"), "wallet"));
-  for (const seconds of [undefined, 0, 1, 2, 59, 60, 61, 120]) {
+  for (const seconds of [undefined, 0, 1, 2, 59, 60, 61, 120, 7200]) {
     out[`retryWhen.${String(seconds)}`] = english(retryWhen(seconds));
   }
   for (const seconds of [0, 1, 5]) out[`busyRetry.${seconds}`] = english(busyRetryNotice(seconds));
@@ -482,7 +484,10 @@ const EXPECTED: Record<string, string> = {
     "The service couldn't authorize this request. Please try again shortly.",
   "toUserMessage.notFound":
     "We couldn't find that on this network. Check the address and the selected network.",
-  "toUserMessage.tooMany": "Too many requests right now. Wait a moment and try again.",
+  "toUserMessage.tooMany": "Too many requests right now. Try again in a moment.",
+  "toUserMessage.tooMany30": "Too many requests right now. Try again in about 30 seconds.",
+  "toUserMessage.tooManyToday":
+    "The daily limit for these requests has been reached. Try again in about 7 hours.",
   "toUserMessage.badPlain": "Choose a destination first.",
   "toUserMessage.badRaw":
     "The close could not be completed. Check your account if you're unsure what happened, then try again - the close picks up where it stopped.",
@@ -526,6 +531,7 @@ const EXPECTED: Record<string, string> = {
   "retryWhen.60": "Try again in about 1 minute.",
   "retryWhen.61": "Try again in about 2 minutes.",
   "retryWhen.120": "Try again in about 2 minutes.",
+  "retryWhen.7200": "Try again in about 2 hours.",
   "busyRetry.0":
     "The service LumenWipe reads the Stellar network through is busy or not answering right now. This is not a problem with your connection. LumenWipe will try again on its own now.",
   "busyRetry.1":
