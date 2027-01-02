@@ -284,8 +284,7 @@ export interface AccountReadOptions {
    *  `buildsNothing`: that read cannot say what claimable balances there are, so no close may rest
    *  on it. */
   accountIndex?: AccountIndex | null;
-  /** Hears of the account's own entries as soon as they have been read, while its positions and its
-   *  tokens are still on their way. */
+  /** Hears of the account's own entries as the last of its reads leave. */
   onEntries?: (entries: AccountEntries) => void;
 }
 
@@ -697,7 +696,6 @@ export async function readAccountStateFrom(
     poolShares: heldShares.map((b) => ({ poolId: b.liquidity_pool_id!, balance: b.balance })),
     ...(snapshot.ledgers.length > 0 ? { snapshotLedger: Math.max(...snapshot.ledgers) } : {}),
   };
-  options.onEntries?.(entries);
 
   const { balances: claimableBalances, more: claimableBalancesMore } = claimableRead;
   await reference;
@@ -714,6 +712,7 @@ export async function readAccountStateFrom(
   // The enrichers read the provider's URL synchronously, so the pin has to have settled. A pin that
   // failed leaves them on the primary: they are presentation, and never fail the read.
   await pinRpcProvider(network).catch(() => undefined);
+  options.onEntries?.(entries);
   const [[pools, { sponsoredEntries, sponsorshipEnumerationIncomplete }], defiPositions, tokens] =
     await Promise.all([
       rest,

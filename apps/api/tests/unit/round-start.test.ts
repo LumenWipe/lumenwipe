@@ -98,15 +98,23 @@ const close = (
 
 describe("the requests of a round that merges", () => {
   const ANSWER_MS = 100;
+  interface Sent {
+    at: number;
+    what: string;
+    body: string;
+  }
 
-  /** Each request and when it left, with providers that take `ANSWER_MS` to answer one. */
-  async function play(): Promise<{ sent: Array<{ at: number; what: string }>; took: number }> {
+  /** Each request and when it left, with providers that take `ANSWER_MS` to answer one, and
+   *  `eventsMs` to answer for events. */
+  async function play(eventsMs = ANSWER_MS): Promise<{ sent: Sent[]; took: number }> {
     const clock = virtualTime();
-    const sent: Array<{ at: number; what: string }> = [];
+    const sent: Sent[] = [];
     globalThis.fetch = fakeFetch(async (url, init) => {
       const what = isForHorizon(url) ? url.slice(HORIZON.length) : "rpc";
-      sent.push({ at: clock.elapsed(), what });
-      await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));
+      const body = String(init?.body);
+      sent.push({ at: clock.elapsed(), what, body });
+      const answerMs = body.includes("getEvents") ? eventsMs : ANSWER_MS;
+      await new Promise((resolve) => setTimeout(resolve, answerMs));
       return answerFrom(HOLDS_NOTHING, url, init);
     });
     try {
@@ -135,6 +143,16 @@ describe("the requests of a round that merges", () => {
     const { sent, took } = await play();
     expect(new Set(sent.map(({ at }) => at / ANSWER_MS))).toEqual(new Set([0, 1, 2, 3]));
     expect(took).toBe(4 * ANSWER_MS);
+  });
+
+  test("the ledger is asked for the account beside the token balances, however long the positions take", async () => {
+    resetRpcProviders();
+    await play();
+    const { sent } = await play(5 * ANSWER_MS);
+    const firstAt = (isMeant: (body: string) => boolean): number | undefined =>
+      sent.find(({ what, body }) => what === "rpc" && isMeant(body))?.at;
+    expect(firstAt((body) => body.includes("simulateTransaction"))).toBe(6 * ANSWER_MS);
+    expect(firstAt(asksForTheAccount)).toBe(6 * ANSWER_MS);
   });
 });
 

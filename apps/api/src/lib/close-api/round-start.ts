@@ -37,7 +37,8 @@ export const LOOK_COUNTS_FOR_MS = 1_000;
 
 /** The reads of a round that builds, and that need less than the whole account. */
 export interface RoundStart {
-  /** Hears of the account's own entries, and looks at them on the ledger while the rest is read. */
+  /** Hears of the account's own entries as the last of its reads leave, and looks at them on the
+   *  ledger beside those. */
   onEntries: (entries: AccountEntries) => void;
   /** What would make the merge fail. */
   mergeProblems: (state: AccountState) => Promise<MergePreflightProblem[]>;
@@ -49,10 +50,10 @@ export interface RoundStart {
  * Starts what a round needs besides the account, beside it. Each read is judged where it was judged
  * when they were made in line, so a round is refused for the same reason in the same order.
  *
- * The look at the ledger leaves before the rest has been read, and stands only while it is the newest
- * thing the round knows. An answer from a later ledger can hold what the account did in between: a
- * transaction that used the sequence number, or a call it signed and somebody else sent, which moves
- * its XLM without one. So the round then looks again.
+ * The look at the ledger leaves with the last reads of the account, and stands only while it is the
+ * newest thing the round knows. An answer from a later ledger can hold what the account did in
+ * between: a transaction that used the sequence number, or a call it signed and somebody else sent,
+ * which moves its XLM without one. So the round then looks again.
  */
 export function startRound(source: string, destination: string, network: Network): RoundStart {
   const issuance = startIssuanceRead(source, network);
