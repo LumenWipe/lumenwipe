@@ -11,7 +11,7 @@ import type { Network } from "@/config/networks";
 import type { Allowance, AllowancesResult } from "@/types/allowance";
 import { useDemolishStore } from "@/store/demolish";
 import { couldBeSecretKey, isValidGAddress } from "@/lib/utils/validation";
-import { apiErrorText } from "@/lib/utils/user-error";
+import { apiErrorText, readApiError, toUserMessage } from "@/lib/utils/user-error";
 import AllowanceRow from "@/components/allowances/AllowanceRow";
 import { AddressField } from "@/components/ui/address-field";
 import { Button } from "@/components/ui/button";
@@ -82,6 +82,11 @@ export default function AllowancesPage({ params }: { params: Promise<{ network: 
         const res = await fetch(`/api/${network}/allowances/${addr}`, {
           headers: appLocaleHeaders(),
         });
+        if (res.status === 429) {
+          setError(toUserMessage(await readApiError(res)));
+          setResult(null);
+          return;
+        }
         const data = await res.json();
         if (!res.ok) {
           setError(apiErrorText(data, { key: "allowancesReadFailed" }));

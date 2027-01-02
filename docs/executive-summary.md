@@ -16,7 +16,7 @@ A guided web app that runs the whole wind-down in one flow and signs every trans
 
 ## What runs today
 
-The full wind-down runs. The API reads account state from the sources described in [the architecture](/architecture#5-data-sources-and-why-we-run-no-indexer) and builds every unsigned transaction; the browser verifies and signs it. That covers the classic path (signer normalization, data entry removal, offer cancellation, claimable balances, classic liquidity pool withdrawal, asset conversion, trustline removal, and `AccountMerge`), exits from Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only), Soroban token conversion, and the allowance inspector. Each protocol exit is exercised against testnet by integration tests. The mediator flow for exchange destinations and sponsored fees are available on testnet; mainnet follows the [monitoring plan](/monitoring-plan). The public REST API, the `@lumenwipe/sdk` client, the standalone `@lumenwipe/verify` package and a testnet playground are live for integrators.
+The full wind-down runs. The API reads account state from the sources described in [the architecture](/architecture#5-data-sources-and-why-we-run-no-indexer) and builds every unsigned transaction; the browser verifies and signs it. That covers the classic path (signer normalization, data entry removal, offer cancellation, claimable balances, classic liquidity pool withdrawal, asset conversion, trustline removal, and `AccountMerge`), exits from Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only), Soroban token conversion, and the allowance inspector. Each protocol exit is exercised against testnet by integration tests. The mediator flow for exchange destinations and sponsored fees are available on mainnet and testnet, from the accounts listed in the [monitoring plan](/monitoring-plan). The public REST API, the `@lumenwipe/sdk` client, the standalone `@lumenwipe/verify` package and a testnet playground are live for integrators.
 
 ## How it works
 
@@ -38,11 +38,11 @@ Analyze the account, generate a deterministic ordered plan, execute it step by s
 
 ## Roadmap
 
-| Phase                          | Focus                                                                                                                                                                                              | Status      |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Phase 1 - Classic wind-down    | Full classic wind-down, the mediator flow, multisig, session recovery.                                                                                                                             | Complete    |
-| Phase 2 - Soroban and DeFi     | Position detection via OctoPos; Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only) exits; Soroban conversion; allowance inspector; sponsored fees for reserve-locked accounts (testnet). | Complete    |
-| Phase 3 - Production hardening | Public REST API and TypeScript SDK, monitoring, complete documentation, mainnet mediator and sponsor (shipped); security review and remediation, final UX from user testing (open).                | In progress |
+| Phase                          | Focus                                                                                                                                                                                              | Status   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Phase 1 - Classic wind-down    | Full classic wind-down, the mediator flow, multisig, session recovery.                                                                                                                             | Complete |
+| Phase 2 - Soroban and DeFi     | Position detection via OctoPos; Blend, Aquarius, Soroswap, Phoenix, and FxDAO (testnet only) exits; Soroban conversion; allowance inspector; sponsored fees for reserve-locked accounts (testnet). | Complete |
+| Phase 3 - Production hardening | Public REST API and TypeScript SDK, monitoring, complete documentation, mainnet mediator and sponsor, self-assessed security reviews, UX changes from user testing.                                | Complete |
 
 ## Read more
 

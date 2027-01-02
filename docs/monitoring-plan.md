@@ -541,9 +541,11 @@ mediator, `stellar.toml` agree.
   report zero sourced transactions for both accounts, and the forward check zero over-payments. Each check
   was also run against a condition that must fail (an account that does source transactions, a floor above
   the balance), to confirm it fails when it should rather than passing because it never looks.
-- **Are the addresses current?** Verified 2026-09-18: both testnet accounts resolve on Horizon, and the
-  sponsor is confirmed as `fee_account` on the linked transaction. The mainnet rows are empty because those
-  accounts do not exist yet.
+- **Are the addresses current?** Verified 2027-01-02: every service account listed in §1 resolves on Horizon on
+  its network. Each sponsor is confirmed as `fee_account` on a transaction: the testnet one on the transaction
+  linked in §1, the mainnet one on
+  [`abcce5a6…`](https://stellar.expert/explorer/public/tx/abcce5a64117b493a5b4dc8bd60c0d2d84c1f6ef2efbef845f1a5e54c0b2b08d).
+  The mainnet rotation operator has no address because that account is not deployed yet.
 - **Any threats that only surface off-chain?** Yes, and they are the majority - see §3. That is a
   consequence of the non-custodial design rather than a gap in this plan: there is no pooled balance to
   watch, because there is no pool.
