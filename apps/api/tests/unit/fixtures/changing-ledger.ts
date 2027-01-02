@@ -225,6 +225,16 @@ const rawEvent = ({ topic, value, contractId, ...rest }: rpc.Api.EventResponse) 
   value: value.toXDR("base64"),
 });
 
+const ACCOUNT_KEY = accountLedgerEntry(HOLDER, { sequence: "1", numSubEntries: 0 }).key.toXDR(
+  "base64"
+);
+
+/** Whether an RPC request asks for the account's own entry. */
+export function asksForTheAccount(body: string): boolean {
+  const { method, params = {} } = JSON.parse(body) as RpcRequest;
+  return method === "getLedgerEntries" && (params.keys ?? []).includes(ACCOUNT_KEY);
+}
+
 /** Whether an RPC request asks how much of the token the account holds. */
 export function asksForTheToken(body: string): boolean {
   const { method, params = {} } = JSON.parse(body) as RpcRequest;

@@ -28,6 +28,7 @@ import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext } from "../support/request-context";
 import {
+  asksForTheAccount,
   asksForTheToken,
   HOLDER,
   horizonAnswer,
@@ -71,8 +72,9 @@ const CHANGES: Record<string, { before: LedgerState; now: LedgerState }> = {
   ),
 };
 
-/** How much later than now it is for the service. */
-let elapsedMs = 0;
+/** How much later than now it is for the service. From the start, more than a list of pools lasts that
+ *  another file may have left in this process. */
+let elapsedMs = 2 * POOL_CATALOGUE_TTL_MS;
 
 const saved = {
   fetch: globalThis.fetch,
@@ -111,6 +113,10 @@ interface Played {
   remembers: boolean;
   /** The RPC request that first asks how much of the token the account holds. */
   tokenAskedAt: number;
+  /** The one that first asks for the account's own entry. */
+  lookedAt: number;
+  /** How many had been sent when it began to build. */
+  builtAt: number;
   merge: Transaction | undefined;
   built: boolean;
 }
@@ -121,10 +127,13 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
   let requests = 0;
   let remembers = false;
   let tokenAskedAt = Infinity;
+  let lookedAt = Infinity;
+  let builtAt = Infinity;
   globalThis.fetch = fakeFetch((url, init) => {
     if (new URL(url).origin === HORIZON) return horizonAnswer(url.slice(HORIZON.length), horizon);
     const body = String(init?.body);
     if (asksForTheToken(body)) tokenAskedAt = Math.min(tokenAskedAt, requests);
+    if (asksForTheAccount(body)) lookedAt = Math.min(lookedAt, requests);
     // A list is checked with this. The round's second look does it too, with the list of its first.
     if (tokenAskedAt === Infinity && body.includes('"getEvents"')) remembers = true;
     return rpcAnswer(body, rpc(requests++));
@@ -132,7 +141,13 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
   const service = new CloseService(
     inertStats(),
     defaultCloseReader,
-    defaultCloseBuilder,
+    {
+      ...defaultCloseBuilder,
+      buildCloseTransactions: (...args) => {
+        builtAt = requests;
+        return defaultCloseBuilder.buildCloseTransactions(...args);
+      },
+    },
     submitterFor(defaultRpcServerFactory),
     defaultExchangeRegistry,
     defaultClock
@@ -156,7 +171,7 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
   const merge = (round?.transactions ?? [])
     .map(({ xdr }) => TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction)
     .find((tx) => tx.operations.some(({ type }) => type === "accountMerge"));
-  return { requests, remembers, tokenAskedAt, merge, built: round !== null };
+  return { requests, remembers, tokenAskedAt, lookedAt, builtAt, merge, built: round !== null };
 }
 
 /** The list of pools a round starts with: none, one read well before the change, or one read right after
@@ -180,8 +195,12 @@ interface Place {
   request: number;
   /** Whether the round had asked about the token by then. */
   afterToken: boolean;
+  /** Whether it fell between the round's first look at the account and the moment it began to build. */
+  betweenLookAndBuild: boolean;
   /** Whether it led to a merge that goes through and leaves something behind. */
   leaves: boolean;
+  /** Whether it led to a merge with a sequence number that is used up, and so fails once signed. */
+  isSpent: boolean;
 }
 
 /** Plays the round for each place `viewsAt` can put a change at, as long as it falls inside the
@@ -202,7 +221,9 @@ async function placesIn(now: LedgerState, viewsAt: (request: number) => Views): 
         list,
         request,
         afterToken: request > round.tokenAskedAt,
+        betweenLookAndBuild: request > round.lookedAt && request < round.builtAt,
         leaves: round.merge?.sequence === String(now.sequence + 1),
+        isSpent: round.merge !== undefined && Number(round.merge.sequence) <= now.sequence,
       });
       last = request >= round.requests;
     }
@@ -256,6 +277,22 @@ test("tokens a round has seen never go into a pool behind its back", async () =>
   const afterToken = places.filter((place) => place.afterToken);
   expect(leaving(afterToken)).toEqual([]);
   expect(afterToken.length).toBeGreaterThan(4 * Object.keys(LISTS).length);
+});
+
+test("a round is never built on what an answer it has had already contradicts", async () => {
+  for (const change of ["it left its pool", "it entered a pool"]) {
+    const { before, now } = CHANGES[change]!;
+    const places = await placesIn(now, (landsAt) => ({
+      horizon: before,
+      rpc: (request) => (request < landsAt ? before : now),
+    }));
+    const inTime = places.filter((place) => place.betweenLookAndBuild);
+    expect({ change, spent: inTime.filter((place) => place.isSpent) }).toEqual({
+      change,
+      spent: [],
+    });
+    expect(inTime.length).toBeGreaterThan(4 * Object.keys(LISTS).length);
+  }
 });
 
 test("a round goes on once the node that was behind has caught up", async () => {

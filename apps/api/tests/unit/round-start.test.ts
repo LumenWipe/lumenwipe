@@ -17,16 +17,23 @@ import { PATH_ROUTING_API_URLS, RPC_FALLBACKS, RPC_URLS } from "@/config/network
 import * as contractRegistry from "@/lib/contract-registry";
 import { DESTINATION_ACK_CHOICE, destinationDecisionId } from "@/lib/close-api/decisions";
 import { mapDomainError, TRANSACTION_ERRORS } from "@/lib/close-api/domain-errors";
-import { LOOK_COUNTS_FOR_MS, startRound } from "@/lib/close-api/round-start";
+import { startRound } from "@/lib/close-api/round-start";
 import { pinHorizonSource } from "@/lib/stellar/provider-failover";
-import { resetRpcProviders } from "@/lib/stellar/rpc";
+import { IssuerReadError } from "@/lib/close-api/issuance-preflight";
+import { getRpcServer, readLatestLedger, resetRpcProviders } from "@/lib/stellar/rpc";
 import { AccountNotFoundError, AccountStateChangedError } from "@/lib/utils/errors";
 import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext } from "../support/request-context";
 import { quietRound } from "../support/round-start";
 import { unhandledDuring } from "../support/unhandled-rejections";
-import { HOLDER, horizonAnswer, rpcAnswer, type LedgerState } from "./fixtures/changing-ledger";
+import {
+  asksForTheAccount,
+  HOLDER,
+  horizonAnswer,
+  rpcAnswer,
+  type LedgerState,
+} from "./fixtures/changing-ledger";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { virtualTime } from "./fixtures/virtual-time";
 
@@ -150,11 +157,21 @@ const account = (): AccountState => ({
   snapshotLedger: 200,
 });
 
-test("an early look at the account counts for only five seconds", async () => {
-  for (const [age, isTakenAgain] of [
-    [LOOK_COUNTS_FOR_MS - 1, false],
-    [LOOK_COUNTS_FOR_MS, true],
-  ] as const) {
+describe("an early look at the account", () => {
+  /** The account sent a transaction of its own. */
+  const MOVED: LedgerState = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+
+  /** How a look ends: with the sequence number to build on, or with why there is none. */
+  const outcomeOf = (look: Promise<{ sequence: string }>): Promise<unknown> =>
+    look.then(
+      ({ sequence }) => sequence,
+      (error: unknown) => (error as Error).name
+    );
+
+  test.each([
+    { age: 999, outcome: "100" },
+    { age: 1_000, outcome: "AccountStateChangedError" },
+  ])("that was asked for $age ms ago: $outcome", async ({ age, outcome }) => {
     resetRpcProviders();
     let ledger = HOLDS_NOTHING;
     globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
@@ -162,16 +179,89 @@ test("an early look at the account counts for only five seconds", async () => {
     setSystemTime(now);
     const round = startRound(HOLDER, DEST, "testnet");
     round.onEntries(account());
-    expect(await round.look(account())).toMatchObject({ sequence: "100" });
-    // The account sends a transaction of its own.
-    ledger = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+    expect(await outcomeOf(round.look(account()))).toBe("100");
+    ledger = MOVED;
     setSystemTime(new Date(now.getTime() + age));
-    const outcome = await round.look(account()).then(
-      ({ sequence }) => sequence,
-      (error: unknown) => error instanceof AccountStateChangedError
-    );
-    expect({ age, outcome }).toEqual({ age, outcome: isTakenAgain ? true : "100" });
+    expect(await outcomeOf(round.look(account()))).toBe(outcome);
+  });
+
+  test("is as old as its question, however late the answer", async () => {
+    resetRpcProviders();
+    const clock = virtualTime();
+    try {
+      let looks = 0;
+      globalThis.fetch = fakeFetch(async (url, init) => {
+        if (!isForHorizon(url) && asksForTheAccount(String(init?.body))) looks += 1;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return answerFrom(HOLDS_NOTHING, url, init);
+      });
+      const round = startRound(HOLDER, DEST, "testnet");
+      round.onEntries(account());
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await round.look(account());
+      expect(looks).toBe(2);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  test.each([
+    { shown: 200, outcome: "100" },
+    { shown: 201, outcome: "AccountStateChangedError" },
+  ])("from ledger 200, when another answer came from $shown: $outcome", async (played) => {
+    resetRpcProviders();
+    let ledger = HOLDS_NOTHING;
+    globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
+    await inRequestContext(async () => {
+      const round = startRound(HOLDER, DEST, "testnet");
+      round.onEntries(account());
+      expect(await outcomeOf(round.look(account()))).toBe("100");
+      ledger = { ...MOVED, number: played.shown };
+      await readLatestLedger(getRpcServer("testnet"));
+      expect(await outcomeOf(round.look(account()))).toBe(played.outcome);
+    });
+  });
+
+  test("names the newest ledger there is by then, not the one the round began on", async () => {
+    resetRpcProviders();
+    let ledger = HOLDS_NOTHING;
+    globalThis.fetch = fakeFetch((url, init) => answerFrom(ledger, url, init));
+    await inRequestContext(async () => {
+      const round = startRound(HOLDER, DEST, "testnet");
+      expect((await readLatestLedger(getRpcServer("testnet"))).sequence).toBe(200);
+      ledger = { ...HOLDS_NOTHING, number: 201 };
+      round.onEntries(account());
+      expect((await round.look(account())).latest.sequence).toBe(201);
+    });
+  });
+});
+
+describe("a whole round whose account the ledger does not confirm", () => {
+  /** What it is refused with, and how often it asked the ledger for the account. */
+  async function refusal(rpc: (body: string) => Response): Promise<[code: unknown, looks: number]> {
+    resetRpcProviders();
+    let looks = 0;
+    globalThis.fetch = fakeFetch((url, init) => {
+      if (isForHorizon(url)) return answerFrom(HOLDS_NOTHING, url, init);
+      const body = String(init?.body);
+      if (asksForTheAccount(body)) looks += 1;
+      return rpc(body);
+    });
+    return [await codeOf(inRequestContext(() => close())), looks];
   }
+
+  test("is refused when it has moved on and Horizon does not show it yet", async () => {
+    const moved = { ...HOLDS_NOTHING, number: 201, sequence: 101 };
+    expect(await refusal((body) => rpcAnswer(body, moved))).toEqual(["state_changed", 1]);
+  });
+
+  test("is refused as an outage when the ledger does not say", async () => {
+    const refused = { jsonrpc: "2.0", id: 1, error: { code: -32_600, message: "no" } };
+    const [code] = await refusal((body) =>
+      asksForTheAccount(body) ? Response.json(refused) : rpcAnswer(body, HOLDS_NOTHING)
+    );
+    expect(code).toBe("service_unavailable");
+  });
 });
 
 test("reads that fail in a round refused for something else end without a sound", async () => {
@@ -208,16 +298,20 @@ describe("what the account has issued, asked for beside the account", () => {
     contracts_amount: "0.0000000",
   };
 
-  /** Horizon from `ledger` on its first answer, when the account had issued nothing yet. */
-  function horizonFrom(ledger: number, failsFirst = false): string[] {
+  /** Horizon from `ledger` on its first answer, when the account had issued nothing yet. It fails to
+   *  give the one numbered `fails`. */
+  function horizonFrom(ledger: number | undefined, fails?: number): string[] {
     const asked: string[] = [];
     globalThis.fetch = fakeFetch((url) => {
       if (!url.includes("/assets?")) return new Response("no", { status: 400 });
       asked.push(new URL(url).origin);
-      if (asked.length === 1 && failsFirst) return new Response("no", { status: 400 });
-      const records = asked.length === 1 ? [] : [ISSUED];
-      const headers = { "Latest-Ledger": String(asked.length === 1 ? ledger : 200) };
-      return Response.json({ _embedded: { records } }, { headers });
+      if (asked.length === fails) return new Response("no", { status: 400 });
+      const isFirst = asked.length === 1;
+      const from = isFirst ? ledger : 200;
+      return Response.json(
+        { _embedded: { records: isFirst ? [] : [ISSUED] } },
+        from === undefined ? {} : { headers: { "Latest-Ledger": String(from) } }
+      );
     });
     return asked;
   }
@@ -231,7 +325,8 @@ describe("what the account has issued, asked for beside the account", () => {
   test.each([
     { early: 200, since: 200, requests: 1, answer: null },
     { early: 199, since: 200, requests: 2, answer: SOMETHING },
-    { early: 199, since: undefined, requests: 1, answer: null },
+    { early: undefined, since: 200, requests: 2, answer: SOMETHING },
+    { early: 199, since: undefined, requests: 2, answer: SOMETHING },
   ])(
     "an answer from ledger $early counts for an account read at $since: $requests",
     async ({ early, since, requests, answer }) => {
@@ -243,7 +338,7 @@ describe("what the account has issued, asked for beside the account", () => {
   );
 
   test("a read that failed is made again, and only once the account is there", async () => {
-    const asked = horizonFrom(200, true);
+    const asked = horizonFrom(200, 1);
     const { issuance } = startRound(HOLDER, DEST, "testnet");
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(asked).toHaveLength(1);
@@ -251,15 +346,26 @@ describe("what the account has issued, asked for beside the account", () => {
     expect(asked).toHaveLength(2);
   });
 
-  test("an account read from another provider has that one asked", async () => {
-    const asked = horizonFrom(200);
-    const answer = await inRequestContext(async () => {
+  /** The answer for an account that turned out to come from another provider. */
+  const fromTheOther = (): Promise<unknown> =>
+    inRequestContext(async () => {
       const { issuance } = startRound(HOLDER, DEST, "testnet");
       pinHorizonSource("testnet", { baseUrl: OTHER, fetch: globalThis.fetch });
       return issuance(readFrom(200));
     });
-    expect(answer).toEqual(SOMETHING);
+
+  test("an account read from another provider has that one asked", async () => {
+    const asked = horizonFrom(200);
+    expect(await fromTheOther()).toEqual(SOMETHING);
     expect(asked).toEqual([HORIZON, OTHER]);
+  });
+
+  test("a second read that fails is a failure, whatever the first one said", async () => {
+    horizonFrom(199, 2);
+    const { issuance } = startRound(HOLDER, DEST, "testnet");
+    await expect(issuance(readFrom(200))).rejects.toThrow(IssuerReadError);
+    horizonFrom(200, 2);
+    await expect(fromTheOther()).rejects.toThrow(IssuerReadError);
   });
 });
 
@@ -276,8 +382,16 @@ const REASONS = [
   "memo_required",
   "account_not_found",
   "merge_destination_unusable",
+  "transfer_destination_unusable",
   "state_changed",
 ] as const;
+
+const NO_LINE = {
+  asset: `USDC:${HOLDER}`,
+  destination: DEST,
+  code: "destination_lacks_trustline" as const,
+  message: "It cannot hold it.",
+};
 
 /** A round in which everything from the reason at `first` on goes wrong, the last one soonest. */
 function refusedFrom(first: number): Promise<unknown> {
@@ -306,10 +420,12 @@ function refusedFrom(first: number): Promise<unknown> {
             (await merge) ? [{ code: "destination_missing", message: "It is not there." }] : [],
           look: async ({ sequence }) => {
             if (await moved) throw new AccountStateChangedError("its sequence moved");
-            return { sequence, latest: { sequence: 200, closeTime: "0" } };
+            return { sequence, ledger: 200, latest: { sequence: 200, closeTime: "0" } };
           },
         });
       },
+      validateTransferDestinations: async () =>
+        (await inTurn("transfer_destination_unusable")) ? [NO_LINE] : [],
     }
   );
 }

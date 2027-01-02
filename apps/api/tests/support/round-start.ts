@@ -13,7 +13,11 @@ export function quietRound(over: Partial<RoundStart> = {}): RoundStart {
     onEntries: () => undefined,
     mergeProblems: async () => [],
     issuance: async () => null,
-    look: async ({ sequence }) => ({ sequence, latest: { sequence: 1, closeTime: "0" } }),
+    look: async ({ sequence }) => ({
+      sequence,
+      ledger: 1,
+      latest: { sequence: 1, closeTime: "0" },
+    }),
     ...over,
   };
 }

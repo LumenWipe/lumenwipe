@@ -342,7 +342,7 @@ describe("plan and build refuse the same issuance state", () => {
     const started: string[] = [];
     spyOn(stateDrift, "confirmLedgerState").mockImplementation(async () => {
       started.push("account");
-      return "100";
+      return { sequence: "100", ledger: 1 };
     });
     spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
       fakeRpcServer({

@@ -285,7 +285,10 @@ async function offline<T>(
   const server = ledgerRpcServer(address, mirrorSnapshot(address, snapshot));
   const spies = [
     spyOn(issuance, "assessIssuance").mockResolvedValue(options.issuance ?? null),
-    spyOn(stateDrift, "confirmLedgerState").mockImplementation(async (s) => s.sequence),
+    spyOn(stateDrift, "confirmLedgerState").mockImplementation(async ({ sequence }) => ({
+      sequence,
+      ledger: 1,
+    })),
     spyOn(rpcModule, "getRpcServer").mockImplementation(() => server),
     spyOn(rpcModule, "pinRpcProvider").mockImplementation(async () => ({
       endpoint: { url: "https://rpc.invalid", headers: {} },

@@ -11,7 +11,7 @@ import {
   computeNeedsSignerNormalization,
 } from "@/lib/stellar/tx-builder";
 import { signerNormalizationOps } from "@/lib/stellar/tx-builder/signers";
-import type { LiveLedger } from "@/lib/stellar/live-ledger";
+import type { AccountEntries, LiveLedger } from "@/lib/stellar/live-ledger";
 import type { AccountSigner, AccountState } from "@lumenwipe/types";
 import { OFFLINE_SOROBAN_TOKENS, fakeSorobanDeps } from "./fixtures/fake-soroban-tokens";
 import { tokenAssetsById } from "@/lib/close-api/decisions";
@@ -22,6 +22,7 @@ import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
 import { after } from "./fixtures/fake-providers";
+import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch } from "../support/fetch";
 import { inRequestContext, showing } from "../support/request-context";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -499,6 +500,91 @@ test("OctoPos is asked once, before the account has answered", async () => {
       seen: ["OctoPos is asked", "the account has answered"],
     });
   }
+});
+
+test("OctoPos is asked again for an account that took a second or more to answer, and that answer counts", async () => {
+  const clock = virtualTime();
+  try {
+    for (const [takes, answers] of [
+      [999, 1],
+      [1_000, 2],
+    ] as const) {
+      let asked = 0;
+      const octopos = fakeFetch(() => {
+        const source = `answer ${++asked}`;
+        const timestamp = new Date().toISOString();
+        return Response.json({ address: ADDRESS, positions: [], source, timestamp });
+      });
+      const { deps } = stubProvider(accountBody());
+      const slowHorizon = fakeFetch(async (url, init) => {
+        if (url.endsWith(ADDRESS)) await new Promise((resolve) => setTimeout(resolve, takes));
+        return deps.fetch(url, init);
+      });
+      const { defiPositions } = await readAccountStateFrom(
+        ADDRESS,
+        "mainnet",
+        { ...deps, fetch: slowHorizon },
+        {
+          octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+          directRead: { registryEntries: [] },
+        },
+        OFFLINE_SOROBAN_TOKENS
+      );
+      expect({ takes, asked }).toEqual({ takes, asked: answers });
+      expect(defiPositions.source).toBe(`answer ${answers}`);
+    }
+  } finally {
+    clock.restore();
+  }
+});
+
+test("a round hears of every entry of the account that its state holds", async () => {
+  const [cosigner, pool] = [Keypair.random().publicKey(), "ab".repeat(32)];
+  const body = accountBody({
+    subentry_count: 5,
+    signers: [
+      { key: ADDRESS, weight: 1, type: "ed25519_public_key" },
+      { key: cosigner, weight: 1, type: "ed25519_public_key" },
+    ],
+    balances: [
+      { asset_type: "native", balance: "100.0000000" },
+      trustlineBalance("USDC"),
+      { asset_type: "liquidity_pool_shares", liquidity_pool_id: pool, balance: "3.0000000" },
+    ],
+    data: { note: "eA==" },
+  });
+  const offer = {
+    id: "7",
+    seller: ADDRESS,
+    selling: { asset_type: "native" },
+    buying: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER },
+    amount: "1.0000000",
+    price: "2.0000000",
+  };
+  const fetch = fakeFetch((url) => {
+    const records = url.includes("/offers") ? [offer] : [];
+    const isList = url.includes("/offers") || url.includes("/claimable_balances");
+    return Response.json(isList ? { _embedded: { records } } : body, {
+      headers: { "Latest-Ledger": "200" },
+    });
+  });
+  const told: AccountEntries[] = [];
+  const state = await readAccountStateFrom(ADDRESS, "testnet", { baseUrl: BASE, fetch }, NO_DEFI, {
+    ...OFFLINE_SOROBAN_TOKENS,
+    liquidityPools: async () => new Map(),
+    onEntries: (entries) => void told.push(entries),
+  });
+  const { address, sequence, nativeBalanceLumens, numSubEntries, thresholds } = state;
+  const { signers, trustlines, openOffers, dataEntries, poolShares } = state;
+  expect(told).toEqual([
+    {
+      ...{ address, sequence, nativeBalanceLumens, numSubEntries, thresholds },
+      ...{ signers, trustlines, openOffers, dataEntries, snapshotLedger: 200 },
+      poolShares: [{ poolId: pool, balance: "3.0000000" }],
+    },
+  ]);
+  const entries = [signers, trustlines, openOffers, dataEntries, poolShares];
+  expect(entries.map((held) => held.length)).toEqual([2, 1, 1, 1, 1]);
 });
 
 test("the account read carries the Soroban token balances discovery confirmed, and its warnings", async () => {

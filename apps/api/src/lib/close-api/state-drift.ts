@@ -111,7 +111,7 @@ export function findStateDrift(state: AccountEntries, live: LiveLedger): string 
 
 /**
  * Confirms the enumerated state against the ledger over RPC, and returns the sequence to build on
- * with the ledger it holds in, 0 when the answer does not say.
+ * and the ledger that confirmed it.
  * Throws `AccountStateChangedError` on any disagreement and `LiveReadError` when the read fails.
  * With `gateLateRpc`, a disagreement from an RPC still behind the snapshot is that same failed
  * read: the provider has not reached the state, which says nothing about the account.
