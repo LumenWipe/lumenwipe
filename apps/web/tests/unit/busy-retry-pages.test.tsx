@@ -20,6 +20,7 @@ import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { freshAccount } from "./fixtures/account";
 import { installIndexedDb, removeIndexedDb } from "./fixtures/indexed-db";
+import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
@@ -98,8 +99,8 @@ beforeEach(() => {
   pushed = [];
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
-  const router = { push: (path: string) => pushed.push(path), replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter({ push: (path) => pushed.push(path) });
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );

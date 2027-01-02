@@ -12,6 +12,7 @@ import type { AccountState } from "@/types/account";
 import type { PlanResponse } from "@/types/close-api";
 import { fakeFetch } from "./fixtures/fetch";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
+import { fakeRouter } from "./fixtures/navigation";
 import { PAST_REPLAN_DELAY } from "./fixtures/replan";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
@@ -124,8 +125,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
-  const router = { push: () => {}, replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter();
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );

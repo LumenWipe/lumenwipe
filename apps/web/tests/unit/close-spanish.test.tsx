@@ -29,6 +29,7 @@ import { freshAccount } from "./fixtures/account";
 import { fakeFetch } from "./fixtures/fetch";
 import { closeExecution as closeExecutionState } from "./fixtures/close-execution";
 import { stubUnchangedRefresh } from "./fixtures/fresh-plan";
+import { fakeRouter } from "./fixtures/navigation";
 import { ENGLISH, shownText } from "./fixtures/spanish-text";
 import BusyRetryNotice from "@/components/plan/BusyRetryNotice";
 import {
@@ -130,9 +131,7 @@ beforeEach(() => {
   stubSavedCloses();
   useDemolishStore.getState().reset();
   spyOn(console, "error").mockImplementation(() => {});
-  spyOn(navigation, "useRouter").mockImplementation(
-    () => ({ push: () => {}, replace: () => {} }) as never
-  );
+  spyOn(navigation, "useRouter").mockImplementation(() => fakeRouter());
   spyOn(navigation, "usePathname").mockImplementation(() => "/testnet/execute");
   spyOn(walletKit, "useWalletKitConnection").mockImplementation(() =>
     walletConnection({ status: "connected", network: "yes", verified: true })

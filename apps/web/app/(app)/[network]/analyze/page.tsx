@@ -50,6 +50,7 @@ import { clearRecordsOfGoneAccount } from "@/lib/session/recovery";
 import StatusMessage from "@/components/a11y/StatusMessage";
 import { useFocusOnMount } from "@/hooks/useFocusOnMount";
 import { useKeepDecisions } from "@/hooks/useKeepDecisions";
+import { usePageAhead } from "@/hooks/usePageAhead";
 import { readDecisions, type DecisionSnapshot } from "@/lib/session/decision-snapshot";
 import {
   holdsNoDecisions,
@@ -174,6 +175,9 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   // The language the latest plan was asked for in: its blockers and cards read in it.
   const askedLocale = useRef<Locale | null>(null);
   const replanInFlight = useRef(false);
+  // When an answer last changed the plan, and whether one is waiting out the pause after it.
+  const answeredAt = useRef(-Infinity);
+  const replanDue = useRef(false);
   const readTarget = useRef<string | null>(null);
   const { seconds: busySeconds, reporter, stopSignal, stop: stopWaiting } = useBusyWait();
   // A newer request of the same kind ends the older one's wait for a busy service. A re-plan
@@ -383,7 +387,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       if (!isStale()) {
         setLoading(false);
         replanInFlight.current = false;
-        setReplanning(false);
+        setReplanning(replanDue.current);
         loadedSource.current = effectiveSource;
       }
     }
@@ -409,7 +413,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         if (isStale()) return;
         showPlan(plan);
         setStaleFrom(null);
-        setStatus("updated");
+        setStatus(replanDue.current ? "updating" : "updated");
       } catch (err) {
         if (isStale() || isPlanSuperseded(err)) return;
         setError(planFailureText(err));
@@ -417,7 +421,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       } finally {
         if (!isStale()) {
           replanInFlight.current = false;
-          setReplanning(false);
+          setReplanning(replanDue.current);
         }
       }
     },
@@ -479,10 +483,12 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
   }, [effectiveSource, routeNetwork, reload, restore, networkReady]);
 
   useKeepDecisions(routeNetwork, effectiveSource, keeping);
+  usePageAhead(loading || account === null ? null : `/${routeNetwork}/review`);
 
-  // Every plan prices every asset the account holds, so a user working down a long list asks
-  // for one plan when they pause, not one per click. The plan reads as updating from the first
-  // click, so nothing is reviewed against answers it does not hold yet.
+  // Every plan prices every asset the account holds, so a user working down a long list asks for
+  // one plan with the first answer and one with the rest when they pause, not one per click. The
+  // plan reads as updating from the first click until the latest answers have theirs, so nothing
+  // is reviewed against answers it does not hold yet.
   useEffect(() => {
     if (knownTokens.current === null || loadedSource.current !== effectiveSource) return;
     if (plannedAnswers.current === answersKey) {
@@ -490,8 +496,21 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
       return;
     }
     setReplanning(true);
-    const timer = setTimeout(() => void replan(knownTokens.current ?? []), REPLAN_DELAY_MS);
-    return () => clearTimeout(timer);
+    const since = performance.now() - answeredAt.current;
+    answeredAt.current = performance.now();
+    if (since > REPLAN_DELAY_MS) {
+      void replan(knownTokens.current ?? []);
+      return;
+    }
+    replanDue.current = true;
+    const timer = setTimeout(() => {
+      replanDue.current = false;
+      void replan(knownTokens.current ?? []);
+    }, REPLAN_DELAY_MS);
+    return () => {
+      replanDue.current = false;
+      clearTimeout(timer);
+    };
   }, [answersKey, effectiveSource, replan]);
 
   // A switch of language made on this page asks for the plan again, with the same answers, so

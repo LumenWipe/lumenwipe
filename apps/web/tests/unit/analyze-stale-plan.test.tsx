@@ -9,7 +9,6 @@ import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { freshAccount } from "./fixtures/account";
 import { fakeRouter, searchParams } from "./fixtures/navigation";
-import { REPLAN_DELAY_MS } from "@/lib/plan/replan-delay";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
@@ -62,7 +61,7 @@ async function analyzeThenReplan(plans: Answer[]) {
   await act(async () => {
     useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
   });
-  await act(() => Bun.sleep(REPLAN_DELAY_MS));
+  expect(fetched.planCalls()).toBe(2);
   return fetched;
 }
 

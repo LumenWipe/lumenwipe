@@ -15,6 +15,7 @@ import { useNetworkStore } from "@/store/network";
 import type { AccountState } from "@/types/account";
 import { freshAccount } from "./fixtures/account";
 import { fakeFetch } from "./fixtures/fetch";
+import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 const SOURCE = Keypair.random().publicKey();
@@ -31,8 +32,8 @@ beforeEach(() => {
   useDemolishStore.getState().reset();
   useNetworkStore.setState({ network: "testnet" });
   account = freshAccount(SOURCE, { recentCloseActivity: { transactions: 1, lastAt: LAST_AT } });
-  const router = { push: mock(() => {}), replace: () => {} };
-  spyOn(navigation, "useRouter").mockImplementation(() => router as never);
+  const router = fakeRouter({ push: mock(() => {}) });
+  spyOn(navigation, "useRouter").mockImplementation(() => router);
   spyOn(navigation, "useSearchParams").mockImplementation(
     () => new URLSearchParams(`source=${SOURCE}`) as never
   );
