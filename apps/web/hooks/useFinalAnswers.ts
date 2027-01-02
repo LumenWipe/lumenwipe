@@ -10,6 +10,7 @@ import type { Early } from "@/lib/api/early-answer";
 import type { Locale } from "@/lib/i18n/locale";
 import type { Notice } from "@/lib/i18n/notice";
 import { destinationRefusal } from "@/lib/plan/destination-check";
+import { proceedError } from "@/lib/plan/resolvable-blockers";
 
 /** How long the page is left alone before it asks for what the press will need. */
 export const FINAL_ASK_DELAY_MS = 250;
@@ -31,7 +32,8 @@ export interface FinalQuestions {
 export interface FinalAnswers {
   /** Why the close may not go there, or null. To be heard before the plan. */
   refusal: Promise<Notice | null>;
-  plan: Promise<Early<PlanResponse>>;
+  /** The plan of the answers as they are now, which the user may have changed since the press. */
+  plan: (now: FinalQuestions) => Promise<Early<PlanResponse>>;
   /** Ends whatever is still on its way, or waiting out a busy answer. */
   end: () => void;
 }
@@ -43,16 +45,22 @@ export interface FinalAnswersAhead {
   press: (asked: FinalQuestions, busy: BusyWaitHooks) => FinalAnswers;
 }
 
-const checkKey = ({ network, locale, destination, memo }: FinalQuestions): string =>
-  JSON.stringify([network, locale, destination, memo]);
+const checkKey = ({ network, destination, memo }: FinalQuestions): string =>
+  JSON.stringify([network, destination, memo]);
 
 const planKey = ({ network, locale, plan }: FinalQuestions): string =>
   JSON.stringify([network, locale, plan]);
 
+/** Nothing in this plan stops the press. */
+const goesOn = (plan: PlanResponse): boolean =>
+  plan.status !== "needs_decisions" && proceedError(plan.blockers) === null;
+
 /**
  * Asks for what the press needs as soon as the page has everything to ask it with: `questions` is
  * null while it has not, and whatever was asked for until then is dropped. Nothing an early answer
- * says is shown before the press, which judges it as one it had asked for itself.
+ * says is shown before the press, which judges it as one it had asked for itself. What stops the
+ * press is asked for again when it was there before, so the user never hears of something they have
+ * put right since.
  */
 export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersAhead {
   const checks = useEarlyAnswer<Notice | null>(FINAL_ANSWERS_MAX_AGE_MS);
@@ -82,7 +90,7 @@ export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersA
   }, [key, checks, plans]);
 
   function press(asked: FinalQuestions, busy: BusyWaitHooks): FinalAnswers {
-    const { network, locale, destination, memo, plan: body } = asked;
+    const { network, destination, memo } = asked;
     const over = new AbortController();
     pressed.current = true;
     const waits = (): BusyRetryOptions => ({
@@ -91,19 +99,21 @@ export function useFinalAnswers(questions: FinalQuestions | null): FinalAnswersA
       onWait: busy.reporter?.(),
     });
     const refusal = checks
-      .take(checkKey(asked), over.signal)
+      .take(checkKey(asked), over.signal, (refused) => refused === null)
       .then((early) =>
         early === null ? destinationRefusal(network, destination, memo, waits()) : early.value
       );
-    const plan = plans.take(planKey(asked), over.signal).then(
-      async (early) =>
-        early ?? {
-          askedAt: Date.now(),
-          value: await fetchClosePlan(body, network, over.signal, waits(), locale),
-        }
-    );
+    const askPlan = async (now: FinalQuestions): Promise<Early<PlanResponse>> => ({
+      askedAt: Date.now(),
+      value: await fetchClosePlan(now.plan, now.network, over.signal, waits(), now.locale),
+    });
+    const planned = plans
+      .take(planKey(asked), over.signal, goesOn)
+      .then((early) => early ?? askPlan(asked));
     // Nobody listens to the plan until the check has been heard, and a refusal ends it unheard.
-    plan.catch(() => undefined);
+    planned.catch(() => undefined);
+    const plan = (now: FinalQuestions): Promise<Early<PlanResponse>> =>
+      planKey(now) === planKey(asked) ? planned : askPlan(now);
     const end = (): void => {
       pressed.current = false;
       over.abort();

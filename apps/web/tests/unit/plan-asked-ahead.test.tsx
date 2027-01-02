@@ -6,7 +6,6 @@ import { Keypair } from "@stellar/stellar-sdk";
 import type { PlanResponse } from "@lumenwipe/sdk";
 import * as navigation from "next/navigation";
 import PlanView from "@/components/plan/PlanView";
-import { FINAL_ANSWERS_MAX_AGE_MS, FINAL_ASK_DELAY_MS } from "@/hooks/useFinalAnswers";
 import { activeRegistry } from "@/lib/exchange-registry";
 import { setAppLocale } from "@/lib/i18n/app-locale";
 import { APP_LOCALE_HEADER } from "@/lib/i18n/locale";
@@ -21,6 +20,9 @@ import { fakeRouter } from "./fixtures/navigation";
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
 const START = Date.parse("2027-01-02T12:00:00Z");
+// The times docs/architecture.md gives, written out so that a change of them is noticed here.
+const QUARTER_SECOND = 250;
+const HALF_MINUTE = 30_000;
 
 const STEP: PlannedStep = {
   index: 0,
@@ -50,6 +52,12 @@ const busy = (): Response =>
     { status: 503, headers: { "Retry-After": "30" } }
   );
 const never = (): Promise<Response> => new Promise(() => {});
+/** An answer that comes when it is let go. */
+function held(answer: () => Response) {
+  let free!: () => void;
+  const until = new Promise<void>((resolve) => (free = resolve));
+  return { answer: () => until.then(answer), free: () => act(async () => free()) };
+}
 
 type What = "check" | "plan";
 type Answer = () => Response | Promise<Response>;
@@ -145,7 +153,7 @@ afterEach(() => {
 test("what the press needs is asked for once nothing is left to answer, and the press asks for nothing", async () => {
   const { asked, of } = api();
   await show();
-  await later(FINAL_ASK_DELAY_MS - 1);
+  await later(QUARTER_SECOND - 1);
   expect(asked()).toEqual([]);
 
   await later(1);
@@ -167,7 +175,7 @@ test("what the press needs is asked for once nothing is left to answer, and the 
   expect(state.phase).toBe("PREFLIGHT_COMPLETE");
   expect(state.planHash).toBe("a".repeat(64));
   expect(state.destinationAddress).toBe(DEST);
-  expect(state.planPreparedAt).toBe(START + FINAL_ASK_DELAY_MS);
+  expect(state.planPreparedAt).toBe(START + QUARTER_SECOND);
   expect(pushed).toEqual(["/testnet/review"]);
 });
 
@@ -192,22 +200,34 @@ test("nothing is asked for while something is left to answer or the plan is bein
 test("a press before that asks for both at once, and is not asked ahead of", async () => {
   const { asked } = api({ check: [never], plan: [never] });
   await show();
-  await later(FINAL_ASK_DELAY_MS - 1);
+  await later(QUARTER_SECOND - 1);
   await press();
   expect(asked()).toEqual(["check", "plan"]);
 
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   fireEvent.pointerEnter(button());
   fireEvent.focus(button());
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   expect(asked()).toEqual(["check", "plan"]);
+});
+
+test("a plan the press asks for by itself reads as prepared when it was asked for", async () => {
+  const slow = held(plan("a"));
+  api({ plan: [slow.answer] });
+  await show();
+  await press();
+  await later(3_000);
+  await slow.free();
+
+  expect(pushed).toEqual(["/testnet/review"]);
+  expect(useDemolishStore.getState().planPreparedAt).toBe(START);
 });
 
 test("a press waits for what is still on its way instead of asking again", async () => {
   let answer!: (res: Response) => void;
   const { asked } = api({ plan: [() => new Promise((resolve) => (answer = resolve))] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   await press();
   expect(pushed).toEqual([]);
 
@@ -220,7 +240,7 @@ test("a press waits for what is still on its way instead of asking again", async
 test("an answer given since is never reviewed with the plan asked for before it", async () => {
   const { asked, of } = api({ plan: [plan("a"), plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   await act(async () => {
     useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
   });
@@ -233,18 +253,44 @@ test("an answer given since is never reviewed with the plan asked for before it"
   expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
 });
 
-test("when the answers change, the new plan is asked for and the one before is cancelled", async () => {
-  const { asked, of } = api({ plan: [never, plan("b")] });
+test("when the answers change, the new plan is asked for once the one before has ended", async () => {
+  const first = held(plan("a"));
+  const { asked, of } = api({ plan: [first.answer, plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   await act(async () => {
     useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
   });
-  await later(FINAL_ASK_DELAY_MS);
-  expect(asked()).toEqual(["check", "plan", "plan"]);
-  expect(of("plan").map(({ signal }) => signal?.aborted)).toEqual([true, false]);
+  // The API goes on with the first, so a second one beside it would be in the user's way.
+  await later(5_000);
+  expect(asked()).toEqual(["check", "plan"]);
 
+  await first.free();
+  expect(asked()).toEqual(["check", "plan", "plan"]);
+  expect(of("plan")[1]!.body).toMatchObject({
+    decisions: [{}, { id: `defi_positions:${SOURCE}` }],
+  });
   await press();
+  expect(asked().length).toBe(3);
+  expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
+});
+
+test("a press does not wait for a plan with the answers of before, and is not asked ahead of", async () => {
+  const first = held(plan("a"));
+  const { asked } = api({ plan: [first.answer, plan("b")] });
+  await show();
+  await later(QUARTER_SECOND);
+  await act(async () => {
+    useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
+  });
+  await later(QUARTER_SECOND);
+  await press();
+  expect(asked()).toEqual(["check", "plan", "plan"]);
+  expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
+  expect(pushed).toEqual(["/testnet/review"]);
+
+  await first.free();
+  await later(60_000);
   expect(asked().length).toBe(3);
   expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
 });
@@ -252,7 +298,7 @@ test("when the answers change, the new plan is asked for and the one before is c
 test("a press in another language asks for the plan's text in it", async () => {
   const { of } = api();
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   setAppLocale("es");
   await press();
 
@@ -263,7 +309,7 @@ test("a press in another language asks for the plan's text in it", async () => {
 test("one that failed is not shown, and the press asks by itself", async () => {
   const { asked } = api({ check: [broken, passes], plan: [broken, plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   expect(alerts()).toEqual([]);
 
   await press();
@@ -276,7 +322,7 @@ test("one that failed is not shown, and the press asks by itself", async () => {
 test("one that found the service busy is not waited out before the press", async () => {
   const { asked } = api({ check: [busy, passes], plan: [busy, plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   expect(screen.queryByTestId("busy-retry")).toBeNull();
 
   await press();
@@ -287,12 +333,13 @@ test("one that found the service busy is not waited out before the press", async
 });
 
 test("a destination that is refused is said at the press, and its plan is never installed", async () => {
-  api({ check: [refuses] });
+  const { asked } = api({ check: [refuses] });
   await show();
   await later(5_000);
   expect(alerts()).toEqual([]);
 
   await press();
+  expect(asked()).toEqual(["check", "plan", "check"]);
   expect(alerts().join()).toContain("could not be confirmed");
   const state = useDemolishStore.getState();
   expect(state.phase).not.toBe("PREFLIGHT_COMPLETE");
@@ -308,7 +355,7 @@ test("a refused destination ends the wait of a plan that found the service busy"
     plan: [broken, busy],
   });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   await press();
   expect(screen.getByTestId("busy-retry")).toBeDefined();
 
@@ -332,39 +379,108 @@ test("a plan that fails before the check is heard is said after it, never as an 
   expect(pushed).toEqual([]);
 });
 
+const blocked = plan("a", {
+  blockers: [{ code: "merge_destination_unusable", message: "It cannot receive this." }],
+} as never);
+const undecided = plan("b", { status: "needs_decisions" });
+
 test("the plan's own blockers and open decisions stop the press as ever, and the next press asks again", async () => {
-  const blocked = plan("a", {
-    blockers: [{ code: "merge_destination_unusable", message: "It cannot receive this." }],
-  } as never);
-  const { asked } = api({ plan: [blocked, plan("b", { status: "needs_decisions" }), plan("c")] });
+  const { asked } = api({ plan: [blocked, blocked, undecided, plan("c")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   await press();
   expect(alerts().join()).toContain("It cannot receive this.");
   expect(pushed).toEqual([]);
   // It is not asked again by itself.
   await later(60_000);
-  expect(asked().length).toBe(2);
+  expect(asked()).toEqual(["check", "plan", "plan"]);
 
   await press();
-  expect(asked().length).toBe(4);
+  expect(asked().length).toBe(5);
   expect(refreshes).toBe(1);
   expect(useDemolishStore.getState().planHash).toBeNull();
 
   // Only once the user reaches for the button again.
   fireEvent.pointerEnter(button());
   await later(0);
-  expect(asked().length).toBe(6);
+  expect(asked().length).toBe(7);
   await press();
-  expect(asked().length).toBe(6);
+  expect(asked().length).toBe(7);
   expect(useDemolishStore.getState().planHash).toBe("c".repeat(64));
+});
+
+test.each<[string, Partial<Record<What, Answer[]>>, What[]]>([
+  ["a refused destination", { check: [refuses, passes] }, ["check", "plan", "check"]],
+  ["a blocker", { plan: [blocked, plan("a")] }, ["check", "plan", "plan"]],
+  ["an open decision", { plan: [undecided, plan("a")] }, ["check", "plan", "plan"]],
+])("%s that was put right before the press is not said", async (_case, answers, requests) => {
+  const { asked } = api(answers);
+  await show();
+  await later(QUARTER_SECOND);
+  await press();
+
+  expect(asked()).toEqual(requests);
+  expect(alerts()).toEqual([]);
+  expect(refreshes).toBe(0);
+  expect(useDemolishStore.getState().planHash).toBe("a".repeat(64));
+  expect(pushed).toEqual(["/testnet/review"]);
+});
+
+test.each([
+  ["a refused destination", "check", refuses, "could not be confirmed"],
+  ["a blocker", "plan", blocked, "It cannot receive this."],
+  ["a failure", "plan", broken, "temporarily unavailable"],
+] as const)(
+  "%s that comes while the press waits is said at once",
+  async (_case, what, answer, says) => {
+    const slow = held(answer);
+    const { asked } = api({ [what]: [slow.answer] });
+    await show();
+    await later(QUARTER_SECOND);
+    await press();
+    expect(alerts()).toEqual([]);
+
+    await slow.free();
+    expect(alerts().join()).toContain(says);
+    expect(asked()).toEqual(["check", "plan"]);
+    expect(pushed).toEqual([]);
+  }
+);
+
+test("a pointer that crosses the button again and again does not ask a failing service again", async () => {
+  const { asked } = api({ check: [broken], plan: [broken] });
+  await show();
+  await later(QUARTER_SECOND);
+  for (let i = 0; i < 20; i++) {
+    fireEvent.pointerEnter(button());
+    await later(500);
+  }
+  expect(asked()).toEqual(["check", "plan"]);
+});
+
+test("an answer changed while the destination is checked is in the plan that is reviewed", async () => {
+  const check = held(passes);
+  const { asked, of } = api({ check: [check.answer], plan: [plan("a"), plan("b")] });
+  await show();
+  await press();
+  await act(async () => {
+    useDemolishStore.getState().acknowledgeDefiPositions(SOURCE);
+  });
+  await check.free();
+
+  expect(asked()).toEqual(["check", "plan", "plan"]);
+  expect(of("plan")[1]!.body).toMatchObject({
+    decisions: [{}, { id: `defi_positions:${SOURCE}` }],
+  });
+  expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
+  expect(pushed).toEqual(["/testnet/review"]);
 });
 
 test("half a minute later it still counts, and a moment after that the press asks again", async () => {
   const first = api({ plan: [plan("a"), plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
-  await later(FINAL_ANSWERS_MAX_AGE_MS);
+  await later(QUARTER_SECOND);
+  await later(HALF_MINUTE);
   await press();
   expect(first.asked().length).toBe(2);
   expect(useDemolishStore.getState().planHash).toBe("a".repeat(64));
@@ -374,8 +490,8 @@ test("half a minute later it still counts, and a moment after that the press ask
   useDemolishStore.setState({ destinationAddress: DEST, destinationAcknowledgedFor: DEST });
   const second = api({ plan: [plan("a"), plan("b")] });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
-  await later(FINAL_ANSWERS_MAX_AGE_MS + 1);
+  await later(QUARTER_SECOND);
+  await later(HALF_MINUTE + 1);
   await press();
   expect(second.asked()).toEqual(["check", "plan", "check", "plan"]);
   expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
@@ -387,9 +503,9 @@ test.each(["pointerEnter", "focus"] as const)(
   async (event) => {
     const { asked } = api({ plan: [plan("a"), plan("b")] });
     await show();
-    await later(FINAL_ASK_DELAY_MS);
+    await later(QUARTER_SECOND);
     fireEvent[event](button());
-    await later(FINAL_ANSWERS_MAX_AGE_MS + 1);
+    await later(HALF_MINUTE + 1);
     expect(asked().length).toBe(2);
 
     fireEvent[event](button());
@@ -401,24 +517,31 @@ test.each(["pointerEnter", "focus"] as const)(
   }
 );
 
-test("a plan asked for before the page was refreshed is not the one reviewed", async () => {
-  const { asked, of } = api({ plan: [never, plan("b")] });
-  const shown = await show();
-  await later(FINAL_ASK_DELAY_MS);
-  await act(async () => shown.rerender(view(true)));
-  expect(of("plan")[0]!.signal?.aborted).toBe(true);
+test.each([
+  ["has come", true],
+  ["is still on its way", false],
+])(
+  "a plan asked for before the page was refreshed is not the one reviewed when it %s",
+  async (_case, there) => {
+    const first = held(plan("a"));
+    const { asked } = api({ plan: [first.answer, plan("b")] });
+    const shown = await show();
+    await later(QUARTER_SECOND);
+    if (there) await first.free();
+    await act(async () => shown.rerender(view(true)));
+    await act(async () => shown.rerender(view(false)));
+    await later(QUARTER_SECOND);
+    await press();
 
-  await act(async () => shown.rerender(view(false)));
-  await later(FINAL_ASK_DELAY_MS);
-  expect(asked()).toEqual(["check", "plan", "check", "plan"]);
-  await press();
-  expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
-});
+    expect(asked()).toEqual(["check", "plan", "check", "plan"]);
+    expect(useDemolishStore.getState().planHash).toBe("b".repeat(64));
+  }
+);
 
 test("leaving the page cancels what was asked for, and asks for nothing more", async () => {
   const { asked, of } = api({ plan: [never] });
   const shown = await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   shown.unmount();
   expect(of("plan")[0]!.signal?.aborted).toBe(true);
 
@@ -436,13 +559,13 @@ test("another memo is checked anew with the plan left as it is, and the memo typ
   });
   useDemolishStore.setState({ destinationAddress: address, memo: "101", memoType: "text" });
   await show();
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   expect(asked()).toEqual(["check", "plan"]);
 
   await act(async () => {
     fireEvent.change(screen.getByDisplayValue("101"), { target: { value: "202" } });
   });
-  await later(FINAL_ASK_DELAY_MS);
+  await later(QUARTER_SECOND);
   expect(asked()).toEqual(["check", "plan", "check"]);
   expect(of("check").map(({ path }) => path)).toEqual(
     Array(2).fill(`/api/testnet/mediator/check/${address}`)

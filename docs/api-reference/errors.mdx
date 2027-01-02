@@ -69,7 +69,7 @@ These are transient. Retry with backoff, honoring `Retry-After`. While retrying,
 
 A data provider that is rate limiting the API, failing or too slow is `503 service_unavailable` with `Retry-After`, never `account_read_failed` or `plan_failed`: on `GET account/:address`, `close/plan` and `close/transactions`, and as the blocker of that address in a `close/batch-plan` result. The API skips that provider for the next requests, so a retry after `Retry-After` reaches another one when more than one is configured.
 
-`close/plan` runs one plan at a time per source account. A request that arrives while one is running waits for it, and only the newest waiting request runs next. One that a newer request replaces before it starts is `429 plan_superseded`, the one code here not to retry: the newer request already answers for it.
+`close/plan` runs at most two plans at a time per source account. A request that arrives while two are running waits for one of them to end, and only the newest waiting request runs next. One that a newer request replaces before it starts is `429 plan_superseded`, the one code here not to retry: the newer request already answers for it.
 
 | Code                       | Status | Retry | Meaning                                                                                     |
 | -------------------------- | ------ | ----- | ------------------------------------------------------------------------------------------- |

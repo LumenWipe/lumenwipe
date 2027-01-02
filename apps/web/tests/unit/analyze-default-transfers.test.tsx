@@ -14,7 +14,7 @@ import { fakeRouter } from "./fixtures/navigation";
 import { stubSavedCloses } from "./fixtures/saved-closes";
 
 // The defaults are checked by the page's own plan, asked with them, never by a request of their
-// own: the API runs one plan per account at a time and answers an older one `plan_superseded`.
+// own: the API runs few plans of an account at a time and answers an older one `plan_superseded`.
 
 const SOURCE = Keypair.random().publicKey();
 const WALLET = Keypair.random().publicKey();

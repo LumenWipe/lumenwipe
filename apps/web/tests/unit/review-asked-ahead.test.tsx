@@ -11,9 +11,9 @@ import { LocaleProvider, useChooseLocale } from "@/lib/i18n/locale-context";
 import { setAppLocale } from "@/lib/i18n/app-locale";
 import { APP_LOCALE_HEADER } from "@/lib/i18n/locale";
 import { signatureOf } from "@/lib/plan/plan-freshness";
-import { REVIEW_READ_MAX_AGE_MS } from "@/lib/plan/refresh-plan";
 import * as closeRecord from "@/lib/session/close-record";
 import * as recovery from "@/lib/session/recovery";
+import { PLAN_REFRESH_UNUSABLE } from "@/lib/utils/user-error";
 import { useDemolishStore } from "@/store/demolish";
 import { useNetworkStore } from "@/store/network";
 import type { AccountState } from "@/types/account";
@@ -22,10 +22,13 @@ import { freshAccount } from "./fixtures/account";
 import { fakeFetch } from "./fixtures/fetch";
 import { freshPlan } from "./fixtures/fresh-plan";
 import { fakeRouter } from "./fixtures/navigation";
+import { en } from "./fixtures/notice";
 
 const SOURCE = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
 const START = Date.parse("2027-01-02T12:00:00Z");
+// The time docs/architecture.md gives, written out so that a change of it is noticed here.
+const TEN_SECONDS = 10_000;
 
 const STEP: PlannedStep = {
   index: 0,
@@ -212,22 +215,22 @@ test("a change found by it is said at the press, and the consent is asked for ag
   expect(pushed).toEqual(["/testnet/execute"]);
 });
 
-test("ten seconds later it still counts, and a moment after that the confirm reads again", async () => {
-  const first = api({ plan: [plan("a"), plan("b")] });
+test("a moment after ten seconds the confirm reads again", async () => {
+  const { asked } = api({ plan: [plan("a"), plan("b")] });
   await show();
   await tick();
-  await later(REVIEW_READ_MAX_AGE_MS + 1);
+  await later(TEN_SECONDS + 1);
   await press();
-  expect(first.asked()).toEqual(["account", "plan", "account", "plan"]);
+  expect(asked()).toEqual(["account", "plan", "account", "plan"]);
   expect(hash()).toBe("b".repeat(64));
-  expect(useDemolishStore.getState().planPreparedAt).toBe(START + REVIEW_READ_MAX_AGE_MS + 1);
+  expect(useDemolishStore.getState().planPreparedAt).toBe(START + TEN_SECONDS + 1);
 });
 
 test("a confirm at ten seconds uses it", async () => {
   const { asked } = api({ plan: [plan("a"), plan("b")] });
   await show();
   await tick();
-  await later(REVIEW_READ_MAX_AGE_MS);
+  await later(TEN_SECONDS);
   await press();
   expect(asked().length).toBe(2);
   expect(hash()).toBe("a".repeat(64));
@@ -244,7 +247,7 @@ test.each(["pointerEnter", "focus"] as const)(
 
     await tick();
     fireEvent[event](button());
-    await later(REVIEW_READ_MAX_AGE_MS + 1);
+    await later(TEN_SECONDS + 1);
     expect(asked().length).toBe(2);
 
     fireEvent[event](button());
@@ -265,7 +268,7 @@ test("nothing is asked ahead of a confirm that is reading for itself", async () 
 
   fireEvent.pointerEnter(button());
   fireEvent.focus(button());
-  await later(REVIEW_READ_MAX_AGE_MS + 1);
+  await later(TEN_SECONDS + 1);
   expect(asked().length).toBe(4);
 });
 
@@ -281,6 +284,21 @@ test("one that failed is not shown, and the confirm reads by itself", async () =
   expect(asked().length).toBe(4);
   expect(hash()).toBe("b".repeat(64));
   expect(pushed).toEqual(["/testnet/execute"]);
+});
+
+test("a failure that comes while the confirm waits is said at once", async () => {
+  let fail!: () => void;
+  const until = new Promise<void>((resolve) => (fail = resolve));
+  const { asked } = api({ account: [() => until.then(broken), account()] });
+  await show();
+  await tick();
+  await press();
+  await act(async () => fail());
+
+  expect(asked()).toEqual(["account", "plan"]);
+  expect(screen.getByText(en(PLAN_REFRESH_UNUSABLE))).toBeDefined();
+  expect(phase()).toBe("PREFLIGHT_COMPLETE");
+  expect(pushed).toEqual([]);
 });
 
 test("one that found the service busy is not waited out before the confirm", async () => {
@@ -306,20 +324,19 @@ test("only giving the consent reads, and not twice in a row", async () => {
   await tick();
   expect(asked().length).toBe(2);
 
-  await later(REVIEW_READ_MAX_AGE_MS + 1);
+  await later(TEN_SECONDS + 1);
   await tick();
   expect(box().checked).toBe(false);
   expect(asked().length).toBe(2);
 });
 
 test("a refresh is asked for anew, and the confirm after it does not use what was read before", async () => {
-  const { asked, of } = api({ plan: [never, plan("b"), plan("c")] });
+  const { asked } = api({ plan: [never, plan("b"), plan("c")] });
   await show();
   await tick();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh plan" }));
   });
-  expect(of("plan")[0]!.signal?.aborted).toBe(true);
   expect(asked().length).toBe(4);
   expect(hash()).toBe("b".repeat(64));
   expect(box().checked).toBe(true);
@@ -372,10 +389,27 @@ test("a switch of language reads again in it, and the confirm does not use what 
 });
 
 test("leaving the review cancels what the consent asked for", async () => {
-  const { of } = api({ account: [never], plan: [never] });
+  const { sent } = api({ account: [never], plan: [never] });
   const shown = await show();
   await tick();
   shown.unmount();
-  expect(of("account")[0]!.signal?.aborted).toBe(true);
-  expect(of("plan")[0]!.signal?.aborted).toBe(true);
+  expect(sent.map(({ signal }) => signal?.aborted)).toEqual([true, true]);
+});
+
+test("leaving the review cancels what the confirm waits for, asked ahead or by itself", async () => {
+  const ahead = api({ account: [never], plan: [never] });
+  const shown = await show();
+  await tick();
+  await press();
+  shown.unmount();
+  expect(ahead.sent.map(({ signal }) => signal?.aborted)).toEqual([true, true]);
+
+  const own = api({ account: [account(), never], plan: [plan("a"), never] });
+  const again = await show();
+  await tick();
+  await later(TEN_SECONDS + 1);
+  await press();
+  expect(own.sent.map(({ signal }) => signal?.aborted)).toEqual([false, false, false, false]);
+  again.unmount();
+  expect(own.sent.map(({ signal }) => signal?.aborted)).toEqual([false, false, true, true]);
 });

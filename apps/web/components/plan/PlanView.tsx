@@ -651,8 +651,7 @@ export default function PlanView({
     // The destination check and the final plan (for the execute sidebar), made with the
     // destination and the user's asset + claimable-balance decisions. Execution itself
     // re-requests the transactions.
-    const asked = finalQuestions();
-    const answers = finalAnswers.press(asked, {
+    const answers = finalAnswers.press(finalQuestions(), {
       stop: busyWait.stopSignal(),
       reporter: busyWait.reporter,
     });
@@ -675,7 +674,8 @@ export default function PlanView({
       );
       setMediatorRequired(mediatorAllowedFor(destination, network));
 
-      const { value: plan, askedAt } = await answers.plan;
+      const planned = finalQuestions();
+      const { value: plan, askedAt } = await answers.plan(planned);
       // Blockers on THIS plan, not the one fetched on page load. The load-time plan is
       // requested with no decisions at all, so it structurally cannot contain a transfer
       // problem - and the API reports those exactly here, as blockers on a 200 response
@@ -724,7 +724,7 @@ export default function PlanView({
         apiStepsToPlannedSteps(plan),
         plan.planHash,
         planTransactionCountOf(plan),
-        signatureOf(plan, account, useDemolishStore.getState(), asked.locale),
+        signatureOf(plan, account, useDemolishStore.getState(), planned.locale),
         planTransactionsOf(plan),
         askedAt
       );

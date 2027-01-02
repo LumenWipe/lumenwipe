@@ -261,7 +261,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
         network,
         controller.signal,
         { stop: busyWait.stopSignal(), reporter: busyWait.reporter },
-        forConfirm ? early : undefined
+        early
       );
     } finally {
       if (inFlight.current === controller) inFlight.current = null;

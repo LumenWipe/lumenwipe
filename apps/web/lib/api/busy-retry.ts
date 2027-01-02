@@ -23,7 +23,7 @@ export interface BusyWaitHooks {
   reporter?: () => (seconds: number | null) => void;
 }
 
-function isBusy(err: unknown): err is ApiRequestError {
+export function isBusy(err: unknown): err is ApiRequestError {
   return err instanceof ApiRequestError && err.status === 503;
 }
 
