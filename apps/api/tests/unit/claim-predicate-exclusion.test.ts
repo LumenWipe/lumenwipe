@@ -1,20 +1,25 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
-import type { AccountState, ClaimableBalance, ClaimPredicate } from "@lumenwipe/types";
+import type { AccountState, ClaimableBalance, ClaimPredicate, Trustline } from "@lumenwipe/types";
 import { CLAIM_PREDICATE_MARGIN_SECONDS } from "@/config/constants";
 import {
   claimStatus,
   claimableFromEpoch,
   isCurrentlyClaimable,
   predicateHoldsThroughWindow,
+  selectionFitsStatus,
 } from "@/lib/stellar/claim-predicates";
-import { deriveClaimableBalanceDecisionPoints } from "@/lib/close-api/decisions";
+import {
+  claimedAmountsPerAsset,
+  deriveClaimableBalanceDecisionPoints,
+} from "@/lib/close-api/decisions";
 import { buildPlan } from "@/lib/stellar/tx-builder";
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { ledgerEntries, ledgerRpcServer } from "./fixtures/ledger-trustlines";
 import { latestLedger } from "../support/rpc-fixtures";
 import { stubIssuance } from "./fixtures/issuance";
 import { stubLedgerConfirmation } from "./fixtures/ledger-confirmation";
+import { authorizationOf } from "./fixtures/trustline";
 import * as rpcModule from "@/lib/stellar/rpc";
 import { ALL_ON } from "@/config/kill-switches";
 import { fakeRpcServer } from "../support/rpc-server";
@@ -117,6 +122,95 @@ test("claimStatus › a closed predicate wins over a missing trustline; no own c
     claimants: [{ destination: DEST, predicate: { type: "unconditional" } }],
   };
   expect(isCurrentlyClaimable(stranger, s, NOW)).toBe(false);
+});
+
+const ISSUER = Keypair.random().publicKey();
+const USDX = `USDX:${ISSUER}`;
+const ANY_TIME: ClaimPredicate = { type: "unconditional" };
+
+function usdxLine(authorized: boolean): Trustline {
+  return {
+    asset: USDX,
+    balance: "0.0000000",
+    ...authorizationOf(authorized),
+    issuer: ISSUER,
+    code: "USDX",
+  };
+}
+
+test("claimStatus › the trustline decides: none, one the issuer does not authorize, one that works", () => {
+  const b = balance("a", ANY_TIME, USDX);
+  const other = { ...usdxLine(true), asset: `USDX:${DEST}`, issuer: DEST };
+  const statusWith = (...trustlines: Trustline[]): string =>
+    claimStatus(b, { address: SOURCE, trustlines }, NOW);
+  expect(statusWith()).toBe("needs_trustline");
+  expect(statusWith(other)).toBe("needs_trustline");
+  expect(statusWith(other, usdxLine(false))).toBe("not_authorized");
+  expect(statusWith(other, usdxLine(true))).toBe("claimable");
+});
+
+test("claimStatus › an issuer claims its own asset without a trustline, when its time has come", () => {
+  const own = `OWN:${SOURCE}`;
+  expect(claimStatus(balance("a", ANY_TIME, own), state([]), NOW)).toBe("claimable");
+  expect(claimStatus(balance("a", notBefore(NOW + 60), own), state([]), NOW)).toBe(
+    "predicate_blocked"
+  );
+});
+
+const NOT_AUTHORIZED =
+  "The issuer of USDX does not authorize this account's trustline, so this balance cannot be " +
+  "claimed now.";
+
+test("decisions › a balance whose issuer does not authorize the trustline can only be left, and says why", () => {
+  const held = state([balance("a", ANY_TIME, USDX)], { trustlines: [usdxLine(false)] });
+  const [d] = deriveClaimableBalanceDecisionPoints(held);
+  expect(d!.options.map((o) => [o.id, o.note])).toEqual([
+    [
+      "forfeit",
+      `${NOT_AUTHORIZED} Leaves 10.0000000 USDX unclaimed; permanently inaccessible once the ` +
+        "account is merged.",
+    ],
+  ]);
+  expect(d!.default).toBe("");
+  expect(d!.subject).toMatchObject({ currentlyClaimable: false, claimableFromEpoch: null });
+});
+
+test("buildPlan › it blocks with the issuer's reason, and adding a trustline does not answer it", () => {
+  const b = balance("a", ANY_TIME, USDX);
+  const held = state([b], { trustlines: [usdxLine(false)] });
+  for (const answers of [{}, { [b.id]: "add_trustline_then_claim" as const }]) {
+    const plan = buildPlan(ALL_ON, held, false, false, answers);
+    expect(plan.blockers.map((x) => [x.code, x.message])).toEqual([
+      [
+        "claimable_balance_unclaimable",
+        `${NOT_AUTHORIZED} Closing the account now would make 10.0000000 USDX permanently ` +
+          "inaccessible.",
+      ],
+    ]);
+    expect(plan.steps.map((st) => st.type)).not.toContain("CLAIM_BALANCES");
+  }
+  expect(selectionFitsStatus("add_trustline_then_claim", "not_authorized")).toBe(false);
+  expect(selectionFitsStatus("claim", "not_authorized")).toBe(false);
+  expect(selectionFitsStatus("forfeit", "not_authorized")).toBe(true);
+});
+
+test("the issuer's own asset is claimed without a trustline, and there is nothing to decide about it after", async () => {
+  spyOn(rpcModule, "getRpcServer").mockImplementation(() =>
+    ledgerRpcServer(SOURCE, ledgerEntries({}), NOW)
+  );
+  const { buildCloseTransactions } = await import("@/lib/close-api/build-transactions");
+  const own = balance("a", ANY_TIME, `OWN:${SOURCE}`);
+  const held = state([own, balance("b", ANY_TIME)]);
+  const [d] = deriveClaimableBalanceDecisionPoints(held);
+  expect([d!.default, d!.options.map((o) => o.id)]).toEqual(["claim", ["claim", "forfeit"]]);
+  expect([...claimedAmountsPerAsset(held, {})]).toEqual([]);
+  expect(buildPlan(ALL_ON, held, false).blockers).toEqual([]);
+
+  const { transactions } = await buildCloseTransactions(ALL_ON, held, DEST, {}, "testnet");
+  expect(transactions.flatMap((t) => t.intent.operations.map((o) => o.type))).toEqual([
+    "claim_claimable_balance",
+    "claim_claimable_balance",
+  ]);
 });
 
 test("decisions › an expired balance offers only forfeit with no default and says it is closed", () => {

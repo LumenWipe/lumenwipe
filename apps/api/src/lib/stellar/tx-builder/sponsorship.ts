@@ -1,6 +1,71 @@
 import { LiquidityPoolId, Operation, StrKey, xdr } from "@stellar/stellar-sdk";
-import type { SponsoredEntry } from "@lumenwipe/types";
+import type { AccountState, PlanBlocker, SponsoredEntry } from "@lumenwipe/types";
+import { codedMessage, text, type Text } from "@/i18n/text";
+import {
+  claimStatus,
+  claimableFromEpoch,
+  epochMinuteText,
+  ownClaimPredicate,
+} from "@/lib/stellar/claim-predicates";
 import { assetToSdkAsset } from "@/lib/utils/assets";
+
+/**
+ * The claimable balances this account sponsors that the close does not claim. CAP-33 lets a
+ * sponsor hand such a balance over to another one and never drop it, so only a claim ends the
+ * sponsorship, and the merge fails while any of them is left. `claimed` holds the ids of those the
+ * close claims, in rounds of their own before the merge. For the others, one line for each thing
+ * that has to happen first.
+ */
+export function assessSponsoredBalanceBlockers(
+  account: Pick<
+    AccountState,
+    "address" | "trustlines" | "claimableBalances" | "ledgerCloseTime" | "sponsoredEntries"
+  >,
+  claimed: ReadonlySet<string>
+): PlanBlocker[] {
+  const evalEpoch = account.ledgerCloseTime;
+  const claimant = new Map(account.claimableBalances.map((b) => [b.id, b]));
+  let byOthers = 0;
+  let unclaimed = 0;
+  let notAuthorized = 0;
+  const later: number[] = [];
+  for (const entry of account.sponsoredEntries) {
+    if (entry.kind !== "claimable_balance" || claimed.has(entry.balanceId)) continue;
+    const balance = claimant.get(entry.balanceId);
+    const predicate = balance ? ownClaimPredicate(balance, account.address) : null;
+    if (!balance || !predicate) {
+      byOthers += 1;
+      continue;
+    }
+    const status = claimStatus(balance, account, evalEpoch);
+    if (status === "not_authorized") {
+      notAuthorized += 1;
+    } else if (status !== "predicate_blocked" || typeof evalEpoch !== "number") {
+      unclaimed += 1;
+    } else {
+      const from = claimableFromEpoch(predicate, evalEpoch);
+      if (from === null) byOthers += 1;
+      else later.push(from);
+    }
+  }
+  const blocker = (message: Text): PlanBlocker =>
+    codedMessage("sponsorship_claimable_balance_unrevocable", message);
+  const blockers: PlanBlocker[] = [];
+  if (byOthers > 0) {
+    blockers.push(blocker(text("blocker.sponsorshipClaimableBalance", { count: byOthers })));
+  }
+  if (unclaimed > 0) {
+    blockers.push(blocker(text("blocker.sponsoredBalanceUnclaimed", { count: unclaimed })));
+  }
+  if (notAuthorized > 0) {
+    blockers.push(blocker(text("blocker.sponsoredBalanceNotAuthorized", { count: notAuthorized })));
+  }
+  if (later.length > 0) {
+    const when = epochMinuteText(Math.max(...later));
+    blockers.push(blocker(text("blocker.sponsoredBalanceLater", { count: later.length, when })));
+  }
+  return blockers;
+}
 
 // Dispatches by StrKey prefix/decode success, exactly like signers.ts's signerRemovalOp -
 // SponsoredEntry only carries the raw key string (no separate `type` field), so the type
@@ -48,9 +113,9 @@ function revokeSignerSponsorshipOp(owner: string, signerKey: string): xdr.Operat
  * claimable_balance entries are silently skipped: CAP-33 requires a cooperating new sponsor
  * to revoke a claimable balance's sponsorship (REVOKE_SPONSORSHIP_ONLY_TRANSFERABLE otherwise),
  * which this self-service close flow can never arrange. Callers must never route a
- * claimable_balance entry into a REVOKE_SPONSORSHIP step in the first place - it stays a
- * permanent blocker (see tx-builder/index.ts) - but this function stays total and harmless
- * either way rather than throwing on a caller mistake.
+ * claimable_balance entry into a REVOKE_SPONSORSHIP step in the first place - only a claim ends
+ * that sponsorship (see assessSponsoredBalanceBlockers) - but this function stays total and
+ * harmless either way rather than throwing on a caller mistake.
  */
 export function revokeSponsorshipOps(entries: SponsoredEntry[]): xdr.Operation[] {
   const ops: xdr.Operation[] = [];

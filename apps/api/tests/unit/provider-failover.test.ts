@@ -297,6 +297,28 @@ test("a sponsor's lists without Latest-Ledger are neither a lag verdict nor a fa
   expect(state.sponsoredEntries).toHaveLength(1);
 });
 
+test("a round stops at a sponsor's lists from before the account, which an analysis shows", async () => {
+  const sponsoredBalance = (id: string): Record<string, unknown> => ({
+    id: id.repeat(36),
+    sponsor: ADDRESS,
+    claimants: [{ destination: ISSUER, predicate: { unconditional: true } }],
+  });
+  const sponsoring = healthy(110, { num_sponsoring: 1 });
+  const fake = fakeProviders({
+    a: (path) =>
+      path.startsWith("/claimable_balances?sponsor=")
+        ? {
+            body: { _embedded: { records: [sponsoredBalance("aa"), sponsoredBalance("bb")] } },
+            ledger: 109,
+          }
+        : sponsoring(path),
+  });
+  await expect(read(chain(fake.fetch, "a"))).rejects.toBeInstanceOf(AccountStateChangedError);
+  const shown = await read(chain(fake.fetch, "a"), { buildsNothing: true });
+  expect(shown.sponsoredEntries).toHaveLength(2);
+  expect(shown.sponsorshipEnumerationIncomplete).toBe(false);
+});
+
 test("a sponsor's list that fails once is asked again of the snapshot's provider, which another one follows", async () => {
   const clock = virtualTime();
   const warned = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);

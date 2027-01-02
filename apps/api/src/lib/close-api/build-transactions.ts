@@ -70,7 +70,7 @@ import {
 import { buildMediatorMergePaymentTx, ForwardBelowFeeError } from "@/lib/stellar/tx-builder/merge";
 import { intentFromXdr } from "@/lib/stellar/intent/serialize";
 import { withSummary } from "@/lib/stellar/intent/summary";
-import { AssetRouteLostError } from "@/lib/utils/errors";
+import { AccountStateChangedError, AssetRouteLostError } from "@/lib/utils/errors";
 import type {
   AccountState,
   AssetDisposition,
@@ -107,6 +107,7 @@ import {
 } from "@/lib/close-api/state-drift";
 import { LIQUIDITY_POOLS_LABEL, readLiquidityPools } from "@/lib/stellar/liquidity-pools";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
+import { reservesOf } from "@/lib/stellar/sponsorship";
 import {
   POOL_ROUND_BATCH_SIZE,
   planPoolWithdrawal,
@@ -716,8 +717,8 @@ export async function buildCloseTransactions(
       ledgerCloseTime: ledgerCloseTime ?? undefined,
     };
     // Currently claimable and not opted out (the opt-out default), plus the ones remediated
-    // with a new trustline. Forfeited or unresolved balances are excluded entirely - never
-    // claimed, never blocking the close.
+    // with a new trustline. Forfeited or unresolved balances are never claimed, and only those the
+    // account sponsors block the close: the plan above has refused it for them.
     const due = accountState.claimableBalances.filter((b) => {
       const status = claimStatus(b, claimState, ledgerCloseTime);
       return status === "claimable"
@@ -884,11 +885,19 @@ export async function buildCloseTransactions(
   const exchange = lookupExchange(destinationAddress, network);
   const memoType = exchange?.memoType ?? (memo ? (requestedMemoType ?? "text") : null);
 
-  // Every sponsorship is revocable here: an unaffordable one refused the build above.
+  // Every sponsorship is revocable here: an unaffordable one refused the build above. Together they
+  // are all the account's own count knows of. One that no list showed would fail the merge.
+  const { revocable } = sponsorshipAffordability;
+  const revoked = reservesOf(revocable);
+  if (revoked !== accountState.numSponsoring) {
+    throw new AccountStateChangedError(
+      `${accountState.numSponsoring} reserves sponsored, ${revoked} of them revoked`
+    );
+  }
   const input: CloseOperationsInput = {
     needsSignerNormalization: computeNeedsSignerNormalization(accountState),
     signers: accountState.signers,
-    revokeSponsorshipEntries: sponsorshipAffordability.revocable,
+    revokeSponsorshipEntries: revocable,
     dataEntries: accountState.dataEntries,
     openOffers: accountState.openOffers,
     claimableBalances: [],

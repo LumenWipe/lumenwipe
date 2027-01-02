@@ -15,6 +15,7 @@ import type {
   Trustline,
 } from "@lumenwipe/types";
 import type { SponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
+import { assessSponsoredBalanceBlockers } from "./sponsorship";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { planExitSteps, type ExitPreflight } from "@/lib/defi-exits/plan-exits";
 import {
@@ -304,25 +305,14 @@ function unlistedSponsorshipsBlocker(numSponsoring: number): PlanBlocker {
 const SHORT_OWNERS_NAMED = 10;
 
 /**
- * Why what the account sponsors cannot all be given back, in a few lines however much it is.
- *
- * A claimable balance never can: CAP-33 asks for a new sponsor to cooperate, and a close has none to
- * offer. For the rest the affordability read decides, one owner at a time.
+ * Why the sponsorships the account can revoke cannot all be revoked, in a few lines however many
+ * there are. The affordability read decides, one owner at a time.
  */
-export function assessSponsorshipBlockers(
-  sponsored: SponsoredEntry[],
-  { unaffordableOwners, unverifiedOwners }: SponsorshipAffordability
-): PlanBlocker[] {
+export function assessSponsorshipBlockers({
+  unaffordableOwners,
+  unverifiedOwners,
+}: SponsorshipAffordability): PlanBlocker[] {
   const blockers: PlanBlocker[] = [];
-  const balances = sponsored.filter((entry) => entry.kind === "claimable_balance").length;
-  if (balances > 0) {
-    blockers.push(
-      codedMessage(
-        "sponsorship_claimable_balance_unrevocable",
-        text("blocker.sponsorshipClaimableBalance", { count: balances })
-      )
-    );
-  }
   const short = [...unaffordableOwners];
   for (const [owner, { entries, shortfallXlm }] of short.slice(0, SHORT_OWNERS_NAMED)) {
     const [only, ...others] = entries;
@@ -409,6 +399,22 @@ export function buildPlan(
   const masterKey = accountState.address;
   const extraSigners = signers.filter((s) => s.key !== masterKey);
 
+  const evalEpoch = accountState.ledgerCloseTime;
+  const statusOf = (b: (typeof claimableBalances)[number]): ClaimStatus =>
+    claimStatus(b, accountState, evalEpoch);
+
+  // Balances that will actually need an operation: currently-claimable ones not explicitly
+  // forfeited (the opt-out default), plus not-currently-claimable ones the caller chose to
+  // remediate. Forfeited/unresolved balances need no operation at all - they're simply left
+  // behind. Used by the sponsorship check, the fused-close gate and step generation below.
+  const balancesNeedingClaimStep = claimableBalances.filter((b) => {
+    const status = statusOf(b);
+    return status === "claimable"
+      ? claimableBalanceSelections[b.id] !== "forfeit"
+      : status === "needs_trustline" &&
+          claimableBalanceSelections[b.id] === "add_trustline_then_claim";
+  });
+
   // AUTH_IMMUTABLE: ACCOUNT_MERGE is permanently blocked regardless of other state.
   // SetOptions is also disabled, so NORMALIZE_SIGNERS would fail too. Surface this
   // as the first blocker so users don't read past a plan that can never execute.
@@ -419,7 +425,13 @@ export function buildPlan(
   const sponsorshipsListed = areSponsorshipsListed(accountState);
   blockers.push(
     ...(sponsorshipsListed
-      ? assessSponsorshipBlockers(accountState.sponsoredEntries, sponsorshipAffordability)
+      ? [
+          ...assessSponsoredBalanceBlockers(
+            accountState,
+            new Set(balancesNeedingClaimStep.map((b) => b.id))
+          ),
+          ...assessSponsorshipBlockers(sponsorshipAffordability),
+        ]
       : [unlistedSponsorshipsBlocker(accountState.numSponsoring)])
   );
 
@@ -480,10 +492,6 @@ export function buildPlan(
   // has no selection remains a hard blocker; an explicit forfeit still surfaces a warning
   // (differently worded, and non-trapping - see close.controller.ts's blocker-code handling)
   // so giving up the funds is never silent.
-  const evalEpoch = accountState.ledgerCloseTime;
-  const statusOf = (b: (typeof claimableBalances)[number]): ClaimStatus =>
-    claimStatus(b, accountState, evalEpoch);
-
   for (const b of claimableBalances) {
     const status = statusOf(b);
     if (status === "claimable") continue;
@@ -499,7 +507,7 @@ export function buildPlan(
       );
       continue;
     }
-    if (status === "predicate_blocked") {
+    if (status === "predicate_blocked" || status === "not_authorized") {
       const claimableFrom =
         evalEpoch === null || evalEpoch === undefined
           ? null
@@ -511,7 +519,10 @@ export function buildPlan(
         codedMessage(
           "claimable_balance_unclaimable",
           text("blocker.claimPredicateBlocked", {
-            note: predicateBlockedNote(evalEpoch, claimableFrom),
+            note:
+              status === "not_authorized"
+                ? text("claim.notAuthorized", { asset: code })
+                : predicateBlockedNote(evalEpoch, claimableFrom),
             amount: b.amount,
             asset: code,
           })
@@ -534,17 +545,6 @@ export function buildPlan(
     );
   }
 
-  // Balances that will actually need an operation: currently-claimable ones not explicitly
-  // forfeited (the opt-out default), plus not-currently-claimable ones the caller chose to
-  // remediate. Forfeited/unresolved balances need no operation at all - they're simply left
-  // behind. Reused by both the fused-close gate below and step generation further down.
-  const balancesNeedingClaimStep = claimableBalances.filter((b) => {
-    const status = statusOf(b);
-    return status === "claimable"
-      ? claimableBalanceSelections[b.id] !== "forfeit"
-      : status === "needs_trustline" &&
-          claimableBalanceSelections[b.id] === "add_trustline_then_claim";
-  });
   const balancesNeedingTrustline = claimableBalances.filter(
     (b) =>
       statusOf(b) === "needs_trustline" &&

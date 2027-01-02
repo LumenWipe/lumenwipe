@@ -10,6 +10,7 @@ import type {
 import { ALL_ON, type KillSwitches } from "@/config/kill-switches";
 import { OP_BATCH_LIMIT } from "@/config/constants";
 import { buildPlan } from "@/lib/stellar/tx-builder";
+import type { OwnedEntry } from "@/lib/stellar/sponsorship";
 import type { SponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
 import { assemblePlanResponse } from "@/lib/close-api/plan-response";
 import { killSwitchBlockers } from "@/lib/kill-switches/blockers";
@@ -226,7 +227,7 @@ function batchedPlan(): ReturnType<typeof buildPlan> {
   const n = OP_BATCH_LIMIT + 1;
   const range = Array.from({ length: n }, (_, i) => i);
   const claimAssets = range.map((i) => `C${i}:${ISSUER}`);
-  const entries: SponsoredEntry[] = range.map((i) => ({
+  const entries: OwnedEntry[] = range.map((i) => ({
     kind: "data_entry",
     owner: OWNER,
     name: `s${i}`,
@@ -405,6 +406,37 @@ function sponsorshipPlan(): ReturnType<typeof buildPlan> {
       unverifiedOwners: [OTHER_OWNER],
       unaffordableOwners: shortOwners(kinds, "1.5000000"),
     }
+  );
+}
+
+/** Balances an account sponsors, by what each waits for: others, an answer, its issuer, its time.
+ *  And one that somebody else sponsors, which waits for its issuer too. */
+function sponsoredBalancesPlan(): ReturnType<typeof buildPlan> {
+  const claimable = [
+    balance(61, "native", "3.0000000"),
+    balance(62, "native", "4.0000000", {
+      type: "not",
+      predicate: {
+        type: "before_absolute_time",
+        absBeforeEpoch: String(LEDGER_TIME + 864_000),
+      },
+    }),
+    balance(63, `USDC:${ISSUER}`, "5.0000000"),
+  ];
+  const ids = [balance(60, "native", "2.0000000"), ...claimable].map((b) => b.id);
+  return buildPlan(
+    ALL_ON,
+    state({
+      numSponsoring: ids.length,
+      trustlines: [
+        trustline("USDC", "0.0000000", { authorized: false, authorization: "unauthorized" }),
+      ],
+      claimableBalances: [...claimable, balance(64, `USDC:${ISSUER}`, "6.0000000")],
+      sponsoredEntries: ids.map((balanceId) => ({ kind: "claimable_balance", balanceId })),
+    }),
+    false,
+    false,
+    { [claimable[0]!.id]: "forfeit" }
   );
 }
 
@@ -671,6 +703,7 @@ export const PLAN_TEXT_SCENARIOS: Record<string, () => unknown> = {
   "plan.signerWeight": () => wire(signerWeightPlan()),
   "plan.sponsorship": () => wire(sponsorshipPlan()),
   "plan.sponsorshipInBulk": () => wire(sponsorshipInBulkPlan()),
+  "plan.sponsoredBalances": () => wire(sponsoredBalancesPlan()),
   "plan.sponsorshipUnknown": () =>
     wire(buildPlan(ALL_ON, state({ sponsorshipEnumerationIncomplete: true }), false)),
   "plan.claims": () => wire(claimsPlan()),

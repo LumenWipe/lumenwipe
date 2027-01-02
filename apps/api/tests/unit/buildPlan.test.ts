@@ -11,6 +11,7 @@ import type {
   SponsoredEntry,
   Trustline,
 } from "@lumenwipe/types";
+import type { OwnedEntry } from "@/lib/stellar/sponsorship";
 import { authorizationOf } from "./fixtures/trustline";
 import { ALL_ON } from "@/config/kill-switches";
 
@@ -1418,7 +1419,7 @@ test("buildPlan › a single REVOKE_SPONSORSHIP batch has no '(batch n/m)' suffi
 });
 
 test("buildPlan › 101 revocable sponsorships → 2 REVOKE_SPONSORSHIP batches, titled and worded exactly", () => {
-  const entries: SponsoredEntry[] = Array.from({ length: 101 }, (_, i) => ({
+  const entries: OwnedEntry[] = Array.from({ length: 101 }, (_, i) => ({
     kind: "trustline" as const,
     owner: SPONSORED_OWNER,
     asset: `T${i}:${ISSUER}`,

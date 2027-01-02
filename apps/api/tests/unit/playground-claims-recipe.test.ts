@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Account, Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import type { AccountState, ClaimableBalance, SponsoredEntry, Trustline } from "@lumenwipe/types";
+import type { AccountState, ClaimableBalance, Trustline } from "@lumenwipe/types";
+import type { OwnedEntry } from "@/lib/stellar/sponsorship";
 import * as pathFinding from "@/lib/stellar/path-finding";
 import * as rpcModule from "@/lib/stellar/rpc";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
@@ -194,7 +195,7 @@ async function claimable() {
 const sponsorshipAffordability = await import("@/lib/stellar/sponsorship-affordability");
 
 async function sponsoring() {
-  const entries: SponsoredEntry[] = [
+  const entries: OwnedEntry[] = [
     { kind: "trustline", owner: BENEFICIARY, asset: PERK },
     { kind: "data_entry", owner: BENEFICIARY, name: DATA_NAME },
   ];

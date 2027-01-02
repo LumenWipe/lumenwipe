@@ -1,6 +1,7 @@
 import type { AccountState, ClaimableBalance, ClaimPredicate } from "@lumenwipe/types";
 import { CLAIM_PREDICATE_MARGIN_SECONDS } from "@/config/constants";
 import { text, type Text } from "@/i18n/text";
+import { isIssuedBy } from "@/lib/utils/assets";
 
 /**
  * Evaluates whether `claimant` could submit ClaimClaimableBalance right now under `predicate`.
@@ -87,12 +88,13 @@ export function claimableFromEpoch(predicate: ClaimPredicate, evalEpoch: number)
   return later.find((t) => holdsAt(predicate, t)) ?? null;
 }
 
-export type ClaimStatus = "claimable" | "needs_trustline" | "predicate_blocked";
+export type ClaimStatus = "claimable" | "needs_trustline" | "not_authorized" | "predicate_blocked";
 
 /**
  * The one place that decides whether a claim could be submitted for this balance now. Plan,
  * decisions and the builder all call it. A closed predicate wins over a missing trustline:
- * adding a trustline cannot make such a balance claimable.
+ * adding a trustline cannot make such a balance claimable. Nor can it when the account has the
+ * trustline and the issuer does not authorize it. An issuer claims its own asset without one.
  */
 export function claimStatus(
   balance: ClaimableBalance,
@@ -103,10 +105,10 @@ export function claimStatus(
   if (predicate === null || !predicateHoldsThroughWindow(predicate, evalEpoch)) {
     return "predicate_blocked";
   }
-  const assetUsable =
-    balance.asset === "native" ||
-    account.trustlines.some((tl) => tl.authorized && tl.asset === balance.asset);
-  return assetUsable ? "claimable" : "needs_trustline";
+  if (balance.asset === "native" || isIssuedBy(balance.asset, account.address)) return "claimable";
+  const line = account.trustlines.find((tl) => tl.asset === balance.asset);
+  if (!line) return "needs_trustline";
+  return line.authorized ? "claimable" : "not_authorized";
 }
 
 export function isCurrentlyClaimable(
@@ -117,14 +119,18 @@ export function isCurrentlyClaimable(
   return claimStatus(balance, account, evalEpoch) === "claimable";
 }
 
+/** A moment in UTC to the minute, as the texts show it: `2027-03-01 12:00`. */
+export function epochMinuteText(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
 export function predicateBlockedNote(
   evalEpoch: number | null | undefined,
   claimableFrom: number | null
 ): Text {
   if (evalEpoch === null || evalEpoch === undefined) return text("claim.timeUnknown");
   if (claimableFrom === null) return text("claim.expired");
-  const when = new Date(claimableFrom * 1000).toISOString().slice(0, 16).replace("T", " ");
-  return text("claim.notYet", { when });
+  return text("claim.notYet", { when: epochMinuteText(claimableFrom) });
 }
 
 export const CLAIM_ANSWER_STALE = text("tx.claimAnswerStale");

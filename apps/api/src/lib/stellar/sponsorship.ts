@@ -12,6 +12,7 @@ import { getRpcServer } from "@/lib/stellar/rpc";
 import { resolveDeadline, UpstreamError } from "@/lib/stellar/upstream-client";
 import { horizonAssetToString } from "@/lib/utils/assets";
 import { mapConcurrent } from "@/lib/utils/concurrency";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import type { SponsoredEntry } from "@lumenwipe/types";
 
 const logger = new Logger("sponsorship");
@@ -254,7 +255,7 @@ async function sponsoredOnLedger(
   return entries.filter((_, i) => sponsors[i] === sponsor);
 }
 
-const reservesOf = (entries: OwnedEntry[]): number =>
+export const reservesOf = (entries: OwnedEntry[]): number =>
   entries.reduce((sum, entry) => sum + RESERVES_PER_ENTRY[entry.kind], 0);
 
 /**
@@ -267,13 +268,17 @@ const reservesOf = (entries: OwnedEntry[]): number =>
  *
  * @param numSponsoringKnown whether `numSponsoring` came from a read that actually succeeded. A
  * defaulted zero is not an answer: what is found is then always reported as incomplete.
+ * @param buildsOnIt whether a round is built on the answer. Lists that add up to more than the
+ * account's own count come from another ledger than it, as those of a node that is behind do right
+ * after a claim. They cannot say what is left, and the round is refused as one on a changed account.
  */
 export async function enumerateSponsoredEntries(
   address: string,
   network: Network,
   numSponsoring: number,
   numSponsoringKnown: boolean,
-  source?: HorizonSource
+  source?: HorizonSource,
+  buildsOnIt = false
 ): Promise<{ sponsoredEntries: SponsoredEntry[]; sponsorshipEnumerationIncomplete: boolean }> {
   // A trustworthy zero is a complete answer on its own, and the one most accounts give.
   if (numSponsoringKnown && numSponsoring === 0) {
@@ -299,15 +304,19 @@ export async function enumerateSponsoredEntries(
       const unnamed = accounts.flatMap(entriesUnnamed);
       owned.push(...(await sponsoredOnLedger(address, network, unnamed, horizon.deadline)));
     }
+    const listed = claimants + reservesOf(owned);
+    if (buildsOnIt && numSponsoringKnown && listed > numSponsoring) {
+      throw new AccountStateChangedError(`${numSponsoring} reserves sponsored, ${listed} listed`);
+    }
     return {
       sponsoredEntries: [
         ...balances.map((b) => ({ kind: "claimable_balance" as const, balanceId: b.id })),
         ...owned,
       ],
-      sponsorshipEnumerationIncomplete:
-        !numSponsoringKnown || claimants + reservesOf(owned) < numSponsoring,
+      sponsorshipEnumerationIncomplete: !numSponsoringKnown || listed < numSponsoring,
     };
   } catch (error) {
+    if (error instanceof AccountStateChangedError) throw error;
     // The account read every endpoint depends on is not lost for this: the account is answered as
     // one whose sponsorships could not be listed, and its close is blocked.
     logger.warn({

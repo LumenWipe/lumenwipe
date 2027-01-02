@@ -24,6 +24,7 @@ import {
 } from "@/lib/stellar/sponsorship";
 import { revokeSponsorshipOps } from "@/lib/stellar/tx-builder/sponsorship";
 import { resetUpstreamHolds, UpstreamError } from "@/lib/stellar/upstream-client";
+import { AccountStateChangedError } from "@/lib/utils/errors";
 import type { SponsoredEntry } from "@lumenwipe/types";
 import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch, neverAnswers } from "../support/fetch";
@@ -371,6 +372,25 @@ test("enumerateSponsoredEntries › a claimable balance costs one reserve per cl
 test("enumerateSponsoredEntries › more than the account's record counts is not incomplete", async () => {
   const balances = [{ id: "00aa", claimants: 5, sponsor: SPONSOR }];
   expect((await enumerate({ balances }, 2)).sponsorshipEnumerationIncomplete).toBe(false);
+});
+
+test("enumerateSponsoredEntries › a round is not built on lists that add up to more than the account's count", async () => {
+  const claimed = { id: "00aa", claimants: 1, sponsor: SPONSOR };
+  const left = { id: "00bb", claimants: 1, sponsor: SPONSOR };
+  const forRound = (
+    balances: Ledger["balances"],
+    known = true
+  ): ReturnType<typeof enumerateSponsoredEntries> => {
+    const { source } = asking(horizon({ balances }));
+    return enumerateSponsoredEntries(SPONSOR, "testnet", 1, known, source, true);
+  };
+  // The node that answers has not seen the claim yet, and the account has.
+  await expect(forRound([claimed, left])).rejects.toBeInstanceOf(AccountStateChangedError);
+  expect((await forRound([left])).sponsoredEntries).toEqual([
+    { kind: "claimable_balance", balanceId: "00bb" },
+  ]);
+  expect((await forRound([])).sponsorshipEnumerationIncomplete).toBe(true);
+  expect((await forRound([claimed, left], false)).sponsorshipEnumerationIncomplete).toBe(true);
 });
 
 test("enumerateSponsoredEntries › without a count to hold them to, the entries are listed as incomplete", async () => {

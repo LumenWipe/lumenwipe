@@ -13,6 +13,7 @@ import type {
   Trustline,
 } from "@lumenwipe/types";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
+import { isIssuedBy } from "@/lib/utils/assets";
 import {
   claimStatus,
   claimableFromEpoch,
@@ -667,7 +668,8 @@ export function claimableBalanceDecisionId(balanceId: string): string {
 }
 
 /**
- * The non-native amounts the close will claim, summed per asset.
+ * What the close will claim into the account's trustlines, summed per asset. XLM and the account's
+ * own assets are left out: neither lands in a trustline.
  *
  * The will-it-be-claimed rule is buildPlan's, restated: a currently-claimable balance is
  * claimed unless explicitly forfeited, and one the account cannot claim yet is claimed only on
@@ -682,7 +684,7 @@ export function claimedAmountsPerAsset(
 ): Map<string, bigint> {
   const perAsset = new Map<string, bigint>();
   for (const b of account.claimableBalances) {
-    if (b.asset === "native") continue;
+    if (b.asset === "native" || isIssuedBy(b.asset, account.address)) continue;
     const selection = claimableBalanceSelections[b.id];
     const status = claimStatus(b, account, account.ledgerCloseTime);
     const willClaim =
@@ -949,10 +951,10 @@ export function collectTransferDestinations(
 }
 
 // Derives the per-claimable-balance decision the caller must resolve before a close can
-// proceed cleanly. A balance the account can already claim (native, or an authorized trustline
-// exists) is an opt-out choice, defaulting to "claim" - matching "swap to XLM" defaulting to
-// convert. A balance with no authorized trustline forces an explicit choice between adding the
-// trustline (then claiming) or forfeiting it - matching "return to issuer" never defaulting.
+// proceed cleanly. A balance the account can already claim (native, its own asset, or an authorized
+// trustline exists) is an opt-out choice, defaulting to "claim" - matching "swap to XLM" defaulting to
+// convert. A balance with no trustline forces an explicit choice between adding the trustline
+// (then claiming) or forfeiting it - matching "return to issuer" never defaulting.
 export function deriveClaimableBalanceDecisionPoints(account: AccountState): DecisionPoint[] {
   const evalEpoch = account.ledgerCloseTime;
   return account.claimableBalances.map((b) => {
@@ -984,7 +986,9 @@ export function deriveClaimableBalanceDecisionPoints(account: AccountState): Dec
                   reason:
                     status === "needs_trustline"
                       ? trustlineShortfallNote(code, trustlineShortfall)
-                      : predicateBlockedNote(evalEpoch, claimableFrom),
+                      : status === "not_authorized"
+                        ? text("claim.notAuthorized", { asset: code })
+                        : predicateBlockedNote(evalEpoch, claimableFrom),
                   forfeit: forfeitNote,
                 })
               ),

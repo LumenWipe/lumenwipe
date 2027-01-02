@@ -44,7 +44,7 @@ LumenWipe never builds a transaction it expects to fail, and never skips a step 
 
 - **`AUTH_IMMUTABLE` accounts** can never be merged.
 - **A destination that does not exist** must be created and funded first.
-- **Claimable balances this account sponsors** stay a blocker until a claimant claims them. The protocol offers no self-service way around it.
+- **Claimable balances this account sponsors** and somebody else has to claim stay a blocker until they do. The protocol offers no self-service way around it. LumenWipe claims the ones your account can claim, which ends the sponsorship.
 - **A protocol that has stopped operating**, such as FxDAO on mainnet (its exit is testnet only), is reported as a blocker rather than attempted.
 
 <Warning>

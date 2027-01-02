@@ -21,7 +21,8 @@ import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import * as rpcModule from "@/lib/stellar/rpc";
 import * as sponsorshipAffordabilityModule from "@/lib/stellar/sponsorship-affordability";
 import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
-import type { AccountState, SponsoredEntry, Trustline } from "@lumenwipe/types";
+import type { AccountState, Trustline } from "@lumenwipe/types";
+import type { OwnedEntry } from "@/lib/stellar/sponsorship";
 import { ledgerRpcServer, mirrorSnapshot } from "../unit/fixtures/ledger-trustlines";
 import { emptyDefiPositionsResult } from "../unit/fixtures/defi-positions";
 import { stubIssuance } from "../unit/fixtures/issuance";
@@ -44,7 +45,7 @@ afterEach(() => {
   mock.restore();
 });
 
-const SPONSORED_ENTRIES: SponsoredEntry[] = [{ kind: "trustline", owner: OWNER, asset: USDC }];
+const SPONSORED_ENTRIES: OwnedEntry[] = [{ kind: "trustline", owner: OWNER, asset: USDC }];
 
 function makeState(): AccountState {
   return {
@@ -151,7 +152,7 @@ test("build-transactions revokes a sponsored pool share line on its owner's line
     )
   );
   const poolId = "d714bc2e56f74a4a4de2e81284a35b6fe09582f081bf785fc698310895c2d845";
-  const entries: SponsoredEntry[] = [{ kind: "pool_share_trustline", owner: OWNER, poolId }];
+  const entries: OwnedEntry[] = [{ kind: "pool_share_trustline", owner: OWNER, poolId }];
   spyOn(sponsorshipAffordabilityModule, "assessSponsorshipAffordability").mockResolvedValue({
     revocable: entries,
     unverifiedOwners: [],

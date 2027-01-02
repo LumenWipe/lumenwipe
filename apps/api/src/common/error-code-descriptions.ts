@@ -131,7 +131,7 @@ export const ERROR_CODE_DESCRIPTIONS: Record<ErrorCode, string> = {
     "The account to sponsor does not exist, or the transaction is not its next one.",
   sponsorship_budget_exhausted: "The fee sponsor's daily budget for this request is used up.",
   sponsorship_claimable_balance_unrevocable:
-    "The account sponsors a claimable balance, which it cannot revoke until a claimant claims it.",
+    "The account sponsors a claimable balance this close does not claim, and it cannot be merged until the balance is claimed.",
   sponsorship_unaffordable:
     "Revoking a sponsorship would leave the sponsored account below its minimum balance.",
   sponsorship_unenumerated:

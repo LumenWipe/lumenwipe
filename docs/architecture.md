@@ -93,7 +93,7 @@ The merge fails with one of these result codes if a precondition is unmet:
 | Result code                     | Cause                                                                                                       | How the tool resolves it                                                                                                                                                                                               |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ACCOUNT_MERGE_HAS_SUB_ENTRIES` | Source still has trustlines, offers, or data entries (signers are excluded from this check by the protocol) | Remove every blocking subentry in earlier steps before the merge                                                                                                                                                       |
-| `ACCOUNT_MERGE_IS_SPONSOR`      | Source sponsors reserves for another account                                                                | Detected in pre-flight; entries whose owner can absorb the shifted reserve are auto-resolved via `RevokeSponsorship` (per-owner affordability check), the rest surface as blockers, one for each of ten owners at most |
+| `ACCOUNT_MERGE_IS_SPONSOR`      | Source sponsors reserves for another account                                                                | Detected in pre-flight; the close claims the balances the account can claim and revokes, via `RevokeSponsorship`, the entries whose owner can absorb the reserve. The rest surface as blockers, for ten owners at most |
 | `ACCOUNT_MERGE_IMMUTABLE_SET`   | Source has the `AUTH_IMMUTABLE` flag set                                                                    | Detect in pre-flight, block with a clear explanation (the account cannot be merged)                                                                                                                                    |
 | `ACCOUNT_MERGE_SEQNUM_TOO_FAR`  | Source sequence number is above the current ledger bound                                                    | Surface the condition; rarely hit in practice                                                                                                                                                                          |
 | `ACCOUNT_MERGE_NO_ACCOUNT`      | Destination does not exist                                                                                  | Verify the destination on the ledger before submitting                                                                                                                                                                 |
@@ -110,10 +110,14 @@ unless a cooperating new sponsor is sandwiched around it via `BeginSponsoringFut
 `EndSponsoringFutureReserves` in the same transaction - every other sponsorable entry kind
 (account, trustline, offer, data entry, signer) instead reverts to its own owning account's
 default sponsorship, which is what this tool's `REVOKE_SPONSORSHIP` step relies on. A guided
-close has no third party willing to become that new sponsor, so a claimable balance this account
-sponsors is a permanent blocker until a claimant claims it (removing the entry, and its
-sponsorship, entirely) - there is no self-service remediation. See issue #72's implementation
-plan for the full CAP-33 citation.
+close has no third party willing to become that new sponsor, so only a claim ends the sponsorship,
+by removing the entry. When the account itself can claim the balance, the claim round that runs
+before the merge does that, and the sponsorship holds nothing. Any other balance stays a blocker,
+and the plan says what it waits for: somebody else has to claim it, its asset's issuer does not
+authorize the account's trustline, the account can only claim it later, or the user left it or has
+not answered for it yet. An issuer that withdraws its authorization leaves such balances behind: what the
+account held in a pool of that asset becomes one claimable balance per asset, and the account pays
+their reserves. See issue #72's implementation plan for the full CAP-33 citation.
 
 ## 4. System architecture
 
@@ -630,9 +634,9 @@ A Soroban (SEP-41) token balance is not a trustline. It lives in the token contr
 
 Claimable balances follow the same explicit-choice pattern through a distinct `DecisionPoint` (`type: "claimable_balance"`, resolved to a `ClaimableBalanceSelection` in `@lumenwipe/types`), since a balance the account is claimant of is a separate ledger entry, not a balance the account already holds:
 
-- **Claim**: submit `ClaimClaimableBalance` for the balance now. Offered, and the opt-out default, whenever the account can already claim it - the asset is native XLM, or an authorized trustline already exists.
-- **Add a trustline, then claim**: add the missing trustline first, then claim in the same round. The only path to claiming a balance in an asset the account doesn't yet trust.
-- **Forfeit**: leave the balance unclaimed and proceed with the rest of the close. No operation is built; the choice is recorded as an acknowledged blocker so the plan stays auditable about what it chose not to do.
+- **Claim**: submit `ClaimClaimableBalance` for the balance now. Offered, and the opt-out default, whenever the account can already claim it - the asset is native XLM or one the account issues itself, or an authorized trustline already exists.
+- **Add a trustline, then claim**: add the missing trustline first, then claim in the same round. The only path to claiming a balance in an asset the account doesn't yet trust. Not offered when the trustline exists and its issuer does not authorize it: only the issuer can change that.
+- **Forfeit**: leave the balance unclaimed and proceed with the rest of the close. No operation is built; the choice is recorded as an acknowledged blocker so the plan stays auditable about what it chose not to do. It does not open the way for a balance the account sponsors: the merge fails while one is left (Section 3).
 
 There is no default when a balance isn't currently claimable: the user must pick add-trustline-then-claim or forfeit explicitly, and the API holds the plan at `needs_decisions` until every such balance has an answer.
 
@@ -848,7 +852,7 @@ These are the items the team is actively resolving. Listing them is deliberate: 
 - Base reserve: the unit of locked XLM, currently 0.5 XLM (network-voted). An account's minimum balance is two base reserves plus one per subentry, adjusted by sponsorship (`+ numSponsoring - numSponsored`).
 - Subentry: a trustline, offer, data entry, or signer attached to an account. Each adds one base reserve to the minimum balance; a pool-share trustline adds two.
 - `ACCOUNT_MERGE`: the operation that transfers an account's full XLM balance to a destination and deletes the source account. Requires no subentries apart from signers, and no sponsorships.
-- Sponsorship: an arrangement where one account pays the reserve for another account's entry. A sponsoring account cannot be merged until it stops sponsoring; for most entry kinds this tool revokes the sponsorship automatically when the entry's owner can absorb the shifted reserve, but a sponsored claimable balance has no self-service revocation path (§3) and remains a permanent blocker until claimed.
+- Sponsorship: an arrangement where one account pays the reserve for another account's entry. A sponsoring account cannot be merged until it stops sponsoring; for most entry kinds this tool revokes the sponsorship automatically when the entry's owner can absorb the shifted reserve, but a sponsored claimable balance has no self-service revocation path (§3): only its claim ends the sponsorship, and the close makes that claim when the account itself can.
 - Trustline: an account's declared ability to hold a given asset, with a balance and a limit. Removed with `ChangeTrust` set to limit 0 once the balance is zero.
 - Stellar RPC: the JSON-RPC interface for live ledger reads (`getLedgerEntries`), Soroban simulation (`simulateTransaction`), submission (`sendTransaction`), confirmation (`getTransaction`), and events (`getEvents`). It cannot enumerate an account's unknown subentries.
 - Indexer: a service that indexes ledger history and exposes enumeration, such as a Horizon-compatible provider. The tool reads enumeration from an existing indexer rather than running its own.

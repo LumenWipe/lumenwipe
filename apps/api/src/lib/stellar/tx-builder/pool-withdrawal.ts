@@ -6,7 +6,7 @@ import type {
   PoolShareEntry,
 } from "@lumenwipe/types";
 import { OP_BATCH_LIMIT } from "@/config/constants";
-import { assetToSdkAsset, formatAsset } from "@/lib/utils/assets";
+import { assetToSdkAsset, formatAsset, isIssuedBy } from "@/lib/utils/assets";
 import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import { codedMessage, text, type Text } from "@/i18n/text";
 
@@ -67,11 +67,6 @@ export function plannedPoolWithdrawals(
   return account.poolShares.flatMap((share) =>
     share.pool ? [planPoolWithdrawal(share, share.pool)] : []
   );
-}
-
-/** A side the account itself issues: the withdrawal retires it rather than paying it in. */
-export function isIssuedBy(asset: string, address: string): boolean {
-  return asset !== "native" && asset.split(":")[1] === address;
 }
 
 /**
