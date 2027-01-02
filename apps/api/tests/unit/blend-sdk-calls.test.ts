@@ -66,11 +66,11 @@ function fakeProvider(): Array<{ signal: AbortSignal | null | undefined }> {
 }
 
 const realFetch = globalThis.fetch;
-const { readOverOwnConnection } = rpcModule;
+const { readWithOwnClient } = rpcModule;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
-  spyOn(rpcModule, "readOverOwnConnection").mockRestore();
+  spyOn(rpcModule, "readWithOwnClient").mockRestore();
 });
 
 const READS: Array<[name: string, calls: number, read: () => Promise<unknown>]> = [
@@ -98,9 +98,9 @@ for (const [name, expected, read] of READS) {
   test(`${name}: every call is declared and has a timeout`, async () => {
     const calls = fakeProvider();
     let declared = 0;
-    spyOn(rpcModule, "readOverOwnConnection").mockImplementation((network, count, send) => {
+    spyOn(rpcModule, "readWithOwnClient").mockImplementation((network, count, send) => {
       declared += count;
-      return readOverOwnConnection(network, count, send);
+      return readWithOwnClient(network, count, send);
     });
     await read().catch(() => undefined);
     expect(calls).toHaveLength(expected);

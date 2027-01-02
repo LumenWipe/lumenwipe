@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { rpc } from "@stellar/stellar-sdk";
 import { Test } from "@nestjs/testing";
 import { TerminusModule } from "@nestjs/terminus";
@@ -204,4 +204,59 @@ test("the route exposes only the fixed fields, whatever the providers answered",
     RPC_URLS.mainnet = realRpc.mainnet;
     RPC_URLS.testnet = realRpc.testnet;
   }
+});
+
+describe("a live probe", () => {
+  const ORIGIN = "https://provider.example";
+  const realFetch = globalThis.fetch;
+  const real = { rpc: RPC_URLS.testnet, horizon: PATH_ROUTING_API_URLS.testnet };
+  const fallbacks = HORIZON_FALLBACKS.testnet;
+
+  beforeEach(() => {
+    RPC_URLS.testnet = ORIGIN;
+    PATH_ROUTING_API_URLS.testnet = ORIGIN;
+    HORIZON_FALLBACKS.testnet = [];
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    RPC_URLS.testnet = real.rpc;
+    PATH_ROUTING_API_URLS.testnet = real.horizon;
+    HORIZON_FALLBACKS.testnet = fallbacks;
+  });
+
+  /** One testnet row, when the first `failing` requests end with `failure` and the rest are answered. */
+  async function rowOf(upstream: DependencyProbe["upstream"], failing: number, failure: Error) {
+    let asked = 0;
+    globalThis.fetch = fakeFetch(async () => {
+      if (++asked <= failing) throw failure;
+      return Response.json({ jsonrpc: "2.0", id: 1, result: { status: "healthy" } });
+    });
+    const probes = liveDependencyProbes().filter(
+      (row) => row.upstream === upstream && row.network === "testnet"
+    );
+    const [row] = await new DependencyProbes(probes).statuses();
+    return { state: row?.state, lastErrorClass: row?.lastErrorClass, asked };
+  }
+
+  test.each(["rpc", "horizon", "paths"] as const)(
+    "of %s asks once more when its connection had gone",
+    async (upstream) => {
+      const gone = new TypeError("fetch failed");
+      expect(await rowOf(upstream, 1, gone)).toEqual({
+        state: "up",
+        lastErrorClass: null,
+        asked: 2,
+      });
+      expect(await rowOf(upstream, 2, gone)).toEqual({
+        state: "down",
+        lastErrorClass: "unavailable",
+        asked: 2,
+      });
+    }
+  );
+
+  test("of the RPC does not ask again after a timeout", async () => {
+    const timeout = new DOMException("The operation timed out.", "TimeoutError");
+    expect(await rowOf("rpc", 1, timeout)).toMatchObject({ state: "down", asked: 1 });
+  });
 });

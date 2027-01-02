@@ -12,7 +12,7 @@ import { registryDaysRemaining } from "@/lib/exchange-registry";
 import { rateLimitHits } from "@/lib/stellar/horizon-http";
 import { degradedFallbackCount } from "@/lib/defi-positions/resolve-defi-positions";
 import { defiPositionsDepsFor } from "@/lib/stellar/account-state";
-import { buildRpcServer } from "@/lib/stellar/rpc";
+import { askHealth, buildRpcServer } from "@/lib/stellar/rpc";
 import type { Network } from "@/config/networks";
 import { VALID_NETWORKS } from "@/config/networks";
 import { ApiLocaleHeader } from "@/i18n/api-locale-header.decorator";
@@ -170,7 +170,7 @@ export class HealthController {
       // close operation uses - `timeout` here aborts the actual in-flight HTTP request (the SDK
       // wires it into a real AbortSignal), so an unreachable provider can't leave this route
       // holding an open outbound connection for however long that provider takes to give up.
-      await buildRpcServer(network, { timeout: RPC_HEALTH_TIMEOUT_MS }).getHealth();
+      await askHealth(buildRpcServer(network, { timeout: RPC_HEALTH_TIMEOUT_MS }));
       return indicator.up({ responseTime: Date.now() - startedAt });
     } catch (error) {
       const responseTime = Date.now() - startedAt;

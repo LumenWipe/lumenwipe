@@ -43,6 +43,7 @@ import { sorobanInclusionFee } from "@/lib/stellar/soroban-fee";
 import { submitAndWait } from "@/lib/stellar/submit";
 import { CUT_WITHIN_MS, UpstreamError } from "@/lib/stellar/upstream-client";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
+import { newConnection } from "@/lib/utils/provider-connections";
 import { fakeFetch } from "../support/fetch";
 import { ReadStatusRecorder } from "../support/read-status";
 import { feeStats } from "../support/rpc-fixtures";
@@ -67,6 +68,8 @@ interface Call {
   host: string;
   method: string;
   at: number;
+  /** What the call asked to go out through; undefined for the kept connections every call shares. */
+  dispatcher: unknown;
 }
 
 function fakeRpc(hosts: Record<string, Handler>): Call[] {
@@ -74,7 +77,8 @@ function fakeRpc(hosts: Record<string, Handler>): Call[] {
   globalThis.fetch = fakeFetch(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const { method } = JSON.parse(String(init?.body)) as { method: string };
-    calls.push({ host: url.origin, method, at: performance.now() });
+    const { dispatcher } = init as { dispatcher?: unknown };
+    calls.push({ host: url.origin, method, at: performance.now(), dispatcher });
     const reply = hosts[url.origin]!(method);
     if ("throws" in reply) {
       if (reply.afterMs) await Bun.sleep(reply.afterMs);
@@ -400,6 +404,28 @@ test("a send answered with no envelope stays untyped, says nothing raw and start
   const calls = fakeRpc({ [A]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
   await readEntries();
   expect(hostsOf(calls, "getHealth")).toEqual([A]);
+});
+
+test("a send goes out on a new connection, and every read on the kept ones", async () => {
+  const pending = { result: { status: "PENDING", hash: "ab".repeat(32), latestLedger: 100 } };
+  for (const providers of [[A, B], [useLoneProvider()]]) {
+    useProviders(...providers);
+    const answers = (method: string): Reply =>
+      method === "sendTransaction" ? pending : provider(EMPTY_ENTRIES)(method);
+    const calls = fakeRpc({ [A]: answers, [providers[0]!]: answers });
+    await inRequestContext(async () => {
+      const server = getRpcServer("testnet");
+      await Promise.all([
+        server.getLedgerEntries(KEY),
+        server.sendTransaction(signedTransaction()),
+      ]);
+    });
+    const sends = calls.filter(({ method }) => method === "sendTransaction");
+    expect(sends.map(({ dispatcher }) => dispatcher)).toEqual([newConnection]);
+    const reads = calls.filter(({ method }) => method !== "sendTransaction");
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(({ dispatcher }) => dispatcher === undefined)).toBe(true);
+  }
 });
 
 test("a rate-limited by-hash check before a submit sends nothing", async () => {
@@ -1550,18 +1576,45 @@ test("a read through the Blend SDK waits for its turn, and one turned away is as
   }
 });
 
-test("a read through the Blend SDK whose connection breaks is not made again: its ledger is not known", async () => {
+test("a read through the Blend SDK whose connection breaks is run once more", async () => {
   useLoneProvider();
   const cut = Object.assign(new Error("fetch failed"), { isAxiosError: true });
-  let made = 0;
-  const read = inRequestContext(() =>
-    readWithBlendSdk("testnet", () => {
-      made++;
-      return Promise.reject(cut);
-    })
-  );
-  expect(await read.catch((e: unknown) => e)).toBe(cut);
-  expect(made).toBe(1);
+  for (const [breaks, outcome, runs] of [
+    [1, "read", 2],
+    [2, cut, 2],
+  ] as const) {
+    let run = 0;
+    const read = inRequestContext(() =>
+      readWithBlendSdk("testnet", () =>
+        ++run <= breaks ? Promise.reject(cut) : Promise.resolve("read")
+      )
+    );
+    expect(await read.catch((e: unknown) => e)).toBe(outcome);
+    expect(run).toBe(runs);
+  }
+});
+
+test("its wait for a turn does not count against a Blend read whose connection then breaks", async () => {
+  const host = usePacedProvider();
+  fakeRpc({ [host]: provider(EMPTY_ENTRIES), [B]: provider(EMPTY_ENTRIES) });
+  setSystemTime(new Date());
+  let run = 0;
+  const read = inRequestContext(async () => {
+    const reads = readTogether(PACED_CALLS - 1);
+    await Bun.sleep(20);
+    const blend = readWithBlendSdk(
+      "testnet",
+      () =>
+        ++run === 1
+          ? Promise.reject(Object.assign(new Error("fetch failed"), { isAxiosError: true }))
+          : Promise.resolve("read"),
+      3
+    );
+    setSystemTime(Date.now() + CUT_WITHIN_MS + 1);
+    await reads;
+    return blend;
+  });
+  expect(await read).toBe("read");
 });
 
 test("a limit covers every host of its provider and no other domain", () => {

@@ -11,6 +11,7 @@ import { checkEnv, formatEnvFailure } from "./config/validate-env";
 import { deprecatedEnvWarnings, effectiveEndpointHosts } from "./config/networks";
 import { firestoreDatabaseLine } from "./config/firestore";
 import { registryExpiryWarning } from "./lib/exchange-registry";
+import { keepProviderConnections } from "./lib/utils/provider-connections";
 
 async function bootstrap(): Promise<void> {
   // Before Nest builds anything. A service that starts without its configuration and fails
@@ -21,6 +22,7 @@ async function bootstrap(): Promise<void> {
     console.error(formatEnvFailure(problems));
     process.exit(1);
   }
+  keepProviderConnections();
 
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: new JsonLogger() });
   const bootLogger = new Logger("bootstrap");
