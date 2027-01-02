@@ -69,7 +69,6 @@ export default function DistributionStrip({ feed }: { feed: FeedData | null }) {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           width="100%"
-          height="auto"
           aria-label={T.label}
           style={{ display: "block" }}
         >
