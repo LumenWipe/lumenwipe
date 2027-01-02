@@ -714,6 +714,11 @@ jobs:
             exit 1
           fi
 
+      # The API sets how Node's own fetch connects through the undici package, which works only while
+      # the package and the undici inside the image's Node share it. Neither says when it stops.
+      - name: Check that the image keeps its connections to the providers
+        run: bash scripts/check-provider-connections.sh lumenwipe-api:ci
+
       - name: Read the Syft and Grype pins
         id: pins
         run: |

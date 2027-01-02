@@ -23,6 +23,7 @@ import {
 import { SharedReads } from "@/common/shared-reads";
 import { ahead } from "@/lib/utils/ahead";
 import { Pacer, type RateLimit } from "@/lib/utils/pacer";
+import { newConnection } from "@/lib/utils/provider-connections";
 import { parseLedgerCloseTime } from "./claim-predicates";
 import { recordProviderFailover } from "./provider-failover";
 import {
@@ -401,6 +402,12 @@ function isTransportTimeout(error: unknown): boolean {
 function gotNoAnswer(error: unknown): boolean {
   if (!isRecord(error) || error.isAxiosError !== true) return false;
   return error.response === undefined && error.code === undefined;
+}
+
+/** Asks for a provider's health, and once more when the connection it was asked over had gone: that
+ *  says nothing about the provider. */
+export function askHealth(server: rpc.Server): Promise<rpc.Api.GetHealthResponse> {
+  return againIfCut(() => server.getHealth(), gotNoAnswer);
 }
 
 /**
@@ -788,7 +795,8 @@ async function noOlderThan(
  * Makes every request of a server wait for its turn, before it is counted, timed or bounded by the
  * client's timeout. A submit never waits: a signed transaction is only good for so long.
  *
- * A read whose connection breaks is made again. A submit never is: it may have arrived.
+ * A read whose connection breaks is made again. A submit never is, because it may have arrived, so
+ * it does not go out on a connection kept from an earlier request.
  *
  * The provider may answer each call from another node, and one can be a ledger behind. What a
  * transaction is built on must not go back in time: after a position is seen gone, a balance from
@@ -804,7 +812,9 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
   const provider = `${url}\n${JSON.stringify(opts?.provider?.headers)}`;
   client.post = ((...args: unknown[]) => {
     const method = methodOf(args[1]);
-    if (method === "sendTransaction") return post(...args);
+    if (method === "sendTransaction") {
+      return post(args[0], args[1], { fetchOptions: { dispatcher: newConnection } });
+    }
     const readSoFar = currentProviderPins();
     const shown = (key: string): number => (readSoFar?.get(key) as number | undefined) ?? 0;
     const accountLedger = shown(accountLedgerKey(network));
@@ -847,18 +857,22 @@ function pacedServer(network: Network, opts: Parameters<typeof buildRpcServer>[1
 }
 
 /**
- * Runs a read that reaches the request's provider over a connection of its own, as the Blend SDK
- * does. The `calls` requests it makes wait for their turn with the rest, and it is asked once more
- * if the provider turned it away. One whose connection breaks is not made again: what it returns
- * does not say its ledger, so a second answer from an older one could not be told.
+ * Runs a read that reaches the request's provider with an RPC client of its own, as the Blend SDK
+ * does. The `calls` requests it makes wait for their turn with the rest. It is run once more when the
+ * provider turned it away, or when a connection broke: nothing of the first run is used then.
  */
-export function readOverOwnConnection<T>(
+export function readWithOwnClient<T>(
   network: Network,
   calls: number,
   read: () => Promise<T>
 ): Promise<T> {
   const pacer = pacerFor(new URL(pinnedRpcProvider(network).url));
-  return sendWithOneRetry(() => inTurn(pacer, calls, read));
+  const run = (leaves: () => void): Promise<T> =>
+    inTurn(pacer, calls, () => {
+      leaves();
+      return read();
+    });
+  return sendWithOneRetry(() => againIfCut(run, wasCut));
 }
 
 /**

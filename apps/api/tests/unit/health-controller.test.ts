@@ -122,6 +122,25 @@ test("throws (503) when one network's RPC is unreachable, naming which one", asy
   expect((response.details as Record<string, { status: string }>).rpc_testnet?.status).toBe("up");
 });
 
+test("asks again when the connection of the first probe had gone", async () => {
+  let asked = 0;
+  spyOn(rpcModule, "buildRpcServer").mockImplementation(() => {
+    let gone = true;
+    return fakeRpcServer({
+      getHealth: () => {
+        asked++;
+        if (!gone) return Promise.resolve(healthy());
+        gone = false;
+        return Promise.reject(Object.assign(new Error("fetch failed"), { isAxiosError: true }));
+      },
+    });
+  });
+
+  const controller = await buildController();
+  expect((await controller.deep()).status).toBe("ok");
+  expect(asked).toBe(4);
+});
+
 test("uses a dedicated, short-timeout server per network - never the shared transaction-building singleton", async () => {
   const buildSpy = spyOn(rpcModule, "buildRpcServer").mockReturnValue(
     fakeRpcServer({

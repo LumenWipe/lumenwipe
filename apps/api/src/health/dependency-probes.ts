@@ -16,8 +16,9 @@ import {
 } from "@/config/networks";
 import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
 import { defiPositionsDepsFor } from "@/lib/stellar/account-state";
-import { buildRpcServer } from "@/lib/stellar/rpc";
+import { askHealth, buildRpcServer } from "@/lib/stellar/rpc";
 import {
+  fetchAgainIfCut,
   UpstreamError,
   upstreamGetJson,
   type UpstreamErrorKind,
@@ -66,7 +67,7 @@ function rpcProbe(network: Network): ProbeRun {
       rpcProviders(network).map(async (provider) => {
         const startedAt = Date.now();
         const server = buildRpcServer(network, { timeout: PROBE_TIMEOUT_MS, provider });
-        const failure = await outcome(server.getHealth());
+        const failure = await outcome(askHealth(server));
         if (failure === null) return null;
         return Date.now() - startedAt >= PROBE_TIMEOUT_MS ? "timeout" : failure;
       })
@@ -82,6 +83,7 @@ function horizonProbe(network: Network, target: "horizon" | "paths", path: strin
             target,
             network,
             headers,
+            fetch: fetchAgainIfCut(globalThis.fetch),
             deadline: createDeadline(PROBE_TIMEOUT_MS),
             policy: { maxRetries: 0, perAttemptMs: PROBE_TIMEOUT_MS },
           })

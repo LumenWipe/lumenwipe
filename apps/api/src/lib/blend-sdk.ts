@@ -9,7 +9,7 @@ import type { Network } from "@lumenwipe/types";
 import type { rpc } from "@stellar/stellar-sdk";
 import { RPC_READ_TIMEOUT_MS } from "@/config/constants";
 import { NETWORK_PASSPHRASES } from "@/config/networks";
-import { pinnedRpcProvider, readOverOwnConnection } from "@/lib/stellar/rpc";
+import { pinnedRpcProvider, readWithOwnClient } from "@/lib/stellar/rpc";
 
 /** What the exit adapter and the position enricher share about the Blend SDK: how it sees one of
  *  our networks (RPC auth headers included), how its reads take their turn, and how the registry's
@@ -25,13 +25,13 @@ export function blendSdkNetwork(network: Network): BlendNetwork {
   return { rpc: url, passphrase: NETWORK_PASSPHRASES[network], opts };
 }
 
-/** One read through the SDK, which makes its `calls` requests over a connection of its own. */
+/** One read through the SDK, which makes its `calls` requests with a client of its own. */
 export function readWithBlendSdk<T>(
   network: Network,
   read: (sdkNetwork: BlendNetwork) => Promise<T>,
   calls = 1
 ): Promise<T> {
-  return readOverOwnConnection(network, calls, () => read(blendSdkNetwork(network)));
+  return readWithOwnClient(network, calls, () => read(blendSdkNetwork(network)));
 }
 
 /** A pool's metadata and then its reserves: what the SDK's `load` does, one paced call at a time. */
