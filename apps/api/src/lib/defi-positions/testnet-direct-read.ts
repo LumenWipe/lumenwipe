@@ -271,18 +271,22 @@ function mergedReads(rpc: LedgerReader): LedgerBatchReader {
 /**
  * Reads keys known by their `ledgerKeyId`. Each call's keys are rebuilt when its turn comes: as
  * objects, the keys of a long list take many times the memory of their text. Other sweeps' calls
- * take turns with these.
+ * take turns with these. The calls are dealt the keys in turns: the few that have an entry come side
+ * by side, and an answer with all of them is so large that it ends a round trip after the others.
  */
 async function readByIds(
   rpc: LedgerReader,
   ids: string[]
 ): Promise<Map<string, xdr.LedgerEntryData>> {
   const found = new Map<string, xdr.LedgerEntryData>();
+  const calls = Math.ceil(ids.length / LEDGER_KEYS_PER_CALL);
   let next = 0;
   const readOn = async (): Promise<void> => {
-    while (next < ids.length) {
-      const some = ids.slice(next, (next += LEDGER_KEYS_PER_CALL));
-      const keys = some.map((id) => xdr.LedgerKey.fromXdr(id, "base64"));
+    while (next < calls) {
+      const keys: xdr.LedgerKey[] = [];
+      for (let at = next++; at < ids.length; at += calls) {
+        keys.push(xdr.LedgerKey.fromXdr(ids[at]!, "base64"));
+      }
       const answer = await rpc.getLedgerEntries(...keys);
       for (const entry of answer.entries ?? []) found.set(ledgerKeyId(entry.key), entry.val);
     }

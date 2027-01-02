@@ -299,10 +299,11 @@ describe("a sweep that remembers pools reads only what can have changed", () => 
     }
   });
 
-  /** The router's instance and its pool lists are asked for in different calls, as on mainnet. */
+  /** With this many pairs the router's instance and its pool lists are asked for in different calls,
+   *  as on mainnet. */
   const wideLedger = (): AmmLedger => ({
     ...smallLedger(),
-    pairs: Array.from({ length: 210 }, () => newPair()),
+    pairs: Array.from({ length: 211 }, () => newPair()),
   });
   const asks = (keys: xdr.LedgerKey[], id: string): boolean =>
     keys.some((key) => key.toXdr("base64") === id);
