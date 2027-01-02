@@ -415,8 +415,9 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
         setStaleFrom(null);
         setStatus(replanDue.current ? "updating" : "updated");
       } catch (err) {
-        if (isStale() || isPlanSuperseded(err)) return;
-        setError(planFailureText(err));
+        if (isStale()) return;
+        // A press took its place: nothing failed, but the plan on screen is the one of before.
+        if (!isPlanSuperseded(err)) setError(planFailureText(err));
         setStaleFrom("replan");
       } finally {
         if (!isStale()) {
@@ -679,7 +680,7 @@ export default function AnalyzePage({ params }: { params: Promise<{ network: Net
             </Button>
           }
         >
-          {error ? noticeText(error, locale) : T.updatingPlan}
+          {error ? noticeText(error, locale) : replanning && T.updatingPlan}
         </Callout>
       ) : (
         error && (

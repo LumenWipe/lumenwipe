@@ -55,6 +55,20 @@ function sleep(ms: number, signals: readonly (AbortSignal | undefined)[]): Promi
   });
 }
 
+/** Waits out a busy answer for as long as it asks, capped. Rejects with `err` when it is anything
+ *  else, or when the wait is stopped or abandoned. */
+export async function waitOutBusy(err: unknown, opts: BusyRetryOptions): Promise<void> {
+  if (!isBusy(err) || opts.signal?.aborted || opts.stop?.aborted) throw err;
+  opts.onWait?.(busyWaitSeconds(err));
+  try {
+    await (opts.sleep ?? sleep)(busyWaitSeconds(err) * 1000, [opts.signal, opts.stop]);
+  } catch {
+    throw err;
+  } finally {
+    opts.onWait?.(null);
+  }
+}
+
 /**
  * Runs a read-only call, and after a 503 waits the `Retry-After` it gave, capped, then runs it
  * once more. Only for calls that change nothing: a second busy answer, or a wait that is stopped
@@ -67,15 +81,7 @@ export async function retryOnceWhenBusy<T>(
   try {
     return await call();
   } catch (err) {
-    if (!isBusy(err) || opts.signal?.aborted || opts.stop?.aborted) throw err;
-    opts.onWait?.(busyWaitSeconds(err));
-    try {
-      await (opts.sleep ?? sleep)(busyWaitSeconds(err) * 1000, [opts.signal, opts.stop]);
-    } catch {
-      throw err;
-    } finally {
-      opts.onWait?.(null);
-    }
+    await waitOutBusy(err, opts);
     try {
       return await call();
     } catch (again) {

@@ -17,10 +17,17 @@ import {
   CONFIRM_SAVE_FAILED,
   CONFIRM_UNCHECKED,
 } from "@/lib/utils/user-error";
-import { refreshReviewedPlan, type RefreshOutcome } from "@/lib/plan/refresh-plan";
+import {
+  readReviewAhead,
+  refreshReviewedPlan,
+  REVIEW_READ_MAX_AGE_MS,
+  type RefreshOutcome,
+  type ReviewRead,
+} from "@/lib/plan/refresh-plan";
 import { relocalizesOnSwitch } from "@/lib/plan/relocalize";
 import BusyRetryNotice from "@/components/plan/BusyRetryNotice";
 import { useBusyWait } from "@/hooks/useBusyWait";
+import { useEarlyAnswer } from "@/hooks/useEarlyAnswer";
 import { describeChange, preparedAgo } from "@/lib/plan/plan-freshness";
 import { goBackToAnalyze } from "@/lib/plan/confirm-plan";
 import { formatStroops } from "@/lib/api/plan-adapters";
@@ -143,6 +150,11 @@ export default function ReviewView({ network }: ReviewViewProps) {
   const mounted = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
   const busyWait = useBusyWait();
+  // What the confirm compares with the reviewed plan, asked for once the consent is given.
+  const early = useEarlyAnswer<ReviewRead>(REVIEW_READ_MAX_AGE_MS);
+  function readAhead(): void {
+    if (!busy.current) readReviewAhead(network, early);
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -205,7 +217,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
     setHeld(null);
     setNote(null);
 
-    const outcome = await fetchFresh();
+    const outcome = await fetchFresh(true);
     if (!mounted.current) return false;
     if (outcome.kind !== "unchanged") {
       show(outcome, true);
@@ -238,14 +250,19 @@ export default function ReviewView({ network }: ReviewViewProps) {
     return true;
   }
 
-  async function fetchFresh(): Promise<RefreshOutcome> {
+  /** Only a confirm takes what was asked for at the consent: a refresh is asked for anew, and what
+   *  was read before it no longer counts. */
+  async function fetchFresh(forConfirm: boolean): Promise<RefreshOutcome> {
+    if (!forConfirm) early.drop();
     const controller = new AbortController();
     inFlight.current = controller;
     try {
-      return await refreshReviewedPlan(network, controller.signal, {
-        stop: busyWait.stopSignal(),
-        reporter: busyWait.reporter,
-      });
+      return await refreshReviewedPlan(
+        network,
+        controller.signal,
+        { stop: busyWait.stopSignal(), reporter: busyWait.reporter },
+        early
+      );
     } finally {
       if (inFlight.current === controller) inFlight.current = null;
     }
@@ -270,7 +287,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
     setHeld(null);
     setNote(null);
     try {
-      const outcome = await fetchFresh();
+      const outcome = await fetchFresh(false);
       if (mounted.current) show(outcome, false);
     } finally {
       busy.current = false;
@@ -296,7 +313,7 @@ export default function ReviewView({ network }: ReviewViewProps) {
     busy.current = true;
     setRefreshing(true);
     try {
-      const outcome = await fetchFresh();
+      const outcome = await fetchFresh(false);
       if (mounted.current && (outcome.kind === "changed" || outcome.kind === "needs-analyze")) {
         show(outcome, false);
       }
@@ -437,7 +454,10 @@ export default function ReviewView({ network }: ReviewViewProps) {
               type="checkbox"
               checked={acknowledged}
               disabled={working}
-              onChange={(e) => setAcknowledged(e.target.checked)}
+              onChange={(e) => {
+                setAcknowledged(e.target.checked);
+                if (e.target.checked) readAhead();
+              }}
               className="mt-0.5 accent-accent"
             />
             <span className="text-sm text-fg">
@@ -456,6 +476,8 @@ export default function ReviewView({ network }: ReviewViewProps) {
 
       <Button
         onClick={handleConfirm}
+        onPointerEnter={acknowledged ? readAhead : undefined}
+        onFocus={acknowledged ? readAhead : undefined}
         disabled={working || executionPlan.length === 0 || !acknowledged}
         loading={confirming}
         aria-describedby={acknowledged ? undefined : CONSENT_REQUIRED_ID}

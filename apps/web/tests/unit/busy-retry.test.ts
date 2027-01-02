@@ -97,13 +97,16 @@ test.each(["signal", "stop"] as const)(
   }
 );
 
-test("a request already left does not wait", async () => {
+test.each([
+  ["left", "signal"],
+  ["stopped", "stop"],
+] as const)("a request already %s does not wait", async (_case, which) => {
   const first = busy(30);
   const { call, calls } = answers(first, "ok");
-  const left = new AbortController();
-  left.abort();
+  const over = new AbortController();
+  over.abort();
   const { waits, sleep } = recordedSleep();
-  await expect(retryOnceWhenBusy(call, { signal: left.signal, sleep })).rejects.toBe(first);
+  await expect(retryOnceWhenBusy(call, { [which]: over.signal, sleep })).rejects.toBe(first);
   expect(calls()).toBe(1);
   expect(waits).toEqual([]);
 });
