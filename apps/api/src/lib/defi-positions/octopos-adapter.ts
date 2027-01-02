@@ -39,6 +39,11 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+/** Whether an answer says that OctoPos keeps no data for the address, so that it confirms nothing. */
+export function saysUntracked(raw: unknown): boolean {
+  return isRecord(raw) && raw.source === "not-tracked";
+}
+
 /** Whether an answer lists something in a protocol this mapper leaves out, which nothing the API
  *  reads can then rule out. The account's own balances (`stellar-wallet`) are not one. */
 export function namesUnmappedProtocol(raw: unknown): boolean {

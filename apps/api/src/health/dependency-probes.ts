@@ -99,7 +99,7 @@ async function defiProbe(): Promise<Array<UpstreamErrorKind | null>> {
   const read = fetchOctoPosPortfolio(WELL_KNOWN_ISSUERS.mainnet, octopos);
   try {
     const result = await withTimeout(read, PROBE_TIMEOUT_MS, "timed out");
-    return [result.ok ? null : "unavailable"];
+    return [result.ok || result.reason === "untracked" ? null : "unavailable"];
   } catch {
     return ["timeout"];
   }

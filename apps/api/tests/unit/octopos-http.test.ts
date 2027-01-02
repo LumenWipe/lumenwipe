@@ -1,9 +1,23 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ReadMemo } from "@/common/read-memo";
+import {
+  requestContextMiddleware,
+  runBuildingNothing,
+  runInOwnContext,
+} from "@/common/request-context";
 import { OCTOPOS_TIMEOUT_MS } from "@/config/constants";
-import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
-import { drainUpstreamCounts, NO_LONGER_NEEDED } from "@/lib/stellar/upstream-metrics";
+import {
+  askOctoPos,
+  fetchOctoPosPortfolio,
+  resetOctoPosAnswers,
+  UNTRACKED_FOR_MS,
+  type OctoPosResult,
+} from "@/lib/defi-positions/octopos-http";
+import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
 import { after, fakeClock } from "./fixtures/fake-providers";
+import { virtualTime } from "./fixtures/virtual-time";
 import { fakeFetch, neverAnswers } from "../support/fetch";
+import { inRequestContext, requestPair, showing } from "../support/request-context";
 
 const BASE = "https://octopos.example";
 const ADDRESS = "GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3";
@@ -146,47 +160,162 @@ test("a slow answer is taken while its headers and its body are each in time", a
 test("an answer that stalls after its headers is cut like one that never came", async () => {
   const clock = fakeClock(60_000);
   try {
-    for (const dropped of [undefined, new AbortController().signal]) {
-      const { fetch, calls } = recordingFetch(
-        (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
-      );
-      const startedAt = clock.elapsed();
-      const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch }, dropped);
-      expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
-      expect(calls).toHaveLength(2);
-      expect(clock.elapsed() - startedAt).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
-    }
+    const { fetch, calls } = recordingFetch(
+      (_url, init) => new Response(bodyAfter(null, init!.signal!), { status: 200 })
+    );
+    const result = await fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch });
+    expect(result).toEqual({ ok: false, reason: "unavailable", detail: expect.any(String) });
+    expect(calls).toHaveLength(2);
+    expect(clock.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
   } finally {
     clock.restore();
   }
 });
 
-// ─── dropped by a caller that no longer needs it ─────────────────────────────
+// ─── an address OctoPos does not track ───────────────────────────────────────
 
-describe("a dropped read asks nothing again and counts as no failure", () => {
-  const stalled = (_url: string, init?: RequestInit) =>
-    new Response(bodyAfter(null, init!.signal!));
-  const failing = () => new Response("", { status: 503 });
+const UNTRACKED = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
+const TRACKED = { ...UNTRACKED, source: "empty", timestamp: "2026-01-01T00:00:00.000Z" };
+const IS_UNTRACKED: OctoPosResult = {
+  ok: false,
+  reason: "untracked",
+  detail: "OctoPos does not track this address",
+};
+
+/** Runs `run` in a request that is answered the moment it has begun. */
+function answeredAtOnce(run: () => void): void {
+  const { req, res } = requestPair();
+  requestContextMiddleware()(req, res, () => {
+    run();
+    res.end();
+  });
+}
+
+describe("what OctoPos says of an address it does not track", () => {
+  let time: ReturnType<typeof virtualTime>;
+  beforeEach(() => {
+    resetOctoPosAnswers();
+    time = virtualTime();
+  });
+  afterEach(() => time.restore());
+
+  test("counts for ten minutes from when it was asked, and for that address alone", async () => {
+    const { fetch, calls } = recordingFetch(() => after(2_000, jsonResponse(UNTRACKED)));
+    const ask = (address = ADDRESS) => askOctoPos(address, { baseUrl: BASE, fetch });
+    expect(UNTRACKED_FOR_MS).toBe(600_000);
+    expect(await ask()).toEqual(IS_UNTRACKED);
+    expect(await ask("GOTHER")).toEqual(IS_UNTRACKED);
+    expect(calls).toHaveLength(2);
+    await after(UNTRACKED_FOR_MS - 1 - time.elapsed(), null);
+    expect(await ask()).toBeNull();
+    await after(1, null);
+    expect(await ask()).toEqual(IS_UNTRACKED);
+    expect(await ask("GOTHER")).toEqual(IS_UNTRACKED);
+    expect(calls.map(({ url }) => url)).toEqual(
+      [ADDRESS, "GOTHER", ADDRESS, "GOTHER"].map((address) => `${BASE}/v1/positions/${address}`)
+    );
+  });
 
   test.each([
-    ["before its headers", [neverAnswers]],
-    ["in the middle of its body", [stalled]],
-    ["before it is asked again", [failing]],
-    ["while it is asked again", [failing, neverAnswers]],
-  ])("%s", async (_when, answers) => {
-    drainUpstreamCounts();
-    const { fetch, calls } = recordingFetch((url, init) => answers[calls.length - 1]!(url, init));
-    const drop = new AbortController();
-    const read = fetchOctoPosPortfolio(ADDRESS, { baseUrl: BASE, fetch }, drop.signal);
-    do await new Promise((resolve) => setTimeout(resolve, 5));
-    while (calls.length < answers.length);
-    drop.abort(NO_LONGER_NEEDED);
-    expect(await read).toEqual({ ok: false, reason: "dropped", detail: expect.any(String) });
-    expect(calls).toHaveLength(answers.length);
-    const failures = drainUpstreamCounts().filter(
-      ({ upstream, metric }) =>
-        upstream === "defi" && (metric === "timeouts" || metric === "unavailable")
+    ["it tracks the address", () => jsonResponse(TRACKED)],
+    ["it gives no portfolio", () => jsonResponse({ nope: "not a portfolio" })],
+    ["it fails", () => new Response("", { status: 503 })],
+    ["it does not answer", neverAnswers],
+  ])("is not remembered when %s", async (_when, answer) => {
+    const { fetch, calls } = recordingFetch(answer);
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    expect(await ask()).not.toBeNull();
+    const asked = calls.length;
+    expect(await ask()).not.toBeNull();
+    expect(calls).toHaveLength(2 * asked);
+  });
+
+  test("does not count with an API key, which may have subscriptions of its own", async () => {
+    const { fetch, calls } = recordingFetch(() => jsonResponse(UNTRACKED));
+    for (let asked = 1; asked <= 2; asked++) {
+      expect(await askOctoPos(ADDRESS, { baseUrl: BASE, apiKey: "k", fetch })).toEqual(
+        IS_UNTRACKED
+      );
+      expect(calls).toHaveLength(asked);
+    }
+  });
+
+  test("is no newer for being given again by the status probe, which keeps it for longer", async () => {
+    const { fetch, calls } = recordingFetch(() => jsonResponse(UNTRACKED));
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    const reads = new ReadMemo(3 * UNTRACKED_FOR_MS);
+    const inProbe = () => runInOwnContext(40_000, ask, reads);
+    expect(await inProbe()).toEqual(IS_UNTRACKED);
+    await after(UNTRACKED_FOR_MS, null);
+    expect(await inProbe()).toEqual(IS_UNTRACKED);
+    expect(calls).toHaveLength(1);
+    expect(await ask()).toEqual(IS_UNTRACKED);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("is asked for once by an analysis and a plan of it that begin together, and by each round", async () => {
+    const { fetch, calls } = recordingFetch((url) =>
+      after(100, jsonResponse(url.endsWith(ADDRESS) ? UNTRACKED : TRACKED))
     );
+    const ask = (address = ADDRESS) => askOctoPos(address, { baseUrl: BASE, fetch });
+    const showingBoth = [showing(ask), showing(ask), showing(() => ask("GOTHER"))];
+    expect(await Promise.all(showingBoth)).toEqual([
+      IS_UNTRACKED,
+      IS_UNTRACKED,
+      { ok: true, raw: TRACKED },
+    ]);
+    expect(calls).toHaveLength(2);
+    resetOctoPosAnswers();
+    await Promise.all([inRequestContext(ask), inRequestContext(ask)]);
+    expect(calls).toHaveLength(4);
+  });
+});
+
+describe("an answer that nobody waits for any more", () => {
+  let time: ReturnType<typeof virtualTime>;
+  beforeEach(() => {
+    resetOctoPosAnswers();
+    drainUpstreamCounts();
+    time = virtualTime();
+  });
+  afterEach(() => time.restore());
+
+  test("is not cut, however late its headers and its body are, and is remembered", async () => {
+    const late = 4 * OCTOPOS_TIMEOUT_MS;
+    const { fetch, calls } = recordingFetch(async (_url, init) => {
+      await after(late, null);
+      if (init!.signal!.aborted) throw init!.signal!.reason;
+      return new Response(
+        new ReadableStream({
+          async start(stream) {
+            init!.signal!.addEventListener("abort", () => stream.error(init!.signal!.reason));
+            await after(late, null);
+            stream.enqueue(new TextEncoder().encode(JSON.stringify(UNTRACKED)));
+            stream.close();
+          },
+        })
+      );
+    });
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    answeredAtOnce(() => void runBuildingNothing(ask));
+    await after(3 * late, null);
+    expect(await inRequestContext(ask)).toBeNull();
+    expect(calls).toHaveLength(1);
+    const failures = drainUpstreamCounts().filter(({ metric }) => metric !== "requests");
     expect(failures).toEqual([]);
+  });
+
+  test("is still cut while another request that asked with it waits", async () => {
+    const { fetch, calls } = recordingFetch(neverAnswers);
+    const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+    answeredAtOnce(() => void runBuildingNothing(ask));
+    expect(await showing(ask)).toEqual({
+      ok: false,
+      reason: "unavailable",
+      detail: expect.any(String),
+    });
+    // One question for both, and its one retry.
+    expect(calls).toHaveLength(2);
+    expect(time.elapsed()).toBeLessThan(3 * OCTOPOS_TIMEOUT_MS);
   });
 });

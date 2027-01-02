@@ -121,10 +121,16 @@ export function markSensitive(value: unknown): void {
 
 /**
  * Runs `fn` the way a request of its own would run: a fresh deadline, provider pins and upstream
- * counters, sharing none with the request that happens to be executing.
+ * counters, sharing none with the request that happens to be executing. It is over, as
+ * `isRequestOver` tells, once what `fn` returns has settled.
  */
-export function runInOwnContext<T>(deadlineMs: number, fn: () => T, reads?: ReadMemo): T {
-  return storage.run(
+export function runInOwnContext<T>(
+  deadlineMs: number,
+  fn: () => Promise<T>,
+  reads?: ReadMemo
+): Promise<T> {
+  let hasSettled = false;
+  const run = storage.run(
     {
       requestId: randomUUID(),
       sensitive: new Set(),
@@ -132,10 +138,14 @@ export function runInOwnContext<T>(deadlineMs: number, fn: () => T, reads?: Read
       providerPins: new Map(),
       upstreamCalls: new Map(),
       upstreamMs: new Map(),
+      isAnswered: () => hasSettled,
       ...(reads && { reads }),
     },
     fn
   );
+  return run.finally(() => {
+    hasSettled = true;
+  });
 }
 
 function withRequestId(body: unknown, requestId: string): unknown {

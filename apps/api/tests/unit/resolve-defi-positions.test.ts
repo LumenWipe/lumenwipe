@@ -1,4 +1,4 @@
-import { afterEach, test, expect, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, test, expect, mock, spyOn } from "bun:test";
 import { Logger } from "@nestjs/common";
 import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { ReadMemo } from "@/common/read-memo";
@@ -12,6 +12,7 @@ import {
   resetDegradedFallbackCount,
 } from "@/lib/defi-positions/resolve-defi-positions";
 import * as contractRegistry from "@/lib/contract-registry";
+import { resetOctoPosAnswers } from "@/lib/defi-positions/octopos-http";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import {
   addressVal,
@@ -19,7 +20,6 @@ import {
 } from "@/lib/defi-positions/testnet-direct-read";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
-import { NO_LONGER_NEEDED } from "@/lib/stellar/upstream-metrics";
 import { AMM_REGISTRY, ammRpc, newPool, newTokenSet } from "./fixtures/amm-ledger";
 import { fakeClock } from "./fixtures/fake-providers";
 import {
@@ -45,6 +45,8 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
     ...init,
   });
 }
+
+beforeEach(resetOctoPosAnswers);
 
 // ─── testnet: designed primary path, never touches OctoPos ─────────────────
 
@@ -232,7 +234,7 @@ test("what builds nothing goes on with OctoPos's snapshot alone when the ledger 
   }
 });
 
-test("without a key, a finished direct read drops OctoPos and goes on", async () => {
+test("without a key, a finished direct read goes on and leaves OctoPos's answer on its way", async () => {
   resetDegradedFallbackCount();
   const requests: Array<AbortSignal | null | undefined> = [];
   const result = await resolveDefiPositions(ADDRESS, "mainnet", {
@@ -240,7 +242,6 @@ test("without a key, a finished direct read drops OctoPos and goes on", async ()
       baseUrl: OCTOPOS_BASE,
       fetch: fakeFetch((_url, init) => {
         requests.push(init?.signal);
-        // Not even its cut ends it, and nobody waits for that.
         return new Promise(() => undefined);
       }),
     },
@@ -251,7 +252,7 @@ test("without a key, a finished direct read drops OctoPos and goes on", async ()
       registryEntries: [PHOENIX_ENTRY],
     },
   });
-  expect(requests.map((signal) => signal?.reason)).toEqual([NO_LONGER_NEEDED]);
+  expect(requests.map((signal) => signal?.aborted)).toEqual([false]);
   // Nothing was wrong with OctoPos.
   expect(degradedFallbackCount()).toBe(0);
   expect(result.source).toBe(DEGRADED_SOURCE_CONFIRMED);
@@ -259,7 +260,47 @@ test("without a key, a finished direct read drops OctoPos and goes on", async ()
   expect(result.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
 });
 
-test("a dropped read that later runs share is no outage for any of them", async () => {
+test("once OctoPos has said that it does not track the account, a round goes on without it", async () => {
+  resetDegradedFallbackCount();
+  const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  let [asked, answer] = [0, (): void => undefined];
+  const octopos = {
+    baseUrl: OCTOPOS_BASE,
+    fetch: fakeFetch(async () => {
+      asked++;
+      await new Promise<void>((resolve) => (answer = resolve));
+      return jsonResponse({ ...TRACKED, source: "not-tracked", timestamp: null });
+    }),
+  };
+  const read = (rpc: ReturnType<typeof fakeRpcServer>, mustFinish: boolean) =>
+    resolveDefiPositions(ADDRESS, "mainnet", {
+      octopos,
+      directRead: { rpc, registryEntries: [PHOENIX_ENTRY] },
+      mustFinish,
+    });
+  // The analysis does not wait for the answer, which arrives after it.
+  expect((await read(HELD, false)).source).toBe(DEGRADED_SOURCE_CONFIRMED);
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  for (const isFresh of [true, false]) {
+    spyOn(contractRegistry, "isRegistryFresh").mockReturnValue(isFresh);
+    const round = await read(HELD, true);
+    expect(round.source).toBe(isFresh ? DEGRADED_SOURCE_CONFIRMED : DEGRADED_SOURCE);
+    expect(round.timestamp).toBeNull();
+    expect(round.positions.map((p) => p.contractAddress)).toEqual([PHOENIX_POOL]);
+  }
+  expect(asked).toBe(1);
+  // Nothing was wrong with OctoPos.
+  expect(degradedFallbackCount()).toBe(0);
+  expect(warn).not.toHaveBeenCalled();
+  // What it said is no check of the account, so nothing is built without the ledger's.
+  await expect(
+    read(failingWith(new UpstreamError("unavailable", "rpc")), true)
+  ).rejects.toBeInstanceOf(UpstreamError);
+});
+
+test("an answer left on its way that later runs share is no outage for any of them", async () => {
   resetDegradedFallbackCount();
   const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
   let asked = 0;
@@ -288,24 +329,21 @@ test("a dropped read that later runs share is no outage for any of them", async 
   }
 });
 
-test("a round that builds does not share a read that an analysis may drop", async () => {
-  const shared = new ReadMemo(60_000);
+test("a round that builds asks for itself when an analysis has left its question on its way", async () => {
   const read = (mustFinish: boolean) =>
-    runInOwnContext(
-      60_000,
-      () =>
-        resolveDefiPositions(ADDRESS, "mainnet", {
-          octopos: {
-            baseUrl: OCTOPOS_BASE,
-            fetch: fakeFetch((url, init) =>
-              mustFinish ? jsonResponse(TRACKED) : neverAnswers(url, init)
-            ),
-          },
-          directRead: { rpc: mockRpc([]), registryEntries: [PHOENIX_ENTRY] },
-          complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
-          mustFinish,
-        }),
-      shared
+    (mustFinish ? inRequestContext : showing)(() =>
+      resolveDefiPositions(ADDRESS, "mainnet", {
+        octopos: {
+          baseUrl: OCTOPOS_BASE,
+          // Not even the cut that comes long after this test ends the first one.
+          fetch: fakeFetch(() =>
+            mustFinish ? jsonResponse(TRACKED) : new Promise(() => undefined)
+          ),
+        },
+        directRead: { rpc: mockRpc([]), registryEntries: [PHOENIX_ENTRY] },
+        complete: { rpc: mockRpc([]), resolveCode: () => ({ status: "unknown", wasmHash: "" }) },
+        mustFinish,
+      })
     );
   expect((await read(false)).source).toBe(DEGRADED_SOURCE_CONFIRMED);
   expect((await read(true)).source).toBe("empty");

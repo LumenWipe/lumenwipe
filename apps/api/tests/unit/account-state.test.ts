@@ -1,4 +1,4 @@
-import { test, expect, describe } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import {
   readAccountStateFrom,
@@ -18,6 +18,7 @@ import { OFFLINE_SOROBAN_TOKENS, fakeSorobanDeps } from "./fixtures/fake-soroban
 import { tokenAssetsById } from "@/lib/close-api/decisions";
 import { AccountNotFoundError, UnusableProviderResponseError } from "@/lib/utils/errors";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
+import { resetOctoPosAnswers } from "@/lib/defi-positions/octopos-http";
 import type { ResolveDefiPositionsDeps } from "@/lib/defi-positions/resolve-defi-positions";
 import type { ContractRegistryEntry } from "@/lib/contract-registry";
 import { mockRpc, phoenixLpEntries } from "./fixtures/testnet-direct-read-helpers";
@@ -45,6 +46,8 @@ const NO_DEFI: ResolveDefiPositionsDeps = {
   octopos: { baseUrl: "" },
   directRead: { registryEntries: [] },
 };
+
+beforeEach(resetOctoPosAnswers);
 
 function trustlineBalance(code: string) {
   return {
@@ -533,6 +536,44 @@ test("OctoPos is asked again for an account that took a second or more to answer
       expect({ takes, asked }).toEqual({ takes, asked: answers });
       expect(defiPositions.source).toBe(`answer ${answers}`);
     }
+  } finally {
+    clock.restore();
+  }
+});
+
+test("a round asks OctoPos nothing once an analysis has heard that it does not track the account", async () => {
+  const clock = virtualTime();
+  try {
+    let asked = 0;
+    const octopos = fakeFetch(async () => {
+      asked++;
+      await after(600, undefined);
+      return Response.json({ positions: [], source: "not-tracked", timestamp: null });
+    });
+    const read = async (takes: number, buildsNothing: boolean): Promise<number> => {
+      const { deps } = stubProvider(accountBody());
+      const slowHorizon = fakeFetch(async (url, init) => {
+        if (url.endsWith(ADDRESS)) await after(takes, undefined);
+        return deps.fetch(url, init);
+      });
+      const startedAt = clock.elapsed();
+      await readAccountStateFrom(
+        ADDRESS,
+        "mainnet",
+        { ...deps, fetch: slowHorizon },
+        {
+          octopos: { baseUrl: "https://octopos.example", fetch: octopos },
+          directRead: { registryEntries: [] },
+        },
+        { ...OFFLINE_SOROBAN_TOKENS, buildsNothing }
+      );
+      return clock.elapsed() - startedAt;
+    };
+    expect(await read(100, true)).toBe(100);
+    await after(600, undefined);
+    // Neither beside the account nor after one that took more than a second.
+    for (const takes of [100, 1_500]) expect(await read(takes, false)).toBe(takes);
+    expect(asked).toBe(1);
   } finally {
     clock.restore();
   }

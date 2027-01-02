@@ -5,6 +5,7 @@ import {
   currentDeadline,
   currentProviderPins,
   currentUpstreamCalls,
+  isRequestOver,
 } from "@/common/request-context";
 import { fetchOctoPosPortfolio } from "@/lib/defi-positions/octopos-http";
 import {
@@ -252,6 +253,21 @@ test("each step gets a keyed request's deadline, so the check fails only when a 
 
 test("the steps and the flush that follows fit the 44 seconds the route is documented to answer in", () => {
   expect(USER_PATH_STEP_BUDGET_MS + 2 * RECORD_TIMEOUT_MS).toBeLessThan(44_000);
+});
+
+test("what a step leaves on its way is over once the step has ended, as with a request", async () => {
+  const seen: boolean[] = [];
+  let left = Promise.resolve();
+  const analyze = async (): Promise<void> => {
+    left = new Promise<void>((resolve) => setTimeout(resolve, 5)).then(() => {
+      seen.push(isRequestOver());
+    });
+    await Promise.resolve();
+    seen.push(isRequestOver());
+  };
+  await new UserPathProbe(steps({ analyze })).verdict();
+  await left;
+  expect(seen).toEqual([false, true]);
 });
 
 test("runs share one OctoPos read for 30 minutes, and requests never reuse it", async () => {

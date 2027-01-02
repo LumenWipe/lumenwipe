@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rpc } from "@stellar/stellar-sdk";
 import { Test } from "@nestjs/testing";
 import { TerminusModule } from "@nestjs/terminus";
@@ -17,6 +17,7 @@ import {
   PATH_ROUTING_API_URLS,
   RPC_URLS,
 } from "@/config/networks";
+import * as accountState from "@/lib/stellar/account-state";
 import { drainUpstreamCounts } from "@/lib/stellar/upstream-metrics";
 import { fakeFetch } from "../support/fetch";
 
@@ -25,6 +26,7 @@ function probe(run: DependencyProbe["run"], ttlMs = 1000): DependencyProbe {
 }
 
 afterEach(() => {
+  mock.restore();
   drainUpstreamCounts();
 });
 
@@ -204,6 +206,24 @@ test("the route exposes only the fixed fields, whatever the providers answered",
     RPC_URLS.mainnet = realRpc.mainnet;
     RPC_URLS.testnet = realRpc.testnet;
   }
+});
+
+test("OctoPos is up whatever it says of the address, and is asked at each run", async () => {
+  const portfolio = { positions: [], timestamp: null, queryKeys: {} };
+  const answers: Array<[Response, string]> = [
+    [Response.json({ ...portfolio, source: "not-tracked" }), "up"],
+    [new Response("", { status: 404 }), "down"],
+    [Response.json({ ...portfolio, source: "empty" }), "up"],
+  ];
+  const states: Array<string | undefined> = [];
+  for (const [answer] of answers) {
+    spyOn(accountState, "defiPositionsDepsFor").mockReturnValue({
+      octopos: { baseUrl: "https://octopos.example", fetch: fakeFetch(() => answer) },
+    });
+    const probes = liveDependencyProbes().filter(({ upstream }) => upstream === "defi");
+    states.push((await new DependencyProbes(probes).statuses())[0]?.state);
+  }
+  expect(states).toEqual(answers.map(([, state]) => state));
 });
 
 describe("a live probe", () => {
