@@ -9,7 +9,7 @@ import * as statsHook from "@/hooks/useStats";
 import { expectNotFocused } from "./fixtures/focus";
 
 const KEY = "lumenwipe_risk_accepted";
-const HEADING = "LumenWipe is in beta";
+const HEADING = "Closing an account cannot be undone";
 const ACCEPT = { name: "Got it" };
 
 function gate() {
@@ -53,7 +53,7 @@ test("RiskDisclaimerModal › the server sends the app inert and paints no notic
     </RiskDisclaimerModal>
   );
   expect(html).toMatch(/<div[^>]*\binert=""[^>]*><button>Behind/);
-  expect(html).not.toContain("LumenWipe is in beta");
+  expect(html).not.toContain(HEADING);
   expect(html).not.toContain("dialog");
 });
 
@@ -99,7 +99,7 @@ test("RiskDisclaimerModal › the copy reads as written", () => {
   gate();
   const text = screen.getByRole("dialog").textContent;
   for (const line of [
-    "Closing an account cannot be undone.",
+    HEADING,
     "Before you sign, we show you each step and you check where your XLM goes.",
     "Close the account and send its XLM to your wallet or an exchange",
     "Exit most Blend, Soroswap, Phoenix and Aquarius positions",
@@ -107,6 +107,7 @@ test("RiskDisclaimerModal › the copy reads as written", () => {
   ]) {
     expect(text).toContain(line);
   }
+  expect(text).not.toMatch(/\bbeta\b/i);
 });
 
 test("RiskDisclaimerModal › what works today starts folded and opens from its summary", () => {
