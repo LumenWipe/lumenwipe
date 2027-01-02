@@ -7,6 +7,7 @@ import type {
   DefiPosition,
   DefiPositionsResult,
   DefiQueryKeys,
+  PlanBlocker,
   SponsoredEntry,
   Trustline,
 } from "@lumenwipe/types";
@@ -1005,6 +1006,145 @@ test("buildPlan › claimable-balance sponsorship is always a permanent blocker,
   );
   expect(steps.some((s) => s.type === "REVOKE_SPONSORSHIP")).toBe(false);
   expect(blockers.some((b) => b.code === "sponsorship_claimable_balance_unrevocable")).toBe(true);
+});
+
+test("buildPlan › sponsorships that could not be read block even when the account's record gives no count", () => {
+  const { steps, blockers } = buildPlan(
+    ALL_ON,
+    makeAccount({ numSponsoring: 0, sponsorshipEnumerationIncomplete: true }),
+    false
+  );
+  expect(blockers).toEqual([
+    {
+      code: "sponsorship_unenumerated",
+      message:
+        "What this account sponsors on other accounts could not be read. All sponsorships must be " +
+        "revoked before the account can be merged. Retry in a moment.",
+    },
+  ]);
+  expect(steps.some((s) => s.type === "REVOKE_SPONSORSHIP")).toBe(false);
+});
+
+const sponsoredLine = (owner: string): SponsoredEntry => ({
+  kind: "trustline",
+  owner,
+  asset: `USDC:${ISSUER}`,
+});
+const shorten = (address: string): string => `${address.slice(0, 8)}…${address.slice(-8)}`;
+
+/** The blockers of an account that sponsors `entries`, each of `short` needing that much more XLM. */
+function sponsorshipBlockers(
+  entries: SponsoredEntry[],
+  short: Array<[string, SponsoredEntry[], string]> = [],
+  unverifiedOwners: string[] = []
+): PlanBlocker[] {
+  return buildPlan(
+    ALL_ON,
+    // Enough for the reserves of all it sponsors, as the ledger makes sure of.
+    makeAccount({
+      nativeBalanceLumens: "1100.0000000",
+      numSponsoring: entries.length,
+      sponsoredEntries: entries,
+    }),
+    false,
+    false,
+    {},
+    {
+      revocable: [],
+      unverifiedOwners,
+      unaffordableOwners: new Map(
+        short.map(([owner, held, shortfallXlm]) => [owner, { entries: held, shortfallXlm }])
+      ),
+    }
+  ).blockers;
+}
+
+test("buildPlan › all the claimable balances an account sponsors are one blocker that counts them", () => {
+  const balances = (n: number): SponsoredEntry[] =>
+    Array.from({ length: n }, (_, i) => ({
+      kind: "claimable_balance",
+      balanceId: String(i).padStart(72, "0"),
+    }));
+  const code = "sponsorship_claimable_balance_unrevocable" as const;
+  expect(sponsorshipBlockers(balances(1))).toEqual([
+    {
+      code,
+      message:
+        "This account sponsors a claimable balance, which cannot be revoked without a cooperating " +
+        "new sponsor. It resolves automatically once a claimant claims the balance - there is no " +
+        "self-service action to take here.",
+    },
+  ]);
+  expect(sponsorshipBlockers(balances(2_000))).toEqual([
+    {
+      code,
+      message:
+        "This account sponsors 2000 claimable balances, which cannot be revoked without a " +
+        "cooperating new sponsor. It resolves automatically once a claimant claims them - there is " +
+        "no self-service action to take here.",
+    },
+  ]);
+});
+
+test("buildPlan › an owner that cannot take over several entries is one blocker, with how many they are", () => {
+  const owner = Keypair.random().publicKey();
+  const entries = [sponsoredLine(owner), { kind: "data_entry" as const, owner, name: "a" }];
+  expect(sponsorshipBlockers(entries, [[owner, entries, "1.0000000"]])).toEqual([
+    {
+      code: "sponsorship_unaffordable",
+      message:
+        `Revoking sponsorship of 2 entries on ${shorten(owner)} would leave that account below its ` +
+        "minimum balance - it needs 1.0000000 more XLM first.",
+    },
+  ]);
+});
+
+test("buildPlan › the first ten owners short of XLM are named, and the rest counted in one blocker", () => {
+  const lines = Array.from({ length: 1_086 }, () => sponsoredLine(Keypair.random().publicKey()));
+  const blockersOf = (count: number): PlanBlocker[] => {
+    const held = lines.slice(0, count);
+    return sponsorshipBlockers(
+      held,
+      held.map((entry, i) => [
+        entry.kind === "trustline" ? entry.owner : "",
+        [entry],
+        `0.${String(i + 1).padStart(7, "0")}`,
+      ])
+    );
+  };
+  const named = (blockers: PlanBlocker[]): boolean[] =>
+    blockers.map(({ message }) => message.startsWith("Revoking sponsorship of a trustline"));
+
+  expect(named(blockersOf(10))).toEqual(Array(10).fill(true));
+  expect(named(blockersOf(11))).toEqual([...Array(10).fill(true), false]);
+  expect(blockersOf(11)[10]).toEqual({
+    code: "sponsorship_unaffordable",
+    message:
+      "1 more account would fall below its minimum balance the same way - it needs 0.0000011 more " +
+      "XLM first.",
+  });
+  const many = blockersOf(1_086);
+  expect(many).toHaveLength(11);
+  // What the 11th to the 1,086th need, in stroops: the sum of 11..1086.
+  expect(many[10]!.message).toBe(
+    "1076 more accounts would fall below their minimum balance the same way - together they need " +
+      "0.0590186 more XLM first."
+  );
+});
+
+test("buildPlan › owners that could not be read are one blocker, by address when there is only one", () => {
+  const owners = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+  const entries = owners.map(sponsoredLine);
+  expect(sponsorshipBlockers(entries, [], owners)).toEqual([
+    {
+      code: "sponsorship_unverified",
+      message:
+        "The 2 accounts this one sponsors entries on could not be read, so whether those " +
+        "sponsorships can be revoked is unknown. Retry in a moment.",
+    },
+  ]);
+  const [only] = sponsorshipBlockers(entries.slice(0, 1), [], owners.slice(0, 1));
+  expect(only?.message).toStartWith(`${shorten(owners[0]!)}, an account this one sponsors`);
 });
 
 test("buildPlan › numSponsoring > 0 but no entries found (defensive fallback) → old blanket blocker", () => {

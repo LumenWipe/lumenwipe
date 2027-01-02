@@ -271,7 +271,7 @@ function readForARound(
     num_sponsoring: 0,
   };
   const horizon = fakeFetch(async (url) =>
-    Response.json(url.includes(`/accounts/${SOURCE}`) ? body : { _embedded: { records: [] } })
+    Response.json(url.endsWith(`/accounts/${SOURCE}`) ? body : { _embedded: { records: [] } })
   );
   const deps = fakeSorobanDeps({
     world: {

@@ -555,6 +555,7 @@ describe("signer types as Horizon names them", () => {
       account: {
         sequence: "42",
         numSubEntries: signers.length,
+        numSponsoring: 0,
         balance: 1_000_000_000n,
         thresholds: { master: 1, low: 0, med: 1, high: 1 },
         signers,

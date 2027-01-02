@@ -740,8 +740,8 @@ export async function readAccountStateFrom(
  * and its trustlines.
  *
  * Deliberately not `readAccountState`. That one also paginates offers and claimable balances and
- * can enumerate up to 2000 sponsorship operations - three to fifteen upstream requests for an
- * account whose offers and sponsorships are irrelevant here. Since a caller names these
+ * lists what the account sponsors - three upstream requests at least and forty or more at worst,
+ * for an account whose offers and sponsorships are irrelevant here. Since a caller names these
  * addresses freely and there can be one per asset, using the full reader would turn a single
  * inbound request into an unbounded fan-out against a shared Horizon budget: exactly the
  * amplification #110 removed from the account path. It also cannot raise

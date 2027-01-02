@@ -180,6 +180,30 @@ describe("findStateDrift", () => {
     );
   });
 
+  test("a different number of reserves paid for others is drift, in either direction", async () => {
+    const against = async (enumerated: number, live: number | undefined): Promise<string | null> =>
+      findStateDrift(
+        state({ numSponsoring: enumerated }),
+        await readLiveLedger(
+          ledgerServer(() => [accountLedgerEntry(SOURCE, { ...agreeing, numSponsoring: live })]),
+          state()
+        )
+      );
+    expect(await against(3, 4)).toBe("3 sponsored reserves enumerated, 4 on the ledger");
+    expect(await against(1, undefined)).toBe("1 sponsored reserves enumerated, 0 on the ledger");
+    expect(await against(3, 3)).toBeNull();
+    expect(await against(0, undefined)).toBeNull();
+  });
+
+  test("the reserves of an enumeration that is incomplete are left to the plan, which refuses it", async () => {
+    const live = await readLiveLedger(
+      ledgerServer(() => [accountLedgerEntry(SOURCE, { ...agreeing, numSponsoring: 4 })]),
+      state()
+    );
+    const incomplete = { numSponsoring: 0, sponsorshipEnumerationIncomplete: true };
+    expect(findStateDrift(state(incomplete), live)).toBeNull();
+  });
+
   test("an account the ledger no longer holds is drift", async () => {
     expect(await driftAgainst(fullLedger().slice(1))).toBe("account no longer exists");
   });

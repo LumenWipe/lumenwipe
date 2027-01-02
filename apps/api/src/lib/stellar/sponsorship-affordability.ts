@@ -1,8 +1,15 @@
 import type { Network } from "@/config/networks";
 import { BASE_RESERVE_XLM } from "@/config/constants";
-import { fetchOwnerLiveStatesBounded } from "@/lib/stellar/sponsorship";
-import { RESERVES_PER_ENTRY, type OwnerLiveState } from "@/lib/stellar/sponsorship-reconcile";
+import {
+  readSponsoredOwners,
+  RESERVES_PER_ENTRY,
+  type OwnedEntry,
+  type SponsoredOwner,
+} from "@/lib/stellar/sponsorship";
+import { stroopsToFixedXlm, xlmToStroops } from "@/lib/utils/amounts";
 import type { SponsoredEntry } from "@lumenwipe/types";
+
+const BASE_RESERVE = BigInt(xlmToStroops(BASE_RESERVE_XLM.toFixed(7)));
 
 export interface SponsorshipAffordability {
   /** Entries confirmed still live-sponsored by the caller and whose owner can absorb the
@@ -18,32 +25,13 @@ export interface SponsorshipAffordability {
   unverifiedOwners: string[];
 }
 
-type OwnedEntry = Exclude<SponsoredEntry, { kind: "claimable_balance" }>;
-
-function currentSponsorFor(live: OwnerLiveState, entry: OwnedEntry): string | null {
-  switch (entry.kind) {
-    case "account":
-      return live.accountSponsor;
-    case "trustline":
-      return live.trustlineSponsors[entry.asset] ?? null;
-    case "pool_share_trustline":
-      return live.poolShareSponsors[entry.poolId] ?? null;
-    case "offer":
-      return live.offerSponsors[entry.offerId] ?? null;
-    case "data_entry":
-      return live.dataSponsors[entry.name] ?? null;
-    case "signer":
-      return live.signerSponsors[entry.signerKey] ?? null;
-  }
-}
-
 /**
- * Re-reads each distinct owner's live sponsorship + reserve state and decides, per owner,
+ * Reads the live sponsorship and reserve state of every owner again and decides, per owner,
  * whether revoking every entry this account still sponsors for them leaves the owner at or
  * above its minimum balance. Doubles as the "live re-read before build" check: an entry no
  * longer live-sponsored by `address` (resolved by someone else, or the owner vanished) is
- * silently dropped from both `revocable` and `unaffordableOwners` - it needs no operation. An
- * owner whose read fails is reported in `unverifiedOwners` instead, never dropped.
+ * silently dropped from both `revocable` and `unaffordableOwners` - it needs no operation. When
+ * the read fails, every owner is reported in `unverifiedOwners` instead, never dropped.
  *
  * Decision granularity is per owner, not per entry: an owner's entries are all-revocable or
  * all-blocked together, based on the owner's TOTAL shifted reserve, so a build never leaves
@@ -55,52 +43,37 @@ export async function assessSponsorshipAffordability(
   entries: SponsoredEntry[],
   network: Network
 ): Promise<SponsorshipAffordability> {
-  const byOwner = new Map<string, OwnedEntry[]>();
-  for (const entry of entries) {
-    if (entry.kind === "claimable_balance") continue;
-    const list = byOwner.get(entry.owner) ?? [];
-    list.push(entry);
-    byOwner.set(entry.owner, list);
-  }
-
+  const owned = entries.filter((e): e is OwnedEntry => e.kind !== "claimable_balance");
   const revocable: SponsoredEntry[] = [];
   const unaffordableOwners: SponsorshipAffordability["unaffordableOwners"] = new Map();
-  const unverifiedOwners: string[] = [];
+  if (owned.length === 0) return { revocable, unaffordableOwners, unverifiedOwners: [] };
 
-  const owners = Array.from(byOwner.keys());
-  const liveStateByOwner = await fetchOwnerLiveStatesBounded(owners, network);
-
-  owners.forEach((owner) => {
-    const ownerEntries = byOwner.get(owner)!;
-    const live = liveStateByOwner.get(owner)!;
+  let live: Map<string, SponsoredOwner>;
+  try {
+    live = await readSponsoredOwners(address, owned, network);
+  } catch {
     // Unknown, not "nothing to revoke": the caller blocks on it rather than guess.
-    if (live.fetchFailed || live.reserve === null) {
-      unverifiedOwners.push(owner);
-      return;
-    }
+    const unverifiedOwners = [...new Set(owned.map((entry) => entry.owner))];
+    return { revocable, unaffordableOwners, unverifiedOwners };
+  }
 
-    const stillSponsored = ownerEntries.filter((e) => currentSponsorFor(live, e) === address);
-    if (stillSponsored.length === 0) return; // fully resolved already
+  for (const [owner, { reserve, sponsored }] of live) {
+    const moved = sponsored.reduce((sum, e) => sum + RESERVES_PER_ENTRY[e.kind], 0);
+    const own = 2 + reserve.numSubEntries + reserve.numSponsoring - reserve.numSponsored;
+    const spendable =
+      BigInt(xlmToStroops(reserve.balanceLumens)) -
+      BigInt(xlmToStroops(reserve.sellingLiabilities));
+    const shortfall = BigInt(own + moved) * BASE_RESERVE - spendable;
 
-    const totalMult = stillSponsored.reduce((sum, e) => sum + RESERVES_PER_ENTRY[e.kind], 0);
-    const currentMinBalance =
-      (2 + live.reserve.numSubEntries + live.reserve.numSponsoring - live.reserve.numSponsored) *
-      BASE_RESERVE_XLM;
-    const availableBalance =
-      Number(live.reserve.balanceLumens) -
-      currentMinBalance -
-      Number(live.reserve.sellingLiabilities);
-    const neededXlm = totalMult * BASE_RESERVE_XLM;
-
-    if (availableBalance >= neededXlm) {
-      revocable.push(...stillSponsored);
+    if (shortfall <= 0n) {
+      revocable.push(...sponsored);
     } else {
       unaffordableOwners.set(owner, {
-        entries: stillSponsored,
-        shortfallXlm: (neededXlm - availableBalance).toFixed(7),
+        entries: sponsored,
+        shortfallXlm: stroopsToFixedXlm(shortfall),
       });
     }
-  });
+  }
 
-  return { revocable, unaffordableOwners, unverifiedOwners };
+  return { revocable, unaffordableOwners, unverifiedOwners: [] };
 }

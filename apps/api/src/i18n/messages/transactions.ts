@@ -393,8 +393,8 @@ export const TRANSACTION_MESSAGES = {
     () => "The destination's memo requirement",
     () => "el requisito de memo del destino"
   ),
-  "live.poolShareSponsors": message(
-    () => "The sponsors of the pool share trustlines",
-    () => "los patrocinadores de las trustlines de participación en pools"
+  "live.ledgerSponsors": message(
+    () => "The sponsors of the entries",
+    () => "los patrocinadores de las entradas"
   ),
 };

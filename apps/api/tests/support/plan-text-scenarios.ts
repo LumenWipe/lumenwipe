@@ -10,6 +10,7 @@ import type {
 import { ALL_ON, type KillSwitches } from "@/config/kill-switches";
 import { OP_BATCH_LIMIT } from "@/config/constants";
 import { buildPlan } from "@/lib/stellar/tx-builder";
+import type { SponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
 import { assemblePlanResponse } from "@/lib/close-api/plan-response";
 import { killSwitchBlockers } from "@/lib/kill-switches/blockers";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
@@ -368,14 +369,27 @@ function signerWeightPlan(): ReturnType<typeof buildPlan> {
   );
 }
 
+/** One owner of its own for each of the entries. */
+const shortOwners = (
+  entries: SponsoredEntry[],
+  shortfallXlm: string
+): SponsorshipAffordability["unaffordableOwners"] =>
+  new Map(
+    entries.flatMap((entry) =>
+      entry.kind === "claimable_balance"
+        ? []
+        : [[entry.owner, { entries: [entry], shortfallXlm }] as const]
+    )
+  );
+
 function sponsorshipPlan(): ReturnType<typeof buildPlan> {
   const kinds: SponsoredEntry[] = [
-    { kind: "account", owner: OWNER },
-    { kind: "trustline", owner: OWNER, asset: `USDC:${ISSUER}` },
-    { kind: "pool_share_trustline", owner: OWNER, poolId: "cd".repeat(32) },
-    { kind: "offer", owner: OWNER, offerId: "77" },
-    { kind: "data_entry", owner: OWNER, name: "note" },
-    { kind: "signer", owner: OWNER, signerKey: COSIGNER },
+    { kind: "account", owner: account(41) },
+    { kind: "trustline", owner: account(42), asset: `USDC:${ISSUER}` },
+    { kind: "pool_share_trustline", owner: account(43), poolId: "cd".repeat(32) },
+    { kind: "offer", owner: account(44), offerId: "77" },
+    { kind: "data_entry", owner: account(45), name: "note" },
+    { kind: "signer", owner: account(46), signerKey: COSIGNER },
   ];
   return buildPlan(
     ALL_ON,
@@ -389,7 +403,39 @@ function sponsorshipPlan(): ReturnType<typeof buildPlan> {
     {
       revocable: [],
       unverifiedOwners: [OTHER_OWNER],
-      unaffordableOwners: new Map([[OWNER, { entries: kinds, shortfallXlm: "1.5000000" }]]),
+      unaffordableOwners: shortOwners(kinds, "1.5000000"),
+    }
+  );
+}
+
+/** An account that sponsors more than a plan can spell out. */
+function sponsorshipInBulkPlan(): ReturnType<typeof buildPlan> {
+  const balances = [1, 2, 3].map((n): SponsoredEntry => ({
+    kind: "claimable_balance",
+    balanceId: String(n).padStart(72, "0"),
+  }));
+  const several: SponsoredEntry[] = [
+    { kind: "account", owner: OWNER },
+    { kind: "data_entry", owner: OWNER, name: "note" },
+  ];
+  const lines = Array.from({ length: 12 }, (_, i): SponsoredEntry => ({
+    kind: "trustline",
+    owner: account(50 + i),
+    asset: `USDC:${ISSUER}`,
+  }));
+  return buildPlan(
+    ALL_ON,
+    state({ numSponsoring: 18, sponsoredEntries: [...balances, ...several, ...lines] }),
+    false,
+    false,
+    {},
+    {
+      revocable: [],
+      unverifiedOwners: [OTHER_OWNER, account(70)],
+      unaffordableOwners: new Map([
+        [OWNER, { entries: several, shortfallXlm: "1.5000000" }],
+        ...shortOwners(lines, "0.5000000"),
+      ]),
     }
   );
 }
@@ -624,6 +670,9 @@ export const PLAN_TEXT_SCENARIOS: Record<string, () => unknown> = {
   "plan.blockers": () => wire(blockerPlan()),
   "plan.signerWeight": () => wire(signerWeightPlan()),
   "plan.sponsorship": () => wire(sponsorshipPlan()),
+  "plan.sponsorshipInBulk": () => wire(sponsorshipInBulkPlan()),
+  "plan.sponsorshipUnknown": () =>
+    wire(buildPlan(ALL_ON, state({ sponsorshipEnumerationIncomplete: true }), false)),
   "plan.claims": () => wire(claimsPlan()),
   "plan.claimsUnknownTime": () => wire(claimsUnknownTimePlan()),
   "plan.shortAccount": () => wire(shortAccountPlan()),

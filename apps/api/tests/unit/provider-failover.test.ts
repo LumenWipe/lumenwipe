@@ -30,7 +30,7 @@ import {
   withHorizonFailover,
 } from "@/lib/stellar/provider-failover";
 import { TruncatedCollectionError } from "@/lib/stellar/horizon-http";
-import { fetchOwnerLiveStatesBounded } from "@/lib/stellar/sponsorship";
+import { readSponsoredOwners } from "@/lib/stellar/sponsorship";
 import { UpstreamError } from "@/lib/stellar/upstream-client";
 import {
   AccountNotFoundError,
@@ -40,6 +40,7 @@ import {
 import { emptyDefiPositionsResult } from "./fixtures/defi-positions";
 import { fakeSorobanDeps, OFFLINE_SOROBAN_TOKENS } from "./fixtures/fake-soroban-tokens";
 import { after, fakeClock, fakeProviders, hang, type FakeAnswer } from "./fixtures/fake-providers";
+import { virtualTime } from "./fixtures/virtual-time";
 
 const ADDRESS = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -65,13 +66,11 @@ function accountBody(over: Record<string, unknown> = {}) {
 
 const EMPTY_PAGE = { _embedded: { records: [] } };
 
-/** A conforming provider at `ledger`, with `/operations` carrying no header, like the real one. */
+/** A conforming provider at `ledger`. */
 function healthy(ledger: number, over: Record<string, unknown> = {}) {
   return (path: string): FakeAnswer => {
-    if (path.includes("/operations")) return { body: EMPTY_PAGE, ledger: null };
-    if (path.includes("/offers") || path.includes("/claimable_balances")) {
+    if (/\/offers|\/claimable_balances|^\/accounts\?/.test(path))
       return { body: EMPTY_PAGE, ledger };
-    }
     return { body: accountBody(over), ledger };
   };
 }
@@ -132,13 +131,13 @@ test("every read of the round, sponsorship included, lands on the winning provid
   expect(onA).toHaveLength(1);
   expect(onA[0]!.path).toBe(`/accounts/${ADDRESS}`);
   const onB = fake.callsOn("b").map((c) => c.path);
-  expect(onB.some((p) => p.includes("/operations"))).toBe(true);
-  expect(onB.some((p) => p.includes("sponsor="))).toBe(true);
+  for (const list of ["/accounts", "/offers", "/claimable_balances"]) {
+    expect(onB.some((p) => p.startsWith(`${list}?sponsor=${ADDRESS}`))).toBe(true);
+  }
   expect(state.sponsorshipEnumerationIncomplete).toBe(true);
 });
 
 test("a later read of the same request stays on the provider of the snapshot", async () => {
-  const owner = Keypair.random().publicKey();
   const fake = fakeProviders({ a: down, b: healthy(110) });
   PATH_ROUTING_API_URLS.testnet = "https://a";
   const saved = globalThis.fetch;
@@ -146,13 +145,15 @@ test("a later read of the same request stays on the provider of the snapshot", a
   try {
     await inRequestContext(async () => {
       await read(chain(fake.fetch, "a", "b"));
-      await fetchOwnerLiveStatesBounded([owner], "testnet");
+      await readSponsoredOwners(ADDRESS, [{ kind: "account", owner: ADDRESS }], "testnet");
     });
   } finally {
     globalThis.fetch = saved;
   }
   expect(fake.callsOn("a")).toHaveLength(1);
-  expect(fake.callsOn("b").some((c) => c.path === `/accounts/${owner}`)).toBe(true);
+  expect(fake.callsOn("b").some((c) => c.path.startsWith(`/accounts?sponsor=${ADDRESS}`))).toBe(
+    true
+  );
 });
 
 test("a primary answering without subentry_count fails over to a conforming provider", async () => {
@@ -269,7 +270,7 @@ test("a header missing from one collection counts as much as one missing from al
   expect(fake.callsOn("b").length).toBeGreaterThan(0);
 });
 
-test("/operations without Latest-Ledger is neither a lag verdict nor a failover", async () => {
+test("a sponsor's lists without Latest-Ledger are neither a lag verdict nor a failover", async () => {
   const sponsoredBalance = {
     id: "00".repeat(36),
     asset: "native",
@@ -281,18 +282,45 @@ test("/operations without Latest-Ledger is neither a lag verdict nor a failover"
   const sponsoring = healthy(110, { num_sponsoring: 1 });
   const fake = fakeProviders({
     a: (path) =>
-      path.includes("sponsor=")
-        ? { body: { _embedded: { records: [sponsoredBalance] } }, ledger: 110 }
-        : sponsoring(path),
+      path.startsWith("/claimable_balances?sponsor=")
+        ? { body: { _embedded: { records: [sponsoredBalance] } }, ledger: null }
+        : path.includes("?sponsor=")
+          ? { body: EMPTY_PAGE, ledger: null }
+          : sponsoring(path),
     b: healthy(110),
   });
   const state = await read(chain(fake.fetch, "a", "b"));
-  expect(fake.callsOn("a").some((c) => c.path.includes("/operations"))).toBe(true);
   expect(fake.callsOn("b")).toHaveLength(0);
   expect(providerFailoverCount()).toBe(0);
   expect(state.snapshotLedger).toBe(110);
   expect(state.sponsorshipEnumerationIncomplete).toBe(false);
   expect(state.sponsoredEntries).toHaveLength(1);
+});
+
+test("a sponsor's list that fails once is asked again of the snapshot's provider, which another one follows", async () => {
+  const clock = virtualTime();
+  const warned = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  try {
+    let failures = 0;
+    const sponsoring = healthy(110, { num_sponsoring: 2 });
+    const owner = { ...accountBody({ num_sponsoring: 0 }), account_id: ISSUER, sponsor: ADDRESS };
+    const fake = fakeProviders({
+      a: (path) => {
+        if (!path.startsWith("/accounts?sponsor=")) return sponsoring(path);
+        failures += 1;
+        return failures === 1 ? down() : { body: { _embedded: { records: [owner] } }, ledger: 110 };
+      },
+      b: healthy(110),
+    });
+    const [a, b] = ["a", "b"].map((host) => ({ baseUrl: `https://${host}`, fetch: fake.fetch }));
+    const state = await read([a!, b!]);
+    expect(state.sponsorshipEnumerationIncomplete).toBe(false);
+    expect(state.sponsoredEntries).toEqual([{ kind: "account", owner: ISSUER }]);
+    expect(fake.callsOn("b")).toHaveLength(0);
+  } finally {
+    warned.mockRestore();
+    clock.restore();
+  }
 });
 
 test("a state change seen by a fresh provider is terminal: the next one is never asked", async () => {

@@ -32,6 +32,10 @@ function findAccountDrift(state: AccountState, live: LiveLedger): string | null 
   if (account.numSubEntries !== state.numSubEntries) {
     return `${state.numSubEntries} sub-entries enumerated, ${account.numSubEntries} on the ledger`;
   }
+  // Left to the plan when the enumeration is incomplete: it refuses that account on its own.
+  if (!state.sponsorshipEnumerationIncomplete && account.numSponsoring !== state.numSponsoring) {
+    return `${state.numSponsoring} sponsored reserves enumerated, ${account.numSponsoring} on the ledger`;
+  }
   if (account.balance !== BigInt(xlmToStroops(state.nativeBalanceLumens))) {
     return "XLM balance changed";
   }

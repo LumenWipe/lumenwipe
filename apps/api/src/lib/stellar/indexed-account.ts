@@ -15,8 +15,8 @@ import { Logger } from "@nestjs/common";
 import type { Network } from "@/config/networks";
 import { stroopsToFixedXlm } from "@/lib/utils/amounts";
 import type { ApiAccount, ApiBalance } from "./account-state";
-import { poolShareTrustlineKey, RPC_LEDGER_KEY_LIMIT } from "./live-ledger";
-import { sponsorOf, type RawLedgerReader } from "./pool-share-sponsors";
+import { sponsorOf, type RawLedgerReader } from "./ledger-sponsors";
+import { poolShareTrustlineKey, RPC_LEDGER_KEY_LIMIT, sponsorshipCounts } from "./live-ledger";
 import { getRpcServer, pinRpcProvider } from "./rpc";
 import { defaultIndexerClient, indexerHeaders, type IndexerClient } from "./soroban-tokens";
 import { UpstreamError } from "./upstream-client";
@@ -207,8 +207,7 @@ function accountOf(
   if (value.type !== "account") throw new Error("the account's key holds something else");
   const entry = value.account;
   const [master = 0, low = 0, med = 0, high = 0] = entry.thresholds.value;
-  const v1 = entry.ext.type === "v1" ? entry.ext.v1 : null;
-  const v2 = v1?.ext.type === "v2" ? v1.ext.v2 : null;
+  const { numSponsoring, numSponsored } = sponsorshipCounts(entry);
   const sponsor = sponsorOf(extXdr);
   return {
     sequence: entry.seqNum.toString(),
@@ -226,8 +225,8 @@ function accountOf(
     data: {},
     flags: { auth_immutable: (entry.flags & AUTH_IMMUTABLE) !== 0 },
     ...(sponsor === null ? {} : { sponsor }),
-    num_sponsoring: v2?.numSponsoring ?? 0,
-    num_sponsored: v2?.numSponsored ?? 0,
+    num_sponsoring: numSponsoring,
+    num_sponsored: numSponsored,
   };
 }
 

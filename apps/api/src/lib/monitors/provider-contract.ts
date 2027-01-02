@@ -41,6 +41,7 @@ const OFFER: Shape = {
   amount: "string",
   price: "string",
 };
+const LISTED_ACCOUNT: Shape = { account_id: "string", ...ACCOUNT };
 const OPERATION: Shape = { type: "string", source_account: "string" };
 const CLAIMABLE_BALANCE: Shape = {
   id: "string",
@@ -49,6 +50,9 @@ const CLAIMABLE_BALANCE: Shape = {
   claimants: "array",
   "claimants.0.destination": "string",
 };
+/** The page size the API asks a list by sponsor for. Over a shorter page of accounts Horizon can take
+ *  longer than over a full one, and then answers 503. */
+const SPONSOR_PAGE = 200;
 const PATH: Shape = { destination_amount: "string", path: "array" };
 const ASSET_STATS: Shape = {
   num_claimable_balances: "number",
@@ -70,6 +74,43 @@ function fieldAt(record: unknown, path: string): unknown {
   return path
     .split(".")
     .reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], record);
+}
+
+const sponsorOf = (record: unknown): unknown => fieldAt(record, "sponsor");
+
+function listAt(record: unknown, path: string): unknown[] {
+  const value = fieldAt(record, path);
+  return Array.isArray(value) ? value : [];
+}
+
+/** Everyone an account's record names as paying for it, for one of its lines or for a signer. */
+function sponsorsNamed(account: unknown): unknown[] {
+  const entries = [account, ...listAt(account, "balances"), ...listAt(account, "signers")];
+  return entries.map(sponsorOf).filter((sponsor) => sponsor !== undefined);
+}
+
+/** Whether the record can be one of those `sponsor` pays for. Horizon leaves out who pays for a pool
+ *  share line or a data entry, and the API asks the ledger about those. */
+function heldFor(sponsor: string, account: unknown): boolean {
+  return (
+    sponsorsNamed(account).includes(sponsor) ||
+    listAt(account, "balances").some(
+      (line) => fieldAt(line, "asset_type") === "liquidity_pool_shares"
+    ) ||
+    Object.keys(Object(fieldAt(account, "data"))).length > 0
+  );
+}
+
+/** The sponsor the fewest of `accounts` share. The list of one that pays for millions of entries can
+ *  take a provider longer than this check waits. */
+function leastSharedSponsor(accounts: unknown[]): unknown {
+  const shared = new Map<unknown, number>();
+  for (const account of accounts) {
+    for (const sponsor of new Set(sponsorsNamed(account))) {
+      shared.set(sponsor, (shared.get(sponsor) ?? 0) + 1);
+    }
+  }
+  return [...shared].sort(([, a], [, b]) => a - b)[0]?.[0];
 }
 
 /** One readable line per field that is not what the API reads. */
@@ -130,23 +171,23 @@ class Check {
   }
 
   /**
-   * The first record, held to `shape`. Only a discovery route may fail for being empty: anything
-   * derived from a record can lose it between requests, when an offer is cancelled or a balance
-   * claimed, so an empty page there is still held to the page's own contract.
+   * The page's records, the first held to `shape`. Only a discovery route may fail for being empty:
+   * anything derived from a record can lose it between requests, when an offer is cancelled or a
+   * balance claimed, so an empty page there is still held to the page's own contract.
    */
   async collection(
     route: string,
     path: string,
     shape: Shape,
     options: { ledger?: boolean; discovery?: boolean; unpaged?: boolean } = {}
-  ): Promise<unknown> {
+  ): Promise<unknown[]> {
     const response = await this.read(route, path);
-    if (!response) return undefined;
+    if (!response) return [];
     if (options.ledger) this.ledgerHeader(route, response);
     const records = recordsOf(response.body);
     if (!records) {
       this.problems.push(`${route}: missing _embedded.records (expected array)`);
-      return undefined;
+      return [];
     }
     const next = fieldAt(response.body, "_links.next.href");
     if (!options.unpaged && typeof next !== "string") {
@@ -156,10 +197,26 @@ class Check {
     }
     if (records.length === 0) {
       if (options.discovery) this.problems.push(`${route}: no record to check against`);
-      return undefined;
+      return [];
     }
     this.fields(route, records[0], shape);
-    return records[0];
+    return records;
+  }
+
+  /** A list by sponsor: a record in it that `sponsor` does not pay for means the filter was ignored,
+   *  or that the record no longer says who does. The API counts neither. */
+  async listBySponsor(
+    route: string,
+    sponsor: string,
+    shape: Shape,
+    paidFor: (record: unknown) => boolean = (record) => sponsorOf(record) === sponsor,
+    options: { discovery?: boolean } = {}
+  ): Promise<void> {
+    const path = `${route}=${sponsor}&order=asc&limit=${SPONSOR_PAGE}`;
+    const records = await this.collection(route, path, shape, options);
+    if (!records.every(paidFor)) {
+      this.problems.push(`${route}: a record does not name the sponsor asked for`);
+    }
   }
 
   /** A provider-supplied address, safe to put in a path; a claimant is always a G address. */
@@ -185,10 +242,10 @@ export async function checkProviderContract(network: Network, get: ContractGet):
   const check = new Check(get);
   const issuer = WELL_KNOWN_ISSUERS[network];
 
-  const offer = await check.collection("/offers", "/offers?limit=1&order=desc", OFFER, {
+  const offers = await check.collection("/offers", "/offers?limit=200&order=desc", OFFER, {
     discovery: true,
   });
-  const seller = check.address("/offers", "seller", fieldAt(offer, "seller"));
+  const seller = check.address("/offers", "seller", fieldAt(offers[0], "seller"));
   if (seller) {
     await check.record("/accounts/{id}", `/accounts/${seller}`, ACCOUNT, true);
     await check.collection("/accounts/{id}/offers", `/accounts/${seller}/offers?limit=1`, OFFER, {
@@ -201,7 +258,7 @@ export async function checkProviderContract(network: Network, get: ContractGet):
     );
   }
 
-  const balance = await check.collection(
+  const [balance] = await check.collection(
     "/claimable_balances",
     "/claimable_balances?limit=1&order=desc",
     CLAIMABLE_BALANCE,
@@ -221,15 +278,37 @@ export async function checkProviderContract(network: Network, get: ContractGet):
     );
   }
   // A balance need not have a sponsor, and the page is the contract here: any account will do.
-  const sponsor =
-    check.address("/claimable_balances", "sponsor", fieldAt(balance, "sponsor")) ?? claimant;
-  if (sponsor) {
-    await check.collection(
-      "/claimable_balances?sponsor",
-      `/claimable_balances?sponsor=${sponsor}&limit=1`,
-      CLAIMABLE_BALANCE
-    );
+  const creator = check.address("/claimable_balances", "sponsor", sponsorOf(balance)) ?? claimant;
+  if (creator) {
+    await check.listBySponsor("/claimable_balances?sponsor", creator, CLAIMABLE_BALANCE);
   }
+
+  // Not a route the API reads: the holders of a widely held asset are where a sponsor is found. Its
+  // list has that holder in it, so it cannot be empty.
+  const holders = await check.collection(
+    "/accounts?asset",
+    `/accounts?asset=USDC:${issuer}&limit=50&order=desc`,
+    LISTED_ACCOUNT,
+    { discovery: true }
+  );
+  const payer = check.address("/accounts?asset", "sponsor", leastSharedSponsor(holders));
+  if (payer) {
+    const held = (record: unknown): boolean => heldFor(payer, record);
+    await check.listBySponsor("/accounts?sponsor", payer, LISTED_ACCOUNT, held, {
+      discovery: true,
+    });
+  } else if (holders.some((holder) => Number(fieldAt(holder, "num_sponsored")) > 0)) {
+    check.problems.push("/accounts?asset: a sponsored account names no sponsor");
+  }
+
+  // The newest offers come and go, so the list may be empty by the time it is asked for.
+  const offerPayer =
+    check.address(
+      "/offers",
+      "sponsor",
+      offers.map(sponsorOf).find((id) => id !== undefined)
+    ) ?? creator;
+  if (offerPayer) await check.listBySponsor("/offers?sponsor", offerPayer, OFFER);
 
   await check.collection(
     "/assets?asset_issuer",

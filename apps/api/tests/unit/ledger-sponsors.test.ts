@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { poolShareTrustlineKey, RPC_LEDGER_KEY_LIMIT } from "@/lib/stellar/live-ledger";
 import { LiveReadError } from "@/lib/stellar/live-trustline";
-import { readPoolShareSponsors, type RawLedgerReader } from "@/lib/stellar/pool-share-sponsors";
+import { readLedgerSponsors, type RawLedgerReader } from "@/lib/stellar/ledger-sponsors";
 
 const OWNER = Keypair.random().publicKey();
 const POOL_A = "d714bc2e56f74a4a4de2e81284a35b6fe09582f081bf785fc698310895c2d845";
@@ -18,6 +18,11 @@ const V1_NO_SPONSOR_EXT = xdr.LedgerEntryExt.v1(
 ).toXDR("base64");
 
 const keyOf = (poolId: string): string => poolShareTrustlineKey(OWNER, poolId).toXDR("base64");
+const sponsorsOf = (server: RawLedgerReader, poolIds: string[]): Promise<Array<string | null>> =>
+  readLedgerSponsors(
+    server,
+    poolIds.map((poolId) => poolShareTrustlineKey(OWNER, poolId))
+  );
 
 function reader(answer: (keys: xdr.LedgerKey[]) => unknown): RawLedgerReader & { calls: number } {
   const server = {
@@ -37,43 +42,37 @@ const entry = (poolId: string, extXdr?: string) => ({
   ...(extXdr !== undefined && { extXdr }),
 });
 
-test("readPoolShareSponsors › the sponsor of a sponsored line, as a G address, and null for an unsponsored one", async () => {
+test("readLedgerSponsors › the sponsor of a sponsored line, as a G address, and null for an unsponsored one", async () => {
   const server = reader(() => ({
     latestLedger: 5836908,
     entries: [entry(POOL_A, SPONSORED_EXT), entry(POOL_B, UNSPONSORED_EXT)],
   }));
-  const sponsors = await readPoolShareSponsors(server, OWNER, [POOL_A, POOL_B]);
-  expect(sponsors).toEqual(
-    new Map<string, string | null>([
-      [POOL_A, RECORDED_SPONSOR],
-      [POOL_B, null],
-    ])
-  );
+  expect(await sponsorsOf(server, [POOL_A, POOL_B])).toEqual([RECORDED_SPONSOR, null]);
+  // In the order asked, whatever the order of the answer.
+  expect(await sponsorsOf(server, [POOL_B, POOL_A])).toEqual([null, RECORDED_SPONSOR]);
 });
 
-test("readPoolShareSponsors › a v1 extension without a sponsoring id is unsponsored", async () => {
+test("readLedgerSponsors › a v1 extension without a sponsoring id is unsponsored", async () => {
   const server = reader(() => ({ entries: [entry(POOL_A, V1_NO_SPONSOR_EXT)] }));
-  expect(await readPoolShareSponsors(server, OWNER, [POOL_A])).toEqual(new Map([[POOL_A, null]]));
+  expect(await sponsorsOf(server, [POOL_A])).toEqual([null]);
 });
 
-test("readPoolShareSponsors › asks for the owner's share trustline key in each pool", async () => {
+test("readLedgerSponsors › asks for the keys it is given", async () => {
   let asked: string[] = [];
   const server = reader((keys) => {
     asked = keys.map((k) => k.toXDR("base64"));
     return { entries: [entry(POOL_A, UNSPONSORED_EXT)] };
   });
-  await readPoolShareSponsors(server, OWNER, [POOL_A]);
+  await sponsorsOf(server, [POOL_A]);
   expect(asked).toEqual([keyOf(POOL_A)]);
 });
 
-test("readPoolShareSponsors › a provider that sends no extXdr fails the read instead of reading unsponsored", async () => {
+test("readLedgerSponsors › a provider that sends no extXdr fails the read instead of reading unsponsored", async () => {
   const server = reader(() => ({ entries: [entry(POOL_A)] }));
-  await expect(readPoolShareSponsors(server, OWNER, [POOL_A])).rejects.toBeInstanceOf(
-    LiveReadError
-  );
+  await expect(sponsorsOf(server, [POOL_A])).rejects.toBeInstanceOf(LiveReadError);
 });
 
-test("readPoolShareSponsors › every unusable answer fails the read", async () => {
+test("readLedgerSponsors › every unusable answer fails the read", async () => {
   const answers: unknown[] = [
     // A line Horizon listed that the ledger does not hold.
     { entries: [entry(POOL_A, SPONSORED_EXT)] },
@@ -89,25 +88,22 @@ test("readPoolShareSponsors › every unusable answer fails the read", async () 
   ];
   for (const answer of answers) {
     await expect(
-      readPoolShareSponsors(
+      sponsorsOf(
         reader(() => answer),
-        OWNER,
         [POOL_A, POOL_B]
       )
     ).rejects.toBeInstanceOf(LiveReadError);
   }
 });
 
-test("readPoolShareSponsors › a failed request fails the read", async () => {
+test("readLedgerSponsors › a failed request fails the read", async () => {
   const server = reader(() => {
     throw new Error("boom");
   });
-  await expect(readPoolShareSponsors(server, OWNER, [POOL_A])).rejects.toBeInstanceOf(
-    LiveReadError
-  );
+  await expect(sponsorsOf(server, [POOL_A])).rejects.toBeInstanceOf(LiveReadError);
 });
 
-test("readPoolShareSponsors › more lines than one request holds are read in chunks", async () => {
+test("readLedgerSponsors › more lines than one request holds are read in chunks", async () => {
   const pools = Array.from({ length: RPC_LEDGER_KEY_LIMIT + 1 }, (_, i) =>
     i.toString(16).padStart(64, "0")
   );
@@ -118,7 +114,7 @@ test("readPoolShareSponsors › more lines than one request holds are read in ch
       extXdr: UNSPONSORED_EXT,
     })),
   }));
-  const sponsors = await readPoolShareSponsors(server, OWNER, pools);
+  const sponsors = await sponsorsOf(server, pools);
   expect(server.calls).toBe(2);
-  expect(sponsors.size).toBe(pools.length);
+  expect(sponsors).toEqual(pools.map(() => null));
 });

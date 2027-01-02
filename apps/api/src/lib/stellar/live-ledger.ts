@@ -14,6 +14,8 @@ export interface LiveAccountEntry {
   /** In stroops. */
   balance: bigint;
   numSubEntries: number;
+  /** The base reserves it pays for entries of others. */
+  numSponsoring: number;
   thresholds: { master: number; low: number; med: number; high: number };
   /** Every signer but the master key, whose weight is `thresholds.master`. */
   signers: Array<{ key: string; weight: number }>;
@@ -100,12 +102,23 @@ function keysFor(state: AccountState): Array<{ key: xdr.LedgerKey; target: Targe
   ];
 }
 
+/** How many base reserves the account pays for others, and how many others pay for it. An account
+ *  that has never done either has no such extension. */
+export function sponsorshipCounts({ ext }: xdr.AccountEntry): {
+  numSponsoring: number;
+  numSponsored: number;
+} {
+  const v2 = ext.type === "v1" && ext.v1.ext.type === "v2" ? ext.v1.ext.v2 : null;
+  return { numSponsoring: v2?.numSponsoring ?? 0, numSponsored: v2?.numSponsored ?? 0 };
+}
+
 function toLiveAccount(entry: xdr.AccountEntry): LiveAccountEntry {
   const [master, low, med, high] = entry.thresholds.value;
   return {
     sequence: entry.seqNum.toString(),
     balance: entry.balance,
     numSubEntries: entry.numSubEntries,
+    numSponsoring: sponsorshipCounts(entry).numSponsoring,
     thresholds: { master: master!, low: low!, med: med!, high: high! },
     signers: entry.signers.map((s) => ({
       key: SignerKey.encodeSignerKey(s.key),

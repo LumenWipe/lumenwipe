@@ -17,7 +17,12 @@ import type {
 import type { SponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
 import { assessDefiPositionsGate } from "@/lib/defi-positions/positions-gate";
 import { planExitSteps, type ExitPreflight } from "@/lib/defi-exits/plan-exits";
-import { estimateFeeLumens, stroopsToXlm } from "@/lib/utils/amounts";
+import {
+  estimateFeeLumens,
+  stroopsToFixedXlm,
+  stroopsToXlm,
+  xlmToStroops,
+} from "@/lib/utils/amounts";
 import {
   claimStatus,
   claimableFromEpoch,
@@ -276,6 +281,95 @@ export function assessTrustlineAuthorizationBlockers(
   return blockers;
 }
 
+/** Whether `sponsoredEntries` can be taken for all the account sponsors. A count with nothing behind
+ *  it is not believed either: a fault in the enumeration must never read as "sponsors nothing". */
+function areSponsorshipsListed(account: AccountState): boolean {
+  return (
+    !account.sponsorshipEnumerationIncomplete &&
+    (account.numSponsoring === 0 || account.sponsoredEntries.length > 0)
+  );
+}
+
+function unlistedSponsorshipsBlocker(numSponsoring: number): PlanBlocker {
+  return codedMessage(
+    "sponsorship_unenumerated",
+    numSponsoring === 0
+      ? text("blocker.sponsorshipUnknown")
+      : text("blocker.sponsorshipUnenumerated", { count: numSponsoring })
+  );
+}
+
+/** An account can sponsor entries of thousands of others. Past this many, the accounts that cannot
+ *  take theirs over are counted in place of being named. */
+const SHORT_OWNERS_NAMED = 10;
+
+/**
+ * Why what the account sponsors cannot all be given back, in a few lines however much it is.
+ *
+ * A claimable balance never can: CAP-33 asks for a new sponsor to cooperate, and a close has none to
+ * offer. For the rest the affordability read decides, one owner at a time.
+ */
+export function assessSponsorshipBlockers(
+  sponsored: SponsoredEntry[],
+  { unaffordableOwners, unverifiedOwners }: SponsorshipAffordability
+): PlanBlocker[] {
+  const blockers: PlanBlocker[] = [];
+  const balances = sponsored.filter((entry) => entry.kind === "claimable_balance").length;
+  if (balances > 0) {
+    blockers.push(
+      codedMessage(
+        "sponsorship_claimable_balance_unrevocable",
+        text("blocker.sponsorshipClaimableBalance", { count: balances })
+      )
+    );
+  }
+  const short = [...unaffordableOwners];
+  for (const [owner, { entries, shortfallXlm }] of short.slice(0, SHORT_OWNERS_NAMED)) {
+    const [only, ...others] = entries;
+    blockers.push(
+      codedMessage(
+        "sponsorship_unaffordable",
+        text("blocker.sponsorshipUnaffordable", {
+          entry:
+            only && others.length === 0
+              ? describeSponsoredEntry(only)
+              : text("sponsored.entries", { count: entries.length }),
+          owner: shortAddr(owner),
+          xlm: shortfallXlm,
+        })
+      )
+    );
+  }
+  const rest = short.slice(SHORT_OWNERS_NAMED);
+  if (rest.length > 0) {
+    const missing = rest.reduce(
+      (sum, [, info]) => sum + BigInt(xlmToStroops(info.shortfallXlm)),
+      0n
+    );
+    blockers.push(
+      codedMessage(
+        "sponsorship_unaffordable",
+        text("blocker.sponsorshipUnaffordableRest", {
+          count: rest.length,
+          xlm: stroopsToFixedXlm(missing),
+        })
+      )
+    );
+  }
+  const [unread, ...moreUnread] = unverifiedOwners;
+  if (unread) {
+    blockers.push(
+      codedMessage(
+        "sponsorship_unverified",
+        moreUnread.length === 0
+          ? text("blocker.sponsorshipUnverified", { owner: shortAddr(unread) })
+          : text("blocker.sponsorshipsUnverified", { count: unverifiedOwners.length })
+      )
+    );
+  }
+  return blockers;
+}
+
 export function buildPlan(
   switches: KillSwitches,
   accountState: AccountState,
@@ -322,63 +416,12 @@ export function buildPlan(
     blockers.push(codedMessage("account_auth_immutable", text("blocker.authImmutable")));
   }
 
-  // Sponsoring: numSponsoring > 0 means this account is the reserve sponsor for entries on
-  // other accounts. Per-owner affordability (computed by the caller via
-  // assessSponsorshipAffordability, since it requires a live on-chain read) decides step vs.
-  // blocker for each owner - this is the actual fix for the bug this replaces (an unconditional
-  // blocker regardless of whether the sponsored owner could actually absorb the reserve).
-  //
-  // Falls back to the old blanket blocker whenever the enumeration behind sponsoredEntries is
-  // admittedly incomplete (no partial resolution against a list that might be missing entries),
-  // or - defensively - whenever numSponsoring disagrees with what was actually enumerated (an
-  // enumeration bug should never silently read as "sponsors nothing").
-  const noEntriesFound = accountState.sponsoredEntries.length === 0;
-  const sponsorshipUsesBlanketBlocker =
-    accountState.numSponsoring > 0 &&
-    (accountState.sponsorshipEnumerationIncomplete || noEntriesFound);
-  if (sponsorshipUsesBlanketBlocker) {
-    blockers.push(
-      codedMessage(
-        "sponsorship_unenumerated",
-        text("blocker.sponsorshipUnenumerated", { count: accountState.numSponsoring })
-      )
-    );
-  } else {
-    // Claimable balances can never be self-revoked (CAP-33 requires a cooperating new
-    // sponsor this close flow cannot arrange) - always a permanent blocker, independent of
-    // affordability.
-    for (const entry of accountState.sponsoredEntries) {
-      if (entry.kind !== "claimable_balance") continue;
-      blockers.push(
-        codedMessage(
-          "sponsorship_claimable_balance_unrevocable",
-          text("blocker.sponsorshipClaimableBalance")
-        )
-      );
-    }
-    for (const [owner, info] of sponsorshipAffordability.unaffordableOwners) {
-      for (const entry of info.entries) {
-        blockers.push(
-          codedMessage(
-            "sponsorship_unaffordable",
-            text("blocker.sponsorshipUnaffordable", {
-              entry: describeSponsoredEntry(entry),
-              owner: shortAddr(owner),
-              xlm: info.shortfallXlm,
-            })
-          )
-        );
-      }
-    }
-    for (const owner of sponsorshipAffordability.unverifiedOwners) {
-      blockers.push(
-        codedMessage(
-          "sponsorship_unverified",
-          text("blocker.sponsorshipUnverified", { owner: shortAddr(owner) })
-        )
-      );
-    }
-  }
+  const sponsorshipsListed = areSponsorshipsListed(accountState);
+  blockers.push(
+    ...(sponsorshipsListed
+      ? assessSponsorshipBlockers(accountState.sponsoredEntries, sponsorshipAffordability)
+      : [unlistedSponsorshipsBlocker(accountState.numSponsoring)])
+  );
 
   // Pool shares are withdrawn in a round of their own; only the ones that cannot be block.
   blockers.push(...assessPoolShareBlockers(accountState));
@@ -750,7 +793,7 @@ export function buildPlan(
   // Stryker disable next-line EqualityOperator,ConditionalExpression: batchItems([], N) always
   // returns [], so the loop below runs zero times regardless of this gate - it is an early exit,
   // not behavior. Removing it changes nothing observable.
-  if (!sponsorshipUsesBlanketBlocker && sponsorshipAffordability.revocable.length > 0) {
+  if (sponsorshipsListed && sponsorshipAffordability.revocable.length > 0) {
     const batches = batchItems(sponsorshipAffordability.revocable, OP_BATCH_LIMIT);
     for (let i = 0; i < batches.length; i++) {
       const batch = batches[i];
