@@ -42,6 +42,9 @@ for (const [name, Chart] of [
       const { container } = render(<Chart feed={feed} />);
       await act(async () => {});
       expect(container.querySelectorAll("svg text")).toHaveLength(0);
+      for (const svg of container.querySelectorAll("svg")) {
+        expect(svg.getAttribute("height")).not.toBe("auto");
+      }
       const labels = [...container.querySelectorAll("[data-axis-label]")];
       if (state === "with closes") expect(labels.length).toBeGreaterThan(0);
       for (const label of labels) expect(label.classList.contains("text-caption")).toBe(true);

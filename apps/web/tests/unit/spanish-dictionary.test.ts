@@ -604,6 +604,7 @@ const APP_CALLS: Record<string, unknown[][]> = {
   "app-notices.walletNetworkUnconfirmed": [[{ network: "TESTNET" }]],
   "app-notices.retrySeconds": [[{ count: 1 }], [{ count: 30 }]],
   "app-notices.retryMinutes": [[{ count: 1 }], [{ count: 5 }]],
+  "app-notices.retryHours": [[{ count: 7 }]],
   "app-notices.autoRetryIn": [[{ count: 1 }], [{ count: 12 }]],
   "app-notices.reviewReset": SNAPSHOT_PROBLEMS.map((reason) => [{ reason }]),
   "app-notices.choicesReset": SNAPSHOT_PROBLEMS.map((reason) => [{ reason }]),

@@ -1156,10 +1156,10 @@ jobs:
         if: steps.changed.outputs.docs == 'true'
         run: node scripts/check-error-reference.mjs
 
-      - name: Check internal docs links
+      - name: Check internal docs links and their anchors
         if: steps.changed.outputs.docs == 'true'
         working-directory: docs
-        run: npx --yes "mint@${MINT_VERSION}" broken-links
+        run: npx --yes "mint@${MINT_VERSION}" broken-links --check-anchors
 
       - name: Validate the Mintlify build
         if: steps.changed.outputs.docs == 'true'

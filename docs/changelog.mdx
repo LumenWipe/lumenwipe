@@ -8,7 +8,7 @@ The web app has no version number, so entries are dated by the day they were mer
 
 ## Current availability
 
-As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are available on testnet. Mainnet availability follows the deployment status in the [monitoring plan](/monitoring-plan). FxDAO exits are testnet only. See [Supported](/reference/supported) for the full matrix.
+As of 2026-12-10, the mediator flow (exchange closes) and sponsored fees are available on mainnet and testnet. The accounts behind them are listed in the [monitoring plan](/monitoring-plan). FxDAO exits are testnet only. See [Supported](/reference/supported) for the full matrix.
 
 ## 2027-01
 
@@ -32,6 +32,7 @@ As of 2026-11-14, the mediator flow (exchange closes) and sponsored fees are ava
 - **API:** `close/plan` runs up to two plans of an account at a time, where it ran one. A request that arrives while two are running waits for one of them to end, and one that a newer request replaces before it starts is still refused with `429 plan_superseded`.
 - **API:** `mediator/sign` refuses with `409 state_changed` a forward that would leave more than 0.01 XLM of the account's balance in the relay account. That is XLM the account received after its transaction was built, for example while the user was signing. It used to be co-signed, and the difference stayed in the relay account. Ask for the transactions again: the new forward carries the whole balance. The account is now read from the RPC, as the transaction was built, so a Horizon provider that is behind no longer decides whether the forward is co-signed.
 - **Web:** The analysis page asks for the new plan as soon as an answer changes it. It used to wait 1.2 seconds first, so that several answers in a row ask for one plan; now only the answers that follow another within that time wait. The review, signing and receipt pages are loaded while the page before them is open, so going on to them no longer waits for their code.
+- **Web:** When LumenWipe refuses a request because of a limit, the page says when to try again. The daily limit starts again at 00:00 UTC, which can be hours away, and the page used to say to wait a moment.
 - **Web:** The analysis page asks for the destination check and the final plan as soon as nothing is left to answer, and the review page reads the account and its plan again as soon as the consent is given. Both used to wait for the button that needs them, and the first two were asked for one after the other. The buttons make the same checks as before. They ask again when an answer, the destination, the memo or the language has changed since, when an early answer failed or would stop the close, and after 30 seconds on the analysis page or 10 on the review. When the plan for the last answer gives way to a newer request, the analysis page now says that the plan it shows may not reflect that answer.
 - **Web:** The notice shown when the app opens no longer says that LumenWipe is in beta. Its title is now the warning that closing an account cannot be undone, and it still has to be accepted before the app can be used.
 

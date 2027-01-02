@@ -211,12 +211,14 @@ const HTTP_MESSAGES: Record<number, Notice> = {
   401: { key: "notAuthorized" },
   403: { key: "notAuthorized" },
   404: { key: "notFoundOnNetwork" },
-  429: { key: "tooManyRequests" },
 };
 
 const UNAVAILABLE: Notice = { key: "unavailable" };
 const PROVIDER_BUSY: Notice = { key: "providerBusy" };
 const REFRESH_BUSY: Notice = { key: "refreshBusy" };
+const REFRESH_LIMITED: Notice = { key: "refreshLimited" };
+
+const HOUR_SECONDS = 3600;
 
 /** When to try again, from the seconds a `Retry-After` asked for. Never a countdown: the user
  *  may retry whenever they like. */
@@ -225,7 +227,10 @@ export function retryWhen(seconds: number | undefined): Notice {
     return { key: "retryMoment" };
   }
   if (seconds < 60) return { key: "retrySeconds", params: { count: seconds } };
-  return { key: "retryMinutes", params: { count: Math.ceil(seconds / 60) } };
+  if (seconds < 2 * HOUR_SECONDS) {
+    return { key: "retryMinutes", params: { count: Math.ceil(seconds / 60) } };
+  }
+  return { key: "retryHours", params: { count: Math.ceil(seconds / HOUR_SECONDS) } };
 }
 
 /** Shown while the page waits out a busy answer before asking once more on its own. */
@@ -251,6 +256,17 @@ function retryAfterOf(err: ApiRequestError | LumenWipeApiError): number | undefi
 /** The delta-seconds form only: the proxy relays the API's wait in that form. */
 function retryAfterSecondsOf(header: string | null): number | undefined {
   return header !== null && /^\d+$/.test(header) ? Number(header) : undefined;
+}
+
+function isLimited(err: unknown): err is ApiRequestError | LumenWipeApiError {
+  return (err instanceof ApiRequestError || err instanceof LumenWipeApiError) && err.status === 429;
+}
+
+/** What a 429 says: only a daily limit, which starts again at 00:00 UTC, asks for an hour or more. */
+function limitedParts(err: ApiRequestError | LumenWipeApiError): Notice[] {
+  const seconds = retryAfterOf(err);
+  const daily = seconds !== undefined && Number.isFinite(seconds) && seconds >= HOUR_SECONDS;
+  return [{ key: daily ? "dailyLimitReached" : "tooManyRequests" }, retryWhen(seconds)];
 }
 
 function looksPlain(message: string): boolean {
@@ -391,6 +407,7 @@ export function toUserMessage(err: unknown, context: ErrorContext = "generic"): 
     return looksPlain(err.message) ? { text: err.message } : fallback(context);
   }
   if (isServiceBusy(err)) return { parts: [PROVIDER_BUSY, retryWhen(retryAfterOf(err))] };
+  if (isLimited(err)) return { parts: limitedParts(err) };
   if (err instanceof ApiRequestError) {
     return fromStatus(err.status, err.message, context, err.fallback);
   }
@@ -476,9 +493,11 @@ export const PLAN_STATE_CHANGED: Notice = { key: "planStateChanged" };
 /** The plan asked for on the way to /review needs a new answer: the plan is refreshed. */
 export const PLAN_NEW_DECISION: Notice = { key: "planNewDecision" };
 
-/** Why /review's check of the plan failed: a busy service, another answer, or no answer at all. */
+/** Why /review's check of the plan failed: a busy service, a limit, another answer, or none. */
 export function planRefreshFailure(err: unknown): Notice {
   if (isServiceBusy(err)) return { parts: [REFRESH_BUSY, retryWhen(retryAfterOf(err))] };
+  if (isLimited(err) && !isPlanSuperseded(err))
+    return { parts: [REFRESH_LIMITED, ...limitedParts(err)] };
   if (err instanceof ApiRequestError || err instanceof LumenWipeApiError) {
     return PLAN_REFRESH_UNUSABLE;
   }
