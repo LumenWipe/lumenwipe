@@ -41,14 +41,14 @@ import {
 export type Upgrade = "of the pool" | "of what names its code";
 
 export interface LedgerState {
-  number: number;
-  sequence: number;
-  shares: bigint;
-  tokens: bigint;
+  readonly number: number;
+  readonly sequence: number;
+  readonly shares: bigint;
+  readonly tokens: bigint;
   /** Shares of the Aquarius pool, none when absent. */
-  ammShares?: bigint;
+  readonly ammShares?: bigint;
   /** In the ledger numbered `UPGRADED_IN`. */
-  ammUpgrade?: Upgrade;
+  readonly ammUpgrade?: Upgrade;
 }
 
 export const UPGRADED_IN = 200;
@@ -127,7 +127,13 @@ function ammEntriesOf({ ammShares = 0n, ammUpgrade }: LedgerState) {
   ];
 }
 
-function entriesOf(ledger: LedgerState): Map<string, LedgerEntry> {
+type Entries = Map<string, LedgerEntry>;
+
+const entriesByLedger = new WeakMap<LedgerState, Entries>();
+
+function entriesOf(ledger: LedgerState): Entries {
+  const known = entriesByLedger.get(ledger);
+  if (known) return known;
   const { sequence, shares } = ledger;
   const entries: LedgerEntry[] = [
     ...CONTRACTS,
@@ -136,7 +142,9 @@ function entriesOf(ledger: LedgerState): Map<string, LedgerEntry> {
     ...ammEntriesOf(ledger),
     accountLedgerEntry(HOLDER, { sequence: String(sequence), numSubEntries: 0 }),
   ];
-  return new Map(entries.map((e) => [e.key.toXDR("base64"), e]));
+  const byKey = new Map(entries.map((e) => [e.key.toXDR("base64"), e]));
+  entriesByLedger.set(ledger, byKey);
+  return byKey;
 }
 
 export function horizonAnswer(path: string, { number, sequence }: LedgerState): Response {

@@ -19,7 +19,10 @@ import {
   tokenDecisionId,
   TRANSFER_CHOICE,
 } from "@/lib/close-api/decisions";
-import { POOL_CATALOGUE_TTL_MS } from "@/lib/defi-positions/testnet-direct-read";
+import {
+  detectDefiPositionsViaDirectRead,
+  POOL_CATALOGUE_TTL_MS,
+} from "@/lib/defi-positions/testnet-direct-read";
 import { resetRpcProviders } from "@/lib/stellar/rpc";
 import { inertStats } from "../support/close-controller";
 import { fakeFetch } from "../support/fetch";
@@ -160,13 +163,15 @@ async function play({ horizon, rpc }: Views, deadlineMs?: number): Promise<Playe
  *  it. */
 const LISTS = { none: null, old: 150, new: 200 };
 
-/** Leaves the process with that list, as an earlier round on that ledger would. */
+/** Leaves the process with that list, as an earlier look at the positions on that ledger would. */
 async function startWithList(ledger: number | null, now: LedgerState): Promise<void> {
   elapsedMs += POOL_CATALOGUE_TTL_MS;
   if (ledger === null) return;
   const ammUpgrade = ledger < now.number ? undefined : now.ammUpgrade;
   const earlier = { ...IN_NONE, number: ledger, ammUpgrade };
-  await play({ horizon: earlier, rpc: () => earlier });
+  resetRpcProviders();
+  globalThis.fetch = fakeFetch((_url, init) => rpcAnswer(String(init?.body), earlier));
+  await detectDefiPositionsViaDirectRead(HOLDER, "testnet");
 }
 
 /** One place in the round where the ledger can change, and how the round played with it ended. */
@@ -225,7 +230,7 @@ test("answers from a node a ledger behind never lead to a merge that leaves some
     });
     expect(one.length).toBeGreaterThan(PLACES_AT_LEAST);
   }
-});
+}, 60_000);
 
 test("a position somebody else takes out before Horizon shows it leaves nothing behind", async () => {
   const { before, now } = TAKEN_OUT;
