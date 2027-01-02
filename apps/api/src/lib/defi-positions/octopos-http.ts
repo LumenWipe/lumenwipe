@@ -59,8 +59,10 @@ const UNTRACKED: OctoPosResult = {
   detail: "OctoPos does not track this address",
 };
 
-// Process-local: what OctoPos said of each address when it was last asked, without an API key.
-const newestAnswers = new Map<string, { askedAt: number; isUntracked: boolean }>();
+// Process-local: the newest thing OctoPos has said of each address, without an API key. That it does
+// not track it holds from when it was asked. That it does holds from when it was heard, because a
+// retry or a slow look can have found it out long after the question.
+const newestAnswers = new Map<string, { since: number; isUntracked: boolean }>();
 
 const sharedReads = new SharedReads();
 
@@ -78,16 +80,17 @@ export function rememberedAddresses(): string[] {
 function remember(address: string, askedAt: number, isUntracked: boolean): void {
   const expired = Date.now() - UNTRACKED_FOR_MS;
   for (const [known, answer] of newestAnswers) {
-    if (answer.askedAt <= expired) newestAnswers.delete(known);
+    if (answer.since <= expired) newestAnswers.delete(known);
   }
+  const since = isUntracked ? askedAt : Date.now();
   // A question that was left on its way can be answered after a newer one.
   const newest = newestAnswers.get(address);
-  if (!newest || newest.askedAt <= askedAt) newestAnswers.set(address, { askedAt, isUntracked });
+  if (!newest || newest.since <= since) newestAnswers.set(address, { since, isUntracked });
 }
 
 function isKnownUntracked(address: string): boolean {
   const newest = newestAnswers.get(address);
-  return newest?.isUntracked === true && Date.now() - newest.askedAt < UNTRACKED_FOR_MS;
+  return newest?.isUntracked === true && Date.now() - newest.since < UNTRACKED_FOR_MS;
 }
 
 /**

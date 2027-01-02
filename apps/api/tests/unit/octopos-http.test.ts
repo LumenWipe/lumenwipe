@@ -238,29 +238,26 @@ describe("what OctoPos says of an address it does not track", () => {
   });
 
   test.each([
-    ["does", UNTRACKED, TRACKED, 3],
-    ["does not", TRACKED, UNTRACKED, 2],
-  ])(
-    "is weighed by when it was asked, not by when it arrives: OctoPos now %s track it",
-    async (_does, older, newer, asked) => {
-      for (const [olderTakes, newerTakes] of [
-        [300, 1_000],
-        [1_000, 300],
-      ] as const) {
-        resetOctoPosAnswers();
-        const { fetch, calls } = recordingFetch(() =>
-          calls.length === 1
-            ? after(olderTakes, jsonResponse(older))
-            : after(newerTakes, jsonResponse(newer))
-        );
-        const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
-        const first = ask();
-        await after(100, null);
-        await Promise.all([first, ask()]);
-        expect(calls).toHaveLength(2);
-        await ask();
-        expect(calls).toHaveLength(asked);
-      }
+    ["asked before OctoPos found that it does", UNTRACKED, 300, TRACKED, 100, 1_000, false],
+    ["the same, and heard after it", UNTRACKED, 1_000, TRACKED, 100, 300, false],
+    ["asked before OctoPos said that it does", TRACKED, 300, UNTRACKED, 100, 1_000, false],
+    ["the same, and heard before it", TRACKED, 1_000, UNTRACKED, 100, 300, false],
+    ["asked after OctoPos said that it does", TRACKED, 300, UNTRACKED, 301, 300, true],
+  ] as const)(
+    "holds only when nothing heard since it was asked says otherwise: %s",
+    async (_when, first, firstTakes, second, secondLeaves, secondTakes, holds) => {
+      const { fetch, calls } = recordingFetch(() =>
+        calls.length === 1
+          ? after(firstTakes, jsonResponse(first))
+          : after(secondTakes, jsonResponse(second))
+      );
+      const ask = () => askOctoPos(ADDRESS, { baseUrl: BASE, fetch });
+      const asked = ask();
+      await after(secondLeaves, null);
+      await Promise.all([asked, ask()]);
+      expect(calls).toHaveLength(2);
+      await ask();
+      expect(calls).toHaveLength(holds ? 2 : 3);
     }
   );
 

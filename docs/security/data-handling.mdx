@@ -68,7 +68,7 @@ it, so that the next round of a close does not rest on an older answer
 (`apps/api/src/lib/stellar/rpc.ts#noteTransactionLedger`). That counts for a minute. It leaves the memory with the
 next transaction the instance submits after that, or when the instance ends, and is written nowhere.
 
-When OctoPos answers about an account, the instance that asked remembers the address, when it asked and whether
+When OctoPos answers about an account, the instance that asked remembers the address, the time and whether
 OctoPos tracks it, so that it does not ask again about one it does not track
 (`apps/api/src/lib/defi-positions/octopos-http.ts#askOctoPos`). That counts for ten minutes. It leaves the memory with
 the next answer after that, or when the instance ends, and is written nowhere. With an OctoPos key nothing of it is
