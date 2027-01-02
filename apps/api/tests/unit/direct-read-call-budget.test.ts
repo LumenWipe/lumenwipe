@@ -145,19 +145,23 @@ function mainnetShapedLedger() {
 const rateLimited = (): Error =>
   Object.assign(new Error("Request failed with status code 429"), { response: { status: 429 } });
 
-/** Answers until `budget` calls have been made in this window, then refuses like a 429. */
+/** Answers until `budget` calls have been made in this window, then refuses like a 429. Notes the
+ *  keys each call asks for and the entries its answer brings. */
 function budgetedRpc(budget: number) {
   const inner = mainnetShapedLedger();
   const sizes: number[] = [];
+  const brought: number[] = [];
   const rpc = fakeRpcServer({
     getLedgerEntries: async (...keys: xdr.LedgerKey[]) => {
       sizes.push(keys.length);
       if (sizes.length > budget) throw rateLimited();
-      return inner.getLedgerEntries(...keys);
+      const answer = await inner.getLedgerEntries(...keys);
+      brought.push(answer.entries.length);
+      return answer;
     },
     getEvents: (ask) => inner.getEvents(ask),
   });
-  return { rpc, sizes };
+  return { rpc, sizes, brought };
 }
 
 const NOT_TRACKED = { positions: [], source: "not-tracked", timestamp: null, queryKeys: {} };
@@ -231,6 +235,18 @@ test("the sweeps after it ask for everything at once: 4 calls, 11 once the pools
   setSystemTime(Date.now() + POOL_CATALOGUE_TTL_MS);
   expect(await callsOf()).toBe(11);
   expect(await callsOf()).toBe(4);
+});
+
+test("the contracts every sweep finds are spread over those 4 calls", async () => {
+  const { rpc, brought } = budgetedRpc(Infinity);
+  const sweep = () =>
+    detectDefiPositionsViaDirectRead(Keypair.random().publicKey(), "mainnet", { rpc });
+  await sweep();
+  brought.length = 0;
+  await sweep();
+  expect(brought).toHaveLength(4);
+  expect(Math.min(...brought)).toBeGreaterThan(10);
+  expect(Math.max(...brought) - Math.min(...brought)).toBeLessThanOrEqual(3);
 });
 
 test("a sweep that fetches ahead turns no key into text twice", async () => {
