@@ -284,6 +284,53 @@ describe("close/transactions and a sponsored account that could not be read", ()
   });
 });
 
+describe("close/transactions and a claimable balance the account sponsors itself", () => {
+  const LINE: Trustline = {
+    asset: USDC,
+    balance: "0.0000000",
+    authorized: true,
+    authorization: "authorized",
+    clawbackEnabled: false,
+    issuer: ISSUER,
+    code: "USDC",
+  };
+  const own = { ...usdcBalance("e"), sponsor: SOURCE };
+  const sponsoring = (...ids: string[]) =>
+    state({
+      numSubEntries: 1,
+      numSponsoring: ids.length,
+      trustlines: [LINE],
+      claimableBalances: [own],
+      sponsoredEntries: ids.map((balanceId) => ({ kind: "claimable_balance", balanceId })),
+    });
+
+  test("the first round claims it, which is what ends the sponsorship", async () => {
+    stubRpc();
+    const result = await buildCloseTransactions(ALL_ON, sponsoring(own.id), DEST, {}, "testnet");
+    const types = result.transactions.flatMap((t) =>
+      TransactionBuilder.fromXDR(t.xdr, Networks.TESTNET).operations.map((op) => op.type)
+    );
+    expect(types).toEqual(["claimClaimableBalance"]);
+    expect(result.requiresAnotherCall).toBe(true);
+  });
+
+  test("leaving it behind is refused before any round", async () => {
+    stubRpc();
+    await expect(
+      buildCloseTransactions(ALL_ON, sponsoring(own.id), DEST, {}, "testnet", null, {
+        [own.id]: "forfeit",
+      })
+    ).rejects.toMatchObject({ code: "sponsorship_claimable_balance_unrevocable", status: 422 });
+  });
+
+  test("nothing is claimed while the account sponsors one that somebody else has to claim", async () => {
+    stubRpc();
+    await expect(
+      buildCloseTransactions(ALL_ON, sponsoring(own.id, usdcBalance("f").id), DEST, {}, "testnet")
+    ).rejects.toMatchObject({ code: "sponsorship_claimable_balance_unrevocable", status: 422 });
+  });
+});
+
 describe("close/transactions builds past the blockers it allows", () => {
   test("a forfeited claimable balance still closes the account", async () => {
     stubRpc();

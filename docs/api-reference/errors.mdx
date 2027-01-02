@@ -124,7 +124,7 @@ These come from `close/plan` and `close/transactions`. The `message` names the p
 | `account_auth_immutable`                      | 422    | No        | The account has the AUTH_IMMUTABLE flag set, so it can never be merged.                                                        |
 | `liquidity_pool_shares_held`                  | 422    | After fix | A pool the account holds shares in cannot be withdrawn: it was not read, or an asset trustline is not authorized or is full.   |
 | `subentries_unenumerated`                     | 422    | Yes       | The account has entries that could not be listed, so the close cannot remove them.                                             |
-| `sponsorship_claimable_balance_unrevocable`   | 422    | After fix | The account sponsors a claimable balance, which it cannot revoke until a claimant claims it.                                   |
+| `sponsorship_claimable_balance_unrevocable`   | 422    | After fix | The account sponsors a claimable balance this close does not claim, and it cannot be merged until the balance is claimed.      |
 | `sponsorship_unaffordable`                    | 422    | After fix | Revoking a sponsorship would leave the sponsored account below its minimum balance.                                            |
 | `sponsorship_unenumerated`                    | 422    | Yes       | The account sponsors entries on other accounts that could not all be listed, so it cannot be merged yet.                       |
 | `sponsorship_unverified`                      | 422    | Yes       | An account this one sponsors entries on could not be read, so the sponsorship cannot be revoked yet. Retry.                    |

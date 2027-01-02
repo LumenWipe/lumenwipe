@@ -110,10 +110,12 @@ unless a cooperating new sponsor is sandwiched around it via `BeginSponsoringFut
 `EndSponsoringFutureReserves` in the same transaction - every other sponsorable entry kind
 (account, trustline, offer, data entry, signer) instead reverts to its own owning account's
 default sponsorship, which is what this tool's `REVOKE_SPONSORSHIP` step relies on. A guided
-close has no third party willing to become that new sponsor, so a claimable balance this account
-sponsors is a permanent blocker until a claimant claims it (removing the entry, and its
-sponsorship, entirely) - there is no self-service remediation. See issue #72's implementation
-plan for the full CAP-33 citation.
+close has no third party willing to become that new sponsor, so only a claim ends the sponsorship,
+by removing the entry. When the account itself can claim the balance, the claim round that runs
+before the merge does that, and the sponsorship holds nothing. A balance that somebody else has to
+claim, that the account can only claim later, or that the user chose to leave stays a blocker, and
+the plan says which of the three it is. See issue #72's implementation plan for the full CAP-33
+citation.
 
 ## 4. System architecture
 
@@ -848,7 +850,7 @@ These are the items the team is actively resolving. Listing them is deliberate: 
 - Base reserve: the unit of locked XLM, currently 0.5 XLM (network-voted). An account's minimum balance is two base reserves plus one per subentry, adjusted by sponsorship (`+ numSponsoring - numSponsored`).
 - Subentry: a trustline, offer, data entry, or signer attached to an account. Each adds one base reserve to the minimum balance; a pool-share trustline adds two.
 - `ACCOUNT_MERGE`: the operation that transfers an account's full XLM balance to a destination and deletes the source account. Requires no subentries apart from signers, and no sponsorships.
-- Sponsorship: an arrangement where one account pays the reserve for another account's entry. A sponsoring account cannot be merged until it stops sponsoring; for most entry kinds this tool revokes the sponsorship automatically when the entry's owner can absorb the shifted reserve, but a sponsored claimable balance has no self-service revocation path (§3) and remains a permanent blocker until claimed.
+- Sponsorship: an arrangement where one account pays the reserve for another account's entry. A sponsoring account cannot be merged until it stops sponsoring; for most entry kinds this tool revokes the sponsorship automatically when the entry's owner can absorb the shifted reserve, but a sponsored claimable balance has no self-service revocation path (§3): only its claim ends the sponsorship, and the close makes that claim when the account itself can.
 - Trustline: an account's declared ability to hold a given asset, with a balance and a limit. Removed with `ChangeTrust` set to limit 0 once the balance is zero.
 - Stellar RPC: the JSON-RPC interface for live ledger reads (`getLedgerEntries`), Soroban simulation (`simulateTransaction`), submission (`sendTransaction`), confirmation (`getTransaction`), and events (`getEvents`). It cannot enumerate an account's unknown subentries.
 - Indexer: a service that indexes ledger history and exposes enumeration, such as a Horizon-compatible provider. The tool reads enumeration from an existing indexer rather than running its own.

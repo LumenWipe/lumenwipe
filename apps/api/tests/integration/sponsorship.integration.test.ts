@@ -16,8 +16,12 @@ import {
   LiquidityPoolAsset,
   LiquidityPoolFeeV18,
   getLiquidityPoolId,
+  type xdr,
 } from "@stellar/stellar-sdk";
+import { ALL_ON } from "@/config/kill-switches";
+import { buildCloseTransactions } from "@/lib/close-api/build-transactions";
 import { getAccountState } from "@/lib/stellar/account-state";
+import { buildPlan } from "@/lib/stellar/tx-builder";
 import { assessSponsorshipAffordability } from "@/lib/stellar/sponsorship-affordability";
 import { revokeSponsorshipOps } from "@/lib/stellar/tx-builder/sponsorship";
 import type { AccountState } from "@lumenwipe/types";
@@ -364,4 +368,98 @@ test.skipIf(!RUN_INTEGRATION)(
     expect(after.sponsoredEntries).toEqual(expect.arrayContaining([account, balance]));
   },
   120000
+);
+
+test.skipIf(!RUN_INTEGRATION)(
+  "an account that sponsors claimable balances it can claim closes end to end",
+  async () => {
+    const server = await testnetHorizon();
+    const holder = Keypair.random();
+    const destination = Keypair.random();
+    const address = holder.publicKey();
+    await Promise.all([fund(address), fund(destination.publicKey())]);
+
+    const submit = async (...operations: xdr.Operation[]): Promise<void> => {
+      const builder = new TransactionBuilder(await server.loadAccount(address), {
+        fee: BASE_FEE,
+        networkPassphrase: Networks.TESTNET,
+      });
+      for (const op of operations) builder.addOperation(op);
+      const tx = builder.setTimeout(60).build();
+      tx.sign(holder);
+      expect((await server.submitTransaction(tx)).successful).toBe(true);
+    };
+    const signAndSubmit = async (unsigned: string): Promise<void> => {
+      const tx = TransactionBuilder.fromXDR(unsigned, Networks.TESTNET);
+      tx.sign(holder);
+      expect((await server.submitTransaction(tx)).successful).toBe(true);
+    };
+
+    // Whoever creates a claimable balance pays its reserve, one for each claimant.
+    await submit(
+      Operation.createClaimableBalance({
+        asset: Asset.native(),
+        amount: "3",
+        claimants: [new Claimant(address)],
+      }),
+      Operation.createClaimableBalance({
+        asset: Asset.native(),
+        amount: "4",
+        claimants: [new Claimant(address), new Claimant(destination.publicKey())],
+      })
+    );
+    const before = await readAccountStateUntil(address, (s) => s.numSponsoring >= 3);
+    expect(before.numSponsoring).toBe(3);
+    expect(before.sponsoredEntries.map((entry) => entry.kind)).toEqual([
+      "claimable_balance",
+      "claimable_balance",
+    ]);
+
+    // The network refuses the merge while they exist.
+    const merge = Operation.accountMerge({ destination: destination.publicKey() });
+    const refusal = await submit(merge).then(
+      () => null,
+      (error: { response?: { data?: { extras?: { result_codes?: unknown } } } }) =>
+        error.response?.data?.extras?.result_codes
+    );
+    expect(refusal).toEqual({ transaction: "tx_failed", operations: ["op_is_sponsor"] });
+
+    const ready = await readAccountStateUntil(
+      address,
+      (s) => s.sequence !== before.sequence && s.claimableBalances.length === 2
+    );
+    const plan = buildPlan(ALL_ON, ready, false);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.steps.map((step) => step.type)).toEqual(["CLAIM_BALANCES", "MERGE"]);
+
+    const claims = await buildCloseTransactions(
+      ALL_ON,
+      ready,
+      destination.publicKey(),
+      {},
+      "testnet"
+    );
+    expect(claims.requiresAnotherCall).toBe(true);
+    expect(claims.transactions.map((t) => t.covers)).toEqual([["CLAIM_BALANCES"]]);
+    await signAndSubmit(claims.transactions[0]!.xdr);
+
+    const claimed = await readAccountStateUntil(
+      address,
+      (s) => s.numSponsoring === 0 && s.claimableBalances.length === 0
+    );
+    expect(claimed.numSponsoring).toBe(0);
+    expect(claimed.sponsoredEntries).toEqual([]);
+    const close = await buildCloseTransactions(
+      ALL_ON,
+      claimed,
+      destination.publicKey(),
+      {},
+      "testnet"
+    );
+    expect(close.requiresAnotherCall).toBe(false);
+    expect(close.transactions).toHaveLength(1);
+    await signAndSubmit(close.transactions[0]!.xdr);
+    await expect(server.loadAccount(address)).rejects.toBeDefined();
+  },
+  240000
 );
